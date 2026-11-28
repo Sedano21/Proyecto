@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_market.html" import market_form %}
-{% block content %}<p class="small"><a href="{{ url_for('com.costs') }}">← Costos vs mercado</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('com.costs') }}"><span aria-hidden="true">‹</span> Costos vs mercado</a></p>
 <h1>Análisis de precios de mercado</h1>
 <form class="row card" method="get"><div><label>Periodo</label><select name="dias">{% for x in [90,180,365] %}<option value="{{ x }}" {{ 'selected' if dias==x }}>Últimos {{ x }} días</option>{% endfor %}</select></div><div><button class="sec">Actualizar</button></div>
 <div><a class="btn sec" href="{{ url_for('com.market_substitutes') }}">Productos sustitutos</a></div>{% if can('costos.cargar') %}<div><a class="btn sec" href="{{ url_for('com.market_report') }}">Importar informe (Excel o PDF)</a></div>{% endif %}</form>

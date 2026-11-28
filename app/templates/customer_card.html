@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
-{% block content %}<p class="small"><a href="{{ url_for('com.customer_list') }}">← Clientes</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('com.customer_list') }}"><span aria-hidden="true">‹</span> Clientes</a></p>
 <h1>{{ c.nombre }} <span class="muted mono" style="font-size:16px">{{ 'Id. fiscal' if c.tipo_documento == 'EXTRANJERO' else (c.tipo_documento or 'RUC') }} {{ c.ruc }}{% if c.tipo_documento == 'EXTRANJERO' %} · {{ c.pais }}{% endif %}</span></h1>
 {% set est = p.cuenta %}
 <p>{% if c.es_prospecto %}<span class="b MEDIA">PROSPECTO</span> {% endif %}Condición de pago: {{ b(c.condicion_estado) }} {{ fin.CONDICIONES.get(c.condicion_pago, '') }}{% if c.condicion_pago == 'CREDITO' %} S/ {{ (c.credito_monto or 0)|n }} a {{ c.credito_dias }} días{% endif %}

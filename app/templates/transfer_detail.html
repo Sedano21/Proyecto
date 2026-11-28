@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b %}
-{% block content %}<p class="small"><a href="{{ url_for('alm.transfers') }}">← Traslados</a>{% if t.order %} · <a href="{{ url_for('com.order_options', oid=t.order_id) if can('ov.opciones') else url_for('com.order_detail', oid=t.order_id) }}">OV {{ t.order.numero }}</a>{% endif %}</p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('alm.transfers') }}"><span aria-hidden="true">‹</span> Traslados</a>{% if t.order %} · <a href="{{ url_for('com.order_options', oid=t.order_id) if can('ov.opciones') else url_for('com.order_detail', oid=t.order_id) }}">OV {{ t.order.numero }}</a>{% endif %}</p>
 <h1>{{ 'Pre-solicitud' if t.estado == 'SOLICITADO' else 'Solicitud' }} de traslado #{{ t.id }} {{ b(t.estado) }}</h1>
 <div class="grid g2"><div class="card"><h3>Mercadería</h3><table class="kv">
 <tr><td>Artículo</td><td><b>{{ t.lot.product_code }}</b> {{ pd(t.lot.product_code) }}</td></tr>

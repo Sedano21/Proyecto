@@ -1,0 +1,156 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}{% import "_entrega.html" as ent with context %}
+{% block content %}
+{% macro paso_estado(v, p) %}{% set orden = ['CARGA', 'SALIDA', 'ENTREGA', 'FIN'] %}{{ 'hecho' if orden.index(v.paso) > orden.index(p) else ('actual' if v.paso == p else '') }}{% endmacro %}
+<div class="mr">
+{% if practica %}<div class="mr-practica"><b>Ruta de práctica</b><span>Todo es ficticio: nada se guarda ni se avisa a nadie. Sirve para aprender los pasos.</span><a class="btn sec small" href="{{ url_for('dist.my_route') }}">Salir de la práctica</a></div>
+{% else %}<div class="mr-top"><h1>Mi ruta</h1><a class="btn sec small" href="{{ url_for('dist.my_route_practice') }}">{{ ic('help') }} Practicar con un ejemplo</a></div>{% endif %}
+{% for v in vistas %}
+<section class="mr-ruta" id="ruta{{ v.id }}" data-ruta="{{ v.id }}">
+<header class="mr-head">
+  <div class="mr-placa"><span class="mr-placa-n">{{ v.placa or '—' }}</span><span class="small">{{ v.fecha|d }}</span></div>
+  <div class="mr-quien"><div>{{ ic('user') }} {{ v.chofer }}</div><div class="small muted">Auxiliar: {{ v.auxiliares|map('usuario_nombre')|join(', ') if v.auxiliares and not practica else ('Auxiliar de práctica' if practica else 'sin auxiliar') }}</div></div>
+  {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg</div><div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad:</b> avise a Distribución antes de salir.</div>{% endif %}</div>{% endif %}
+</header>
+<ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ paso_estado(v, k) }}" data-paso="{{ k }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
+
+{# ---------------- 1. Cargar: guía por guía ---------------- #}
+<div class="mr-bloque" data-bloque="CARGA" {{ 'hidden' if v.paso != 'CARGA' }}>
+<div class="mr-bloque-h"><h2>Revise la carga, guía por guía</h2><span class="mr-cuenta"><b data-validadas>{{ v.validadas }}</b> de {{ v.guias|length }} listas</span></div>
+<p class="mr-ayuda">Abra cada guía y compare lo que sube a la unidad con la lista. Si todo está bien, confirme. Si falta o sobra algo, toque «Cambiar cantidad».</p>
+{% set primera = v.guias|rejectattr('hecho')|first %}
+{% for gx in v.guias %}
+<details class="mr-guia {{ 'lista' if gx.hecho }}" {{ 'open' if primera and gx.oid == primera.oid }} data-guia="{{ gx.oid }}">
+<summary><span class="mr-dot">{{ ic('check') if gx.hecho else loop.index }}</span><span class="mr-guia-t"><b>{{ gx.cliente }}</b><small>Guía {{ loop.index }} de {{ v.guias|length }} · OV {{ gx.numero }} · {{ gx['items']|length }} producto(s)</small></span>
+<span class="mr-estado" data-estado>{% if gx.hecho %}{{ 'Conforme' if gx.hecho.conforme else 'Con observaciones' }}{% else %}Por revisar{% endif %}</span></summary>
+<form method="post" class="mr-form" {{ 'data-practica' if practica }}>{{ csrf() }}<input type="hidden" name="accion" value="checklist"><input type="hidden" name="rid" value="{{ v.id }}"><input type="hidden" name="oid" value="{{ gx.oid }}">
+{% if not practica %}<a class="btn sec small mr-doc" href="{{ url_for('dist.folio', rid=v.id, tipo='preguia', volver=url_for('dist.my_route')) }}">{{ ic('file') }} Ver la guía completa</a>{% endif %}
+{% for it in gx['items'] %}<div class="mr-item" data-item>
+  <div class="mr-item-d"><b>{{ it.descripcion }}</b><span class="mr-cod">{{ it.codigo }}</span>
+  <div class="mr-lotes">{% for x in it.lotes %}<span>Lote <b>{{ x.lote }}</b></span>{% if x.fp %}<span>FP {{ x.fp|d }}</span>{% endif %}{% if x.fv %}<span>FV {{ x.fv|d }}</span>{% endif %}{% else %}<span>sin lote reservado</span>{% endfor %}</div></div>
+  <div class="mr-item-q"><span class="mr-q">{{ it.cantidad|n }}</span><small>según guía</small></div>
+  <div class="mr-seg" role="group" aria-label="¿La cantidad está bien?">
+    <label><input type="radio" name="estado_{{ it.order_line_id }}" value="ok" checked data-ok><span>{{ ic('check') }} Está bien</span></label>
+    <label><input type="radio" name="estado_{{ it.order_line_id }}" value="cambiar" data-cambiar><span>Cambiar cantidad</span></label>
+  </div>
+  <input type="hidden" name="ok_{{ it.order_line_id }}" value="1" data-okval>
+  <div class="mr-cant" hidden><button type="button" class="mr-mas" data-delta="-1" aria-label="Uno menos">−</button><input type="number" step="any" min="0" name="ca_{{ it.order_line_id }}" value="{{ '%g'|format(it.cantidad) }}" inputmode="decimal" aria-label="Cantidad que sube"><button type="button" class="mr-mas" data-delta="1" aria-label="Uno más">+</button><small>lo que realmente sube</small></div>
+</div>{% endfor %}
+<details class="mr-problema"><summary>{{ ic('alert') }} ¿Algo no está bien con esta guía?</summary>
+<label class="mr-switch"><input type="checkbox" name="mal_paletizado" value="1"><span></span> La mercadería va mal paletizada</label>
+<label>Calidad del producto (sacos húmedos, rotos, con plaga…)</label><input name="obs_calidad" placeholder="Calidad revisa y aprueba la salida">
+<label>Otra observación</label><input name="observacion" placeholder="opcional"></details>
+<button class="btn mr-grande">{{ ic('check') }} Confirmar esta guía</button>
+</form></details>{% endfor %}
+{% if not practica %}{% set r = v.r %}{% set accion_url = url_for('alm.loading') %}{% set cv = carga_v70 %}<div class="mr-extra">{% include "_novedades_carga.html" %}</div>{% endif %}
+</div>
+
+{# ---------------- 2. Salir ---------------- #}
+<div class="mr-bloque" data-bloque="SALIDA" {{ 'hidden' if v.paso != 'SALIDA' }}>
+<div class="mr-aviso ok">{{ ic('check') }} <div><b>Carga revisada.</b> Espere el visto bueno de salida (Seguridad y Distribución). Cuando la ruta salga, aquí aparecen sus clientes en orden.</div></div>
+{% if practica %}<button type="button" class="btn mr-grande" data-ir="ENTREGA">{{ ic('truck') }} Simular la salida de la unidad</button>{% endif %}
+</div>
+
+{# ---------------- 3. Entregar ---------------- #}
+<div class="mr-bloque" data-bloque="ENTREGA" {{ 'hidden' if v.paso not in ['ENTREGA', 'FIN'] }}>
+<div class="mr-bloque-h"><h2>Sus clientes</h2><span class="mr-cuenta">{{ v.paradas|selectattr('siguiente', 'none')|list|length }} de {{ v.paradas|length }} atendidos</span></div>
+<ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
+<li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if not p.siguiente and v.paso != 'CARGA' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
+<div class="mr-cli-h"><span class="mr-dot">{{ p.orden }}</span><div><b>{{ p.cliente }}</b><small>OV {{ p.ov }} · {{ p.kg|n }} kg{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}" data-h="llegada">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.atencion }}" data-h="atencion">Me atienden <b>{{ p.atencion }}</b></li><li class="{{ 'ok' if p.entrega }}" data-h="conformidad">Conformidad <b>{{ p.entrega }}</b></li><li class="{{ 'ok' if p.salida }}" data-h="salida">Salí <b>{{ p.salida }}</b></li></ol>
+{% for cc in p.correos %}<a class="btn sec small" href="{{ url_for('main.evidence', name=cc.archivo) }}" target="_blank" rel="noopener">{{ ic('mail') }} Correo de la cita (para Seguridad del cliente)</a>{% endfor %}
+{% if v.estado == 'EN_RUTA' or practica %}<div class="mr-accion">
+{% if practica %}
+  <button type="button" class="btn mr-grande" data-practica-paso>Siguiente paso</button>
+{% elif p.siguiente == 'llegada' and v.es_chofer %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="llegada">{{ ic('flag') }} Llegué al cliente</button></form>
+{% elif p.siguiente == 'llegada' %}<p class="small muted">El chofer marca la llegada.</p>
+{% elif p.siguiente == 'atencion' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="atencion">{{ ic('clipboard') }} Me están atendiendo</button></form>
+{% elif p.siguiente == 'conformidad' and v.es_chofer %}<div class="mr-conf">{{ ent.conformidad(p.stop, url_for('dist.my_deliveries')) }}</div>
+{% elif p.siguiente == 'conformidad' %}<p class="small muted">El chofer registra la conformidad del cliente.</p>
+{% elif p.siguiente == 'salida' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="salida">{{ ic('truck') }} Salí del cliente</button></form>{% endif %}
+{% if p.siguiente %}<details class="mr-problema"><summary>{{ ic('alert') }} Tengo un problema en este cliente</summary>
+<form method="post" class="pila" {{ 'data-practica-aviso' if practica }}>{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><input type="hidden" name="accion" value="impedimento"><label>No me dejan ingresar</label><input name="nota" placeholder="qué le dicen (opcional)"><button class="btn sec">Avisar a Comercial y a Distribución</button></form>
+{% if not practica %}<a class="btn sec" href="{{ url_for('dist.incidents') }}">{{ ic('alert') }} Registrar una incidencia (mercadería o trayecto)</a>{% endif %}</details>{% endif %}
+</div>{% endif %}
+{% for im in p.impedimentos %}<p class="small err">No dejaron ingresar · {{ im.ts|replace('T', ' ') }}{{ ': ' ~ im.nota if im.nota }}</p>{% endfor %}
+{% if can('distribucion.programar') and not practica %}<details class="small"><summary>Adjuntar el correo de la cita</summary><form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><input type="hidden" name="accion" value="correo_cita"><input type="file" name="archivo" accept="image/*,application/pdf" required><input name="nota" placeholder="nota (opcional)"><button class="btn sec">Adjuntar</button></form></details>{% endif %}
+</li>{% endfor %}</ol>
+<div class="mr-aviso ok" data-fin {{ 'hidden' if v.paso != 'FIN' }}>{{ ic('check') }} <div><b>Ruta terminada.</b> Gracias. Regrese a la planta con las devoluciones, si las hay.</div></div>
+</div>
+
+<details class="mr-gastos"><summary>{{ ic('bag') }} Peaje, combustible o parqueo</summary>
+<form method="post" enctype="multipart/form-data" class="pila" {{ 'data-practica-aviso' if practica }}>{{ csrf() }}<input type="hidden" name="accion" value="gasto"><input type="hidden" name="rid" value="{{ v.id }}">
+<label>¿Qué pasó?</label><select name="tipo" data-no-search>{% for k, t in tipos_gasto.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
+<div class="mr-dos"><div><label>Monto S/</label><input name="monto" type="number" step="any" min="0" inputmode="decimal" placeholder="obligatorio en parqueo"></div><div><label>Dónde</label><input name="lugar"></div></div>
+<label class="mr-switch"><input type="checkbox" name="comprobante" value="1"><span></span> Me dieron comprobante</label>
+<label>Foto (comprobante o lugar)</label><input type="file" name="foto" accept="image/*"><input name="nota" placeholder="detalle (opcional)"><button class="btn sec">Registrar y avisar</button></form>
+{% for gx in v.gastos %}<p class="small">{{ tipos_gasto.get(gx.tipo, gx.tipo) }}{{ ' S/ ' ~ gx.monto if gx.monto }}{{ ' · ' ~ gx.lugar if gx.lugar }}{{ ' · sin comprobante' if not gx.comprobante and gx.tipo == 'PARQUEO' }} · {{ gx.ts|replace('T', ' ') }}</p>{% endfor %}</details>
+</section>
+{% else %}{{ empty('No tiene rutas de ayer, hoy o mañana. Puede practicar con la ruta de ejemplo.', 'truck') }}{% endfor %}
+</div>
+<script>
+(function () {
+  var mr = document.querySelector('.mr'); if (!mr) return;
+  // «Está bien» / «Cambiar cantidad»
+  mr.addEventListener('change', function (e) {
+    var it = e.target.closest('[data-item]'); if (!it || e.target.type !== 'radio') return;
+    var cambiar = it.querySelector('[data-cambiar]').checked;
+    it.querySelector('.mr-cant').hidden = !cambiar;
+    it.querySelector('[data-okval]').value = cambiar ? '' : '1';
+    it.classList.toggle('cambia', cambiar);
+    if (cambiar) { var q = it.querySelector('.mr-cant input'); q.focus(); q.select && q.select(); }
+  });
+  mr.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-delta]'); if (!b) return;
+    var q = b.parentNode.querySelector('input'); var v = parseFloat(q.value || '0') + parseFloat(b.getAttribute('data-delta'));
+    q.value = Math.max(0, Math.round(v * 1000) / 1000);
+  });
+  // ---- práctica: nada se envía; se avanza en pantalla ----
+  if (!mr.querySelector('.mr-practica')) return;
+  function aviso(t) { var a = document.createElement('div'); a.className = 'mr-toast'; a.textContent = t; document.body.appendChild(a); setTimeout(function () { a.remove(); }, 3800); }
+  function ir(paso) {
+    mr.querySelectorAll('[data-bloque]').forEach(function (bq) { bq.hidden = bq.getAttribute('data-bloque') !== paso && !(paso === 'FIN' && bq.getAttribute('data-bloque') === 'ENTREGA'); });
+    var orden = ['CARGA', 'SALIDA', 'ENTREGA', 'FIN'], i = orden.indexOf(paso);
+    mr.querySelectorAll('.mr-pasos li').forEach(function (li) { var j = orden.indexOf(li.getAttribute('data-paso')); li.className = j < i ? 'hecho' : (j === i ? 'actual' : ''); });
+    window.scrollTo({ top: mr.offsetTop, behavior: 'smooth' });
+  }
+  mr.querySelectorAll('form[data-practica]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var g = f.closest('.mr-guia'), cambios = f.querySelectorAll('.mr-item.cambia').length, mal = f.querySelector('[name=mal_paletizado]').checked;
+      var cal = f.querySelector('[name=obs_calidad]').value.trim();
+      g.classList.add('lista'); g.open = false;
+      g.querySelector('[data-estado]').textContent = (cambios || mal || cal) ? 'Con observaciones' : 'Conforme';
+      g.querySelector('.mr-dot').textContent = '✓';
+      aviso(cambios ? 'En la ruta real, Almacén recibe el faltante o sobrante y lo corrige antes de salir.' : (cal ? 'En la ruta real, Calidad revisa y aprueba la salida.' : 'Guía confirmada.'));
+      var c = mr.querySelector('[data-validadas]'); c.textContent = mr.querySelectorAll('.mr-guia.lista').length;
+      var sig = mr.querySelector('.mr-guia:not(.lista)');
+      if (sig) sig.open = true; else ir('SALIDA');
+    });
+  });
+  mr.querySelectorAll('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { ir(b.getAttribute('data-ir')); aviso('La unidad salió. Ahora atienda a sus clientes en orden.'); }); });
+  var textos = { llegada: 'Llegué al cliente', atencion: 'Me están atendiendo', conformidad: 'Registrar la conformidad', salida: 'Salí del cliente' };
+  var orden = ['llegada', 'atencion', 'conformidad', 'salida'];
+  function pintar() {
+    var actual = null;
+    mr.querySelectorAll('.mr-cli').forEach(function (li) {
+      var s = li.getAttribute('data-sig'); li.classList.toggle('listo', !s);
+      if (s && !actual) actual = li;
+      li.classList.toggle('actual', li === actual);
+      var bt = li.querySelector('[data-practica-paso]'); if (bt) { bt.textContent = s ? textos[s] : 'Cliente atendido'; bt.disabled = !s || li !== actual; }
+    });
+    if (!actual) { var fin = mr.querySelector('[data-fin]'); if (fin) fin.hidden = false; ir('FIN'); }
+  }
+  mr.addEventListener('click', function (e) {
+    var bt = e.target.closest('[data-practica-paso]'); if (!bt) return;
+    var li = bt.closest('.mr-cli'), s = li.getAttribute('data-sig'), ahora = new Date();
+    var hh = (ahora.getHours() < 10 ? '0' : '') + ahora.getHours() + ':' + (ahora.getMinutes() < 10 ? '0' : '') + ahora.getMinutes();
+    var h = li.querySelector('[data-h="' + s + '"]'); if (h) { h.classList.add('ok'); h.querySelector('b').textContent = hh; }
+    var i = orden.indexOf(s); li.setAttribute('data-sig', orden[i + 1] || '');
+    aviso({ llegada: 'Se guarda la hora de llegada: así se mide cuánto espera en cada cliente.', atencion: 'Se guarda la hora en que lo atienden.', conformidad: 'En la ruta real aquí se registra conforme o con observaciones, con la foto de la guía firmada.', salida: 'Cliente terminado. Siga con el siguiente.' }[s]);
+    pintar();
+  });
+  mr.querySelectorAll('form[data-practica-aviso]').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); aviso('En la ruta real esto avisa al instante a las áreas que corresponden.'); }); });
+  pintar(); ir('CARGA');
+})();
+</script>
+{% endblock %}

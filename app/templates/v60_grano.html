@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_m.html" import b, ic %}
 {% macro t(kg) %}{{ '{:,.1f}'.format((kg or 0) / 1000) }}{% endmacro %}
-{% block content %}<p><a href="{{ url_for('v24.abastecimiento', ver='plan') }}">← Plan por grano</a></p>
+{% block content %}<p><a class="btn sec small btn-volver" href="{{ url_for('v24.abastecimiento', ver='plan') }}"><span aria-hidden="true">‹</span> Plan por grano</a></p>
 <div class="page-head"><div><h1>{{ r.grano }}</h1><p class="sub">{{ b(r.origen) }} · clase {{ r.abc }}{{ r.xyz }} · {{ b(r.clasificacion) }} · responsable: {{ r.responsable }}{% if r.proveedores %} · proveedores habituales: {{ r.proveedores|join(', ') }}{% endif %}</p></div></div>
 <div class="note"><b>Conclusión:</b> base {{ t(r.base) }} t/mes ({{ r.base_elegida }}; recomendada {{ r.recomendada }}: 3m {{ t(r.p3) }} · 6m {{ t(r.p6) }} · 12m {{ t(r.p12) }}) · Comercial {{ t(r.comercial) }} t · OV vigentes {{ t(r.ov_total) }} t{% if r.ov_a_confirmar %} (+{{ t(r.ov_a_confirmar) }} t de más de 60 días a confirmar){% endif %} · CV {{ '%.2f'|format(r.cv) if r.cv is not none else '—' }}.
 {% if r.compra > 0 %}Comprar {{ t(r.compra) }} t{% if r.fcl %} ({{ r.fcl }} FCL · {{ t(r.a_pedir) }} t){% endif %}; emitir la OC {{ 'hoy' if r.emitir and r.emitir <= hoy else ('el ' ~ (r.emitir|d) if r.emitir else '—') }}.{% else %}No hace falta comprar en este horizonte.{% endif %}</div>

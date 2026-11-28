@@ -5,7 +5,7 @@
 {% set gestionable = o.estado not in ['CANCELADA','CERRADA','DESPACHADA','ENTREGADA','ENTREGA_PARCIAL','DESPACHO_PARCIAL','RECHAZADA','DEVUELTA','EN_RUTA','REGULARIZADA_CERRADA'] %}
 {% set cerrable = can('ov.cancelar') and (gestionable or o.estado in ['ENTREGA_PARCIAL','DESPACHO_PARCIAL']) %}
 {% set puede_gestionar = (gestionable and (can('ov.renegociar') or can('ov.cancelar'))) or cerrable %}
-<p class="small"><a href="{{ url_for('com.orders') }}">← Órdenes de venta</a></p>
+<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('com.orders') }}"><span aria-hidden="true">‹</span> Órdenes de venta</a></p>
 <div class="page-head"><div><h1>{{ 'Orden de servicio' if o.clase == 'SERVICIO' else 'OV' }} {{ o.numero }}</h1>
 <p class="sub">{{ o.customer.nombre }} · comprometida <b>{{ o.fecha_compromiso|d }}</b> · {{ b(o.estado) }} {{ b(o.estado_stock) }} {% if o.urgente %}<span class="b ALTA">URGENTE</span>{% endif %}{% if o.regularizacion %} <span class="b MEDIA">REGULARIZACIÓN</span>{% endif %}</p></div>
 <div class="row">{% if puede_editar %}<a class="btn" href="#editar">{{ ic('edit') }}{{ 'Editar' if can('ov.modificar') else 'Solicitar modificación' }}</a>{% endif %}

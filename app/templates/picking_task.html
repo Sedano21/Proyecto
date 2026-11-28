@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
-{% block content %}<p class="small"><a href="{{ url_for('alm.picking_schedule', fecha=t.fecha.isoformat()) }}">← Programación de picking</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('alm.picking_schedule', fecha=t.fecha.isoformat()) }}"><span aria-hidden="true">‹</span> Programación de picking</a></p>
 <div class="page-head"><div><h1>Picking OV {{ o.numero }}</h1><p class="sub">{{ b(t.estado) }} · {{ t.warehouse_code }} · programado {{ t.fecha|d }} · {{ o.customer.nombre }}</p></div>
 <div class="row">{% if can('picking.asignar') and t.estado != 'LISTO' %}<a class="btn sec" href="#asignar">{{ ic('users') }}Asignar o modificar</a>{% endif %}<a class="btn sec" href="{{ url_for('alm.picking_format', tid=t.id) }}">{{ ic('file') }}Imprimir formato</a></div></div>
 {% set solo_picking = true %}{% include "_nc_ov.html" %}

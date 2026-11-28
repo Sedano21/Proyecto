@@ -1,6 +1,10 @@
-{% extends "base.html" %}{% from "_m.html" import b %}{% from "_doc.html" import membrete %}{% from "_guia.html" import guia_doc %}
+{% extends "base.html" %}{% from "_m.html" import b, ic %}{% from "_doc.html" import membrete %}{% from "_guia.html" import guia_doc %}
 {% block content %}
-<p class="noprint"><a class="btn sec" href="javascript:window.print()">Imprimir / guardar PDF</a> {% if tipo not in ['paquete'] %}<a class="btn" href="{{ url_for('dist.folio', rid=r.id, tipo='paquete') }}">Folio completo (guía, factura y certificados)</a>{% endif %}{% if tipo != 'preguia' %} <a class="btn sec" href="{{ url_for('dist.folio', rid=r.id, tipo='preguia') }}">Pre-guía</a>{% endif %} <a href="{{ url_for('dist.route_detail', rid=r.id) }}">Volver a la ruta</a></p>
+{% set _volver = request.args.get('volver') if (request.args.get('volver') or '').startswith('/') else url_for('dist.route_detail', rid=r.id) %}
+<div class="acciones noprint"><a class="btn sec" href="{{ _volver }}">{{ ic("chevron", "izq") }} Volver</a>
+<a class="btn" href="javascript:window.print()">{{ ic('download') }} Imprimir / guardar PDF</a>
+{% if tipo not in ['paquete'] %}<a class="btn sec" href="{{ url_for('dist.folio', rid=r.id, tipo='paquete', volver=request.args.get('volver')) }}">Folio completo</a>{% endif %}
+{% if tipo != 'preguia' %}<a class="btn sec" href="{{ url_for('dist.folio', rid=r.id, tipo='preguia', volver=request.args.get('volver')) }}">Pre-guía</a>{% endif %}</div>
 {% for g in preguia %}{% set st = g.stop %}
 {{ guia_doc(g, r, 'preguia' if tipo == 'preguia' else 'guia', ruc, peso_de) }}
 {% if tipo in ['folio', 'paquete'] %}<div class="doc">{{ membrete() }}

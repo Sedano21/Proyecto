@@ -3736,3 +3736,21 @@ PARAMS += [
 ]
 PARAMS[:] = [(k, (dict(v, HA=15) if k == "humedad_maxima_por_tipo" and "HA" not in v else v), *r) for k, v, *r in PARAMS]
 PARAMS_AGREGAR.append(("humedad_maxima_por_tipo", {"HA": 15}, V76))
+
+# --- V77 (28-nov-2026): panel diario de Seguridad ---
+V77 = "Seguridad, Mi ruta y documentos (28-nov-2026)"
+ALERT_TYPES += [
+    ("CHECKLIST_CONTRASTE", "Seguridad encontró diferencias con el checklist del chofer", "Distribución", "Vehículos",
+     "ALTA", ["COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_LOGISTICA", "SEGURIDAD"], "DEFINIDO",
+     f"{V77}: segundo contraste del checklist vehicular",
+     "Seguridad marca un ítem distinto de lo que marcó el chofer o un punto no negociable en mal estado.", True),
+    ("SEGURIDAD_INCIDENTE", "Incidente de Seguridad en una unidad programada o un traslado", "Distribución", "Rutas",
+     "ALTA", ["COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "COORD_ALMACEN", "COORD_ALMACEN_MP", "JEFE_LOGISTICA",
+              "COORD_LOGISTICA"], "DEFINIDO", f"{V77}: Seguridad valida cantidad, estado, vehículo e incidente con foto",
+     "Seguridad registra una unidad o un traslado no conforme.", True),
+]
+# Seguridad recibe con anticipación las llegadas y las salidas que debe validar
+_V77_AVISO_SEG = ["COMPRA_RECEPCION_PROGRAMAR", "IMPORT_LLEGADA", "TRASLADO_LLEGADA", "DIST_PROGRAMACION"]
+ALERT_TYPES[:] = [(x[0], x[1], x[2], x[3], x[4], (list(x[5]) + ["SEGURIDAD"]) if x[0] in _V77_AVISO_SEG
+                   and "SEGURIDAD" not in x[5] else x[5], *x[6:]) for x in ALERT_TYPES]
+ALERTAS_ROLES_CAMBIO += [(c, [], ["SEGURIDAD"]) for c in _V77_AVISO_SEG]

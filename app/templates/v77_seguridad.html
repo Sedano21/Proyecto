@@ -1,0 +1,132 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Seguridad – hoy{% endblock %}
+{% macro resultado(c) %}<div class="sg-hist{{ ' mal' if not c.conforme }}">
+  <b>{{ 'Conforme' if c.conforme else 'No conforme' }}</b> · {{ c.hora }} · {{ c.user.nombre if c.user }}
+  {% if c.placa %}· placa {{ c.placa }}{% endif %}{% if c.motivo %}<br><span class="small">{{ c.motivo }}</span>{% endif %}
+  {% set fs = (c.detalle or {}).get('fotos') or ([c.foto] if c.foto else []) %}
+  {% if fs %}<span class="sg-fotos">{% for x in fs %}<a href="{{ url_for('main.evidence', name=x) }}" target="_blank">{{ ic('eye') }} foto {{ loop.index }}</a>{% endfor %}</span>{% endif %}
+</div>{% endmacro %}
+{% macro validar(tipo, id, lineas, placa='', chofer='', ancla='') %}
+<details class="sg-validar"{{ ' open' if request.args.get('abrir') == tipo ~ id }}><summary class="btn sg-btn">{{ ic('shield') }} Validar</summary>
+<form method="post" enctype="multipart/form-data" class="sg-form" data-confirm="¿Registrar la validación de Seguridad?">{{ csrf() }}
+  <input type="hidden" name="tipo" value="{{ tipo }}"><input type="hidden" name="id" value="{{ id }}"><input type="hidden" name="ancla" value="{{ ancla }}">
+  <h4>1. Cantidad <button type="button" class="sec small" data-sg-cuadra>Todo cuadra</button></h4>
+  {% for e in lineas %}<div class="sg-linea"><div><b>{{ e.producto }}</b> <span class="small muted">{{ e.descripcion or pd(e.producto) }}{{ ' · OV ' ~ e.ov if e.ov }}{{ ' · lote ' ~ e.lote if e.lote }}</span></div>
+    <label class="sg-q">Esperado <b>{{ e.esperado|n }}</b> · contado
+      <input type="number" step="any" min="0" inputmode="decimal" name="ct_{{ e.order_line_id }}" data-esperado="{{ e.esperado }}" required></label></div>
+  {% else %}<p class="small muted">Sin productos que contar.</p>{% endfor %}
+  <h4>2. Estado de la mercadería</h4>
+  <div class="sg-seg"><label><input type="radio" name="estado_ok" value="1" checked><span>{{ ic('check') }} Bien</span></label>
+    <label><input type="radio" name="estado_ok" value="0" data-mal><span>{{ ic('alert') }} Observado</span></label></div>
+  <input name="estado_obs" class="sg-obs" placeholder="¿Qué observa? (empaque roto, humedad, mal paletizado…)">
+  <h4>3. Vehículo</h4>
+  <div class="row"><div><label>Placa que ve</label><input name="placa" value="{{ placa }}" maxlength="12" autocapitalize="characters"></div>
+    <div class="grow"><label>Chofer</label><input name="chofer" value="{{ chofer }}"></div><div><label>Hora</label><input type="time" name="hora"></div></div>
+  <div class="sg-seg"><label><input type="radio" name="vehiculo_ok" value="1" checked><span>{{ ic('check') }} En orden</span></label>
+    <label><input type="radio" name="vehiculo_ok" value="0" data-mal><span>{{ ic('alert') }} Observado</span></label></div>
+  <input name="vehiculo_obs" class="sg-obs" placeholder="¿Qué observa en el vehículo?">
+  <h4>4. Incidente (si hubo)</h4>
+  <textarea name="incidente" rows="2" placeholder="Describa cualquier incidente. Si lo deja vacío, no hay incidente."></textarea>
+  <label class="sg-foto">{{ ic('eye') }} Fotos (hasta 6)<input type="file" name="fotos" accept="image/*" capture="environment" multiple></label>
+  <button class="sg-enviar">{{ ic('check') }} Registrar validación</button>
+</form></details>{% endmacro %}
+{% block content %}
+{% set pe = p.pendientes %}
+<div class="page-head"><div><h1>Seguridad – {{ p.hoy|d }}</h1>
+  <p class="sub">Todo lo que Seguridad valida hoy. Cada tarjeta tiene su botón «Validar»: cantidad, estado, vehículo e incidente con foto. Si algo no está conforme, se avisa al área.</p></div>
+  <form method="get" class="row"><div><label for="sg_f">Día</label><input type="date" id="sg_f" name="fecha" value="{{ p.hoy.isoformat() }}" onchange="this.form.submit()"></div></form></div>
+<nav class="sg-tabs" aria-label="Secciones">
+  <a href="#checklists" class="{{ 'pend' if pe.checklists }}"><b>{{ pe.checklists }}</b><span>Checklists por contrastar</span></a>
+  <a href="#unidades" class="{{ 'pend' if pe.rutas }}"><b>{{ pe.rutas }}</b><span>Unidades por validar</span></a>
+  <a href="#traslados" class="{{ 'pend' if pe.traslados }}"><b>{{ pe.traslados }}</b><span>Traslados por validar</span></a>
+  <a href="#llegadas" class="{{ 'pend' if pe.llegadas }}"><b>{{ pe.llegadas }}</b><span>Llegadas por validar</span></a>
+</nav>
+
+<section id="checklists" class="sg-sec"><h2>{{ ic('clipboard') }} Checklists vehiculares de hoy</h2>
+<p class="small muted">Segundo contraste: marque usted cada ítem sin mirar lo del chofer y luego compare. Lo que no coincida queda resaltado y se avisa a Distribución.</p>
+{% for c in p.checklists %}{% set filas = p.contraste(c) %}
+<div class="card sg-card"><div class="sg-top"><div><b class="sg-placa">{{ c.vehicle.placa if c.vehicle else '—' }}</b>
+  <span class="small">{{ momentos.get(c.momento, c.momento) }} · {{ c.driver.nombre if c.driver else '—' }} · {{ c.registrado_ts.strftime('%H:%M') }}{{ ' · ruta #' ~ c.route_id if c.route_id }}{{ ' · km ' ~ (c.km|n) if c.km is not none }}</span></div>
+  {{ b(c.estado, 'ok' if c.estado == 'VALIDADO' else ('ALTA' if c.estado == 'OBSERVADO' else 'info')) }}</div>
+  {% if c.nn_fallidos %}<p class="sg-alerta">{{ ic('alert') }} El chofer marcó en mal estado puntos no negociables.</p>{% endif %}
+  {% if c.observaciones %}<p class="small">Chofer: {{ c.observaciones }}</p>{% endif %}
+  {% if c.fotos %}<p class="sg-fotos">{% for k, x in c.fotos.items() if x %}<a href="{{ url_for('main.evidence', name=x) }}" target="_blank">{{ ic('eye') }} {{ k }}</a>{% endfor %}</p>{% endif %}
+  {% if c.estado == 'REGISTRADO' and puede(user, 'distribucion.checklist_validar') %}
+  <details class="sg-validar"><summary class="btn sg-btn">{{ ic('shield') }} Contrastar y validar</summary>
+  <form method="post" class="sg-form sg-contraste" data-confirm="¿Registrar el contraste de Seguridad?">{{ csrf() }}
+    <input type="hidden" name="accion" value="contrastar"><input type="hidden" name="cid" value="{{ c.id }}"><input type="hidden" name="ancla" value="checklists">
+    <p class="small"><button type="button" class="sec small" data-sg-ver>Mostrar lo que marcó el chofer</button>
+      <button type="button" class="sec small" data-sg-igual>Marcar todo igual al chofer</button></p>
+    <div class="sg-items">{% for it in filas %}<div class="sg-item" data-chofer="{{ it.chofer }}">
+      <span class="sg-nom">{{ it.nombre }}{% if it.nn %} <i class="b ALTA">NN</i>{% endif %}<small class="sg-ch">Chofer: <b>{{ {'B':'Bien','M':'Mal','NA':'No aplica'}.get(it.chofer, '—') }}</b></small></span>
+      <span class="sg-bmn">{% for v, t in [('B','Bien'),('M','Mal'),('NA','N/A')] %}<label><input type="radio" name="s_{{ it.codigo }}" value="{{ v }}" required><span>{{ t }}</span></label>{% endfor %}</span>
+    </div>{% endfor %}</div>
+    <p class="sg-dif-res small" hidden></p>
+    <div class="row"><div><label>Kilometraje que ve en el tablero</label><input type="number" step="any" min="0" name="km" required inputmode="decimal"></div>
+      <div class="grow"><label>Nota de Seguridad</label><input name="nota" placeholder="Opcional si todo coincide"></div></div>
+    <button class="sg-enviar">{{ ic('check') }} Registrar contraste</button>
+  </form></details>
+  {% elif c.items_seguridad %}{% set dif = c.items_seguridad.get('diferencias', []) %}
+  <p class="small">Contrastado por {{ c.items_seguridad.get('user') }}{{ ' · km ' ~ (c.km_seguridad|n) if c.km_seguridad is not none }}:
+    {% if dif %}<b class="txt-alerta">{{ dif|length }} diferencia(s)</b>{% else %}coincide con el chofer{% endif %}.</p>
+    {% if dif %}<ul class="sg-difs">{% for it in filas if it.difiere %}<li>{{ it.nombre }}: chofer <b>{{ it.chofer }}</b>, Seguridad <b>{{ it.seguridad }}</b></li>{% endfor %}</ul>{% endif %}
+  {% elif c.nota_seguridad %}<p class="small">Seguridad: {{ c.nota_seguridad }}</p>{% endif %}
+</div>
+{% else %}{{ empty('Aún no hay checklists vehiculares registrados hoy.', 'clipboard') }}{% endfor %}
+</section>
+
+<section id="unidades" class="sg-sec"><h2>{{ ic('truck') }} Unidades programadas por Distribución</h2>
+{% for x in p.rutas %}{% set r = x.r %}
+<div class="card sg-card"><div class="sg-top"><div><b class="sg-placa">{{ r.vehicle.placa if r.vehicle else 'Sin vehículo' }}</b>
+  <span class="small">Ruta #{{ r.id }} · {{ r.driver.nombre if r.driver else 'sin chofer' }}{{ ' · aux. ' ~ r.auxiliar.nombre if r.auxiliar }} · {{ r.stops|length }} cliente(s){{ ' · guía ' ~ r.guia_numero if r.guia_numero }}</span></div>
+  {{ b(r.estado) }}</div>
+  {% for c in x.checks %}{{ resultado(c) }}{% endfor %}
+  {% if x.validable and puede(user, 'distribucion.seguridad') %}{{ validar('RUTA', r.id, x.lineas, r.vehicle.placa if r.vehicle else '', r.driver.nombre if r.driver else '', 'unidades') }}
+  {% elif not x.validable %}<p class="small muted">Se valida cuando Distribución confirme la ruta.</p>{% endif %}
+</div>
+{% else %}{{ empty('No hay unidades programadas para este día.', 'truck') }}{% endfor %}
+</section>
+
+<section id="traslados" class="sg-sec"><h2>{{ ic('route') }} Traslados entre almacenes</h2>
+<p class="small muted">Autorizados o en tránsito, y los que salen, llegan o se reciben este día.</p>
+{% for x in p.traslados %}{% set t = x.t %}
+<div class="card sg-card"><div class="sg-top"><div><b>Traslado #{{ t.id }}</b>
+  <span class="small">{{ x.origen }} → {{ t.destino_code }} · {{ x.lineas[0].producto }} {{ pd(x.lineas[0].producto) }} · lote {{ x.lineas[0].lote }} · {{ t.cantidad|n }}{{ ' · llega ' ~ t.llegada_estimada.strftime('%d/%m %H:%M') if t.llegada_estimada }}</span></div>
+  {{ b(t.estado) }}</div>
+  {% for c in x.checks %}{{ resultado(c) }}{% endfor %}
+  {% if x.validable and puede(user, 'distribucion.seguridad') %}{{ validar('TRASLADO', t.id, x.lineas, '', '', 'traslados') }}{% endif %}
+</div>
+{% else %}{{ empty('No hay traslados para revisar.', 'route') }}{% endfor %}
+</section>
+
+<section id="llegadas" class="sg-sec"><h2>{{ ic('bag') }} Llegadas de compras e importaciones</h2>
+<p class="small muted">Previstas hasta 3 días adelante y las atrasadas. Seguridad recibe la alerta cuando Compras o Importaciones programan la llegada. <a href="{{ url_for('dist.arrivals') }}">Ver más días</a></p>
+{% for a in p.llegadas %}
+<div class="card sg-card"><div class="sg-top"><div><b>{{ a.doc }}</b>
+  <span class="small">{{ tipos[a.tipo] }} · {{ a.product_code }} {{ pd(a.product_code) }} · {{ a.cantidad|n }} · proveedor {{ a.proveedor or '—' }}{{ ' · almacén ' ~ a.almacen if a.almacen }}</span></div>
+  <span>{{ b('ATRASADA' if a.atrasada else 'PREVISTA', 'ALTA' if a.atrasada else 'info') }} {{ a.fecha|d }}</span></div>
+  {% for c in a.checks %}{{ resultado(c) }}{% endfor %}
+  {% if puede(user, 'seguridad.llegadas') %}{{ validar(a.tipo, a.id, a.lineas, '', '', 'llegadas') }}{% endif %}
+</div>
+{% else %}{{ empty('No hay llegadas previstas.', 'bag') }}{% endfor %}
+</section>
+<script>
+(function(){
+  document.querySelectorAll('[data-sg-cuadra]').forEach(function(bt){bt.addEventListener('click',function(){
+    bt.closest('form').querySelectorAll('input[data-esperado]').forEach(function(i){i.value=i.dataset.esperado;});});});
+  document.querySelectorAll('.sg-form').forEach(function(f){
+    function obs(){f.querySelectorAll('.sg-seg').forEach(function(sg){var o=sg.nextElementSibling,m=sg.querySelector('input[data-mal]');
+      if(o&&o.classList.contains('sg-obs')){o.hidden=!m.checked;o.required=m.checked;}});}
+    f.addEventListener('change',obs);obs();});
+  document.querySelectorAll('.sg-contraste').forEach(function(f){
+    function comparar(){var n=0;f.querySelectorAll('.sg-item').forEach(function(it){var s=it.querySelector('input:checked');
+      var d=s&&it.dataset.chofer&&s.value!==it.dataset.chofer;it.classList.toggle('difiere',!!d);if(d)n++;});
+      var r=f.querySelector('.sg-dif-res');r.hidden=!n;r.textContent=n?n+' ítem(s) no coinciden con el chofer: el checklist quedará OBSERVADO y se avisará a Distribución.':'';}
+    f.addEventListener('change',comparar);
+    f.querySelector('[data-sg-ver]').addEventListener('click',function(){f.classList.toggle('ver-chofer');});
+    f.querySelector('[data-sg-igual]').addEventListener('click',function(){f.querySelectorAll('.sg-item').forEach(function(it){
+      var i=it.querySelector('input[value="'+it.dataset.chofer+'"]');if(i)i.checked=true;});comparar();});
+  });
+})();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import prod_picker_proy, b, csrf, ic, prod_picker %}
-{% block content %}<p class="small"><a href="{{ url_for('com.opportunities') }}">← Oportunidades</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('com.opportunities') }}"><span aria-hidden="true">‹</span> Oportunidades</a></p>
 <h1>{{ o.titulo }}</h1>
 <p class="sub">{% if o.customer.es_prospecto %}<span class="b MEDIA">PROSPECTO</span> {% endif %}<a href="{{ url_for('com.customer_card', cid=o.customer_id) }}">{{ o.customer.nombre }}</a> · {{ b(o.estado) }} · {{ 'Cliente nuevo' if o.tipo == 'NUEVO' else 'Venta adicional' }} · ejecutivo comercial {{ o.vendedor.nombre if o.vendedor else '-' }}{% if o.motivo_cierre %} · {{ o.motivo_cierre }}{% endif %}</p>
 <div class="grid g2">

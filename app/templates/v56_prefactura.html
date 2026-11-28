@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, ic %}
-{% block content %}<p><a href="{{ url_for('fac.prefacturas') }}">← Facturación</a></p>
+{% block content %}<p><a class="btn sec small btn-volver" href="{{ url_for('fac.prefacturas') }}"><span aria-hidden="true">‹</span> Facturación</a></p>
 <div class="page-head"><div><h1>Pre-factura #{{ p.id }}{% if p.origen == 'SUNAT' %} · factura SUNAT {{ p.serie }}-{{ p.numero }}{% endif %}</h1>
 <p class="sub">{{ p.cliente }}{% if p.ruc %} ({{ p.ruc }}){% endif %} · guía {{ p.guia or '—' }} · OV {% if p.order_id %}<a href="{{ url_for('com.order_detail', oid=p.order_id) }}#expediente">{{ p.ov_numero }}</a>{% else %}{{ p.ov_numero or '—' }}{% endif %} · {{ b(p.estado) }} {{ estados.get(p.estado, '') }}</p></div></div>
 {% if (p.sap or {}).get('estado') == 'OK' %}<div class="note ok">Factura creada en SAP: {{ p.sap.folio or p.sap.docnum }} ({{ p.sap.ts|replace('T', ' ') }}).</div>

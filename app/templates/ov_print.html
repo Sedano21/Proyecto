@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_doc.html" import pie %}
 {% block content %}
-<p class="noprint"><a class="btn sec" href="javascript:window.print()">Imprimir / PDF</a> <a href="{{ url_for('com.order_detail', oid=o.id) }}">Volver a la OV</a></p>
+<p class="noprint"><a class="btn sec" href="javascript:window.print()">Imprimir / PDF</a> <a class="btn sec small btn-volver" href="{{ url_for('com.order_detail', oid=o.id) }}"><span aria-hidden="true">‹</span> Volver a la OV</a></p>
 <div class="doc">
 <div class="ov-head"><div><img class="cp" src="{{ url_for('static', filename='img/logo_corporacion_productiva.png') }}" alt="Corporación Productiva SAC">
 <div class="marcas"><img src="{{ url_for('static', filename='img/logo_cantaclaro.png') }}" alt="Cantaclaro"><img src="{{ url_for('static', filename='img/logo_cosecha_andina.png') }}" alt="Cosecha Andina"></div></div>

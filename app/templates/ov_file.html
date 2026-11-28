@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_m.html" import b, ic %}
 {% block content %}
-<p class="noprint"><a href="{{ url_for('com.order_detail', oid=o.id) }}#expediente">← OV {{ o.numero }}</a> · <a class="btn sec" href="javascript:window.print()">{{ ic('download') }}Imprimir / guardar PDF</a></p>
+<p class="noprint"><a class="btn sec small btn-volver" href="{{ url_for('com.order_detail', oid=o.id) }}#expediente"><span aria-hidden="true">‹</span> OV {{ o.numero }}</a> · <a class="btn sec" href="javascript:window.print()">{{ ic('download') }}Imprimir / guardar PDF</a></p>
 <h1 class="noprint">Expediente de la OV {{ o.numero }}</h1>
 <p class="sub noprint">{{ o.customer.nombre }} · {{ b(o.estado) }} · consolidado de la OV, certificados, guía de remisión y factura.</p>
 <div class="card noprint"><table class="small"><tr><th>Documento</th><th>Número</th><th>Estado</th></tr>

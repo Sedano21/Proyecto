@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"{% if request.args.get("embebido") == "1" or request.args.get("imprimir") == "1" %} class="bare{{ " emb" if request.args.get("embebido") == "1" }}"{% endif %}>
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icono_192.png') }}">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">{% if user %}<meta name="csrf" content="{{ csrf_token() }}">{% endif %}
@@ -141,6 +141,7 @@
       {{ nl(url_for('cal.references'), 'award', 'Referencias de certificados') }}
       {{ nl(url_for('mant.home', tab='unidades'), 'truck', 'Fumigación de unidades') }}{% endif %}
       {% if can('distribucion.seguridad') and not can('calidad.ver') %}{{ nl(url_for('cal.new_record', formato='VEHICULO_SEGURIDAD'), 'shield', 'Control de vehículos') }}{% endif %}
+      {% if can('distribucion.seguridad') or can('seguridad.llegadas') %}{{ nl(url_for('dist.security_today'), 'shield', 'Seguridad: validaciones de hoy') }}{% endif %}
       {% if ve('seguridad.llegadas') %}{{ nl(url_for('dist.arrivals'), 'truck', 'Llegadas de compras e importaciones') }}{% endif %}
     </div>{% endif %}
     {% if ve('compras.ver') or ve('importaciones.ver') %}<div class="grp" data-grupo="Abastecimiento"><h4><span class="lbl">Abastecimiento</span></h4>
@@ -320,7 +321,7 @@ d.addEventListener('change',function(e){if(e.target.matches('[data-dest]'))f();}
       f.parentNode.insertBefore(d, f); d.appendChild(f); });
   }
   document.querySelectorAll('.content .tbl > table, .content table.list').forEach(function(t){
-    if (!t.classList.contains('nostack') && !t.querySelector('th[colspan], td[rowspan]')) t.classList.add('stack'); });
+    if (!t.classList.contains('nostack') && !t.closest('.doc') && !t.querySelector('th[colspan], td[rowspan]')) t.classList.add('stack'); });
   document.querySelectorAll('.content table.stack').forEach(function(t){
     var hs = [].map.call(t.querySelectorAll('thead th, tr:first-child > th'), function(h){ return h.textContent.trim(); });
     t.querySelectorAll('tr').forEach(function(tr){ [].forEach.call(tr.children, function(td, i){ if (td.tagName === 'TD' && hs[i]) td.setAttribute('data-label', hs[i]); }); }); });
@@ -337,7 +338,7 @@ d.addEventListener('change',function(e){if(e.target.matches('[data-dest]'))f();}
 })();
 </script>
 <script src="{{ url_for('static', filename='app.js') }}?v=1.0.1"></script>
-<script src="{{ url_for('static', filename='v76.js') }}?v=1.0"></script>
+<script src="{{ url_for('static', filename='v76.js') }}?v=1.2"></script>
 <script src="{{ url_for('static', filename='ux.js') }}?v=1.1.0.36"></script>
 <script src="{{ url_for('static', filename='v14.js') }}?v=1.1"></script>
 <script src="{{ url_for('static', filename='v18.js') }}?v=1.0"></script>

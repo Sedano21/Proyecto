@@ -84,11 +84,11 @@
       });
       caja.appendChild(b);
     });
-    var rc = inp.getBoundingClientRect();
-    caja.style.left = (rc.left + window.scrollX) + 'px';
-    caja.style.top = (rc.bottom + window.scrollY + 2) + 'px';
-    caja.style.minWidth = Math.max(rc.width, 220) + 'px';
-    document.body.appendChild(caja); actual = inp;
+    // V77: dentro de un diálogo (capa superior) la lista va dentro del diálogo; si no, quedaría detrás
+    var host = inp.closest('dialog') || document.body;
+    caja.style.position = 'fixed';
+    host.appendChild(caja); actual = inp;
+    ubicar();
   }
   document.addEventListener('input', function (e) {
     var el = e.target;
@@ -110,7 +110,17 @@
     if (e.key === 'ArrowDown' && b.nextElementSibling) { e.preventDefault(); b.nextElementSibling.focus(); }
     if (e.key === 'ArrowUp') { e.preventDefault(); (b.previousElementSibling || actual).focus(); }
   });
-  window.addEventListener('scroll', function () { if (caja && actual) { var rc = actual.getBoundingClientRect(); caja.style.top = (rc.bottom + window.scrollY + 2) + 'px'; } }, { passive: true });
+  function ubicar() {
+    if (!caja || !actual) return;
+    var rc = actual.getBoundingClientRect(), alto = Math.min(360, window.innerHeight * 0.55);
+    var abajo = window.innerHeight - rc.bottom, arriba = rc.top;
+    caja.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - Math.max(rc.width, 220) - 8)) + 'px';
+    caja.style.minWidth = Math.min(Math.max(rc.width, 220), window.innerWidth - 16) + 'px';
+    if (abajo < 180 && arriba > abajo) { caja.style.top = ''; caja.style.bottom = (window.innerHeight - rc.top + 2) + 'px'; caja.style.maxHeight = Math.min(alto, arriba - 12) + 'px'; }
+    else { caja.style.bottom = ''; caja.style.top = (rc.bottom + 2) + 'px'; caja.style.maxHeight = Math.min(alto, abajo - 12) + 'px'; }
+  }
+  window.addEventListener('scroll', ubicar, { passive: true, capture: true });
+  window.addEventListener('resize', ubicar);
 
   /* 3. hora digitable: normaliza 730 / 0730 / 7.30 / 7h30 → 07:30 antes de validar */
   function normHora(v) {
@@ -165,3 +175,26 @@ document.addEventListener('change', function (e) {
     .then(function (j) { if (j && j.insumos && j.insumos.length && !ins.value) ins.value = j.insumos[0].code + ' · ' + j.insumos[0].descripcion; })
     .catch(function () {});
 });
+/* V77: documentos en el celular como hoja A4 achicada al ancho (como un PDF), ampliable con dos dedos */
+(function () {
+  function ajustar() {
+    var docs = [].slice.call(document.querySelectorAll('.content .doc'));
+    docs.forEach(function (d) {
+      if (window.innerWidth > 860) { d.style.zoom = ''; return; }
+      var caja = d.parentElement, vw = document.documentElement.clientWidth, cs = caja ? getComputedStyle(caja) : null,
+          ancho = (caja ? caja.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : vw) - 2;
+      ancho = Math.min(ancho, vw - d.getBoundingClientRect().left - 12);
+      d.style.zoom = '';
+      var w = d.offsetWidth;
+      if (w > ancho && ancho > 0) d.style.zoom = String(Math.max(0.3, ancho / w));
+    });
+    if (docs.length && window.innerWidth <= 860 && !document.querySelector('.hoja-aviso')) {
+      var a = document.createElement('div'); a.className = 'hoja-aviso noprint';
+      a.textContent = 'Vista de hoja: el documento se ve igual que el PDF. Separe dos dedos sobre la hoja para ampliarla.';
+      docs[0].parentNode.insertBefore(a, docs[0]);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ajustar); else ajustar();
+  window.addEventListener('resize', ajustar);
+  window.addEventListener('load', ajustar);
+})();

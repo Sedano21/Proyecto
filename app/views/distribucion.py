@@ -307,6 +307,43 @@ def folio(rid):
                            ruc=param("empresa_ruc", ""), tipo=request.args.get("tipo", "folio"), peso_de=peso_de)
 
 
+@bp.route("/seguridad/hoy", methods=["GET", "POST"])
+@perm_required("distribucion.seguridad", "seguridad.llegadas", "distribucion.checklist_validar")
+def security_today():
+    """V77: panel del día de Seguridad: checklists vehiculares para contrastar, unidades programadas para hoy,
+    traslados y llegadas de compras e importaciones, cada uno con su botón «Validar»."""
+    from ..models import VehicleChecklist
+    from ..services import seguridad_v77 as sv
+    back = url_for("dist.security_today", _anchor=request.form.get("ancla", "")) if request.method == "POST" else ""
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "contrastar":
+            c = db().get(VehicleChecklist, int(f.get("cid") or 0)) or abort(404)
+            valores = {k[2:]: x for k, x in f.items() if k.startswith("s_")}
+            return act(lambda: sv.contrastar(g.user, c, valores, f.get("km"), f.get("nota", "")),
+                       lambda c: "Checklist contrastado: coincide con el chofer." if c.estado == "VALIDADO"
+                       else "Checklist observado: se avisó a Distribución.", back)
+        tipo = f.get("tipo", "")
+
+        def _validar():
+            up = current_app.config["UPLOAD_DIR"]
+            fotos = [dsvc.save_upload(x, up, f"seg_{tipo}_{f.get('id')}") for x in request.files.getlist("fotos")][:6]
+            contados = {int(k[3:]): f_float(k) for k in f if k.startswith("ct_")}
+            return sv.validar(g.user, tipo, f.get("id"), contados, f.get("estado_ok", "1") == "1", f.get("estado_obs", ""),
+                              f.get("vehiculo_ok", "1") == "1", f.get("vehiculo_obs", ""), f.get("placa", ""),
+                              f.get("chofer", ""), f.get("incidente", ""), fotos, f.get("hora", ""))
+        return act(_validar, lambda c: "Validación conforme registrada." if c.conforme
+                   else "Validación no conforme registrada y notificada.", back)
+    dia = f_date("fecha") if request.args.get("fecha") else None
+    return render_template("v77_seguridad.html", p=sv.panel(dia), tipos=sv.TIPOS, puede=sv.has_perm,
+                           momentos={**vc_momentos()})
+
+
+def vc_momentos():
+    from ..services import vehicle_checklist as vc
+    return {**vc.MOMENTOS_DIA, "SALIDA": "Salida de ruta", "RETORNO": "Retorno de ruta"}
+
+
 @bp.route("/seguridad/llegadas", methods=["GET", "POST"])
 @perm_required("seguridad.llegadas")
 def arrivals():
@@ -545,8 +582,19 @@ def my_route():
     rutas = rc.rutas_de(g.user)
     from ..services.ov_sap import guias_de
     from ..services import carga_v70
-    return render_template("v73_mi_ruta.html", rutas=rutas, rc=rc, carga_v70=carga_v70, guias=guias_de([st.order for r in rutas for st in r.stops]),
-                           certs_ov=rc.certificados_de(rutas), tipos_gasto=rc.TIPOS_GASTO)
+    # V77: pantalla rediseñada para el chofer y el auxiliar (un paso a la vez, guía desplegable)
+    return render_template("v77_mi_ruta.html", vistas=[rc.vista_ruta(r, g.user) for r in rutas], pasos=rc.PASOS,
+                           carga_v70=carga_v70, tipos_gasto=rc.TIPOS_GASTO, practica=False,
+                           guias=guias_de([st.order for r in rutas for st in r.stops]), certs_ov=rc.certificados_de(rutas))
+
+
+@bp.route("/mi-ruta/practica")
+@perm_required("distribucion.conformidad", "distribucion.visto_bueno_salida", "distribucion.carga", "distribucion.programar")
+def my_route_practice():
+    """V77: ruta de práctica para capacitar a choferes y auxiliares: ficticia, no guarda nada ni avisa a nadie."""
+    from ..services import ruta_chofer_v73 as rc
+    return render_template("v77_mi_ruta.html", vistas=[rc.vista_practica()], pasos=rc.PASOS, tipos_gasto=rc.TIPOS_GASTO,
+                           practica=True)
 
 
 @bp.route("/demoras-clientes")

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic %}
-{% block content %}<p class="small"><a href="{{ url_for('buy.purchases') }}">← Compras nacionales</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('buy.purchases') }}"><span aria-hidden="true">‹</span> Compras nacionales</a></p>
 <div class="page-head"><div><h1>Compra #{{ r.id }}</h1><p class="sub">{{ b(r.estado) }} · {{ r.product_code }} {{ r.product.descripcion }} · {{ r.cantidad|n }} · necesidad {{ r.fecha_necesidad|d }}</p></div></div>
 {% set pasos = [('PENDIENTE_LOGISTICA','Autorización de la presolicitud'),('SOLICITADA','Compras cotiza'),('EN_COTIZACION','Cotizaciones'),('PENDIENTE_APROBACION','Aprobación de GO'),('ORDEN_GENERADA','Orden de compra'),('RECIBIDA','Recepción')] %}
 {% set orden_est = ['BORRADOR','PENDIENTE_LOGISTICA','SOLICITADA','EN_COTIZACION','MUESTRA_EN_CALIDAD','PENDIENTE_APROBACION','ORDEN_GENERADA','RECIBIDA'] %}

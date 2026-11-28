@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf %}
-{% block content %}<p class="small"><a href="{{ url_for('dist.fleet_tracking') }}">← Seguimiento de flota</a></p>
+{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('dist.fleet_tracking') }}"><span aria-hidden="true">‹</span> Seguimiento de flota</a></p>
 <h1>Vehículo {{ v.placa }} <span class="muted small">{{ v.descripcion }} · {{ 'propio' if v.propio else 'externo' }} · {{ v.capacidad_kg|n }} kg</span></h1>
 <div class="kpis"><div class="kpi"><b>{{ v.km_actual|n if v.km_actual is not none else '—' }}</b><span>Km actual</span></div>
 <div class="kpi"><b>{{ st.rendimiento or '—' }}</b><span>Rendimiento (km/galón)</span><small>última carga</small></div>

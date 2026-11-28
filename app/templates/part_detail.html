@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic %}
 {% block content %}{% set ind = r.indicadores or {} %}
-<p class="small"><a href="{{ url_for('prod.reports') }}">← Partes de producción</a></p>
+<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('prod.reports') }}"><span aria-hidden="true">‹</span> Partes de producción</a></p>
 <div class="card-head"><h1 style="flex:1">Parte {{ r.linea }} · {{ r.product_code }}</h1>
 {% if ve('produccion.liquidacion_proceso') %}<a class="btn sec" href="{{ url_for('prod.process_liqs', sku=r.product_code, lote=r.lote or r.lote_pt or '') }}">{{ ic('clipboard') }} Liquidación de proceso</a>{% endif %}
 {% if can('produccion.liquidar') and r.estado not in no_editables and r.estado != 'BLOQUEADO' %}<button class="ibtn" data-open="dlg-editar" aria-label="Editar fecha y cantidad">{{ ic('edit') }} Editar</button>{% endif %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, ic %}
-{% block content %}<p class="small noprint"><a href="{{ url_for('rep.show', nombre='comercial', desde=d.desde.isoformat(), hasta=d.hasta.isoformat()) }}">← Informe Comercial</a></p>
+{% block content %}<p class="small noprint"><a class="btn sec small btn-volver" href="{{ url_for('rep.show', nombre='comercial', desde=d.desde.isoformat(), hasta=d.hasta.isoformat()) }}"><span aria-hidden="true">‹</span> Informe Comercial</a></p>
 <div class="page-head"><h1>Comportamiento de {{ cliente.nombre }}</h1><div class="row noprint">{% set qs = request.args.to_dict() %}
 <a class="btn" href="{{ request.path }}?{{ qs|urlencode }}{{ '&' if qs }}formato=pdf">{{ ic('download') }}Descargar PDF</a>
 <a class="btn sec" href="{{ request.path }}?{{ qs|urlencode }}{{ '&' if qs }}formato=xlsx">{{ ic('download') }}Excel</a></div></div>

@@ -250,3 +250,82 @@ def certificados_de(routes):
     for c in db().execute(select(Certificate).where(Certificate.order_id.in_(ids), Certificate.estado == "APROBADO")).scalars():
         out[c.order_id].append(c)
     return dict(out)
+
+
+# ------------------------------------------------------------------ V77: vista para el chofer y el auxiliar
+PASOS = [("CARGA", "Cargar"), ("SALIDA", "Salir"), ("ENTREGA", "Entregar"), ("FIN", "Terminar")]
+
+
+def _siguiente(s):
+    h = s.hitos or {}
+    if s.estado == "EN_CAMINO":
+        return "llegada"
+    if s.estado == "LLEGADA" and not h.get("atencion"):
+        return "atencion"
+    if s.estado in ("EN_CAMINO", "LLEGADA"):
+        return "conformidad"
+    if not h.get("salida"):
+        return "salida"
+    return None
+
+
+def vista_ruta(r, user):
+    """Todo lo que la pantalla «Mi ruta» muestra, ya ordenado por paso. La plantilla no calcula nada."""
+    peso, cap, excede = exceso_peso(r)
+    chk = (r.aviso_carga or {}).get("checklists") or {}
+    guias = []
+    for st in sorted(r.stops, key=lambda x: x.orden or 0):
+        g = checklist_guia(r, st.order.id) or {"items": []}
+        hecho = chk.get(str(st.order.id))
+        guias.append({"oid": st.order.id, "numero": st.order.numero, "cliente": st.order.customer.nombre,
+                      "items": g["items"], "hecho": hecho})
+    paradas = []
+    for s in sorted(r.stops, key=lambda x: x.orden or 0):
+        h = s.hitos or {}
+        paradas.append({"id": s.id, "orden": s.orden, "cliente": s.order.customer.nombre, "ov": s.order.numero,
+                        "direccion": " · ".join(x for x in (s.order.direccion, s.order.distrito) if x),
+                        "cita": s.order.hora_cita or "", "kg": s.peso_kg, "estado": s.estado, "stop": s,
+                        "llegada": s.llegada_ts.strftime("%H:%M") if s.llegada_ts else "",
+                        "atencion": (h.get("atencion") or {}).get("ts", "")[11:16],
+                        "entrega": s.entrega_ts.strftime("%H:%M") if s.entrega_ts else "",
+                        "salida": (h.get("salida") or {}).get("ts", "")[11:16],
+                        "correos": h.get("correos_cita") or [], "impedimentos": h.get("impedimentos") or [],
+                        "siguiente": _siguiente(s) if r.estado == "EN_RUTA" else None})
+    validadas = sum(1 for x in guias if x["hecho"])
+    if r.estado in ("PROPUESTA", "CONFIRMADA"):
+        paso = "CARGA" if validadas < len(guias) else "SALIDA"
+    elif r.estado == "EN_RUTA" and any(p["siguiente"] for p in paradas):
+        paso = "ENTREGA"
+    else:
+        paso = "FIN"
+    actual = next((p for p in paradas if p["siguiente"]), None)
+    return {"r": r, "id": r.id, "fecha": r.fecha, "estado": r.estado, "paso": paso, "validadas": validadas,
+            "placa": r.vehicle.placa if r.vehicle else (r.transportista or {}).get("placa", ""),
+            "chofer": r.driver.nombre if r.driver else (r.transportista or {}).get("nombre", "—"),
+            "auxiliares": r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []),
+            "peso": peso or 0, "cap": cap, "excede": excede, "pct": min(100, round(100 * (peso or 0) / cap)) if cap else None,
+            "guias": guias, "paradas": paradas, "actual": actual["id"] if actual else None, "gastos": r.gastos or [],
+            "es_chofer": bool(r.driver and r.driver.user_id == user.id), "practica": False}
+
+
+def vista_practica():
+    """V77: ruta de práctica para capacitar a choferes y auxiliares. Todo es ficticio y no se guarda nada."""
+    hoy = date.today()
+    items = [{"order_line_id": 1, "codigo": "PT-DEMO-1", "descripcion": "FRIJOL CANARIO * 500 G - MARCA DEMO", "cantidad": 120,
+              "lotes": [{"lote": "L-DEMO-01", "fp": hoy - timedelta(days=20), "fv": hoy + timedelta(days=340), "cantidad": 120}]},
+             {"order_line_id": 2, "codigo": "PT-DEMO-2", "descripcion": "LENTEJA BEBE * 1 KG - MARCA DEMO", "cantidad": 60,
+              "lotes": [{"lote": "L-DEMO-07", "fp": hoy - timedelta(days=12), "fv": hoy + timedelta(days=350), "cantidad": 60}]}]
+    items2 = [{"order_line_id": 3, "codigo": "PT-DEMO-3", "descripcion": "ARVEJA VERDE PARTIDA * 500 G - MARCA DEMO",
+               "cantidad": 80, "lotes": [{"lote": "L-DEMO-11", "fp": hoy - timedelta(days=5), "fv": hoy + timedelta(days=360),
+                                          "cantidad": 80}]}]
+    guias = [{"oid": 1, "numero": "PRACTICA-01", "cliente": "CLIENTE DE PRÁCTICA UNO", "items": items, "hecho": None},
+             {"oid": 2, "numero": "PRACTICA-02", "cliente": "CLIENTE DE PRÁCTICA DOS", "items": items2, "hecho": None}]
+    paradas = [{"id": 1, "orden": 1, "cliente": "CLIENTE DE PRÁCTICA UNO", "ov": "PRACTICA-01", "direccion": "AV. EJEMPLO 123 · DISTRITO DEMO",
+                "cita": "08:00-12:00", "kg": 120, "estado": "EN_CAMINO", "stop": None, "llegada": "", "atencion": "",
+                "entrega": "", "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada"},
+               {"id": 2, "orden": 2, "cliente": "CLIENTE DE PRÁCTICA DOS", "ov": "PRACTICA-02", "direccion": "JR. MUESTRA 456 · DISTRITO DEMO",
+                "cita": "", "kg": 40, "estado": "EN_CAMINO", "stop": None, "llegada": "", "atencion": "", "entrega": "",
+                "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada"}]
+    return {"r": None, "id": 0, "fecha": hoy, "estado": "CONFIRMADA", "paso": "CARGA", "validadas": 0, "placa": "DEMO-000",
+            "chofer": "Chofer de práctica", "auxiliares": [], "peso": 160, "cap": 1000, "excede": False, "pct": 16,
+            "guias": guias, "paradas": paradas, "actual": 1, "gastos": [], "es_chofer": True, "practica": True}
