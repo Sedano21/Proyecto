@@ -198,13 +198,16 @@ def attendance():
         obs = {k[4:]: v for k, v in f.items() if k.startswith("obs_")}
         lineas = {k[6:]: v for k, v in f.items() if k.startswith("linea_")}
         return act(lambda: asvc.register_day(g.user, fecha, marcas, obs, lineas), lambda n: f"Asistencia registrada ({n}).", back)
-    if asvc.limpiar_no_colaboradores(g.user):  # V76: DM, VACACIONES, ASISTENCIA, TOTAL… no son colaboradores
+    cambios = asvc.limpiar_no_colaboradores(g.user)  # V76: DM, VACACIONES, ASISTENCIA, TOTAL… no son colaboradores
+    cambios += asvc.sincronizar_usuarios(g.user)  # V78: técnicos y personal de limpieza con usuario, en su área
+    if cambios:
         db().commit()
     from ..catalogs import PRODUCTION_LINES
     # V17: Almacén y Logística ven solo su propio personal (no el de Producción); Jefatura de Operaciones, todo
     visibles = asvc.visible_areas(g.user)
     area = asvc.area_of(g.user) or ("todas las áreas" if visibles is None else ", ".join(sorted(visibles)) or "su área")
-    return render_template("attendance.html", fecha=fecha, workers=asvc.workers_of(g.user, ver=True),
+    workers = asvc.workers_of(g.user, ver=True)
+    return render_template("attendance.html", fecha=fecha, workers=workers, usuarios=asvc.usuarios_de(workers),
                            dia=asvc.day(fecha), estados=asvc.states(), puede=asvc.can_register(g.user), area=area,
                            resumen=asvc.summary(fecha - timedelta(days=29), fecha, areas=visibles), lineas=PRODUCTION_LINES,
                            puestos=asvc.positions(g.user), alta=asvc.alta_config(asvc.area_of(g.user)),

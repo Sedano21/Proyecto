@@ -3754,3 +3754,12 @@ _V79_AVISO_SEG = ["COMPRA_RECEPCION_PROGRAMAR", "IMPORT_LLEGADA", "TRASLADO_LLEG
 ALERT_TYPES[:] = [(x[0], x[1], x[2], x[3], x[4], (list(x[5]) + ["SEGURIDAD"]) if x[0] in _V79_AVISO_SEG
                    and "SEGURIDAD" not in x[5] else x[5], *x[6:]) for x in ALERT_TYPES]
 ALERTAS_ROLES_CAMBIO += [(c, [], ["SEGURIDAD"]) for c in _V79_AVISO_SEG]
+# V78 (27-nov-2026): en Asistencia, cada jefatura ve también a su personal que tiene usuario en el sistema (p. ej. el Jefe de
+# Mantenimiento: técnicos de mantenimiento y personal de limpieza), sin tener que darlo de alta a mano como colaborador
+V78 = "Mensaje del usuario del 27-nov-2026 (V78)"
+PARAMS += [
+    ("asistencia_roles_por_area", {"Mantenimiento": ["TECNICO_MANTENIMIENTO", "PERSONAL_LIMPIEZA"]}, "dict", "Turnos",
+     "Perfiles cuyos usuarios aparecen solos en la Asistencia de esa área (se registran como colaboradores del área, "
+     "ligados a su usuario; si el usuario se desactiva, deja de figurar).", "DEFINIDO",
+     f"{V78}: el Jefe de Mantenimiento debe ver a los técnicos de mantenimiento y al personal de limpieza"),
+]
