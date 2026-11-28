@@ -104,3 +104,5 @@ Las validaciones quedan en el mismo historial del control de llegadas, que ahora
   - el folio con botones y el diálogo del plan;
   - la lista de sugerencias dentro del diálogo.
 - `tests/test_v73.py`: se ajustó al nuevo título de Mi ruta.
+- `tests/test_flujos.py`: la alerta de recepción de compra programada ahora también llega a Seguridad.
+- Suite completa, ya unida con V77 (menú plegable) y V78 (asistencia de mantenimiento): 826 pruebas aprobadas.
