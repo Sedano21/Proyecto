@@ -73,11 +73,19 @@ ni mayúsculas.
 | Formato propio del coordinador | Se reconocen nombres de columna habituales (OV / Pedido, Placa / Unidad, Chofer / Conductor, Auxiliar / Ayudante, etc.). Si su Excel actual tiene otra forma, enviarlo para leerlo tal cual. |
 
 ## Pruebas
-- `tests/test_v80.py`: 6 pruebas, sobre:
+- `tests/test_v80.py`: 7 pruebas, sobre:
   - la plantilla con OV, listas y propuesta;
   - revisar sin guardar y crear para el día siguiente, con orden de visita, hora, auxiliares y sin duplicar;
   - los errores por fila y entre rutas;
   - la fecha pasada y la cabecera irreconocible;
   - la OV tomada de la propuesta del sistema;
-  - la pantalla, la descarga y el acceso.
+  - la pantalla, la descarga y el acceso;
+  - la ruta de práctica en el menú.
 - Probado en el navegador: se descarga la plantilla, se completa, se sube, se revisa y se crean las 2 rutas.
+- Suite completa: 832 pruebas aprobadas.
+
+## Ruta de práctica en el menú
+La ruta de práctica de V79 solo se abría desde «Mi ruta». Ahora también está en el menú:
+- **«Ruta de práctica (capacitar choferes)»**, en Distribución, para quien programa o supervisa la carga. Sirve para
+  capacitar a los choferes.
+- **«Practicar mi ruta (ejemplo)»**, debajo de «Mi ruta», para el chofer y el auxiliar.

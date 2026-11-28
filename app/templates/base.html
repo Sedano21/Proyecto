@@ -24,7 +24,8 @@
     <div class="grp" data-grupo="Panel">
       {{ nl(url_for('main.dashboard'), 'home', 'Inicio') }}
       {% if es_gerencia(user) %}{{ nl(url_for('main.alerts_management'), 'flag', 'Bandeja de gerencia') }}{% endif %}
-      {% if can('distribucion.conformidad') or can('distribucion.visto_bueno_salida') %}{{ nl(url_for('dist.my_route'), 'truck', 'Mi ruta (paso a paso)') }}{% endif %}
+      {% if can('distribucion.conformidad') or can('distribucion.visto_bueno_salida') %}{{ nl(url_for('dist.my_route'), 'truck', 'Mi ruta (paso a paso)') }}
+      {{ nl(url_for('dist.my_route_practice'), 'help', 'Practicar mi ruta (ejemplo)') }}{% endif %}
       {{ nl(url_for('alm.stock_light'), 'gauge', 'Semáforo de inventarios') }}
       {{ nl(url_for('main.alerts'), 'bell', 'Alertas y tareas', ('<span class="count" aria-label="' ~ alertas_abiertas ~ ' abiertas">' ~ alertas_abiertas ~ '</span>')|safe if alertas_abiertas else '') }}
       {% if can('dias.no_laborables') %}{{ nl(url_for('main.days_off'), 'calendar', 'Días no laborables') }}{% endif %}
@@ -160,6 +161,7 @@
       {{ nl(url_for('dist.customer_delays'), 'history', 'Demoras en clientes') }}
       {% if can('distribucion.checklist') or can('distribucion.checklist_validar') %}{{ nl(url_for('dist.daily_checklist'), 'clipboard', 'Checklist vehicular diario') }}{% endif %}
       {{ nl(url_for('dist.routes'), 'route', 'Programación y rutas') }}
+      {% if can('distribucion.programar') or can('distribucion.carga') %}{{ nl(url_for('dist.my_route_practice'), 'help', 'Ruta de práctica (capacitar choferes)') }}{% endif %}
       {{ nl(url_for('v22.board'), 'clipboard', 'Cuadro de despacho y ruta manual') }}
       {% if can('guias.sunat_cargar') or can('guias.regularizar_inventario') %}{{ nl(url_for('v22.sunat_guides'), 'file', 'Guías SUNAT (regularización)') }}{% endif %}
       {% if can('stock.ingreso_sap') or can('guias.regularizar_inventario') %}{{ nl(url_for('v22.goods_receipts'), 'box', 'Ingreso de mercadería a SAP') }}{% endif %}

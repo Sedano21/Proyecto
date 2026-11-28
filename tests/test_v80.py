@@ -145,3 +145,9 @@ def test_plantilla_trae_la_propuesta_del_sistema_y_el_excel_la_reemplaza(s, U, n
     assert res["creadas"], res
     nueva = s.get(Route, res["creadas"][0])
     assert nueva.stops[0].order_id == o1.id and automatic_proposal(o1) is None  # la OV pasó a la ruta del Excel
+
+
+def test_ruta_de_practica_en_el_menu(app, s, U):
+    for u, texto in (("coord.distribucion", "Ruta de práctica (capacitar choferes)"), ("aux.despacho", "Practicar mi ruta (ejemplo)")):
+        html = _cliente(app, u).get("/").get_data(as_text=True)
+        assert texto in html and "/distribucion/mi-ruta/practica" in html, u
