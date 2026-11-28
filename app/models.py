@@ -1113,7 +1113,7 @@ class ArrivalCheck(Base):
     motivo: Mapped[str] = mapped_column(Text, default="")
     foto: Mapped[str] = mapped_column(String(250), default="")
     hora: Mapped[str] = mapped_column(String(5), default="")
-    # V77: también unidades programadas (RUTA) y traslados (TRASLADO); estado de la mercadería y del vehículo,
+    # V79: también unidades programadas (RUTA) y traslados (TRASLADO); estado de la mercadería y del vehículo,
     # y el detalle {lineas, estado_obs, vehiculo_obs, fotos, incidente}
     estado_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     vehiculo_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -2125,7 +2125,7 @@ class VehicleChecklist(Base):
     nota_seguridad: Mapped[str] = mapped_column(Text, default="")
     # V27: checklist diario (inicio y fin del día) con fotos de adelante y de atrás {adelante, atras}
     fotos: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
-    # V77: contraste de Seguridad {items: {código: B/M/NA}, diferencias: [código]} (segunda mirada sobre lo del chofer)
+    # V79: contraste de Seguridad {items: {código: B/M/NA}, diferencias: [código]} (segunda mirada sobre lo del chofer)
     items_seguridad: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     vehicle = relationship("Vehicle")
     driver = relationship("Driver")

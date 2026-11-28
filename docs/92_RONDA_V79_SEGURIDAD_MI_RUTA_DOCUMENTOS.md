@@ -1,4 +1,4 @@
-# Ronda V77 (28-nov-2026): Seguridad, Mi ruta, documentos y revisión de errores
+# Ronda V79 (28-nov-2026): Seguridad, Mi ruta, documentos y revisión de errores
 
 Fuente: el mensaje del usuario del 28-nov, con tres capturas.
 

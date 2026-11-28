@@ -252,7 +252,7 @@ def certificados_de(routes):
     return dict(out)
 
 
-# ------------------------------------------------------------------ V77: vista para el chofer y el auxiliar
+# ------------------------------------------------------------------ V79: vista para el chofer y el auxiliar
 PASOS = [("CARGA", "Cargar"), ("SALIDA", "Salir"), ("ENTREGA", "Entregar"), ("FIN", "Terminar")]
 
 
@@ -309,7 +309,7 @@ def vista_ruta(r, user):
 
 
 def vista_practica():
-    """V77: ruta de práctica para capacitar a choferes y auxiliares. Todo es ficticio y no se guarda nada."""
+    """V79: ruta de práctica para capacitar a choferes y auxiliares. Todo es ficticio y no se guarda nada."""
     hoy = date.today()
     items = [{"order_line_id": 1, "codigo": "PT-DEMO-1", "descripcion": "FRIJOL CANARIO * 500 G - MARCA DEMO", "cantidad": 120,
               "lotes": [{"lote": "L-DEMO-01", "fp": hoy - timedelta(days=20), "fv": hoy + timedelta(days=340), "cantidad": 120}]},

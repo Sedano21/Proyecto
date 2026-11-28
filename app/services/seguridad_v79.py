@@ -1,4 +1,4 @@
-"""V77 (28-nov-2026): panel diario de Seguridad.
+"""V79 (28-nov-2026): panel diario de Seguridad.
 
 Pedido del usuario: Seguridad debe ver en un solo lugar, y validar con un botón:
 1. Los checklists de inspección vehicular que suben los choferes, para hacer un segundo contraste ítem por ítem:
@@ -187,7 +187,7 @@ def validar(user, tipo, entidad_id, contados, estado_ok=True, estado_obs="", veh
              "conforme": abs(x["diferencia"]) < 1e-9 and bool(estado_ok),
              "motivo": "" if abs(x["diferencia"]) < 1e-9 and estado_ok else (estado_obs or f"contado {x['contado']:g}")}
             for x in lineas])
-    audit(user, "SEGURIDAD_VALIDACION_V77", tipo, d.id, {"conforme": conforme, "motivo": motivo, "fotos": fotos})
+    audit(user, "SEGURIDAD_VALIDACION_V79", tipo, d.id, {"conforme": conforme, "motivo": motivo, "fotos": fotos})
     return c
 
 

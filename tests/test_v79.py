@@ -1,4 +1,4 @@
-"""V77 (28-nov-2026): panel diario de Seguridad (contraste del checklist, unidades, traslados y llegadas), Mi ruta
+"""V79 (28-nov-2026): panel diario de Seguridad (contraste del checklist, unidades, traslados y llegadas), Mi ruta
 rediseñada con ruta de práctica, documentos como hoja y lista de sugerencias dentro de los diálogos.
 Solo datos ficticios."""
 from datetime import date
@@ -27,7 +27,7 @@ def _checklist(s, U):
 
 
 def test_contraste_del_checklist_coincide_y_valida(s, U):
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     c = _checklist(s, U)
     with pytest.raises(BusinessError, match="Marque todos"):
         sv.contrastar(U("seguridad"), c, {}, 1000)
@@ -39,7 +39,7 @@ def test_contraste_del_checklist_coincide_y_valida(s, U):
 
 
 def test_contraste_con_diferencias_queda_observado_y_avisa(s, U):
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     c = _checklist(s, U)
     k = next(iter(c.items))
     otro = dict(c.items, **{k: "M"})
@@ -52,7 +52,7 @@ def test_contraste_con_diferencias_queda_observado_y_avisa(s, U):
 
 
 def test_unidad_programada_conforme_deja_la_validacion_de_carga(s, U, cust):
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     from app.services.distribution import expected_lines
     r, o = _route(s, U, cust)
     lineas = expected_lines(r)
@@ -66,7 +66,7 @@ def test_unidad_programada_conforme_deja_la_validacion_de_carga(s, U, cust):
 
 
 def test_unidad_con_incidente_placa_distinta_y_faltante(s, U, cust):
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     from app.services.distribution import expected_lines
     r, o = _route(s, U, cust)
     e = expected_lines(r)[0]
@@ -84,7 +84,7 @@ def test_unidad_con_incidente_placa_distinta_y_faltante(s, U, cust):
 
 
 def test_ruta_propuesta_no_se_valida(s, U, cust):
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     r, o = _route(s, U, cust)
     r.estado = "PROPUESTA"
     s.flush()
@@ -95,7 +95,7 @@ def test_ruta_propuesta_no_se_valida(s, U, cust):
 def test_traslado_y_llegada(s, U):
     from app.models import StockLot, Transfer, Warehouse
     from app.services import purchasing as buy
-    from app.services import seguridad_v77 as sv
+    from app.services import seguridad_v79 as sv
     lot = s.query(StockLot).filter(StockLot.cantidad > 5, StockLot.estado == "DISPONIBLE").first()
     destino = next(w.code for w in s.query(Warehouse).all() if w.code != lot.warehouse_code)
     t = Transfer(origen_lot_id=lot.id, destino_code=destino, cantidad=2, estado="EN_TRANSITO")

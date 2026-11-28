@@ -310,10 +310,10 @@ def folio(rid):
 @bp.route("/seguridad/hoy", methods=["GET", "POST"])
 @perm_required("distribucion.seguridad", "seguridad.llegadas", "distribucion.checklist_validar")
 def security_today():
-    """V77: panel del día de Seguridad: checklists vehiculares para contrastar, unidades programadas para hoy,
+    """V79: panel del día de Seguridad: checklists vehiculares para contrastar, unidades programadas para hoy,
     traslados y llegadas de compras e importaciones, cada uno con su botón «Validar»."""
     from ..models import VehicleChecklist
-    from ..services import seguridad_v77 as sv
+    from ..services import seguridad_v79 as sv
     back = url_for("dist.security_today", _anchor=request.form.get("ancla", "")) if request.method == "POST" else ""
     if request.method == "POST":
         f = request.form
@@ -335,7 +335,7 @@ def security_today():
         return act(_validar, lambda c: "Validación conforme registrada." if c.conforme
                    else "Validación no conforme registrada y notificada.", back)
     dia = f_date("fecha") if request.args.get("fecha") else None
-    return render_template("v77_seguridad.html", p=sv.panel(dia), tipos=sv.TIPOS, puede=sv.has_perm,
+    return render_template("v79_seguridad.html", p=sv.panel(dia), tipos=sv.TIPOS, puede=sv.has_perm,
                            momentos={**vc_momentos()})
 
 
@@ -582,8 +582,8 @@ def my_route():
     rutas = rc.rutas_de(g.user)
     from ..services.ov_sap import guias_de
     from ..services import carga_v70
-    # V77: pantalla rediseñada para el chofer y el auxiliar (un paso a la vez, guía desplegable)
-    return render_template("v77_mi_ruta.html", vistas=[rc.vista_ruta(r, g.user) for r in rutas], pasos=rc.PASOS,
+    # V79: pantalla rediseñada para el chofer y el auxiliar (un paso a la vez, guía desplegable)
+    return render_template("v79_mi_ruta.html", vistas=[rc.vista_ruta(r, g.user) for r in rutas], pasos=rc.PASOS,
                            carga_v70=carga_v70, tipos_gasto=rc.TIPOS_GASTO, practica=False,
                            guias=guias_de([st.order for r in rutas for st in r.stops]), certs_ov=rc.certificados_de(rutas))
 
@@ -591,9 +591,9 @@ def my_route():
 @bp.route("/mi-ruta/practica")
 @perm_required("distribucion.conformidad", "distribucion.visto_bueno_salida", "distribucion.carga", "distribucion.programar")
 def my_route_practice():
-    """V77: ruta de práctica para capacitar a choferes y auxiliares: ficticia, no guarda nada ni avisa a nadie."""
+    """V79: ruta de práctica para capacitar a choferes y auxiliares: ficticia, no guarda nada ni avisa a nadie."""
     from ..services import ruta_chofer_v73 as rc
-    return render_template("v77_mi_ruta.html", vistas=[rc.vista_practica()], pasos=rc.PASOS, tipos_gasto=rc.TIPOS_GASTO,
+    return render_template("v79_mi_ruta.html", vistas=[rc.vista_practica()], pasos=rc.PASOS, tipos_gasto=rc.TIPOS_GASTO,
                            practica=True)
 
 

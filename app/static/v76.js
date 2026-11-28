@@ -84,7 +84,7 @@
       });
       caja.appendChild(b);
     });
-    // V77: dentro de un diálogo (capa superior) la lista va dentro del diálogo; si no, quedaría detrás
+    // V79: dentro de un diálogo (capa superior) la lista va dentro del diálogo; si no, quedaría detrás
     var host = inp.closest('dialog') || document.body;
     caja.style.position = 'fixed';
     host.appendChild(caja); actual = inp;
@@ -175,7 +175,7 @@ document.addEventListener('change', function (e) {
     .then(function (j) { if (j && j.insumos && j.insumos.length && !ins.value) ins.value = j.insumos[0].code + ' · ' + j.insumos[0].descripcion; })
     .catch(function () {});
 });
-/* V77: documentos en el celular como hoja A4 achicada al ancho (como un PDF), ampliable con dos dedos */
+/* V79: documentos en el celular como hoja A4 achicada al ancho (como un PDF), ampliable con dos dedos */
 (function () {
   function ajustar() {
     var docs = [].slice.call(document.querySelectorAll('.content .doc'));

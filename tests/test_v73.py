@@ -30,7 +30,7 @@ def test_checklist_de_carga_por_guia(app, s, U, cust):
     s.commit()
     rv = _cliente(app, "aux.despacho").get("/distribucion/mi-ruta")
     html = rv.get_data(as_text=True)
-    assert rv.status_code == 200 and "Revise la carga, guía por guía" in html and "Reportar faltante o sobrante" in html  # V77: Mi ruta rediseñada
+    assert rv.status_code == 200 and "Revise la carga, guía por guía" in html and "Reportar faltante o sobrante" in html  # V79: Mi ruta rediseñada
 
 
 def test_paso_a_paso_en_el_cliente_y_demoras(app, s, U, new_order, today):

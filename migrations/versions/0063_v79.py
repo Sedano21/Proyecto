@@ -1,4 +1,4 @@
-"""V77 (28-nov-2026): Seguridad contrasta el checklist vehicular y valida unidades, traslados y llegadas.
+"""V79 (28-nov-2026): Seguridad contrasta el checklist vehicular y valida unidades, traslados y llegadas.
 
 Revision ID: 0063
 Revises: 0062

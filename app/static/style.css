@@ -941,7 +941,7 @@ ol.pasos-cliente li{padding:4px 10px;border-radius:999px;background:#eef1f2;colo
 .personas-lista label[hidden]{display:none}
 .sug-lista{padding-left:18px}.sug-lista li{margin:8px 0}
 
-/* V77: documentos (guía, pre-guía, folio, OV, certificado) en el celular: la hoja A4 tal cual, achicada al ancho de la
+/* V79: documentos (guía, pre-guía, folio, OV, certificado) en el celular: la hoja A4 tal cual, achicada al ancho de la
    pantalla, como un PDF; se amplía con dos dedos. Ninguna regla del celular desarma la hoja. */
 @media screen and (max-width:860px){
   .doc{width:210mm;max-width:none!important;margin:0 0 12px}
@@ -952,12 +952,12 @@ ol.pasos-cliente li{padding:4px 10px;border-radius:999px;background:#eef1f2;colo
 }
 .hoja-aviso{display:none}
 @media screen and (max-width:860px){.hoja-aviso{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);margin:4px 0 8px}}
-/* V77: barra de acciones de una pantalla: botones del mismo alto, en una fila que baja ordenada en el celular */
+/* V79: barra de acciones de una pantalla: botones del mismo alto, en una fila que baja ordenada en el celular */
 .acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
 .acciones>.btn,.acciones>button,.acciones>form>button,.acciones>a{min-height:40px;display:inline-flex;align-items:center;gap:6px;margin:0}
 .acciones .der{margin-left:auto}
 @media (max-width:760px){.acciones>.btn,.acciones>a.btn{flex:1 1 calc(50% - 8px);justify-content:center}.acciones .der{margin-left:0}}
-/* V77: diálogo amplio (registro del plan) y cada producto como una ficha ordenada, no una tabla apretada */
+/* V79: diálogo amplio (registro del plan) y cada producto como una ficha ordenada, no una tabla apretada */
 dialog.modal.ancho{max-width:min(1040px,calc(100% - 24px));width:calc(100% - 24px)}
 .plan-filas{display:flex;flex-direction:column;gap:10px;counter-reset:pf}
 .plan-fila{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 12px;border:1px solid var(--line);border-radius:10px;padding:12px 44px 12px 14px;background:var(--surface);counter-increment:pf}
@@ -968,7 +968,7 @@ dialog.modal.ancho{max-width:min(1040px,calc(100% - 24px));width:calc(100% - 24p
 .plan-fila .pf-num::before{content:"Producto " counter(pf)}
 .plan-fila .pf-del{position:absolute;right:8px;top:8px}
 @media (max-width:760px){.plan-fila{grid-template-columns:1fr 1fr}.plan-fila .pf-prod,.plan-fila .pf-ins,.plan-fila .pf-com{grid-column:1 / -1}}
-/* ===================== V77: Mi ruta (chofer y auxiliar de despacho) =====================
+/* ===================== V79: Mi ruta (chofer y auxiliar de despacho) =====================
    Una columna centrada (también en computadora), un paso a la vez, botones grandes y la guía que se despliega. */
 .mr{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .mr-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.mr-top h1{margin:0}
@@ -1047,7 +1047,7 @@ dialog.modal.ancho{max-width:min(1040px,calc(100% - 24px));width:calc(100% - 24p
 .mr-extra{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .mr-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(520px,calc(100% - 32px));background:#1c2621;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:3000;font-size:14px}
 @media (max-width:420px){.mr-head{grid-template-columns:1fr}.mr-placa{justify-self:start}.mr-hitos{grid-template-columns:repeat(2,1fr)}}
-/* V77: panel diario de Seguridad */
+/* V79: panel diario de Seguridad */
 .sg-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px;position:sticky;top:var(--top-h,56px);z-index:5;background:var(--bg);padding:6px 0}
 .sg-tabs a{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-decoration:none;color:var(--ink);box-shadow:var(--sh)}
 .sg-tabs a b{font-size:24px;font-variant-numeric:tabular-nums;min-width:28px;text-align:center}
