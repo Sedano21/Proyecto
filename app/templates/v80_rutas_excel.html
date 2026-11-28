@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Programación en Excel{% endblock %}
+{% block content %}
+<div class="acciones noprint"><a class="btn sec btn-volver" href="{{ url_for('dist.routes', fecha=fecha.isoformat()) }}"><span aria-hidden="true">‹</span> Programación y rutas</a></div>
+<div class="page-head"><div><h1>Subir mi programación en Excel</h1>
+<p class="sub">Puede programar días antes del despacho, con placa, chofer y auxiliares. El sistema puede seguir proponiendo rutas: lo que suba en el Excel reemplaza la propuesta para esas OV. Las rutas quedan como rutas registradas por Distribución y siguen el mismo flujo (confirmación, carga, Seguridad y salida).</p></div></div>
+
+<div class="rx-pasos">
+<section class="card"><h3><span class="rx-n">1</span> Descargue la plantilla</h3>
+<p class="small">Viene llena con las OV por despachar hasta la fecha y, si el sistema ya propuso rutas, con su ruta, placa y chofer. Placa, chofer y auxiliares se eligen de una lista.</p>
+<form method="get" class="row"><div><label for="rx_f">Fecha de despacho</label><input type="date" id="rx_f" name="fecha" value="{{ fecha.isoformat() }}"></div>
+<div><label>&nbsp;</label><button name="descargar" value="1">{{ ic('download') }} Descargar plantilla</button></div></form></section>
+
+<section class="card"><h3><span class="rx-n">2</span> Suba su programación</h3>
+<p class="small">Las filas con el mismo valor en «Ruta» forman una ruta (si «Ruta» está vacía, se agrupan por placa). Primero se revisa: nada se guarda hasta que confirme.</p>
+<form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="revisar"><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
+<div class="grow"><label>Archivo Excel (.xlsx) o CSV</label><input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required></div>
+<div><label>&nbsp;</label><button>{{ ic('upload') }} Revisar archivo</button></div></form></section>
+</div>
+
+{% if res %}
+<section class="card"><div class="card-head"><h3>{{ ic('check') if aplicado else ic('eye') }} {{ 'Rutas creadas' if aplicado else 'Revisión de ' ~ nombre }}</h3>
+<span>{{ b(res.ok ~ ' ' ~ ('creada(s)' if aplicado else 'lista(s)'), 'ok') }} {% if res.con_error %}{{ b(res.con_error ~ ' con problemas', 'ALTA') }}{% endif %}</span></div>
+{% if res.errores %}<div class="rx-err"><b>Filas que no se pudieron leer</b><ul>{% for e in res.errores %}<li>Fila {{ e.fila }}: {{ e.texto }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="rx-rutas">{% for r in res.rutas %}
+<div class="rx-ruta{{ ' mal' if r.errores }}">
+  <div class="rx-top"><b>{% if r.id %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }}</a>{% else %}Ruta «{{ r.ruta }}»{% endif %}</b>
+    <span class="small">{{ r.fecha|d }} · filas {{ r.filas|join(', ') }}</span>
+    {{ b('CON PROBLEMAS', 'ALTA') if r.errores else b('OK', 'ok') }}</div>
+  <div class="rx-datos"><span>{{ ic('truck') }} {{ r.placa or '—' }}</span><span>{{ ic('user') }} {{ r.chofer or '—' }}</span>
+    <span>{{ ic('users') }} {{ r.auxiliares|join(', ') or 'sin auxiliar' }}</span>{% if r.hora %}<span>Sale {{ r.hora }}</span>{% endif %}
+    {% if r.peso %}<span>{{ r.peso|n }} kg</span>{% endif %}</div>
+  <div class="small">OV en orden: {{ r.ov|join(' → ') or '—' }}{% if r.traslados %} · traslados {{ r.traslados|join(', ') }}{% endif %}</div>
+  {% for e in r.errores %}<p class="rx-msg mal">{{ ic('alert') }} {{ e }}</p>{% endfor %}
+  {% for a in r.avisos %}<p class="rx-msg">{{ ic('info') }} {{ a }}</p>{% endfor %}
+</div>{% endfor %}</div>
+{% if not aplicado and archivo and res.ok %}
+<form method="post" class="rx-confirmar" data-confirm="¿Crear {{ res.ok }} ruta(s)?">{{ csrf() }}<input type="hidden" name="accion" value="aplicar">
+<input type="hidden" name="archivo" value="{{ archivo }}"><input type="hidden" name="nombre" value="{{ nombre }}"><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
+<button>{{ ic('check') }} Crear {{ res.ok }} ruta(s){{ ' (las que tienen problemas no se crean)' if res.con_error }}</button>
+<span class="small muted">Corrija en el Excel las rutas con problemas y súbalo de nuevo: las ya creadas no se duplican.</span></form>
+{% elif aplicado %}<p><a class="btn" href="{{ url_for('dist.routes', fecha=fecha.isoformat()) }}">Ver las rutas del {{ fecha|d }}</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

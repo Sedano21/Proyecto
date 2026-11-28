@@ -36,6 +36,53 @@ def routes():
                            recs=recs)
 
 
+@bp.route("/programacion-excel", methods=["GET", "POST"])
+@perm_required("distribucion.programar")
+def routes_excel():
+    """V80: el Coordinador de Distribución sube su programación de rutas en Excel (con chofer y auxiliares)."""
+    import os
+    import re as _re
+    from io import BytesIO
+    from flask import send_file
+    from ..services import rutas_excel as rx
+    fecha = f_date("fecha") or date.today()
+    if request.args.get("descargar"):
+        return send_file(BytesIO(rx.plantilla(fecha)), as_attachment=True,
+                         download_name=f"programacion_rutas_{fecha:%Y%m%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    res, archivo, nombre = None, "", ""
+    if request.method == "POST":
+        up = current_app.config["UPLOAD_DIR"]
+        accion = request.form.get("accion", "revisar")
+        try:
+            if accion == "aplicar":
+                archivo = os.path.basename(request.form.get("archivo", ""))
+                nombre = request.form.get("nombre", "")[:120]
+                if not _re.fullmatch(r"rutas_excel_[0-9a-f]{8}\.(xlsx|csv)", archivo) or not os.path.exists(os.path.join(up, archivo)):
+                    raise BusinessError("Vuelva a subir el archivo.")
+                res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=True, nombre_archivo=nombre)
+                db().commit()
+                os.remove(os.path.join(up, archivo))
+                archivo = ""
+            else:
+                fs = request.files.get("archivo")
+                if not fs or not fs.filename.lower().endswith((".xlsx", ".xlsm", ".csv")):
+                    raise BusinessError("Suba su programación en Excel (.xlsx) o CSV.")
+                os.makedirs(up, exist_ok=True)
+                ext = ".csv" if fs.filename.lower().endswith(".csv") else ".xlsx"
+                archivo, nombre = f"rutas_excel_{os.urandom(4).hex()}{ext}", fs.filename[:120]
+                fs.save(os.path.join(up, archivo))
+                res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=False)
+                db().rollback()
+        except BusinessError as e:
+            db().rollback()
+            from flask import flash
+            flash(str(e), "error")
+            archivo = ""
+    return render_template("v80_rutas_excel.html", fecha=fecha, res=res, archivo=archivo, nombre=nombre,
+                           aplicado=request.form.get("accion") == "aplicar" and res is not None)
+
+
 @bp.route("/ruta/<int:rid>", methods=["GET", "POST"])
 @perm_required("distribucion.ver", "distribucion.carga", "distribucion.visto_bueno_calidad")
 def route_detail(rid):
