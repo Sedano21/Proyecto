@@ -39,7 +39,7 @@ def upgrade():
         sa.Column('observacion', sa.Text(), nullable=False, server_default=''),
         sa.Column('historial', sa.JSON(), nullable=False, server_default='[]'),
         sa.Column('user_id', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
-        sa.Column('ts', sa.DateTime(), nullable=True),
+        sa.Column('ts', sa.DateTime(), nullable=False),
     )
     op.create_table(
         'market_visits',
@@ -48,7 +48,7 @@ def upgrade():
         sa.Column('lugar', sa.String(160), nullable=False, server_default=''),
         sa.Column('observacion', sa.Text(), nullable=False, server_default=''),
         sa.Column('user_id', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
-        sa.Column('ts', sa.DateTime(), nullable=True),
+        sa.Column('ts', sa.DateTime(), nullable=False),
     )
     op.create_table(
         'market_visit_items',

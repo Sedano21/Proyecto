@@ -124,7 +124,7 @@ lista de conteos se distingue «Ajuste», con su motivo.
 | Semana del mes | SEM 04 incluye del día 22 al fin de mes, como las 4 columnas del formato. |
 
 ## Pruebas
-`tests/test_v81.py`: 11 pruebas, sobre:
+`tests/test_v81.py`: 11 pruebas (suite completa: 844 aprobadas), sobre:
 - el cálculo como el Excel, las validaciones y el historial;
 - la carga y exportación del Excel de importaciones;
 - las visitas, el reporte semanal con promedio y la variación;
