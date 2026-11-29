@@ -62,6 +62,41 @@ def set_location(user, lot, ubicacion):
     return lot
 
 
+def ubicaciones_de(lot):
+    """V81: [{ubicacion, cantidad}] del lote (varias, o la única con todo el lote). Lista vacía si no está ubicado."""
+    if lot is None:
+        return []
+    if lot.ubicaciones:
+        return [{"ubicacion": x.get("ubicacion", ""), "cantidad": x.get("cantidad")} for x in lot.ubicaciones if x.get("ubicacion")]
+    return [{"ubicacion": lot.ubicacion, "cantidad": None}] if lot.ubicacion else []
+
+
+def sin_ubicar(lot):
+    """Cantidad del lote que aún no tiene ubicación (solo cuando las ubicaciones tienen cantidad)."""
+    us = ubicaciones_de(lot)
+    if not us:
+        return lot.cantidad or 0
+    if any(x["cantidad"] is None for x in us):
+        return 0
+    return max((lot.cantidad or 0) - sum(x["cantidad"] for x in us), 0)
+
+
+def guardar_ubicaciones(user, lot, filas):
+    """V81: filas [(ubicacion, cantidad)] desde el formulario de varias ubicaciones (botón +)."""
+    partes = []
+    for u, q in filas:
+        u = " ".join((u or "").split())
+        q = str(q or "").strip().replace(",", ".")
+        if not u and not q:
+            continue
+        if not u:
+            raise BusinessError("Indique la ubicación de cada cantidad.")
+        partes.append(f"{u}: {q}" if q else u)
+    if len(partes) > 1 and any(":" not in x for x in partes):
+        raise BusinessError("Si el lote está en varias ubicaciones, indique la cantidad de cada una.")
+    return set_location(user, lot, "; ".join(partes))
+
+
 def ubicaciones_usadas():
     out = set()
     for u, varias in db().execute(select(StockLot.ubicacion, StockLot.ubicaciones).where(StockLot.cantidad > 0)):

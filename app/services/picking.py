@@ -391,8 +391,15 @@ def format_rows(tasks):
                             "descripcion": l.product.descripcion if l.product else "",
                             "solicitado": r.cantidad if r else l.cantidad, "bultos": None, "despachado": None,
                             "lote": lot.lote if lot else "", "fecha_produccion": lot.fecha_fab if lot else None,
-                            "fecha_venc": lot.fecha_venc if lot else None, "comentario": o.lugar_entrega or o.distrito})
+                            "fecha_venc": lot.fecha_venc if lot else None, "comentario": o.lugar_entrega or o.distrito,
+                            "ubicacion": _ubic_txt(lot)})
     return out
+
+
+def _ubic_txt(lot):
+    """V81: ubicaciones del lote para el formato de picking (de dónde se saca)."""
+    from .v30 import ubicaciones_de
+    return " · ".join(x["ubicacion"] + (f": {x['cantidad']:g}" if x["cantidad"] is not None else "") for x in ubicaciones_de(lot))
 
 
 def users_by_id():

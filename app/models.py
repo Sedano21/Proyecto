@@ -361,6 +361,10 @@ class PhysicalCount(Base):
     observacion: Mapped[str] = mapped_column(Text, default="")
     # V17: el conteo no actualiza el sistema ni SAP hasta que lo valida el Jefe de Logística {user, ts, comentario, ...}
     validacion: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # V81: CONTEO (lista de productos) o AJUSTE (corrección puntual de un lote con su motivo; la valida igual el Jefe de
+    # Logística, así la trazabilidad es la misma)
+    tipo: Mapped[str] = mapped_column(String(10), default="CONTEO", server_default="CONTEO")
+    motivo: Mapped[str] = mapped_column(Text, default="", server_default="")
     lines = relationship("PhysicalCountLine", back_populates="count", cascade="all, delete-orphan")
     warehouse = relationship("Warehouse")
 
@@ -3008,3 +3012,59 @@ class ReplenishmentAnalysis(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     user = relationship("User")
+
+
+# ---------------------------------------------------------------------------
+# V81 (29-nov-2026): costos de importación y precios de mercado de compras nacionales
+# ---------------------------------------------------------------------------
+class ImportCostControl(Base):
+    """Control de costos de importación (formato «CONTROL DE IMPORTACIONES»): cotización → contrato cerrado → ingresado
+    en SAP. Lo registran el Asistente y el Coordinador de Importaciones."""
+    __tablename__ = "import_cost_controls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha_cotizacion: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fecha_cierre: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fecha_sap: Mapped[date | None] = mapped_column(Date, nullable=True)
+    product_code: Mapped[str] = mapped_column(String(30), index=True)
+    descripcion: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    tipo: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    familia: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    subfamilia: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    proveedor: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    estado: Mapped[str] = mapped_column(String(20), default="COTIZACION", server_default="COTIZACION")
+    cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # columna «CANTIDAD (TM)» del formato
+    costo_tm: Mapped[float | None] = mapped_column(Float, nullable=True)  # US$ por TM
+    tc: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gastos_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # % para «puesto en planta» (6 % en el formato)
+    shipment_id: Mapped[int | None] = mapped_column(ForeignKey("import_shipments.id"), nullable=True)
+    observacion: Mapped[str] = mapped_column(Text, default="", server_default="")
+    historial: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{campo, de, a, user, ts}]
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user = relationship("User")
+    shipment = relationship("ImportShipment")
+
+
+class MarketVisit(Base):
+    """Visita del Coordinador de Compras nacionales a un mercado o proveedor (puede haber varias por semana)."""
+    __tablename__ = "market_visits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    lugar: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    observacion: Mapped[str] = mapped_column(Text, default="", server_default="")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user = relationship("User")
+    items = relationship("MarketVisitItem", back_populates="visit", cascade="all, delete-orphan")
+
+
+class MarketVisitItem(Base):
+    """Precio por kg (S/) de un artículo visto en la visita."""
+    __tablename__ = "market_visit_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    visit_id: Mapped[int] = mapped_column(ForeignKey("market_visits.id"), index=True)
+    product_code: Mapped[str] = mapped_column(String(30), index=True)
+    precio: Mapped[float] = mapped_column(Float)
+    proveedor: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    observacion: Mapped[str] = mapped_column(String(250), default="", server_default="")
+    visit = relationship("MarketVisit", back_populates="items")

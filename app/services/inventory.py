@@ -9,7 +9,8 @@ from . import alerts
 from .core import BusinessError, audit, check_warehouse_scope, has_perm
 
 
-def open_count(user, warehouse_code, product_prefix="", observacion="", base=None, codigos=None, por_producto=False):
+def open_count(user, warehouse_code, product_prefix="", observacion="", base=None, codigos=None, por_producto=False,
+               tipos=None):
     """base: conteo anterior cuya lista de productos se repite; codigos: lista de productos preexistente (ronda UX).
     por_producto (V17): se abre vacío y se van agregando los productos a medida que se cuentan (add_products)."""
     if not has_perm(user, "stock.conteo"):
@@ -25,9 +26,18 @@ def open_count(user, warehouse_code, product_prefix="", observacion="", base=Non
         q = q.where(StockLot.product_code.like(f"{product_prefix}%"))
     if codigos:
         q = q.where(StockLot.product_code.in_([x.strip().upper() for x in codigos if x.strip()]))
+    if tipos:  # V81: por tipo de artículo (PT, MP, GR, MQ…)
+        from ..models import Product
+        q = q.join(Product, Product.code == StockLot.product_code).where(Product.tipo.in_([t.upper() for t in tipos]))
     if not por_producto:
         for lot in db().execute(q.order_by(StockLot.product_code, StockLot.lote)).scalars():
             c.lines.append(PhysicalCountLine(lot_id=lot.id, product_code=lot.product_code, lote=lot.lote, sap=lot.cantidad))
+        faltan = [x.strip().upper() for x in (codigos or []) if x.strip()
+                  and x.strip().upper() not in {l.product_code for l in c.lines}]
+        if faltan:  # V81: los elegidos sin stock en el almacén también se cuentan (se registra lo hallado)
+            db().add(c)
+            db().flush()
+            add_products(c, user, faltan)
         if not c.lines:
             raise BusinessError("No hay stock registrado para contar con ese filtro.")
     db().add(c)
@@ -231,3 +241,45 @@ def check_cycle_counts(hoy=None):
                         dedup_key=f"CONTEO_CICLICO:{w.code}:{hoy.toordinal() // dias}")  # una vez por periodo
             n += 1
     return n
+
+
+# ------------------------------------------------------------------ V81: ajuste de inventario
+def ajuste(user, warehouse_code, product_code, cantidad_fisica, motivo, lot_id=None, lote_nuevo="", comentario=""):
+    """Ajuste puntual: se registra como un conteo de una sola línea (tipo AJUSTE) con su motivo y queda POR VALIDAR por
+    el Jefe de Logística, como cualquier conteo. Así el ajuste tiene la misma trazabilidad: quién, cuándo, por qué, el
+    dato del sistema antes y lo físico, y quién lo validó."""
+    from ..models import Product
+    if not has_perm(user, "stock.conteo"):
+        raise BusinessError("Su rol no registra ajustes de inventario.")
+    if not (motivo or "").strip():
+        raise BusinessError("Indique el motivo del ajuste.")
+    p = db().get(Product, (product_code or "").strip().upper())
+    if p is None:
+        raise BusinessError("Elija el producto del maestro de artículos.")
+    try:
+        fis = float(str(cantidad_fisica).replace(",", "."))
+    except (TypeError, ValueError):
+        raise BusinessError("Indique la cantidad física.") from None
+    if fis < 0:
+        raise BusinessError("La cantidad física no puede ser negativa.")
+    check_warehouse_scope(user, warehouse_code)
+    lot = db().get(StockLot, int(lot_id)) if lot_id else None
+    if lot is not None and (lot.product_code != p.code or lot.warehouse_code != warehouse_code):
+        raise BusinessError("El lote no corresponde al producto y almacén elegidos.")
+    if lot is None and not (lote_nuevo or "").strip():
+        raise BusinessError("Elija el lote o escriba el lote hallado.")
+    c = PhysicalCount(warehouse_code=warehouse_code, user_id=user.id, tipo="AJUSTE", motivo=motivo.strip(),
+                      observacion=f"Ajuste de inventario: {motivo.strip()}")
+    line = PhysicalCountLine(lot_id=lot.id if lot else None, product_code=p.code,
+                             lote=(lot.lote if lot else lote_nuevo.strip().upper())[:60], sap=lot.cantidad if lot else 0,
+                             conteo=fis, comentario=(comentario or motivo).strip()[:250])
+    line.recuento = fis  # el ajuste ya es el dato confirmado: no pide recuento
+    compute_line(line)
+    c.lines.append(line)
+    db().add(c)
+    db().flush()
+    audit(user, "AJUSTE_INVENTARIO", "PhysicalCount", c.id, {"almacen": warehouse_code, "producto": p.code,
+                                                              "lote": line.lote, "sistema": line.sap, "fisico": fis,
+                                                              "motivo": c.motivo})
+    close_count(c, user)
+    return c

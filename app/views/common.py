@@ -347,6 +347,17 @@ def install(app):
         return Markup(f'<span class="pd">{escape(cache[code])}</span>') if cache[code] else ""
     app.jinja_env.globals["pd"] = pd
 
+    def ubics(lot):
+        """V81: ubicaciones del lote para mostrarlas (stock, picking, formato)."""
+        from ..services.v30 import ubicaciones_de
+        return ubicaciones_de(lot)
+    app.jinja_env.globals["ubics"] = ubics
+
+    def ubic_txt(lot):
+        us = ubics(lot)
+        return " · ".join(x["ubicacion"] + (f": {x['cantidad']:g}" if x["cantidad"] is not None else "") for x in us)
+    app.jinja_env.globals["ubic_txt"] = ubic_txt
+
     def doc_param(key, default=None):
         from ..services.core import param
         return param(key, default)

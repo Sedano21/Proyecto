@@ -15,6 +15,12 @@ from . import picking as pk
 from .core import BusinessError
 
 
+def _ubic(lot):
+    """V81: todas las ubicaciones del lote con su cantidad («RACK A.5: 50 · RACK B.3: 20»)."""
+    from .v30 import ubicaciones_de
+    return " · ".join(x["ubicacion"] + (f": {x['cantidad']:g}" if x["cantidad"] is not None else "") for x in ubicaciones_de(lot))
+
+
 def tareas(customer_id, fecha, almacen):
     """Tareas de picking de las OV del cliente con esa fecha de despacho (comprometida) en ese almacén."""
     q = (select(PickingTask).join(SalesOrder, PickingTask.order_id == SalesOrder.id)
@@ -39,7 +45,7 @@ def consolidado(ts):
                 k = (l.product_code, r.lot.lote.upper())
                 f = filas.setdefault(k, {"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                                          "lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc,
-                                         "ubicacion": getattr(r.lot, "ubicacion", "") or "",
+                                         "ubicacion": _ubic(r.lot),
                                          "total": 0.0, "hecho": 0.0, "detalle": [], "product": l.product})
                 f["total"] += r.cantidad or 0
                 f["hecho"] += hecho

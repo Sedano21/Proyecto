@@ -33,9 +33,9 @@ def test_ubicacion_del_lote(app, s, U):
     s.refresh(lot)
     assert lot.ubicacion == "B-02-1"
     html = _cliente(app, "aux.almacen").get("/almacen/stock?q=B-02").get_data(as_text=True)
-    assert "B-02-1" in html and f'action="/almacen/lote/{lot.id}/ubicacion"' in html  # V67: el auxiliar también la registra
+    assert "B-02-1" in html and f'data-url="/almacen/lote/{lot.id}/ubicacion"' in html  # V67/V81: el auxiliar la registra (botón «Ubicaciones»)
     html = _cliente(app, "coord.ventas").get("/almacen/stock?q=B-02").get_data(as_text=True)
-    assert f'action="/almacen/lote/{lot.id}/ubicacion"' not in html  # Comercial la ve pero no la edita
+    assert f'data-url="/almacen/lote/{lot.id}/ubicacion"' not in html and "B-02-1" in html  # Comercial la ve pero no la edita
 
 
 def test_documentos_del_cliente(app, s, U, cust, new_order):

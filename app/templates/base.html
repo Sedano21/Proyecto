@@ -149,6 +149,8 @@
       {% if ve('compras.ver') %}{{ nl(url_for('buy.purchases'), 'bag', 'Compras nacionales') }}
       {% if user.role.area != 'Calidad' %}{{ nl(url_for('buy.replenishment'), 'trend', 'Análisis de reposición') }}{% endif %}{% endif %}
       {% if ve('importaciones.ver') %}{{ nl(url_for('buy.imports'), 'ship', 'Importaciones') }}{% endif %}
+      {% if ve('importaciones.ver') or can('importaciones.costos') %}{{ nl(url_for('buy.import_costs'), 'ship', 'Control de costos de importación') }}{% endif %}
+      {% if ve('compras.ver') or can('compras.precios_mercado') %}{{ nl(url_for('buy.market_visits'), 'trend', 'Precios de mercado (visitas)') }}{% endif %}
       {{ nl(url_for('cal.reception_reports'), 'shield', 'Informes de recepción de Calidad') }}
     </div>{% endif %}
     {% if ve('guias.estado') and not ve('distribucion.ver') %}<div class="grp" data-grupo="Distribución"><h4><span class="lbl">Distribución</span></h4>

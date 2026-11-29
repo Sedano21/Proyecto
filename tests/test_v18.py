@@ -155,7 +155,10 @@ def test_iniciar_desde_planeamiento_aparece_en_el_monitoreo(s, U):
     jp = U("jefe.produccion")
     prod.validate_request(r, jp, True, True, True, True, True)
     linea = s.query(ProductionLine).first()
-    prod.schedule(r, jp, linea.code, date.today())
+    dia = date.today()
+    while dia.weekday() == 6:  # los domingos no se opera: la prueba no debe depender del día en que se corre
+        dia += timedelta(days=1)
+    prod.schedule(r, jp, linea.code, dia)
     prod.start(r, jp)
     s.flush()
     rep = s.query(ProductionReport).filter_by(of=f"PS-{r.id}").one()

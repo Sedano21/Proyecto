@@ -1,16 +1,93 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty, paginacion, buscador_lista %}
 {% block content %}<h1>Conteos físicos</h1>
 <p class="muted small">Contraste periódico del inventario físico; Faltante = MAX(SAP − físico, 0), Sobrante = MAX(físico − SAP, 0); físico = conteo × peso unitario cuando se cuenta por unidades de peso (formato "Inven. bobinas"). Las diferencias alertan a Sistemas y limitan lo reservable.</p>
-{% if can('stock.conteo') %}<p><button class="btn" data-open="dlg-conteo">{{ ic('plus') }} Abrir conteo</button></p>
-<dialog class="drawer" id="dlg-conteo"><form method="post" class="wizard">{{ csrf() }}
-<div class="dlg-head"><h3>Abrir conteo físico</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
-<div class="dlg-body"><ol class="steps"><li>1. Almacén</li><li>2. Lista a contar</li></ol>
-<section class="wz-step"><label class="req">Almacén</label><select name="warehouse_code">{% for w in whs %}<option value="{{ w.code }}">{{ w.code }} {{ w.nombre }}</option>{% endfor %}</select><label>Observación</label><input name="observacion" style="width:100%">
-<div class="wz-nav"><span></span><button class="btn" data-next>Siguiente</button></div></section>
-<section class="wz-step" hidden><p class="small muted">Elija <b>una</b> forma de armar la lista (si no elige ninguna se cuenta todo el almacén).</p>
-<label class="chk"><input type="checkbox" name="por_producto" value="1"> <b>Producto por producto</b>: abrir el conteo vacío e ir agregando cada producto a medida que se cuenta</label>
-<label>Repetir la lista de un conteo anterior</label><select name="base_id"><option value="">—</option>{% for c in rows[:30] %}<option value="{{ c.id }}">#{{ c.id }} · {{ c.fecha|d }} · {{ c.warehouse_code }} · {{ c.lines|length }} líneas</option>{% endfor %}</select>
-<label>o pegar una lista de productos (un código por línea)</label><textarea name="lista" rows="4" style="width:100%" placeholder="PT-901&#10;PT-902"></textarea>
-<label>o prefijo de artículo</label><input name="prefijo" placeholder="EN-">
-<div class="wz-nav"><button class="btn sec" data-prev>Atrás</button><button class="btn">Abrir conteo</button></div></section></div></form></dialog>{% endif %}
-{{ buscador_lista() }}<div data-lista id="lista-counts"><table><tr><th>#</th><th>Fecha</th><th>Almacén</th><th>Líneas</th><th>Estado</th></tr>{% for c in rows %}<tr><td><a href="{{ url_for('alm.count_detail', cid=c.id) }}">{{ c.id }}</a></td><td>{{ c.fecha|d }}</td><td>{{ c.warehouse_code }}</td><td>{{ c.lines|length }}</td><td>{{ b(c.estado) }}</td></tr>{% endfor %}</table>{{ paginacion(rows) }}</div>{% endblock %}
+{% if can('stock.conteo') %}<p class="acciones"><button class="btn" data-open="dlg-conteo">{{ ic('plus') }} Nuevo conteo o ajuste</button></p>
+<dialog class="modal ancho" id="dlg-conteo"><form method="post" class="cf" id="cf-form">{{ csrf() }}<input type="hidden" name="modo" id="cf-modo" value="PRODUCTOS">
+<div class="dlg-head"><h3>Nuevo conteo físico o ajuste</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body">
+<ol class="cf-pasos"><li class="on" data-p="1"><span>1</span> Almacén</li><li data-p="2"><span>2</span> ¿Qué va a hacer?</li><li data-p="3"><span>3</span> Detalle</li></ol>
+
+<section class="cf-paso" data-p="1">
+  <label class="req" for="cf-wh">¿En qué almacén?</label>
+  <select name="warehouse_code" id="cf-wh">{% for w in whs %}<option value="{{ w.code }}">{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select>
+  <label for="cf-obs">Observación (opcional)</label><input name="observacion" id="cf-obs" placeholder="p. ej. conteo cíclico de granos">
+</section>
+
+<section class="cf-paso" data-p="2" hidden>
+  <div class="cf-opciones">
+    <button type="button" class="cf-op" data-modo="PRODUCTOS"><b>{{ ic('search') }} Contar productos que elijo</b><span>Escriba el código o el nombre y vaya agregando PT, MP, GR o MQ.</span></button>
+    <button type="button" class="cf-op" data-modo="TIPOS"><b>{{ ic('layers') }} Contar por tipo</b><span>Todos los lotes de PT, MP, GR o MQ del almacén.</span></button>
+    <button type="button" class="cf-op" data-modo="TODO"><b>{{ ic('box') }} Todo el almacén</b><span>Todos los lotes con stock.</span></button>
+    <button type="button" class="cf-op" data-modo="VACIO"><b>{{ ic('plus') }} Ir agregando mientras cuento</b><span>Se abre vacío y agrega cada producto al contarlo.</span></button>
+    <button type="button" class="cf-op" data-modo="ANTERIOR"><b>{{ ic('history') }} Repetir un conteo anterior</b><span>La misma lista de productos.</span></button>
+    <button type="button" class="cf-op ajuste" data-modo="AJUSTE"><b>{{ ic('edit') }} Ajuste de inventario</b><span>Corregir un lote con su motivo. Lo valida el Jefe de Logística.</span></button>
+  </div>
+</section>
+
+<section class="cf-paso" data-p="3" hidden>
+  <div class="cf-det" data-modo="PRODUCTOS">
+    <div class="cf-chips" role="group" aria-label="Filtrar por tipo">{% for t in ['PT','MP','GR','MQ'] %}<label><input type="checkbox" class="cf-tf" value="{{ t }}" checked><span>{{ t }}</span></label>{% endfor %}<label><input type="checkbox" class="cf-tf" value="*" checked><span>Otros</span></label></div>
+    <div class="cf-buscar"><input type="search" id="cf-q" placeholder="Escriba código o nombre: lenteja, PT-90, granel…" autocomplete="off" aria-label="Buscar producto"><div class="cf-res" id="cf-res" role="listbox"></div></div>
+    <p class="small muted" id="cf-cuenta">Ningún producto elegido.</p>
+    <div class="cf-elegidos" id="cf-elegidos"></div>
+  </div>
+  <div class="cf-det" data-modo="TIPOS">
+    <p class="small">Marque los tipos a contar:</p>
+    <div class="cf-chips grandes">{% for t, n in [('PT','Producto terminado'),('MP','Materia prima'),('GR','Granel'),('MQ','Maquila')] %}<label><input type="checkbox" name="tipo_art" value="{{ t }}"><span><b>{{ t }}</b> {{ n }}</span></label>{% endfor %}</div>
+  </div>
+  <div class="cf-det" data-modo="TODO"><p>Se contarán <b>todos los lotes con stock</b> del almacén elegido.</p></div>
+  <div class="cf-det" data-modo="VACIO"><p>El conteo se abre vacío. En la siguiente pantalla agregue cada producto a medida que lo cuente.</p></div>
+  <div class="cf-det" data-modo="ANTERIOR"><label for="cf-base">Conteo a repetir</label><select name="base_id" id="cf-base"><option value="">— elija —</option>{% for c in anteriores %}<option value="{{ c.id }}">#{{ c.id }} · {{ c.fecha|d }} · {{ c.warehouse_code }} · {{ c.lines|length }} líneas{{ ' · ajuste' if c.tipo == 'AJUSTE' }}</option>{% endfor %}</select></div>
+  <div class="cf-det" data-modo="AJUSTE">
+    <div class="cf-buscar"><label class="req" for="cf-aj-p">Producto</label><input id="cf-aj-p" name="aj_producto" placeholder="Escriba código o nombre" autocomplete="off"><div class="cf-res" id="cf-aj-res" role="listbox"></div></div>
+    <label class="req" for="cf-aj-lote">Lote</label><select name="aj_lot_id" id="cf-aj-lote"><option value="">— elija primero el producto —</option></select>
+    <div id="cf-aj-nuevo" hidden><label for="cf-aj-ln">Lote hallado (no está en el sistema)</label><input name="aj_lote_nuevo" id="cf-aj-ln" placeholder="Lote impreso en el saco o la caja"></div>
+    <p class="small muted" id="cf-aj-info"></p>
+    <div class="row"><div><label class="req" for="cf-aj-q">Cantidad física real</label><input type="number" step="any" min="0" name="aj_cantidad" id="cf-aj-q" inputmode="decimal"></div>
+      <div class="grow"><label class="req" for="cf-aj-m">Motivo</label><input name="aj_motivo" id="cf-aj-m" list="cf-motivos" placeholder="p. ej. merma, rotura, error de registro"></div></div>
+    <datalist id="cf-motivos"><option value="Merma"><option value="Rotura / producto dañado"><option value="Error de registro"><option value="Producto hallado sin registro"><option value="Diferencia de conteo"></datalist>
+    <label for="cf-aj-c">Comentario</label><input name="aj_comentario" id="cf-aj-c">
+    <p class="cf-traza small">{{ ic('shield') }} El ajuste no cambia el stock de inmediato: queda <b>por validar</b> por el Jefe de Logística, con el dato del sistema, lo físico, el motivo, quién lo registró y quién lo validó.</p>
+  </div>
+</section>
+</div>
+<div class="dlg-foot"><button type="button" class="sec" id="cf-atras" hidden>Atrás</button><span class="grow"></span><button type="button" id="cf-sig">Siguiente</button><button id="cf-fin" hidden>Abrir conteo</button></div>
+</form></dialog>
+<script id="cf-prods" type="application/json">{{ prods|tojson }}</script>
+<script>
+(function(){
+var f=document.getElementById('cf-form');if(!f)return;var paso=1,modo='PRODUCTOS',P=JSON.parse(document.getElementById('cf-prods').textContent||'[]');
+var $=function(s){return f.querySelector(s)},$$=function(s){return [].slice.call(f.querySelectorAll(s))};
+function norm(t){return (t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();}
+function ir(n){paso=n;$$('.cf-paso').forEach(function(x){x.hidden=x.dataset.p!=n;});$$('.cf-pasos li').forEach(function(li){li.className=(+li.dataset.p<n?'hecho':(+li.dataset.p==n?'on':''));});
+ $('#cf-atras').hidden=n==1;$('#cf-sig').hidden=n!=1;$('#cf-fin').hidden=n!=3;
+ if(n==3){$$('.cf-det').forEach(function(d){d.hidden=d.dataset.modo!=modo;});$('#cf-fin').textContent=modo=='AJUSTE'?'Registrar ajuste':'Abrir conteo';
+   var q=$('#cf-det-foco');}}
+$('#cf-sig').onclick=function(){ir(2);};$('#cf-atras').onclick=function(){ir(paso-1);};
+$$('.cf-op').forEach(function(b){b.onclick=function(){modo=b.dataset.modo;$('#cf-modo').value=modo;ir(3);var x=f.querySelector('.cf-det[data-modo="'+modo+'"] input:not([type=checkbox]),.cf-det[data-modo="'+modo+'"] select');if(x)x.focus();};});
+// --- buscador de productos
+function tiposOk(){var t=$$('.cf-tf:checked').map(function(x){return x.value});return function(p){return t.indexOf(p.t)>=0||(t.indexOf('*')>=0&&['PT','MP','GR','MQ'].indexOf(p.t)<0);};}
+function buscar(q,box,onPick,filtrar){var t=norm(q).split(' ').filter(Boolean),ok=filtrar?tiposOk():function(){return true};box.innerHTML='';if(!t.length)return;
+ var n=0;for(var i=0;i<P.length&&n<25;i++){var p=P[i],h=norm(p.c+' '+p.d);if(ok(p)&&t.every(function(w){return h.indexOf(w)>=0})){n++;
+  var b=document.createElement('button');b.type='button';b.className='cf-item';b.innerHTML='<b></b> <span></span> <i></i>';b.children[0].textContent=p.c;b.children[1].textContent=p.d;b.children[2].textContent=p.t;
+  (function(p){b.onclick=function(){onPick(p);};})(p);box.appendChild(b);}}
+ if(!n)box.innerHTML='<p class="small muted">Sin coincidencias.</p>';}
+var elegidos={};function pintar(){var box=$('#cf-elegidos');box.innerHTML='';var ks=Object.keys(elegidos);
+ ks.forEach(function(c){var s=document.createElement('span');s.className='cf-chip';s.innerHTML='<input type="hidden" name="codigo"><b></b> <small></small><button type="button" aria-label="Quitar">×</button>';
+  s.children[0].value=c;s.children[1].textContent=c;s.children[2].textContent=elegidos[c];s.children[3].onclick=function(){delete elegidos[c];pintar();};box.appendChild(s);});
+ $('#cf-cuenta').textContent=ks.length?ks.length+' producto(s) para contar. Siga escribiendo para agregar más.':'Ningún producto elegido.';}
+var q=$('#cf-q');q.addEventListener('input',function(){buscar(q.value,$('#cf-res'),function(p){elegidos[p.c]=p.d;pintar();q.value='';$('#cf-res').innerHTML='';q.focus();},true);});
+$$('.cf-tf').forEach(function(x){x.onchange=function(){q.dispatchEvent(new Event('input'));};});
+// --- ajuste: producto → lotes del almacén
+var ap=$('#cf-aj-p'),lotes=[];ap.addEventListener('input',function(){buscar(ap.value,$('#cf-aj-res'),function(p){ap.value=p.c+' '+p.d;$('#cf-aj-res').innerHTML='';cargar(p.c);},false);});
+function cargar(code){var sel=$('#cf-aj-lote');sel.innerHTML='<option value="">Cargando lotes…</option>';
+ fetch('{{ url_for("alm.count_lots") }}?almacen='+encodeURIComponent($('#cf-wh').value)+'&producto='+encodeURIComponent(code),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(ls){lotes=ls;
+  sel.innerHTML='<option value="">— elija el lote —</option>'+ls.map(function(l){return '<option value="'+l.id+'">'+l.lote+' · sistema '+l.cantidad+(l.ubicacion?' · '+l.ubicacion:'')+'</option>'}).join('')+'<option value="__NUEVO__">Lote hallado que no está en el sistema…</option>';
+  if(!ls.length)sel.value='__NUEVO__';sel.dispatchEvent(new Event('change'));});}
+$('#cf-aj-lote').addEventListener('change',function(){var v=this.value,nv=v=='__NUEVO__';$('#cf-aj-nuevo').hidden=!nv;var l=lotes.filter(function(x){return String(x.id)===v})[0];
+ $('#cf-aj-info').textContent=l?('El sistema registra '+l.cantidad+' en el lote '+l.lote+(l.vence?' (vence '+l.vence+')':'')+'. Escriba lo que hay realmente.'):(nv?'Se registra como sobrante hallado (el sistema tiene 0).':'');});
+f.addEventListener('submit',function(e){if(modo=='AJUSTE'&&$('#cf-aj-lote').value=='__NUEVO__'){$('#cf-aj-lote').value='';}
+ if(modo=='PRODUCTOS'&&!Object.keys(elegidos).length){e.preventDefault();e.stopImmediatePropagation();q.focus();$('#cf-cuenta').textContent='Elija al menos un producto.';}},true);
+})();
+</script>{% endif %}
+{{ buscador_lista() }}<div data-lista id="lista-counts"><table><tr><th>#</th><th>Fecha</th><th>Tipo</th><th>Almacén</th><th>Líneas</th><th>Estado</th></tr>{% for c in rows %}<tr><td><a href="{{ url_for('alm.count_detail', cid=c.id) }}">{{ c.id }}</a></td><td>{{ c.fecha|d }}</td><td>{% if c.tipo == 'AJUSTE' %}<span class="b warn" title="{{ c.motivo }}">Ajuste</span> <span class="small muted">{{ c.motivo }}</span>{% else %}Conteo{% endif %}</td><td>{{ c.warehouse_code }}</td><td>{{ c.lines|length }}</td><td>{{ b(c.estado) }}</td></tr>{% endfor %}</table>{{ paginacion(rows) }}</div>{% endblock %}

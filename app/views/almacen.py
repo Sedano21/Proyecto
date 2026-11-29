@@ -227,18 +227,55 @@ def counts():
 
         def _do():
             f = request.form
-            base = db().get(PhysicalCount, int(f["base_id"])) if f.get("base_id") else None
-            codigos = [x for x in f.get("lista", "").replace(",", "\n").splitlines() if x.strip()]
-            holder["c"] = isvc.open_count(g.user, f.get("warehouse_code") or (base.warehouse_code if base else ""),
-                                          f.get("prefijo", "").strip().upper(), f.get("observacion", ""), base, codigos or None,
-                                          por_producto=f.get("por_producto") == "1")
-        resp = act(_do, "Conteo abierto.", url_for("alm.counts"))
+            modo = f.get("modo", "")  # V81: forma elegida en el asistente
+            wh = f.get("warehouse_code", "")
+            if modo == "AJUSTE":
+                holder["c"] = isvc.ajuste(g.user, wh, f.get("aj_producto", "").split(" ")[0], f.get("aj_cantidad"),
+                                          f.get("aj_motivo", ""), f.get("aj_lot_id") or None, f.get("aj_lote_nuevo", ""),
+                                          f.get("aj_comentario", ""))
+                return
+            base = db().get(PhysicalCount, int(f["base_id"])) if f.get("base_id") and modo in ("", "ANTERIOR") else None
+            codigos = [x for x in f.get("lista", "").replace(",", "\n").splitlines() if x.strip()] if modo in ("", "LISTA") else []
+            if modo == "PRODUCTOS":
+                codigos = [x.split(" ")[0] for x in f.getlist("codigo") if x.strip()]
+                if not codigos:
+                    raise BusinessError("Elija al menos un producto para contar.")
+            tipos = f.getlist("tipo_art") if modo == "TIPOS" else None
+            if modo == "TIPOS" and not tipos:
+                raise BusinessError("Elija al menos un tipo de artículo.")
+            if modo == "ANTERIOR" and base is None:
+                raise BusinessError("Elija el conteo anterior que quiere repetir.")
+            holder["c"] = isvc.open_count(g.user, wh or (base.warehouse_code if base else ""),
+                                          f.get("prefijo", "").strip().upper() if modo in ("", "PREFIJO") else "",
+                                          f.get("observacion", ""), base, codigos or None,
+                                          por_producto=(f.get("por_producto") == "1" or modo == "VACIO"), tipos=tipos)
+        resp = act(_do, lambda _: ("Ajuste registrado: quedó por validar por el Jefe de Logística."
+                                   if holder.get("c") is not None and holder["c"].tipo == "AJUSTE" else "Conteo abierto."),
+                   url_for("alm.counts"))
         if "c" in holder and holder["c"].id:
             return redirect(url_for("alm.count_detail", cid=holder["c"].id))
         return resp
     rows = list(db().execute(select(PhysicalCount).order_by(PhysicalCount.id.desc())).scalars())
     whs = list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars())
-    return render_template("counts.html", rows=paginate(rows), whs=whs)
+    from ..models import Product
+    prods = [{"c": p.code, "d": p.descripcion or "", "t": (p.tipo or "").upper()}
+             for p in db().execute(select(Product).order_by(Product.code)).scalars()]
+    return render_template("counts.html", rows=paginate(rows), whs=whs, prods=prods, anteriores=rows[:30])
+
+
+@bp.route("/conteos/lotes")
+@perm_required("stock.conteo")
+def count_lots():
+    """V81: lotes de un producto en un almacén (para el ajuste de inventario), con su cantidad y ubicaciones."""
+    from flask import jsonify
+    from ..services.v30 import ubicaciones_de
+    code = (request.args.get("producto") or "").split(" ")[0].strip().upper()
+    q = select(StockLot).where(StockLot.warehouse_code == request.args.get("almacen", ""), StockLot.product_code == code)
+    return jsonify([{"id": l.id, "lote": l.lote, "cantidad": l.cantidad, "estado": l.estado,
+                     "vence": l.fecha_venc.isoformat() if l.fecha_venc else "",
+                     "ubicacion": " · ".join(x["ubicacion"] + (f": {x['cantidad']:g}" if x["cantidad"] is not None else "")
+                                             for x in ubicaciones_de(l))}
+                    for l in db().execute(q.order_by(StockLot.lote)).scalars()])
 
 
 @bp.route("/conteos/<int:cid>", methods=["GET", "POST"])

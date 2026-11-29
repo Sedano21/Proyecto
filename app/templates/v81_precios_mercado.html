@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Precios de mercado{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Compras nacionales: precios de mercado</h1>
+<p class="sub">Registre cada visita (puede haber varias por semana) con el precio por kg de cada artículo. El reporte arma la variación semanal como el Excel «VARIACIÓN PRECIOS SEMANALES»: una columna por semana (lunes) agrupada por mes. Si hay varias visitas en la semana se muestra el {{ 'promedio' if rep.modo == 'PROMEDIO' else 'último precio' }}; pase el cursor para ver el detalle.</p></div>
+<div class="acciones">{% if puede %}<button class="btn" data-open="dlg-visita">{{ ic('plus') }} Registrar visita</button>{% endif %}
+<a class="btn sec" href="{{ url_for('buy.market_visits', excel=1, desde=rep.desde.isoformat(), hasta=rep.hasta.isoformat()) }}">{{ ic('download') }} Exportar Excel (como el formato)</a></div></div>
+
+<form method="get" class="row card"><div><label>Desde</label><input type="date" name="desde" value="{{ rep.desde.isoformat() }}"></div><div><label>Hasta</label><input type="date" name="hasta" value="{{ rep.hasta.isoformat() }}"></div><div><label>&nbsp;</label><button>Ver</button></div>
+<div class="grow small muted" style="align-self:center">{{ rep.visitas|length }} visita(s) en el periodo · {{ rep.filas|length }} artículo(s) con precio</div></form>
+
+<h2>Precios de mercado (S/ por kg)</h2>
+{% if rep.filas %}<div class="tw pm-wrap"><table class="pm-tabla">
+<tr><th rowspan="2" class="pm-fija">SKU</th><th rowspan="2" class="pm-fija2">Descripción</th><th rowspan="2">Tipo</th><th rowspan="2">Familia</th>{% for m in rep.meses %}<th colspan="{{ m.n }}" class="pm-mes">{{ m.nombre }}</th>{% endfor %}</tr>
+<tr>{% for s in rep.semanas %}<th class="pm-sem">L {{ s.strftime('%d.%m') }}</th>{% endfor %}</tr>
+{% for f in rep.filas %}<tr><td class="pm-fija"><b>{{ f.code }}</b></td><td class="pm-fija2">{{ f.descripcion }}</td><td>{{ f.tipo }}</td><td>{{ f.familia }}</td>
+{% for c in f.celdas %}{% if c %}<td class="r pm-c {{ 'sube' if c.var and c.var > 0 else ('baja' if c.var and c.var < 0 else '') }}" title="{{ c.detalle }}{{ ' · ' ~ c.var ~ ' % vs semana anterior' if c.var }}">{{ '%.2f'|format(c.precio) }}{% if c.n > 1 %}<sup>{{ c.n }}</sup>{% endif %}</td>{% else %}<td class="pm-v"></td>{% endif %}{% endfor %}</tr>{% endfor %}
+</table></div>
+<p class="small muted"><span class="pm-ley sube">sube</span> <span class="pm-ley baja">baja</span> frente a la semana anterior con precio. El número pequeño indica cuántas visitas hubo en la semana.</p>
+{% else %}{{ empty('Aún no hay precios registrados en el periodo. Use «Registrar visita».', 'trend') }}{% endif %}
+
+<details class="card" {{ 'open' if rep.visitas and rep.visitas|length < 6 }}><summary><b>Visitas registradas ({{ rep.visitas|length }})</b></summary>
+{% for v in rep.visitas %}<div class="pm-visita"><b>{{ v.fecha|d }}</b> · {{ v.lugar }} · {{ v.user.nombre if v.user }}{% if v.observacion %} · <span class="muted">{{ v.observacion }}</span>{% endif %}
+<div class="small">{% for it in v.items %}<span class="ub-chip">{{ it.product_code }} <b>{{ '%.2f'|format(it.precio) }}</b>{{ ' · ' ~ it.proveedor if it.proveedor }}</span>{% endfor %}</div></div>{% endfor %}</details>
+
+<h2>Compras nacionales registradas {{ sap.anio }} (cantidad y costo por semana)</h2>
+<p class="small muted">Desde las compras del módulo con orden de compra y precio. SEM 01: días 1–7, SEM 02: 8–14, SEM 03: 15–21, SEM 04: 22 al fin de mes.</p>
+{% if sap.filas %}<div class="tw pm-wrap"><table class="pm-tabla">
+<tr><th rowspan="3" class="pm-fija">SKU</th><th rowspan="3" class="pm-fija2">Descripción</th><th rowspan="3">Proveedor</th>{% for m in sap.meses %}<th colspan="8" class="pm-mes">{{ m }}</th>{% endfor %}</tr>
+<tr>{% for m in sap.meses %}{% for s in range(1, 5) %}<th colspan="2" class="pm-sem">SEM {{ '%02d'|format(s) }}</th>{% endfor %}{% endfor %}</tr>
+<tr>{% for m in sap.meses %}{% for s in range(1, 5) %}<th class="pm-sem">QTY</th><th class="pm-sem">COST</th>{% endfor %}{% endfor %}</tr>
+{% for f in sap.filas %}<tr><td class="pm-fija"><b>{{ f.code }}</b></td><td class="pm-fija2">{{ f.descripcion }}</td><td>{{ f.proveedor }}</td>
+{% for m in range(1, 13) %}{% for s in range(1, 5) %}{% set c = f.celdas.get((m, s)) %}<td class="r">{{ c.qty|n if c }}</td><td class="r">{{ '%.3f'|format(c.cost) if c and c.cost is not none }}</td>{% endfor %}{% endfor %}</tr>{% endfor %}
+</table></div>{% else %}{{ empty('No hay compras nacionales con orden de compra y precio en el año.', 'bag') }}{% endif %}
+
+{% if puede %}<dialog class="modal ancho" id="dlg-visita"><form method="post">{{ csrf() }}
+<div class="dlg-head"><h3>Registrar visita de precios</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body">
+<div class="row"><div><label class="req">Fecha</label><input type="date" name="fecha" value="{{ hoy.isoformat() }}" max="{{ hoy.isoformat() }}" required></div>
+<div class="grow"><label class="req">Lugar o mercado visitado</label><input name="lugar" required placeholder="p. ej. Mercado mayorista, proveedor…"></div></div>
+<label>Precios (S/ por kg)</label>
+<div id="pm-filas"><div class="dynrow pm-fila"><input name="v_sku" list="pm-prods" placeholder="Artículo (GR-… o MP-…)" autocomplete="off" aria-label="Artículo"><input name="v_precio" type="number" step="any" min="0" placeholder="S/ kg" inputmode="decimal" aria-label="Precio"><input name="v_prov" placeholder="Proveedor (opcional)" aria-label="Proveedor"><input name="v_obs" placeholder="Nota (opcional)" aria-label="Nota"><button type="button" class="ibtn" data-delrow aria-label="Quitar">×</button></div></div>
+<button type="button" class="sec small" data-addrow="#pm-filas">{{ ic('plus') }} Agregar artículo</button>
+<datalist id="pm-prods">{% for p in prods %}<option value="{{ p.code }}">{{ p.descripcion }}</option>{% endfor %}</datalist>
+<label>Observación de la visita</label><input name="observacion">
+</div>
+<div class="dlg-foot"><button type="button" class="sec" data-close>Cancelar</button><button>Registrar visita</button></div></form></dialog>{% endif %}
+{% endblock %}

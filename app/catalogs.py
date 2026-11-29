@@ -3763,3 +3763,30 @@ PARAMS += [
      "ligados a su usuario; si el usuario se desactiva, deja de figurar).", "DEFINIDO",
      f"{V78}: el Jefe de Mantenimiento debe ver a los técnicos de mantenimiento y al personal de limpieza"),
 ]
+
+# --- V81 (29-nov-2026): importaciones (costos), precios de mercado de compras nacionales, conteo/ajuste, ubicaciones ---
+V81 = "Mensaje del usuario del 29-nov-2026 (V81)"
+for _code, _n, _m, _t, _roles in [
+        ("importaciones.costos", "Registrar el control de costos de importación (cotización, contrato, ingreso a SAP)",
+         "Importaciones", "edicion", ["IMPORTACIONES", "ASIST_IMPORTACIONES"]),
+        ("compras.precios_mercado", "Registrar visitas y precios de mercado de compras nacionales", "Compras", "edicion",
+         ["COMPRAS"]),
+]:
+    if not any(p[0] == _code for p in PERMISSIONS):
+        PERMISSIONS.append((_code, _n, _m, _t))
+    for _r in _roles:
+        if not any(p[0] == _code for p in ROLE_PERMISSIONS.setdefault(_r, [])):
+            ROLE_PERMISSIONS[_r].append((_code, "DEFINIDO", f"{V81}: lo registra {_r.replace('_', ' ').lower()}"))
+# ubicaciones del lote: todo Almacén, Jefatura y Coordinación de Logística y Jefatura de Operaciones
+for _r in ("COORD_ALMACEN", "COORD_ALMACEN_MP", "SUPERV_ALMACEN", "LIDER_ALMACEN", "AUX_ALMACEN", "ASIST_ALMACEN",
+           "MONTACARGUISTA", "JEFE_LOGISTICA", "COORD_LOGISTICA", "JEFE_OPERACIONES"):
+    if not any(x[0] == "stock.ubicacion" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("stock.ubicacion", "DEFINIDO", f"{V81}: registra las ubicaciones del lote (rack y cantidad)"))
+PARAMS += [
+    ("importaciones_gastos_pct", 6.0, "float", "Importaciones",
+     "Porcentaje que se suma al costo FT para el costo «puesto en planta» (el formato CONTROL DE IMPORTACIONES usa 6 %). "
+     "Cada registro puede tener su propio porcentaje.", "DEFINIDO", f"{V81}; formato CONTROL DE IMPORTACIONES (celda de gastos 0,06)"),
+    ("precio_mercado_semana", "PROMEDIO", "str", "Compras",
+     "Si en una semana hay varias visitas con precio del mismo artículo, el reporte muestra el PROMEDIO o el ÚLTIMO "
+     "precio registrado.", "PROPUESTO", f"{V81}: el formato tiene un solo precio por semana"),
+]

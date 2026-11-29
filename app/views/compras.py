@@ -1,4 +1,5 @@
 """Vistas de Compras nacionales, reposición e Importaciones."""
+from datetime import date
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
@@ -146,3 +147,75 @@ def import_detail(sid):
     from ..services.core import param as _param
     return render_template("import_detail.html", sh=sh, cambios=cambios, whs=whs, hoy=date.today(), costos=isvc.cost_summary(sh),
                            conceptos=_param("conceptos_costo_importacion", []) or [])
+
+
+# ------------------------------------------------------------------ V81: control de costos de importación
+@bp.route("/importaciones/costos", methods=["GET", "POST"])
+@perm_required("importaciones.costos", "importaciones.ver")
+def import_costs():
+    """Formato «CONTROL DE IMPORTACIONES» en el módulo: lo registran el Asistente y el Coordinador de Importaciones."""
+    import os
+    from flask import current_app, send_file
+    from io import BytesIO
+    from ..models import ImportCostControl
+    from ..services import abastecimiento_v81 as av
+    from ..services.core import BusinessError
+    a = request.args
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "importar":
+            def _imp():
+                fs = request.files.get("archivo")
+                if not fs or not fs.filename.lower().endswith((".xlsx", ".xlsm")):
+                    raise BusinessError("Suba el Excel CONTROL DE IMPORTACIONES (.xlsx).")
+                up = current_app.config["UPLOAD_DIR"]
+                os.makedirs(up, exist_ok=True)
+                path = os.path.join(up, f"imp_costos_{os.urandom(4).hex()}.xlsx")
+                fs.save(path)
+                try:
+                    return av.importar_costos(g.user, path, fs.filename)
+                finally:
+                    os.remove(path)
+            return act(_imp, lambda r: f"{r['creados']} registro(s) cargados." + (
+                " No se cargaron: " + " | ".join(r["errores"][:8]) if r["errores"] else ""), url_for("buy.import_costs"))
+        x = db().get(ImportCostControl, int(f["id"])) if f.get("id") else None
+        return act(lambda: av.guardar_costo(g.user, f, x), "Registro guardado." if x is None else "Cambios guardados.",
+                   url_for("buy.import_costs", estado=a.get("estado", ""), q=a.get("q", "")))
+    rows = av.costos(a.get("estado", ""), a.get("q", ""), a.get("familia", ""), a.get("proveedor", ""))
+    if a.get("excel"):
+        return send_file(BytesIO(av.exportar_costos(rows)), as_attachment=True, download_name="control_importaciones.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    todos = av.costos()
+    prods = list(db().execute(select(Product).where(Product.tipo.in_(("GR", "MP", "PT", "MQ"))).order_by(Product.code)).scalars())
+    return render_template("v81_import_costos.html", rows=rows, calc=av.calculo, estados=av.ESTADOS,
+                           resumen=av.resumen_costos(rows), puede=av.puede_importaciones(g.user), prods=prods,
+                           familias=sorted({x.familia for x in todos if x.familia}),
+                           proveedores=sorted({x.proveedor for x in todos if x.proveedor}),
+                           pct=float(param("importaciones_gastos_pct", 6) or 0),
+                           tc_ult=next((x.tc for x in todos if x.tc), None))
+
+
+# ------------------------------------------------------------------ V81: precios de mercado de compras nacionales
+@bp.route("/compras/precios-mercado", methods=["GET", "POST"])
+@perm_required("compras.precios_mercado", "compras.ver")
+def market_visits():
+    """Visitas del Coordinador de Compras (varias por semana) y reporte semanal como «VARIACIÓN PRECIOS SEMANALES»."""
+    from flask import send_file
+    from io import BytesIO
+    from ..services import abastecimiento_v81 as av
+    if request.method == "POST":
+        f = request.form
+        items = list(zip(f.getlist("v_sku"), f.getlist("v_precio"), f.getlist("v_prov"), f.getlist("v_obs")))
+        return act(lambda: av.registrar_visita(g.user, f.get("fecha"), f.get("lugar", ""), items, f.get("observacion", "")),
+                   lambda v: f"Visita registrada con {len(v.items)} precio(s).", url_for("buy.market_visits"))
+    hasta = f_date("hasta") or date.today()
+    desde = f_date("desde") or date(hasta.year, 1, 1)
+    rep = av.reporte_precios(desde, hasta)
+    sap = av.reporte_compras_sap(hasta.year)
+    if request.args.get("excel"):
+        return send_file(BytesIO(av.exportar_precios(rep, sap)), as_attachment=True,
+                         download_name=f"variacion_precios_semanales_{hasta:%Y%m%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    prods = list(db().execute(select(Product).where(Product.tipo.in_(("GR", "MP"))).order_by(Product.code)).scalars())
+    return render_template("v81_precios_mercado.html", rep=rep, sap=sap, prods=prods, puede=av.puede_precios(g.user),
+                           hoy=date.today())

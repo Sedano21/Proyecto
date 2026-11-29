@@ -16,7 +16,12 @@ def lot_location(lid):
     lot = db().get(StockLot, lid) or abort(404)
     volver = request.form.get("volver", "")
     volver = volver if volver.startswith("/") and not volver.startswith("//") else url_for("alm.stock")
-    return act(lambda: v30.set_location(g.user, lot, request.form.get("ubicacion", "")),
+    f = request.form
+    if f.getlist("u_ubic"):  # V81: varias ubicaciones con su cantidad (botón +)
+        fn = lambda: v30.guardar_ubicaciones(g.user, lot, list(zip(f.getlist("u_ubic"), f.getlist("u_cant"))))  # noqa: E731
+    else:
+        fn = lambda: v30.set_location(g.user, lot, f.get("ubicacion", ""))  # noqa: E731
+    return act(fn,
                f"Ubicación del lote {lot.lote} actualizada.", volver + f"#lote{lot.id}")
 
 
