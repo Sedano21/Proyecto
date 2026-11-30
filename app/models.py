@@ -3161,3 +3161,24 @@ class ClientSkuCode(Base):
     notas: Mapped[str] = mapped_column(String(250), default="", server_default="")
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class FumigationVisit(Base):
+    """V86: planificación de una fumigación que registra Calidad (producto, unidades, planta o almacén) para que
+    Seguridad sepa quién y cuándo llega, y la hora en que el equipo de fumigación ingresa y sale (la registra
+    Seguridad en la garita)."""
+    __tablename__ = "fumigation_visits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    hora_prevista: Mapped[str] = mapped_column(String(5), default="", server_default="")
+    tipo: Mapped[str] = mapped_column(String(20), default="PRODUCTO", server_default="PRODUCTO")  # PRODUCTO/UNIDADES/PLANTA/ALMACEN
+    lugar: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    empresa: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    observacion: Mapped[str] = mapped_column(Text, default="", server_default="")
+    request_id: Mapped[int | None] = mapped_column(ForeignKey("fumigation_requests.id"), nullable=True)
+    estado: Mapped[str] = mapped_column(String(15), default="PROGRAMADA", server_default="PROGRAMADA")  # PROGRAMADA/EN_PLANTA/TERMINADA/ANULADA
+    ingreso: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {ts, user, personas, placa, observacion}
+    salida: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {ts, user, observacion}
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user = relationship("User")

@@ -427,3 +427,21 @@ def formats_hub():
                    key=lambda x: -x[2])
     return render_template("v74_formatos.html", formatos=formatos, checklists=CHECKLIST_CALIDAD, higiene=HIGIENE_PERSONAL,
                            etapas=qsvc.ETAPAS_PRODUCCION, conteo=conteo, en_bd=en_bd)
+
+
+@bp.route("/fumigacion/planificacion", methods=["GET", "POST"])
+@perm_required("fumigacion.aprobar", "calidad.registrar", "distribucion.seguridad")
+def fumigation_plan():
+    """V86: Calidad planifica las fumigaciones (producto, unidades, planta o almacén) para que Seguridad sepa quién y
+    cuándo llega; Seguridad registra en su panel la hora de ingreso y de salida."""
+    from ..models import FumigationVisit
+    from ..services import fumigacion_visitas as fv
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "anular":
+            v = db().get(FumigationVisit, int(f.get("vid") or 0)) or abort(404)
+            return act(lambda: fv.anular(g.user, v, f.get("motivo", "")), "Fumigación anulada.", url_for("cal.fumigation_plan"))
+        return act(lambda: fv.planificar(g.user, f_date("fecha", True), f.get("hora", ""), f.get("tipo", "PRODUCTO"),
+                                         f.get("lugar", ""), f.get("empresa", ""), f.get("observacion", "")),
+                   "Fumigación planificada: Seguridad ya la ve en su panel.", url_for("cal.fumigation_plan"))
+    return render_template("v86_fumigacion_plan.html", filas=fv.listar(), tipos=fv.TIPOS)

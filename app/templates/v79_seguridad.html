@@ -40,7 +40,19 @@
   <a href="#unidades" class="{{ 'pend' if pe.rutas }}"><b>{{ pe.rutas }}</b><span>Unidades por validar</span></a>
   <a href="#traslados" class="{{ 'pend' if pe.traslados }}"><b>{{ pe.traslados }}</b><span>Traslados por validar</span></a>
   <a href="#llegadas" class="{{ 'pend' if pe.llegadas }}"><b>{{ pe.llegadas }}</b><span>Llegadas por validar</span></a>
+  <a href="#fumigaciones" class="{{ 'pend' if fumigaciones|selectattr('estado', 'ne', 'TERMINADA')|list }}"><b>{{ fumigaciones|selectattr('estado', 'ne', 'TERMINADA')|list|length }}</b><span>Fumigaciones</span></a>
 </nav>
+
+<section id="fumigaciones" class="sg-sec"><h2>{{ ic('shield') }} Fumigaciones programadas por Calidad</h2>
+<p class="small muted">Calidad planifica cuándo llega la empresa fumigadora. Registre la hora en que ingresa el equipo (personas y placa) y la hora en que sale.</p>
+{% for v in fumigaciones %}<div class="card sg-fumi"><div class="row" style="justify-content:space-between"><b>{{ v.fecha|d }}{{ ' · ' ~ v.hora_prevista if v.hora_prevista }} · {{ tipos_fumi.get(v.tipo, v.tipo) }}</b>{{ b(v.estado) }}</div>
+<p class="small">Lugar: <b>{{ v.lugar }}</b>{{ ' · Empresa: ' ~ v.empresa if v.empresa }}{{ ' · ' ~ v.observacion if v.observacion }}</p>
+{% if v.ingreso %}<p class="small">Ingresó: <b>{{ v.ingreso.ts[11:16] }}</b> ({{ v.ingreso.user }}){{ ' · ' ~ v.ingreso.personas if v.ingreso.personas }}{{ ' · placa ' ~ v.ingreso.placa if v.ingreso.placa }}{% if v.salida %} · Salió: <b>{{ v.salida.ts[11:16] }}</b>{% endif %}</p>{% endif %}
+{% if can('distribucion.seguridad') %}{% if not v.ingreso %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="fumi_ingreso"><input type="hidden" name="vid" value="{{ v.id }}"><input type="hidden" name="ancla" value="fumigaciones">
+<div><label>Hora de ingreso</label><input type="time" name="hora"></div><div class="grow"><label>Personas</label><input name="personas" placeholder="Nombres o cantidad"></div><div><label>Placa</label><input name="placa"></div><div><button>Registrar ingreso</button></div></form>
+{% elif not v.salida %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="fumi_salida"><input type="hidden" name="vid" value="{{ v.id }}"><input type="hidden" name="ancla" value="fumigaciones">
+<div><label>Hora de salida</label><input type="time" name="hora"></div><div class="grow"><label>Observación</label><input name="observacion"></div><div><button>Registrar salida</button></div></form>{% endif %}{% endif %}</div>
+{% else %}<p class="muted small">No hay fumigaciones programadas para hoy ni mañana.</p>{% endfor %}</section>
 
 <section id="checklists" class="sg-sec"><h2>{{ ic('clipboard') }} Checklists vehiculares de hoy</h2>
 <p class="small muted">Segundo contraste: marque usted cada ítem sin mirar lo del chofer y luego compare. Lo que no coincida queda resaltado y se avisa a Distribución.</p>

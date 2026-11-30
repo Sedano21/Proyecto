@@ -134,6 +134,7 @@
       {{ nl(url_for('cal.specifications'), 'file', 'Especificaciones por producto') }}
       {{ nl(url_for('cal.reception_reports'), 'upload', 'Informes de recepción') }}
       {{ nl(url_for('cal.fumigation_requests'), 'shield', 'Solicitudes de fumigación') }}
+      {% if can('fumigacion.aprobar') or can('calidad.registrar') %}{{ nl(url_for('cal.fumigation_plan'), 'calendar', 'Planificación de fumigación') }}{% endif %}
       {% if can('distribucion.visto_bueno_calidad') and not ve('distribucion.ver') %}{{ nl(url_for('dist.routes'), 'truck', 'Visto bueno de la carga (rutas)') }}{% endif %}
       {{ nl(url_for('cal.fumigated'), 'alert', 'Producto fumigado almacenado') }}
       {{ nl(url_for('cal.line'), 'factory', 'En la línea y merma') }}

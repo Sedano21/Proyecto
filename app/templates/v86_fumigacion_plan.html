@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Planificación de fumigación{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Planificación de fumigación</h1><p class="sub">Registre cuándo viene la empresa fumigadora. Seguridad la ve en su panel del día y registra a qué hora ingresa y sale el equipo. Al programar una solicitud de fumigación de producto, la visita se crea sola.</p></div></div>
+{% if can('fumigacion.aprobar') or can('calidad.registrar') %}<form method="post" class="card">{{ csrf() }}<h3>Nueva fumigación</h3>
+<div class="row"><div><label class="req">Fecha</label><input type="date" name="fecha" required></div><div><label>Hora prevista</label><input type="time" name="hora"></div>
+<div><label class="req">Qué se fumiga</label><select name="tipo">{% for k, n in tipos.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div></div>
+<div class="row"><div class="grow"><label class="req">Lugar</label><input name="lugar" required placeholder="Ej.: almacén 1524, zona de cuarentena"></div><div class="grow"><label>Empresa fumigadora</label><input name="empresa"></div></div>
+<label>Observación</label><input name="observacion" placeholder="Producto, área o indicaciones para Seguridad">
+<p><button>{{ ic('plus') }} Planificar</button></p></form>{% endif %}
+<section class="card"><h3>Fumigaciones (últimos 30 días y próximas)</h3>{% if filas %}<div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>Qué</th><th>Lugar</th><th>Empresa</th><th>Ingreso</th><th>Salida</th><th>Estado</th><th></th></tr>
+{% for v in filas %}<tr><td data-label="Fecha">{{ v.fecha|d }}{{ ' ' ~ v.hora_prevista if v.hora_prevista }}</td><td data-label="Qué">{{ tipos.get(v.tipo, v.tipo) }}</td><td data-label="Lugar">{{ v.lugar }}</td><td data-label="Empresa">{{ v.empresa or '—' }}</td>
+<td data-label="Ingreso">{{ v.ingreso.ts[11:16] if v.ingreso else '—' }}{{ ' · ' ~ v.ingreso.personas if v.ingreso and v.ingreso.personas }}</td><td data-label="Salida">{{ v.salida.ts[11:16] if v.salida else '—' }}</td><td data-label="Estado">{{ b(v.estado) }}</td>
+<td>{% if v.estado == 'PROGRAMADA' and (can('fumigacion.aprobar') or can('calidad.registrar')) %}<details><summary class="small">Anular</summary><form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="anular"><input type="hidden" name="vid" value="{{ v.id }}"><input name="motivo" required placeholder="Motivo"><button class="small">Anular</button></form></details>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}{{ empty('Sin fumigaciones planificadas.', 'shield') }}{% endif %}</section>
+{% endblock %}

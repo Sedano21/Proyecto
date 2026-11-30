@@ -1,5 +1,5 @@
 """Vistas de Distribución: programación de rutas, salida, Seguridad, entrega con evidencia, incidencias y flota."""
-from datetime import date
+from datetime import date, datetime
 
 from flask import Blueprint, abort, current_app, g, render_template, request, url_for
 from sqlalchemy import select
@@ -370,6 +370,21 @@ def security_today():
             return act(lambda: sv.contrastar(g.user, c, valores, f.get("km"), f.get("nota", "")),
                        lambda c: "Checklist contrastado: coincide con el chofer." if c.estado == "VALIDADO"
                        else "Checklist observado: se avisó a Distribución.", back)
+        if f.get("accion") in ("fumi_ingreso", "fumi_salida"):  # V86: ingreso y salida del equipo de fumigación
+            from ..models import FumigationVisit
+            from ..services import fumigacion_visitas as fv
+            v = db().get(FumigationVisit, int(f.get("vid") or 0)) or abort(404)
+            hora = None
+            if f.get("hora"):
+                try:
+                    hora = datetime.combine(date.today(), datetime.strptime(f["hora"], "%H:%M").time())
+                except ValueError:
+                    hora = None
+            if f["accion"] == "fumi_ingreso":
+                return act(lambda: fv.registrar_ingreso(g.user, v, hora, f.get("personas", ""), f.get("placa", ""),
+                                                        f.get("observacion", "")), "Ingreso de la fumigación registrado.", back)
+            return act(lambda: fv.registrar_salida(g.user, v, hora, f.get("observacion", "")),
+                       "Salida de la fumigación registrada.", back)
         tipo = f.get("tipo", "")
 
         def _validar():
@@ -382,8 +397,9 @@ def security_today():
         return act(_validar, lambda c: "Validación conforme registrada." if c.conforme
                    else "Validación no conforme registrada y notificada.", back)
     dia = f_date("fecha") if request.args.get("fecha") else None
+    from ..services import fumigacion_visitas as fv
     return render_template("v79_seguridad.html", p=sv.panel(dia), tipos=sv.TIPOS, puede=sv.has_perm,
-                           momentos={**vc_momentos()})
+                           momentos={**vc_momentos()}, fumigaciones=fv.del_dia(dia), tipos_fumi=fv.TIPOS)
 
 
 def vc_momentos():

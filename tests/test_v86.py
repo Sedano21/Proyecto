@@ -201,3 +201,26 @@ def test_movimiento_actualiza_la_ubicacion_del_lote(s, U):
     supply.finish_move(U("montacarguista"), m2, "fin.jpg")
     s.commit()
     assert lot.ubicacion == "RACK-B2"
+
+
+# ------------------------------------------------------------------ 4. seguridad: fumigación
+def test_fumigacion_planificada_y_registrada_por_seguridad(app, s, U):
+    from app.services import fumigacion_visitas as fv
+    from .conftest import alerts_of
+    v = fv.planificar(U("jefe.calidad"), date.today(), "09:30", "PLANTA", "Almacén 1524", "Fumigadora demo")
+    s.commit()
+    assert alerts_of(s, "FUMIGACION_PROGRAMADA_SEGURIDAD", v.id)
+    with pytest.raises(BusinessError):
+        fv.planificar(U("conductor1"), date.today(), "", "PLANTA", "x")
+    c = _cliente(app, "seguridad")
+    html = c.get("/distribucion/seguridad/hoy").get_data(as_text=True)
+    assert "Fumigaciones programadas por Calidad" in html and "Fumigadora demo" in html
+    r = c.post("/distribucion/seguridad/hoy", data={"accion": "fumi_ingreso", "vid": v.id, "hora": "09:45", "personas": "3",
+                                                     "placa": "abc123"}, follow_redirects=True)
+    assert r.status_code == 200
+    s.refresh(v)
+    assert v.estado == "EN_PLANTA" and v.ingreso["ts"].endswith("09:45") and v.ingreso["placa"] == "ABC123"
+    c.post("/distribucion/seguridad/hoy", data={"accion": "fumi_salida", "vid": v.id, "hora": "11:00"})
+    s.refresh(v)
+    assert v.estado == "TERMINADA"
+    assert _cliente(app, "jefe.calidad").get("/calidad/fumigacion/planificacion").status_code == 200

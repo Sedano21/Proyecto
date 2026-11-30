@@ -3974,3 +3974,8 @@ PARAMS += [
      "pedido. No es un máximo: se pueden asignar todas las personas que se necesiten.", "PROPUESTO",
      f"{V86}: «picking es por volumen, pueden ser varios picando, no hay un máximo»"),
 ]
+ALERT_TYPES += [
+    ("FUMIGACION_PROGRAMADA_SEGURIDAD", "Fumigación programada: registrar ingreso y salida", "Seguridad", "Fumigación",
+     "MEDIA", ["SEGURIDAD"], "DEFINIDO", f"{V86}: «los de calidad registran la planificación de fumigación para que "
+     "seguridad sepa; seguridad registra a qué hora ingresa»", "Calidad programa una fumigación.", False),
+]

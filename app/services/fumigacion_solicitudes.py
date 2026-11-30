@@ -193,6 +193,9 @@ def aprobar(user, r, lugar, inicio, liberacion, comentario=""):
                 dedup_key=f"FUMI_ING:{r.id}")
     audit(user, "FUMIGACION_APROBADA", "FumigationRequest", r.id, {"lugar": lugar, "inicio": inicio.isoformat(),
                                                                     "liberacion": liberacion.isoformat()})
+    # V86: Seguridad sabe cuándo viene la empresa fumigadora y registra su ingreso y salida
+    from .fumigacion_visitas import planificar
+    planificar(user, inicio, "", "PRODUCTO", lugar, "", f"Solicitud de fumigación #{r.id}", request_id=r.id)
     return r
 
 
