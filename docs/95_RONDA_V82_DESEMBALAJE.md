@@ -75,3 +75,7 @@ Al registrarlo:
 - Lotes sin cantidad.
 
 Además se probó en el navegador (celular) de punta a punta: registrar, decisión de Calidad y ejecución.
+
+Suite completa: 847 pruebas aprobadas y 1 fallida, `test_v70::test_regla_de_calidad…`. Falló una sola vez, justo cuando
+el reloj cambiaba de día a medianoche. Pasa en tres repeticiones y con su archivo completo (13 de 13), y no usa el
+desembalaje.
