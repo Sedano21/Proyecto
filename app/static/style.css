@@ -1183,3 +1183,14 @@ body:has(.btn-volver) .back-link{display:none!important}
 .ds-lote span{display:flex;flex-direction:column}.ds-lote small{color:var(--ink-2);font-size:12px}.ds-lote input[type=number]{font-size:16px;text-align:center}
 .ds-traza>div{min-width:0}
 .ic-unidad{grid-template-columns:1fr 1fr;min-width:120px}
+/* V84: entregas a Producción según el plan */
+.pm-ent tr.pm-sub td{background:var(--bg2,#f7f8fa);border-top:0;padding-top:4px;padding-bottom:6px}
+.pm-entrega{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.pm-entrega>span:first-child{min-width:0;overflow-wrap:anywhere}
+.pm-acc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
+.pm-acc form{margin:0}.pm-acc details>summary{list-style:none;cursor:pointer;display:inline-block}
+.pm-acc details>summary::-webkit-details-marker{display:none}
+.pm-mini{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pm-mini select,.pm-mini input{max-width:240px}
+.pm-ent td.nowrap,.pm-ent td.nowrap .btn{white-space:nowrap}
+.pm-ent td:nth-child(6){white-space:nowrap}
+.pm-ent tr.pm-sub td::before{content:none!important;display:none!important}

@@ -3837,3 +3837,15 @@ _V83_DEF = {"otif_definicion": "SALIDA", "precio_mercado_semana": "PROMEDIO", "d
 PARAMS[:] = [(k, _V83_DEF.get(k, v), t, g, d, ("DEFINIDO" if k in _V83_DEF else e), (f"{f}; {V83}" if k in _V83_DEF else f))
              for k, v, t, g, d, e, f in PARAMS]
 PARAMS_CAMBIO.append(("sap_escritura_liquidacion", False, True, f"{V83}: el usuario autoriza activar el envío de liquidaciones"))
+
+# --- V84 (30-nov-2026): entregas de Almacén a Producción según el plan y su traslado en SAP ---
+V84 = "Mensaje del usuario del 30-nov-2026 (V84)"
+PERMISSIONS += [
+    ("produccion.materiales_entregar", "Registrar lo que Almacén entrega a Producción según el plan (y su traslado en SAP)",
+     "Almacén", "edicion"),
+]
+for _r in ("COORD_ALMACEN_MP", "COORD_ALMACEN", "SUPERV_ALMACEN", "LIDER_ALMACEN", "ASIST_ALMACEN", "AUX_ALMACEN",
+           "JEFE_LOGISTICA", "COORD_LOGISTICA", "JEFE_OPERACIONES"):
+    if not any(x[0] == "produccion.materiales_entregar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("produccion.materiales_entregar", "DEFINIDO",
+                                     f"{V84}: Almacén registra lo que va entregando a Producción"))

@@ -452,7 +452,60 @@ def plan_materials():
         return act(lambda: pv.avisar(g.user, desde, hasta), lambda r: "Avisos enviados: Almacén recibió los materiales "
                    "por entregar" + (f"; Producción: {'; '.join(r['avisos'])}" if r["avisos"] else "") + ".",
                    url_for("prod.plan_materials", desde=desde.isoformat() if desde else "", hasta=hasta.isoformat() if hasta else ""))
-    return render_template("v72_plan_materiales.html", m=pv.materiales(desde, hasta), r=pv.revision(desde, hasta))
+    from ..services import entregas_produccion as ep
+    m = ep.con_entregas(pv.materiales(desde, hasta))
+    trasl = {a["componente"]: ep.traslados_de(a["componente"]) for a in m["filas"]} if can_entregar() else {}
+    return render_template("v72_plan_materiales.html", m=m, r=pv.revision(desde, hasta), traslados=trasl)
+
+
+def can_entregar():
+    from ..services.core import has_perm
+    return has_perm(g.user, "produccion.materiales_entregar")
+
+
+def _volver_materiales():
+    return url_for("prod.plan_materials", desde=request.form.get("desde", ""), hasta=request.form.get("hasta", ""))
+
+
+@bp.route("/plan/materiales/entregas", methods=["POST"])
+@perm_required("produccion.materiales_entregar")
+def plan_material_delivery():
+    """V84: Almacén registra lo que entrega a Producción (cantidad, lote, línea, quién recibe y el traslado)."""
+    from ..services import entregas_produccion as ep
+    f = request.form
+    return act(lambda: ep.registrar(g.user, f.get("componente"), f_float("cantidad"), f_date("entregar_el", True),
+                                    f_date("fecha_produccion"), f.get("lot_id") or None, f.get("linea", ""),
+                                    f.get("recibe", ""), f.get("transfer_id") or None, f.get("sap_docnum", ""),
+                                    f.get("observacion", "")),
+               lambda e: f"Entrega registrada: {e.componente} × {e.cantidad:g}. " + ep.estado_sap(e)["texto"] + ".",
+               _volver_materiales())
+
+
+@bp.route("/plan/materiales/entregas/<int:eid>/<accion>", methods=["POST"])
+@perm_required("produccion.materiales_entregar", "produccion.materiales_plan")
+def plan_material_delivery_action(eid, accion):
+    from ..models import PlanMaterialDelivery
+    from ..services import entregas_produccion as ep
+    e = db().get(PlanMaterialDelivery, eid) or abort(404)
+    f = request.form
+    if accion == "vincular":
+        return act(lambda: ep.vincular(g.user, e, f.get("transfer_id") or None, f.get("sap_docnum", "")),
+                   lambda r: "Traslado anotado: " + ep.estado_sap(e)["texto"] + ".", _volver_materiales())
+    if accion == "anular":
+        return act(lambda: ep.anular(g.user, e, f.get("motivo", "")), "Entrega anulada.", _volver_materiales())
+    if accion == "verificar":
+        return act(lambda: ep.verificar(g.user, e), lambda r: ep.estado_sap(e)["texto"] + ".", _volver_materiales())
+    abort(404)
+
+
+@bp.route("/plan/materiales/verificar-sap", methods=["POST"])
+@perm_required("produccion.materiales_entregar", "produccion.materiales_plan")
+def plan_material_verify_all():
+    from ..services import entregas_produccion as ep
+    return act(lambda: ep.verificar_todas(g.user, f_date("desde"), f_date("hasta")),
+               lambda r: (f"Revisadas en SAP: {r['revisadas']}; verificadas {r['verificadas']}, con observación "
+                          f"{r['con_problema']}." if r["revisadas"] else "No hay entregas con documento SAP por verificar."),
+               _volver_materiales())
 
 
 @bp.route("/tiempos")

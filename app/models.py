@@ -3096,3 +3096,31 @@ class Unpacking(Base):
     customer = relationship("Customer")
     user = relationship("User")
     lot_resultante = relationship("StockLot")
+
+
+class PlanMaterialDelivery(Base):
+    """V84: entrega de Almacén a Producción de un material que pide el plan (qué y cuándo). Guarda lo entregado, el
+    lote y con qué documento quedó el traslado: un traslado del módulo o un traslado hecho en SAP (número de documento),
+    y si se verificó en SAP."""
+    __tablename__ = "plan_material_deliveries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entregar_el: Mapped[date] = mapped_column(Date, index=True)
+    fecha_produccion: Mapped[date | None] = mapped_column(Date, nullable=True)
+    componente: Mapped[str] = mapped_column(String(30), index=True)
+    cantidad: Mapped[float] = mapped_column(Float)
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("stock_lots.id"), nullable=True)
+    lote: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    almacen_origen: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    linea: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    recibe: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    transfer_id: Mapped[int | None] = mapped_column(ForeignKey("transfers.id"), nullable=True)
+    sap_docnum: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # verificación en SAP {estado: VERIFICADO / NO_ENCONTRADO / DIFERENCIA / ERROR, docentry, docnum, detalle, user, ts}
+    sap: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    observacion: Mapped[str] = mapped_column(Text, default="", server_default="")
+    anulado: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {user, ts, motivo}
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    lot = relationship("StockLot")
+    transfer = relationship("Transfer")
+    user = relationship("User")
