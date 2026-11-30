@@ -295,8 +295,20 @@ def gestion(desde=None, hasta=None, filtros=None, ver_costos=False, user=None):
         from .margin import margin
         margen = margin(desde, hasta, "CANAL", "PEDIDO")
     mercado = _mercado(desde, hasta, ver_costos)
-    reco = _recomendaciones(nivel, metas, personas, pendientes, sin_mov, con_stock, pagos, ingresadas)
     ingresadas["por_canal"] = [{"canal": n, "ovs": r["ovs"], "soles": r["soles"], "kg": r["kg"]} for n, r in por["canal"]]
+    # V86: con el historial de SAP, las OV ingresadas son las de SAP del periodo (abiertas y cerradas) más las del módulo
+    # que aún no están en SAP; el módulo solo guarda las OV abiertas de SAP y sin esto la venta salía baja
+    if not tipo and not f.get("vendedores"):
+        from .facturacion_sap import ov_ingresadas
+        sap_ing = ov_ingresadas(desde, hasta, set(f.get("canales") or []) if f.get("modo_canal", "incluir") == "incluir" else None,
+                                set(f.get("clientes") or []) or None)
+        if sap_ing is not None:
+            ingresadas = {"n": sap_ing["n"], "soles": sap_ing["soles"], "kg": sap_ing["kg"], "fuente": sap_ing["fuente"],
+                          "modulo": dict(ingresadas),
+                          "por_canal": [{"canal": x["nombre"], "ovs": x["ovs"], "soles": x["soles"], "kg": x["kg"]}
+                                        for x in sap_ing["por_canal"]], "por_cliente": sap_ing["por_cliente"]}
+            atendidas = dict(atendidas, soles_sap=sap_ing["atendido_soles"])
+    reco = _recomendaciones(nivel, metas, personas, pendientes, sin_mov, con_stock, pagos, ingresadas)
     return {"desde": desde, "hasta": hasta, "filtros": f, "ingresadas": ingresadas, "atendidas": atendidas,
             "pendientes": pendientes, "facturacion": facturacion, "nivel": nivel, "formulas": FORMULAS, "por": por,
             "metas": metas, "personas": personas, "embudo": embudo, "menos_vendidos": menos,

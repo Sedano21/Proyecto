@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}
+{% block title %}Etiqueta del lote {{ lot.lote }}{% endblock %}
+{% block content %}
+<div class="page-head noprint"><div><h1>Etiqueta del lote {{ lot.lote }}</h1><p class="sub">Con código de barras para escanear en el picking con la cámara del celular o una pistola lectora.</p></div>
+<div class="acciones"><form method="get" class="row"><div><label>Copias</label><input type="number" name="copias" min="1" max="50" value="{{ copias }}" style="width:80px"></div><div><button class="sec">Ver</button></div></form><button class="btn" type="button" onclick="window.print()">{{ ic('download') }} Imprimir</button></div></div>
+<div class="et-lotes">{% for _ in range(copias) %}<div class="et-lote">
+<div class="et-prod"><b>{{ lot.product_code }}</b> {{ lot.product.descripcion if lot.product }}</div>
+<div class="et-datos"><span>Lote <b>{{ lot.lote }}</b></span>{% if lot.fecha_fab %}<span>FP {{ lot.fecha_fab|d }}</span>{% endif %}{% if lot.fecha_venc %}<span>FV <b>{{ lot.fecha_venc|d }}</b></span>{% endif %}<span>Almacén {{ lot.warehouse_code }}</span></div>
+<div class="et-cb">{{ codigo|safe }}</div></div>{% endfor %}</div>
+{% endblock %}

@@ -3140,3 +3140,24 @@ class ReportIssue(Base):
     huella: Mapped[str] = mapped_column(String(64), default="", server_default="")
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     user = relationship("User")
+
+
+class ClientSkuCode(Base):
+    """V86: diccionario de códigos por cliente (maestro de SKUs de Comercial): qué SKU nuestro corresponde a cada
+    código y descripción que usa el cliente en su OC, con su afectación y el último precio de SAP. Lo usa la IA para
+    convertir la OC en el archivo de carga y el módulo para reconocer el código del cliente."""
+    __tablename__ = "client_sku_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ruc: Mapped[str] = mapped_column(String(15), index=True)
+    cliente: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    product_code: Mapped[str] = mapped_column(String(30), index=True)
+    descripcion_sap: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    codigo_cliente: Mapped[str] = mapped_column(String(60), default="", server_default="", index=True)
+    descripcion_oc: Mapped[str] = mapped_column(String(250), default="", server_default="")
+    afectacion: Mapped[str] = mapped_column(String(12), default="", server_default="")  # IGV / EXO
+    ultimo_precio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ultima_compra: Mapped[date | None] = mapped_column(Date, nullable=True)
+    estado: Mapped[str] = mapped_column(String(20), default="PENDIENTE", server_default="PENDIENTE")
+    notas: Mapped[str] = mapped_column(String(250), default="", server_default="")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)

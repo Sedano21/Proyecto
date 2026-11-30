@@ -227,8 +227,11 @@ def order_new():
     canales = sorted(set(psvc.canales()) | set(param("lista_granel_canales", []) or []))
     canal_cliente = {c.id: psvc.channel_of(c) for c in customers}
     unidades = {p.code: osvc.unit_for(p) for p in products}
+    from ..services.maestro_skus import sugerencias_estiba
+    sug_est = sugerencias_estiba()  # V86: estiba sugerida por el historial del cliente (la persona confirma)
     estado_cli = {c.id: {"prospecto": c.es_prospecto, "condicion": c.condicion_estado, "auxiliar": bool(c.requiere_auxiliar),
-                         "estiba": bool(c.requiere_estiba)} for c in customers}
+                         "estiba": bool(c.requiere_estiba), "est_sug": sug_est.get(c.id, (None, ""))[0],
+                         "est_motivo": sug_est.get(c.id, (None, ""))[1]} for c in customers}
     impuestos = osvc.tax_por_defecto()
     return render_template("ov_new.html", customers=customers, vendedores=vendedores, products=products, sitios=sitios,
                            horas=osvc.horas_cita(), granel=granel, canales=canales, canal_cliente=canal_cliente,
@@ -994,7 +997,7 @@ def bulk_upload():
             path = os.path.join(up, f"carga_ov_{os.urandom(4).hex()}{ext}")
             fs.save(path)
             try:
-                return carga_ov.importar(g.user, path, fs.filename)
+                return carga_ov.importar(g.user, path, fs.filename, f_date("fecha_defecto"))
             finally:
                 os.remove(path)
 
@@ -1010,7 +1013,43 @@ def bulk_upload():
             return " ".join(partes)
         return act(_do, _msg, url_for("com.bulk_upload"))
     from ..services.carga_ov import COLUMNAS, por_validar
-    return render_template("v64_carga_ov.html", columnas=COLUMNAS, pendientes=por_validar())
+    from ..services.core import param as _param
+    from ..services.maestro_skus import clientes as _cli
+    return render_template("v64_carga_ov.html", columnas=COLUMNAS, pendientes=por_validar(), maestro=_cli(),
+                           prompt=_param("prompt_ia_oc", "") or "")
+
+
+@bp.route("/maestro-skus", methods=["GET", "POST"])
+@perm_required("ov.crear")
+def sku_master():
+    """V86: maestro de SKUs por cliente: cargarlo (Excel) y descargar el diccionario de un cliente para la IA."""
+    import os
+    from io import BytesIO
+    from flask import current_app, send_file
+    from ..services import maestro_skus as ms
+    if request.method == "POST":
+        def _do():
+            fs = request.files.get("archivo")
+            if not fs or not fs.filename.lower().endswith((".xlsx", ".xlsm")):
+                raise BusinessError("Suba el maestro en Excel (.xlsx).")
+            path = os.path.join(current_app.config["UPLOAD_DIR"], f"maestro_skus_{os.urandom(4).hex()}.xlsx")
+            fs.save(path)
+            try:
+                return ms.importar(g.user, path)
+            finally:
+                os.remove(path)
+        return act(_do, lambda r: f"Maestro actualizado: {r['nuevos']} códigos nuevos, {r['actualizados']} actualizados"
+                                  + (f", {r['omitidos']} filas sin RUC o SKU" if r["omitidos"] else "") + ".",
+                   url_for("com.bulk_upload") + "#maestro")
+    ruc = (request.args.get("ruc") or "").strip()
+    try:
+        datos, cliente = ms.exportar(ruc)
+    except BusinessError as e:
+        flash(str(e), "error")
+        return redirect(url_for("com.bulk_upload") + "#maestro")
+    nombre = "".join(ch if ch.isalnum() else "_" for ch in cliente)[:40] or ruc
+    return send_file(BytesIO(datos), as_attachment=True, download_name=f"MAESTRO_{nombre}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 # V70: ven la guía, la factura y la pre-guía todos los que validan la carga (Almacén, Auxiliar de Despacho, chofer,

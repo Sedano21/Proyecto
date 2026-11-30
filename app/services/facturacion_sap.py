@@ -18,8 +18,8 @@ def sync(user, sl=None, desde=None):
     from .sap_v31 import historial_desde
     hay = db().execute(select(SapBilling.id).limit(1)).first() is not None
     # V70: si las facturas leídas antes aún no traen de qué guía y OV salen, se relee todo el historial una vez
-    sin_origen = hay and any(not (x.origenes or {}).get("leido") for x in db().execute(
-        select(SapBilling).order_by(SapBilling.id.desc()).limit(50)).scalars())
+    sin_origen = hay and any(not (x.origenes or {}).get("leido") or (x.tipo == "NOTA_CREDITO" and "facturas" not in (x.origenes or {}))
+                             for x in db().execute(select(SapBilling).order_by(SapBilling.id.desc()).limit(50)).scalars())
     if sin_origen and desde is None:
         from .sap_v31 import historial_desde as _hd
         desde = _hd()
@@ -34,9 +34,10 @@ def sync(user, sl=None, desde=None):
             sl.login()
         docs = []
         for tipo, ent in (("FACTURA", "Invoices"), ("NOTA_CREDITO", "CreditNotes")):
+            extra = ",DocType,Comments" + "".join("," + c for c in (param("sap_campos_comentario", []) or []) if c)
             for d in sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'",
                                       "$select": "DocEntry,DocNum,FolioPrefixString,FolioNumber,CardCode,CardName,DocDate,"
-                                                 "DocCurrency,DocTotal,VatSum,Cancelled,DocumentLines"}):
+                                                 "DocCurrency,DocTotal,VatSum,Cancelled,DocumentLines" + extra}):
                 docs.append((tipo, d))
         # V70: OV de origen (líneas basadas en una OV, BaseType 17) para ver la factura en la OV
         from .sap_v29 import _por_entry
@@ -80,8 +81,13 @@ def sync(user, sl=None, desde=None):
 
 def origenes(d, ovs=None):
     """V70: {guias: [DocEntry de la entrega], ovs: [DocNum de la OV]} de las líneas de la factura (BaseType 15 = entrega,
-    17 = orden de venta)."""
-    guias, nums = [], []
+    17 = orden de venta). V86: en las notas de crédito, si son por DEVOLUCION (mueven stock) o por diferencia de PRECIO
+    (sin movimiento de stock o de tipo servicio), las facturas que corrigen (BaseType 13), los kilos/unidades que
+    devuelven y el comentario (sustento) del documento."""
+    guias, nums, facts = [], [], []
+    cant_dev = 0.0
+    servicio = (d.get("DocType") or "") in ("dDocument_Service", "S")
+    mueve = False
     for ln in d.get("DocumentLines") or []:
         if ln.get("BaseType") == 15 and ln.get("BaseEntry") and int(ln["BaseEntry"]) not in guias:
             guias.append(int(ln["BaseEntry"]))
@@ -89,7 +95,18 @@ def origenes(d, ovs=None):
             n = str(((ovs or {}).get(ln["BaseEntry"]) or {}).get("DocNum") or "")
             if n and n not in nums:
                 nums.append(n)
-    return {"guias": guias, "ovs": nums, "leido": True}
+        if ln.get("BaseType") == 13 and ln.get("BaseEntry") and int(ln["BaseEntry"]) not in facts:
+            facts.append(int(ln["BaseEntry"]))
+        if not servicio and ln.get("WithoutInventoryMovement") not in ("tYES", "Y") and float(ln.get("Quantity") or 0) > 0:
+            mueve = True
+            cant_dev += float(ln.get("Quantity") or 0)
+    out = {"guias": guias, "ovs": nums, "leido": True, "facturas": facts,
+           "comentario": " · ".join(str(d.get(k)) for k in ["Comments"] + list(param("sap_campos_comentario", []) or [])
+                                    if d.get(k))[:500]}
+    if facts or d.get("DocType") is not None:
+        out["nc_tipo"] = "DEVOLUCION" if mueve else "PRECIO"
+        out["cantidad_devuelta"] = round(cant_dev, 3) if mueve else 0
+    return out
 
 
 def resumen(desde, hasta, canal=""):
@@ -109,9 +126,31 @@ def resumen(desde, hasta, canal=""):
     nc = [d for d in docs if d.tipo == "NOTA_CREDITO"]
     t = lambda xs: round(sum(x.total for x in xs), 2)  # noqa: E731
     b = lambda xs: round(sum(x.total - x.igv for x in xs), 2)  # noqa: E731
+    cl = clasificar_nc(nc, desde)
     return {"facturas": t(fac), "notas_credito": t(nc), "neto": round(t(fac) - t(nc), 2), "n_facturas": len(fac),
             "n_notas": len(nc), "facturas_sin_igv": b(fac), "notas_sin_igv": b(nc), "neto_sin_igv": round(b(fac) - b(nc), 2),
+            "nc_devolucion": t(cl["DEVOLUCION"]), "nc_precio": t(cl["PRECIO"]), "nc_sin_clasificar": t(cl[""]),
+            "nc_otro_mes": t(cl["otro_mes"]), "n_nc_otro_mes": len(cl["otro_mes"]),
             "desde": desde, "hasta": hasta, "ultima": max((d.fecha for d in docs), default=None)}
+
+
+def clasificar_nc(notas, desde):
+    """V86: notas de crédito por tipo (DEVOLUCION / PRECIO / '' sin dato aún) y las que corrigen facturas de un mes
+    anterior al periodo («fuera del parámetro»: impactan este mes por un documento de otro)."""
+    out = {"DEVOLUCION": [], "PRECIO": [], "": [], "otro_mes": []}
+    bases = {int(e) for n in notas for e in (n.origenes or {}).get("facturas") or []}
+    fechas = {}
+    if bases:
+        for x in db().execute(select(SapBilling).where(SapBilling.clave.in_([f"FACTURA:{e}" for e in bases]))).scalars():
+            fechas[int(x.clave.split(":")[1])] = x.fecha
+    ini = desde.replace(day=1)
+    for n in notas:
+        o = n.origenes or {}
+        out[o.get("nc_tipo") or ""].append(n)
+        fs = [fechas.get(int(e)) for e in o.get("facturas") or []]
+        if any(f is not None and f < ini for f in fs):
+            out["otro_mes"].append(n)
+    return out
 
 
 def ov_del_periodo(desde, hasta, canal=""):
@@ -263,3 +302,71 @@ def entregado_detalle(desde, hasta, canal=""):
         g["lineas"] += 1
         g["estimada"] = g["estimada"] or not m.total
     return sorted(guias.values(), key=lambda g: (g["fecha"] or date.min, g["guia"]), reverse=True)
+
+
+def ov_ingresadas(desde, hasta, canales=None, clientes=None):
+    """V86: OV ingresadas (emitidas) en el periodo según SAP —abiertas y cerradas, sin anuladas— más las OV hechas en el
+    módulo que aún no están en SAP. El módulo solo guarda las OV abiertas de SAP, así que sumar solo sus OV deja fuera
+    lo ya facturado y cerrado. Devuelve None si las OV de SAP aún no traen su valor.
+    {n, soles, kg, atendido_soles, por_canal: [...], por_cliente: [...], fuente}"""
+    from collections import defaultdict
+    from ..models import Customer, Product, SalesOrder, SapOrderLine
+    from .margin import channel
+    from .orders import order_amount
+    if db().execute(select(SapOrderLine.id).where(SapOrderLine.total != 0).limit(1)).first() is None:
+        return None
+    lineas = list(db().execute(select(SapOrderLine).where(SapOrderLine.fecha >= desde, SapOrderLine.fecha <= hasta,
+                                                          SapOrderLine.estado != "CANCELADA",
+                                                          SapOrderLine.clase == "VENTA")).scalars())
+    nombres = {x.cliente for x in lineas}
+    clientes_db = {c.nombre: c for c in db().execute(select(Customer).where(Customer.nombre.in_(list(nombres) or [""]))).scalars()}
+    canal_de = {n: (channel(c) or "") for n, c in clientes_db.items()}
+    prods = {p.code: p for p in db().execute(select(Product).where(Product.code.in_(list({x.product_code for x in lineas}) or [""]))).scalars()}
+
+    def kg(code, q):
+        p = prods.get(code)
+        if p is None:
+            return 0.0
+        return q if (p.um or "").upper().startswith("K") else q * (p.peso_kg or 0)
+    acc_c, acc_cli = defaultdict(lambda: [set(), 0.0, 0.0]), defaultdict(lambda: [set(), 0.0, 0.0])
+    docs, soles, kgs, aten = set(), 0.0, 0.0, 0.0
+    for x in lineas:
+        cn = canal_de.get(x.cliente, "") or "(sin canal)"
+        if canales and cn not in canales:
+            continue
+        if clientes and x.cliente not in clientes:
+            continue
+        v = (x.total or 0) + (x.igv or 0)
+        k = kg(x.product_code, x.cantidad or 0)
+        docs.add(x.docnum)
+        soles += v
+        kgs += k
+        aten += v * (min((x.entregado or 0) / x.cantidad, 1.0) if x.cantidad else 0)
+        for acc, key in ((acc_c, cn), (acc_cli, x.cliente)):
+            acc[key][0].add(x.docnum)
+            acc[key][1] += v
+            acc[key][2] += k
+    # OV del módulo que todavía no están en SAP
+    sap_nums = {x.docnum for x in lineas}
+    solo_mod = [o for o in db().execute(select(SalesOrder).where(
+        SalesOrder.fecha_emision >= desde, SalesOrder.fecha_emision <= hasta, SalesOrder.origen == "MODULO",
+        SalesOrder.estado.notin_(("CANCELADA", "BORRADOR", "REGULARIZACION_OBSERVADA")))).scalars()
+        if not o.sap_docnum or o.sap_docnum not in sap_nums]
+    for o in solo_mod:
+        cn = channel(o.customer, o) or "(sin canal)"
+        if (canales and cn not in canales) or (clientes and o.customer.nombre not in clientes):
+            continue
+        v = order_amount(o)
+        k = sum(kg(l.product_code, l.cantidad or 0) for l in o.lines)
+        docs.add(o.numero)
+        soles += v
+        kgs += k
+        for acc, key in ((acc_c, cn), (acc_cli, o.customer.nombre)):
+            acc[key][0].add(o.numero)
+            acc[key][1] += v
+            acc[key][2] += k
+    fila = lambda n, a: {"nombre": n, "ovs": len(a[0]), "soles": round(a[1], 2), "kg": round(a[2], 1)}  # noqa: E731
+    return {"n": len(docs), "soles": round(soles, 2), "kg": round(kgs, 1), "atendido_soles": round(aten, 2),
+            "por_canal": sorted((fila(n, a) for n, a in acc_c.items()), key=lambda r: -r["soles"]),
+            "por_cliente": sorted((fila(n, a) for n, a in acc_cli.items()), key=lambda r: -r["soles"])[:40],
+            "fuente": "OV de SAP del periodo (abiertas y cerradas) + OV del módulo aún no enviadas a SAP"}

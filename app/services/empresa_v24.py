@@ -118,6 +118,10 @@ def tablero(hoy=None, ver_costos=False, canal=""):
         pct_nc = _pct(fx["notas_credito"], fx["facturas"])
         cards.insert(1, _card("Comercial", "Notas de crédito del mes (SAP)", f"S/ {fx['notas_credito']:,.0f}",
                               f"{fx['n_notas']} nota(s) · sin IGV S/ {fx['notas_sin_igv']:,.0f}"
+                              + (f" · por devolución S/ {fx['nc_devolucion']:,.0f} · por diferencia de precio "
+                                 f"S/ {fx['nc_precio']:,.0f}" if fx.get("nc_devolucion") or fx.get("nc_precio") else "")
+                              + (f" · {fx['n_nc_otro_mes']} corrigen facturas de meses anteriores (S/ {fx['nc_otro_mes']:,.0f})"
+                                 if fx.get("n_nc_otro_mes") else "")
                               + (f" · {pct_nc:.1f} % de lo facturado" if pct_nc is not None else "")
                               + (f" · {var_nc:+.0f} % vs el mismo corte del mes anterior" if var_nc is not None else ""),
                               "warn" if pct_nc is not None and pct_nc > 10 else "",

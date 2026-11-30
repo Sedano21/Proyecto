@@ -51,12 +51,35 @@ def create_for(order, user, tipo="TOTAL", incident=None, stop=None, lineas=None)
                       guia_numero=(stop.guia_numero if stop is not None else "") or "", esperado=esperado, plazo=_plazo())
     db().add(r)
     db().flush()
+    marcar_devolucion(order, tipo, user)
     alerts.emit("DEVOLUCION_POR_RECIBIR", f"Devolución {tipo.lower()} de OV {order.numero} por recibir",
                 f"{order.customer.nombre}: " + "; ".join(f"{e['producto']} {e['cantidad']:g}" for e in esperado)
                 + f". Contrastar con la guía {r.guia_numero or '-'} cuando llegue el vehículo.",
                 "ReturnReceipt", r.id, dedup_key=f"DEVREC:{r.id}", creado_por=user,
                 extra_users=[order.vendedor_id] if order.vendedor_id else None)  # V64: el ejecutivo se entera
     return r
+
+
+def marcar_devolucion(order, tipo, user=None):
+    """V86: una OV con devolución registrada no queda como «despachada completa»: devolución total → DEVUELTA; parcial
+    → ENTREGA_PARCIAL (lo devuelto no cuenta como entregado en los indicadores)."""
+    from .core import audit
+    nuevo = "DEVUELTA" if (tipo or "").upper() == "TOTAL" else "ENTREGA_PARCIAL"
+    if order.estado in ("CANCELADA", "BORRADOR") or order.estado == nuevo:
+        return
+    if order.estado == "DEVUELTA":  # ya devuelta por completo
+        return
+    antes = order.estado
+    order.estado = nuevo
+    order.motivo_detencion = ("El cliente devolvió todo el pedido" if nuevo == "DEVUELTA"
+                              else "Despachada con devolución parcial del cliente")
+    audit(user, "OV_ESTADO_POR_DEVOLUCION", "SalesOrder", order.numero, {"antes": antes, "despues": nuevo, "tipo": tipo})
+
+
+def tipo_devolucion(order):
+    """'TOTAL', 'PARCIAL' o '' según las devoluciones registradas de la OV."""
+    tipos = {r.tipo for r in db().execute(select(ReturnReceipt).where(ReturnReceipt.order_id == order.id)).scalars()}
+    return "TOTAL" if "TOTAL" in tipos else ("PARCIAL" if tipos else "")
 
 
 def _linea(l, q):

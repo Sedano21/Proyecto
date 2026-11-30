@@ -755,6 +755,13 @@ def finish_move(user, m, foto, observacion="", fotos_extra=None, lote_id=None, u
             raise BusinessError("Lote no encontrado.")
         set_location(user, lot, ubicacion)
         m.observacion = ((m.observacion + "\n") if m.observacion else "") + f"Lote {lot.lote} quedó en {lot.ubicacion}"
+    else:
+        # V86: el movimiento registrado (de dónde a dónde) actualiza solo la ubicación del lote, para la trazabilidad
+        lot = _lote_del_movimiento(m, lote_id)
+        if lot is not None:
+            nota = ubicar_por_movimiento(user, m, lot)
+            if nota:
+                m.observacion = ((m.observacion + "\n") if m.observacion else "") + nota
     if observacion:
         m.observacion = ((m.observacion + "\n") if m.observacion else "") + observacion.strip()
     alerts.close_by_system(f"MOV:{m.id}", f"Movimiento completado por {user.nombre}")
@@ -763,6 +770,55 @@ def finish_move(user, m, foto, observacion="", fotos_extra=None, lote_id=None, u
                 extra_users=[m.solicitado_por] if m.solicitado_por else None, creado_por=user)
     audit(user, "MOVIMIENTO_COMPLETADO", "MoveRequest", m.id, {})
     return m
+
+
+def _lote_del_movimiento(m, lote_id=None):
+    """El lote que se movió: el elegido o, si no, el único lote con stock cuyo número aparece en el detalle."""
+    from ..models import StockLot
+    if lote_id:
+        return db().get(StockLot, int(lote_id))
+    det = " ".join((m.detalle or "").upper().split())
+    if not det:
+        return None
+    q = select(StockLot).where(StockLot.cantidad > 0)
+    if m.almacen:
+        q = q.where(StockLot.warehouse_code == m.almacen)
+    cands = [l for l in db().execute(q).scalars()
+             if l.lote and len(l.lote) >= 4 and l.lote.upper() in det]
+    con_prod = [l for l in cands if l.product_code.upper() in det]
+    cands = con_prod or cands
+    return cands[0] if len(cands) == 1 else None
+
+
+def ubicar_por_movimiento(user, m, lot):
+    """V86: actualiza la ubicación del lote con el movimiento: todo el lote pasa al destino o, si se movió una parte
+    (cantidad del movimiento), se resta del origen y se suma al destino. Devuelve la nota o '' si no se pudo."""
+    from .v30 import set_location, ubicaciones_de
+    try:
+        q = float(str(m.cantidad or "").replace(",", ".").split()[0]) if (m.cantidad or "").strip() else None
+    except ValueError:
+        q = None
+    total = float(lot.cantidad or 0)
+    if q is None or q >= total - 1e-6:
+        nueva = m.destino
+    else:
+        us = [dict(x) for x in ubicaciones_de(lot)]
+        if not us or all(x.get("cantidad") is None for x in us):
+            us = [{"ubicacion": m.origen if not us else us[0]["ubicacion"], "cantidad": total}]
+        org = next((x for x in us if (x["ubicacion"] or "").upper() == (m.origen or "").upper()), None) or us[0]
+        org["cantidad"] = max((org.get("cantidad") or total) - q, 0)
+        dst = next((x for x in us if (x["ubicacion"] or "").upper() == (m.destino or "").upper()), None)
+        if dst is None:
+            us.append({"ubicacion": m.destino, "cantidad": q})
+        else:
+            dst["cantidad"] = (dst.get("cantidad") or 0) + q
+        us = [x for x in us if (x.get("cantidad") or 0) > 1e-9]
+        nueva = "; ".join(f"{x['ubicacion']}: {x['cantidad']:g}" for x in us)
+    try:
+        set_location(user, lot, nueva)
+    except BusinessError as e:
+        return f"No se actualizó la ubicación del lote {lot.lote}: {e}"
+    return f"Lote {lot.lote} ({lot.product_code}) quedó en {lot.ubicacion} (actualizado por el movimiento)"
 
 
 def cancel_move(user, m, motivo):

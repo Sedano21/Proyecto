@@ -512,7 +512,13 @@ def picking_task(tid):
     from ..services.stock import free_qty
     plan = pk.schedule(g.user, t.fecha, t.fecha, t.warehouse_code) if "picking.asignar" in g.perms else []
     carga = Counter(i for x in plan for i in (x.asignados or []))
+    from ..services.orders import order_weight_kg
+    from ..services.core import param as _param
+    kg_t = order_weight_kg(t.order, "solicitado")[0] or 0
+    por_p = float(_param("picking_kg_por_persona", 3000) or 0)
+    sugeridos = {"kg": kg_t, "personas": max(1, int(-(-kg_t // por_p)))} if por_p and kg_t else None
     return render_template("picking_task.html", t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
+                           sugeridos=sugeridos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
@@ -1007,3 +1013,41 @@ def unpacking_detail(uid):
             return act(lambda: dsb.anular(g.user, u, f.get("motivo", "")), "Desembalaje anulado.", back)
     return render_template("v82_desembalaje.html", u=u, motivos=dsb.MOTIVOS, estados=dsb.ESTADOS,
                            dest=db().get(Product, u.producto_destino))
+
+
+# ------------------------------------------------------------------ V86: etiqueta del lote con código de barras y picking con escaneo
+@bp.route("/lote/<int:lot_id>/etiqueta")
+@perm_required("stock.ver", "preparacion.registrar", "calidad.ver")
+def lot_label(lot_id):
+    """Etiqueta imprimible del lote con su código de barras (SKU|LOTE) para escanearla en el picking."""
+    from ..models import StockLot
+    from ..services import codigo_barras as cb
+    lot = db().get(StockLot, lot_id) or abort(404)
+    copias = max(1, min(request.args.get("copias", 1, type=int) or 1, 50))
+    try:
+        codigo = cb.svg(cb.contenido_lote(lot))
+    except ValueError as e:
+        flash(f"No se puede generar el código de barras: {e}", "error")
+        return redirect(url_for("alm.stock"))
+    return render_template("v86_etiqueta_lote.html", lot=lot, codigo=codigo, copias=copias)
+
+
+@bp.route("/picking/<int:tid>/escanear")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+def picking_scan(tid):
+    """Picking con escaneo: la cámara del celular (o una pistola lectora) lee la etiqueta del lote; el módulo valida que
+    el producto y el lote sean los de la OV y registra lo picado en el mismo formato del picking."""
+    from ..models import PickingTask
+    from ..services import picking as pk
+    t = db().get(PickingTask, tid) or abort(404)
+    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
+        abort(403)
+    lineas = []
+    for l in t.order.lines:
+        if not l.activa:
+            continue
+        lotes = sorted({r.lot.lote for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None})
+        validos = sorted({x["lot"].lote for x in pk.lot_options(t, l, todos=True) if x.get("ok")}) if hasattr(pk, "lot_options") else []
+        lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
+                       "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos})
+    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas)

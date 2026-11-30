@@ -3938,3 +3938,39 @@ PARAMS += [
     ("sap_monitor_horas_lectura", 24, "int", "Integración SAP",
      "Horas sin leer un tipo de dato de SAP a partir de las cuales el monitoreo lo marca como atrasado.", "PROPUESTO", V85),
 ]
+
+# --- V86 (30-nov-2026): capacitaciones de Costos y Presupuestos y de Distribución; observaciones del usuario ---
+V86 = "Observaciones del usuario y capacitaciones del 30-nov-2026 (V86)"
+PARAMS += [
+    ("sap_campos_comentario", [], "list", "Integración SAP",
+     "Campos definidos por el usuario en SAP (por ejemplo U_SUSTENTO) que se leen junto al comentario de las facturas, "
+     "notas de crédito y órdenes de fabricación. Se escriben con su nombre exacto de SAP; vacío: solo el comentario "
+     "estándar (Comments).", "PROPUESTO", f"{V86}: el sustento de la NC y de la OF está en un campo de usuario"),
+]
+_PROMPT_IA_OC = (
+    "Eres el asistente de operaciones de Corporación Productiva (Perú). Te adjunto dos cosas: una orden de compra (OC) y "
+    "un Excel con los códigos de ese cliente (RUC, Cliente, SKU interno, Descripción SAP, Último precio, Afectación, "
+    "Código cliente, Descripción en la OC). Tu única salida es un archivo Excel para subir al sistema. No inventes nada.\n\n"
+    "REGLAS\n1. Identifica el RUC de la OC y usa SOLO las filas del Excel con ese RUC. Si no aparece, dilo y no generes archivo.\n"
+    "2. SKU interno de cada línea: a) si el código de la OC es igual a «Código cliente», usa ese SKU (Estado: CONFIRMADO POR "
+    "CÓDIGO); b) si no, y la descripción es igual o muy parecida a «Descripción en la OC» o «Descripción SAP», usa ese SKU "
+    "(Estado: CONFIRMADO POR DESCRIPCIÓN); c) si no hay coincidencia clara, deja el SKU vacío (Estado: REVISAR). Nunca "
+    "inventes SKUs.\n3. TAX: IGV o EXO (exonerado o inafecto), según la afectación del Excel. Si la OC indica otra, usa la de "
+    "la OC, marca la celda en amarillo y anótalo en Notas.\n4. Una OV no mezcla IGV con EXO: si la OC trae ambos, separa las "
+    "líneas con el mismo N° OC.\n5. Precio, cantidad y total: siempre los de la OC, sin recalcular. Precio sin IGV.\n"
+    "6. Marca en ROJO las líneas REVISAR y en AMARILLO el precio distinto al último precio del Excel o la afectación "
+    "distinta; en Notas el motivo.\n\nARCHIVO DE SALIDA\nNombre: OV_SUBIR_[CLIENTE]_[DDMMAAAA].xlsx · Hoja: OV · Columnas en "
+    "este orden: N° OC | Cliente | RUC | SKU interno | Descripción SAP | Cantidad | Precio | Total | TAX (IGV o EXO) | Estado "
+    "| Notas. Una fila por línea; números como número.\nAl final, una línea: «REVISAR: N líneas en rojo, M diferencias en "
+    "amarillo» o «Sin inconsistencias».")
+PARAMS += [
+    ("prompt_ia_oc", _PROMPT_IA_OC, "text", "Comercial",
+     "Prompt que se copia en la IA junto con la OC del cliente y su diccionario de códigos para obtener el archivo "
+     "OV_SUBIR que se sube en «Carga de OV».", "DEFINIDO", f"{V86}: maestro de SKUs de Comercial (hoja PROMPT_GROK)"),
+]
+PARAMS += [
+    ("picking_kg_por_persona", 3000, "float", "Almacén",
+     "Kilos que una persona prepara en un picking: sirve para sugerir cuántas personas asignar según el volumen del "
+     "pedido. No es un máximo: se pueden asignar todas las personas que se necesiten.", "PROPUESTO",
+     f"{V86}: «picking es por volumen, pueden ser varios picando, no hay un máximo»"),
+]

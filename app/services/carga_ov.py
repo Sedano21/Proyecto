@@ -32,13 +32,14 @@ _ALIAS = {
     "canal": ("CANAL",),
     "modalidad": ("MODALIDAD (ENTREGA O RECOJO)", "MODALIDAD"),
     "hora": ("HORA DE CITA", "HORA CITA", "CITA"),
-    "codigo": ("CÓDIGO DEL PRODUCTO", "CODIGO DEL PRODUCTO", "CÓDIGO", "CODIGO", "SKU", "ITEMCODE"),
+    "codigo": ("CÓDIGO DEL PRODUCTO", "CODIGO DEL PRODUCTO", "CÓDIGO", "CODIGO", "SKU", "ITEMCODE", "SKU INTERNO"),
     "codigo_cliente": ("CÓDIGO DEL CLIENTE (OPCIONAL)", "CODIGO DEL CLIENTE", "SKU CLIENTE", "CÓDIGO DEL CLIENTE"),
     "cantidad": ("CANTIDAD",),
     "precio": ("PRECIO UNITARIO SIN IGV", "PRECIO UNITARIO", "PRECIO"),
-    "igv": ("IGV (AFECTO O EXONERADO)", "IGV", "IMPUESTO", "TAXCODE"),
+    "igv": ("IGV (AFECTO O EXONERADO)", "IGV", "IMPUESTO", "TAXCODE", "TAX (IGV O EXO)", "TAX"),
+    "estado": ("ESTADO",),  # V86: archivo OV_SUBIR de la IA (CONFIRMADO POR CÓDIGO / DESCRIPCIÓN / REVISAR)
     "ejecutivo": ("EJECUTIVO COMERCIAL", "EJECUTIVO", "VENDEDOR"),
-    "comentario": ("COMENTARIO", "COMENTARIOS", "OBSERVACIÓN"),
+    "comentario": ("COMENTARIO", "COMENTARIOS", "OBSERVACIÓN", "NOTAS"),
 }
 
 
@@ -90,7 +91,7 @@ def _leer(path):
             if n in cab:
                 idx[clave] = cab.index(n)
                 break
-    faltan = [c for c in ("ruc", "codigo", "cantidad", "fecha") if c not in idx]
+    faltan = [c for c in ("ruc", "codigo", "cantidad") if c not in idx]
     if faltan:
         raise BusinessError("Faltan columnas en la plantilla: " + ", ".join(faltan) + ". Use la plantilla del módulo.")
     out = []
@@ -133,8 +134,10 @@ def _num(v, nombre, obligatorio=True):
         raise BusinessError(f"{nombre} no válido «{v}»")
 
 
-def importar(user, path, nombre_archivo=""):
-    """Crea las OV del archivo. Devuelve {creadas: [números], borradores: [números], errores: [texto]}."""
+def importar(user, path, nombre_archivo="", fecha_defecto=None):
+    """Crea las OV del archivo. Devuelve {creadas: [números], borradores: [números], errores: [texto]}.
+    V86: también acepta el archivo OV_SUBIR que entrega la IA con el maestro de SKUs (sin fecha: se usa
+    «fecha_defecto»; una OV por N° de OC y afectación; las líneas en estado REVISAR no se cargan)."""
     if not has_perm(user, "ov.crear"):
         raise BusinessError("Su rol no puede registrar OV.")
     from .orders import create_order, pickup_delivery, tax_codes, usuario_por_nombre_sap
@@ -142,25 +145,35 @@ def importar(user, path, nombre_archivo=""):
     homolog = param("homologacion_sku_cliente", {}) or {}
     grupos = OrderedDict()
     errores = []
+    con_error = set()
     for r in _leer(path):
         try:
             ruc = str(r.get("ruc") or "").strip().split(".")[0]
             c = db().execute(select(Customer).where(Customer.ruc == ruc)).scalars().first()
             if c is None:
                 raise BusinessError(f"cliente con RUC {ruc or '(vacío)'} no registrado")
-            fecha = _fecha(r.get("fecha"))
+            if r.get("fecha") not in (None, ""):
+                fecha = _fecha(r.get("fecha"))
+            elif fecha_defecto is not None:
+                fecha = fecha_defecto
+            else:
+                raise BusinessError("falta la fecha comprometida (indíquela al subir el archivo)")
+            if "REVISAR" in _norm(r.get("estado")):
+                raise BusinessError("la IA marcó la línea para REVISAR: corrija el SKU en el archivo y vuelva a subirlo")
             codigo = str(r.get("codigo") or "").strip().upper()
             if not codigo and r.get("codigo_cliente"):
-                codigo = str((homolog.get(ruc) or {}).get(str(r["codigo_cliente"]).strip()) or "").upper()
+                from .maestro_skus import sku_de
+                codigo = sku_de(ruc, r["codigo_cliente"]) or str((homolog.get(ruc) or {}).get(str(r["codigo_cliente"]).strip()) or "").upper()
                 if not codigo:
                     raise BusinessError(f"el código del cliente «{r['codigo_cliente']}» no está en la homologación")
             if not codigo:
                 raise BusinessError("falta el código del producto")
             igv = _norm(r.get("igv"))
-            tax = afecto if igv.startswith("AFEC") or igv == afecto else (exo if igv.startswith(("EXO", "INAF")) or igv == exo else "")
+            tax = afecto if igv.startswith(("AFEC", "IGV")) or igv == afecto else (exo if igv.startswith(("EXO", "INAF")) or igv == exo else "")
             linea = {"product_code": codigo, "cantidad": _num(r.get("cantidad"), "la cantidad"),
                      "precio_unitario": _num(r.get("precio"), "el precio", False) or 0, "tax_code": tax}
-            clave = (c.id, str(r.get("oc") or "").strip(), fecha)
+            # V86: una OV no mezcla IGV con exonerado (el archivo de la IA separa por afectación)
+            clave = (c.id, str(r.get("oc") or "").strip(), fecha, tax if "estado" in r else "")
             g = grupos.setdefault(clave, {"c": c, "fecha": fecha, "oc": clave[1], "filas": [], "lineas": [],
                                           "oc_total": _num(r.get("oc_total"), "el total de la OC", False),
                                           "canal": str(r.get("canal") or "").strip().upper(),
@@ -171,8 +184,12 @@ def importar(user, path, nombre_archivo=""):
             g["lineas"].append(linea)
         except BusinessError as e:
             errores.append(f"Fila {r['fila']}: {e}")
+            con_error.add((str(r.get("ruc") or "").strip().split(".")[0], str(r.get("oc") or "").strip()))
     creadas, borradores = [], []
     for g in grupos.values():
+        if (g["c"].ruc, g["oc"]) in con_error:  # V86: no se crea una OV a medias si alguna de sus líneas falló
+            errores.append(f"{g['c'].nombre} OC {g['oc'] or '-'}: no se registró porque tiene líneas con error")
+            continue
         filas = f"filas {g['filas'][0]}–{g['filas'][-1]}" if len(g["filas"]) > 1 else f"fila {g['filas'][0]}"
         try:
             with db().begin_nested():

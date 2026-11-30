@@ -1254,3 +1254,13 @@ body:has(.btn-volver) .back-link{display:none!important}
 @media (max-width:1100px){.top .hide-sm,.top-right .who{display:none}.top-right{flex-shrink:0;min-width:0}.top .crumbs{flex:1 1 0;min-width:0}}
 @media (min-width:481px) and (max-width:1100px){.top .stock-chip span{max-width:140px;overflow:hidden;text-overflow:ellipsis}}
 .sel-buscar{min-width:0;max-width:100%}.sel-buscar select,.sel-buscar input{min-width:0;max-width:100%}
+/* V86: etiqueta de lote con código de barras y picking con escaneo */
+.et-lotes{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.et-lote{border:1px dashed #9aa5a0;border-radius:8px;padding:10px;background:#fff;color:#000;break-inside:avoid}
+.et-prod{font-size:14px;margin-bottom:4px}.et-datos{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-bottom:6px}
+.et-cb svg{max-width:100%;height:auto}
+@media print{.et-lotes{grid-template-columns:repeat(2,1fr)}}
+.esc-cam video{width:100%;max-width:480px;border-radius:10px;background:#000}
+.esc-res{margin:10px 0;padding:10px 12px;border-radius:10px;font-weight:600}.esc-res:empty{display:none}
+.esc-res.ok{background:var(--okbg);color:var(--ok)}.esc-res.err{background:var(--errbg);color:var(--err)}
+tr.row-ok td{background:var(--okbg)}

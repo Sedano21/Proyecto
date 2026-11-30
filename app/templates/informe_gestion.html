@@ -29,7 +29,7 @@
 
 <h2 class="sec-title">Pedidos del periodo</h2>
 <div class="kpis">
-<div class="kpi"><b>S/ {{ d.ingresadas.soles|n }}</b><span>OV ingresadas</span><small>{{ d.ingresadas.n }} OV · {{ d.ingresadas.kg|n }} kg</small></div>
+<div class="kpi"><b>S/ {{ d.ingresadas.soles|n }}</b><span>OV ingresadas</span><small>{{ d.ingresadas.n }} OV · {{ d.ingresadas.kg|n }} kg{% if d.ingresadas.fuente %} · {{ d.ingresadas.fuente }}{% endif %}</small></div>
 <div class="kpi ok"><b>S/ {{ d.atendidas.soles|n }}</b><span>Atendido</span><small>{{ d.atendidas.n }} OV cerradas · {{ d.atendidas.kg|n }} kg</small></div>
 <div class="kpi {{ 'warn' if d.pendientes.vencidas }}"><b>S/ {{ d.pendientes.soles|n }}</b><span>Pendiente</span><small>{{ d.pendientes.n }} OV ({{ d.pendientes.mes }} del mes) · {{ d.pendientes.kg|n }} kg · {{ d.pendientes.vencidas }} vencidas</small></div>
 <div class="kpi"><b>S/ {{ d.facturacion.soles|n }}</b><span>Facturación</span><small>{{ d.facturacion.fuente }}</small></div>

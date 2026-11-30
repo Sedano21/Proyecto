@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic, b %}
+{% block title %}Picking con escaneo{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Picking con escaneo · OV {{ o.numero }}</h1><p class="sub">{{ o.customer.nombre }} · almacén {{ t.warehouse_code }}. Escanee la etiqueta del lote con la cámara (o con la pistola lectora): el módulo comprueba que el producto y el lote sean los de esta OV antes de registrar.</p></div>
+<div class="acciones"><a class="btn sec btn-volver" href="{{ url_for('alm.picking_task', tid=t.id) }}"><span aria-hidden="true">‹</span> Vista normal del picking</a></div></div>
+{% if not t.inicio_ts %}<div class="note warn">Primero inicie el picking (con su foto) en la vista normal; luego vuelva aquí para escanear.</div>{% endif %}
+<section class="card esc-card">
+<div class="esc-cam"><video id="esc-video" playsinline muted hidden></video><div id="esc-msg" class="small muted">Pulse «Escanear con la cámara» o escriba/lea el código abajo.</div>
+<p><button type="button" class="btn" id="esc-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="esc-parar" hidden>Detener cámara</button></p></div>
+<div class="row"><div class="grow"><label for="esc-texto">Código leído (SKU|LOTE)</label><input id="esc-texto" autocomplete="off" placeholder="Ej.: PT-901|260104HA" inputmode="text"></div><div><button type="button" class="sec" id="esc-validar">Validar</button></div></div>
+<div id="esc-res" class="esc-res" role="status" aria-live="polite"></div>
+<form method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" id="esc-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="registrar"><input type="hidden" name="line_id"><input type="hidden" name="lote">
+<div class="row"><div><label class="req">Cantidad picada</label><input name="cantidad" type="number" step="any" min="0" inputmode="decimal" required></div><div><label>Bultos</label><input name="bultos" type="number" step="any" min="0" inputmode="decimal"></div><div><button>{{ ic('check') }} Registrar lo picado</button></div></div></form>
+</section>
+<section class="card"><h3>Lo que pide la OV</h3><div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lotes reservados</th></tr>
+{% for l in lineas %}<tr id="esc-l{{ l.id }}"><td data-label="Producto"><b>{{ l.sku }}</b> {{ l.descripcion }}</td><td class="r" data-label="Pedido">{{ l.pedido|n }}</td><td class="r" data-label="Picado">{{ l.picado|n }}</td><td data-label="Lotes reservados">{{ l.reservados|join(', ') or '—' }}</td></tr>{% endfor %}</table></div></section>
+<script id="esc-datos" type="application/json">{{ lineas|tojson }}</script>
+<script>
+(function(){
+  var L = JSON.parse(document.getElementById('esc-datos').textContent || '[]');
+  var res = document.getElementById('esc-res'), form = document.getElementById('esc-form'), txt = document.getElementById('esc-texto');
+  function leer(t){ t = (t || '').trim(); var seps = ['|', ';', '\t', ' ']; for (var i = 0; i < seps.length; i++){ var k = t.indexOf(seps[i]); if (k > 0) return [t.slice(0, k).trim().toUpperCase(), t.slice(k + 1).trim()]; } return [t.toUpperCase(), '']; }
+  function mostrar(ok, msg){ res.className = 'esc-res ' + (ok ? 'ok' : 'err'); res.textContent = msg; if (navigator.vibrate) navigator.vibrate(ok ? 80 : [120, 60, 120]); }
+  function validar(t){
+    var p = leer(t), sku = p[0], lote = p[1];
+    var l = L.find(function(x){ return x.sku === sku; });
+    form.hidden = true;
+    if (!sku) { mostrar(false, 'No se leyó ningún código.'); return; }
+    if (!l) { mostrar(false, '✗ ' + sku + ' no está en esta OV. No lo pique.'); return; }
+    if (!lote) { mostrar(false, '✗ La etiqueta no trae el lote: escanee la etiqueta del lote.'); return; }
+    var norm = function(s){ return String(s).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var reservado = l.reservados.some(function(x){ return norm(x) === norm(lote); });
+    var valido = reservado || l.validos.some(function(x){ return norm(x) === norm(lote); });
+    if (!valido) { mostrar(false, '✗ El lote ' + lote + ' no cumple las condiciones del cliente o no tiene stock libre para ' + sku + '. Use otro lote.'); return; }
+    if (!reservado) { mostrar(false, '⚠ El lote ' + lote + ' es válido pero no está reservado para esta OV (reservados: ' + (l.reservados.join(', ') || 'ninguno') + '). Use el lote reservado o agréguelo con «Agregar lote» en la vista normal.'); return; }
+    mostrar(true, '✓ ' + sku + ' · lote ' + lote + ' (reservado para esta OV). Indique la cantidad y registre.');
+    form.line_id.value = l.id; form.lote.value = lote; form.cantidad.value = Math.max(l.pedido - l.picado, 0) || '';
+    form.hidden = false; form.cantidad.focus();
+    document.querySelectorAll('tr[id^=esc-l]').forEach(function(r){ r.classList.remove('row-ok'); });
+    var tr = document.getElementById('esc-l' + l.id); if (tr) tr.classList.add('row-ok');
+  }
+  document.getElementById('esc-validar').onclick = function(){ validar(txt.value); };
+  txt.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); validar(txt.value); } });  // pistola lectora: termina en Enter
+  var video = document.getElementById('esc-video'), stream = null, timer = null, det = null;
+  var bIni = document.getElementById('esc-iniciar'), bPar = document.getElementById('esc-parar'), msg = document.getElementById('esc-msg');
+  function parar(){ if (timer) clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; video.hidden = true; bPar.hidden = true; bIni.hidden = false; }
+  bPar.onclick = parar;
+  bIni.onclick = function(){
+    if (!('BarcodeDetector' in window)) { msg.textContent = 'Este navegador no lee códigos con la cámara (en iPhone use una pistola lectora o escriba el código). En Android use Chrome.'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'La cámara no está disponible en este dispositivo.'; return; }
+    det = new window.BarcodeDetector({formats: ['code_128', 'qr_code', 'ean_13', 'code_39']});
+    navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(function(s){
+      stream = s; video.srcObject = s; video.hidden = false; video.play(); bPar.hidden = false; bIni.hidden = true; msg.textContent = 'Apunte a la etiqueta del lote…';
+      timer = setInterval(function(){ det.detect(video).then(function(c){ if (c && c.length) { txt.value = c[0].rawValue; parar(); validar(c[0].rawValue); } }).catch(function(){}); }, 400);
+    }).catch(function(){ msg.textContent = 'No se pudo abrir la cámara: revise el permiso del navegador.'; });
+  };
+})();
+</script>
+{% endblock %}

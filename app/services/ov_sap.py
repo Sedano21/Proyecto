@@ -201,7 +201,15 @@ def sincronizar(user=None, orders=None):
         guiado = sum(min(l.despachado or 0, l.cantidad or 0) for l in activas)
         completo = bool(activas) and all((l.despachado or 0) >= (l.cantidad or 0) - TOL for l in activas)
         docs = ", ".join(g["documento"] for g in gs)
-        if completo and gs:
+        from .devoluciones import tipo_devolucion
+        dev = tipo_devolucion(o) if gs else ""
+        if completo and gs and dev:  # V86: con devolución registrada no es un despacho completo para el cliente
+            release_order(o, f"Despachada según guía(s) {docs}, con devolución {dev.lower()}")
+            o.estado = "DEVUELTA" if dev == "TOTAL" else "ENTREGA_PARCIAL"
+            o.motivo_detencion = ("El cliente devolvió todo el pedido" if dev == "TOTAL"
+                                  else "Despachada con devolución parcial del cliente")
+            res["parciales"].append(o.numero)
+        elif completo and gs:
             release_order(o, f"Despachada según guía(s) {docs}")
             o.estado = "DESPACHADA"
             o.motivo_detencion = ""
