@@ -10,7 +10,7 @@
   mostrando (sin bloquear).
 """
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 
@@ -112,6 +112,16 @@ def facturas_de(orders):
     guias = guias_de(orders)
     por_guia = {g["docentry"]: oid for oid, gs in guias.items() for g in gs if g.get("docentry")}
     citadas = {g["factura"]: oid for oid, gs in guias.items() for g in gs if g.get("factura")}
+    # V89: también por la orden de compra del cliente (NumAtCard de la factura = OC de la OV) del mismo cliente
+    import re as _re
+
+    def _oc(t):
+        return _re.sub(r"[^A-Z0-9]", "", str(t or "").upper())
+    por_oc = {}
+    for o in orders:
+        k = _oc(getattr(o, "oc_numero", ""))
+        if len(k) >= 3:
+            por_oc.setdefault(k, []).append(o)
     out = defaultdict(list)
     for b in db().execute(select(SapBilling).order_by(SapBilling.fecha)).scalars():
         o = (b.origenes or {})
@@ -119,6 +129,11 @@ def facturas_de(orders):
         oids |= {por_guia[int(d)] for d in o.get("guias") or [] if int(d) in por_guia}
         if b.numero in citadas:
             oids.add(citadas[b.numero])
+        if not oids and o.get("oc"):
+            for ov in por_oc.get(_oc(o["oc"]), []):
+                cod = getattr(getattr(ov, "customer", None), "codigo_sap", "") or ""
+                if not b.cardcode or not cod or cod == b.cardcode:
+                    oids.add(ov.id)
         for oid in oids:
             out[oid].append(b)
     return dict(out)
@@ -433,3 +448,37 @@ def factura_sap(numero, leer_sap=True):
     from .sap_doc_extras import de as _extra
     f["internos"] = _extra("NOTA_CREDITO" if f["tipo"] == "NOTA_CREDITO" else "FACTURA", docentry) if docentry else None
     return f
+
+
+def faltan_en_modulo(limite=15):
+    """V89: OV de venta abiertas en SAP (historial que se ve en «OV vs guías») que no están en la lista de OV del módulo,
+    con el motivo: carga de SAP sin aplicar (esperando autorización) o excluida por un error. Las dos vistas deben
+    coincidir: esta lista dice qué falta y por qué."""
+    from ..models import SalesOrder, SapOrderLine, UploadBatch, UploadRow
+    abiertas = {}
+    for x in db().execute(select(SapOrderLine).where(SapOrderLine.clase == "VENTA", SapOrderLine.estado == "ABIERTA")
+                          ).scalars():
+        abiertas.setdefault(str(x.docnum), x)
+    if not abiertas:
+        return {"total": 0, "filas": []}
+    en_modulo = set()
+    for num, sapn in db().execute(select(SalesOrder.numero, SalesOrder.sap_docnum)).all():
+        en_modulo.update(str(v) for v in (num, sapn) if v)
+    faltan = [abiertas[n] for n in abiertas if n not in en_modulo]
+    faltan.sort(key=lambda x: (x.fecha or date.min, x.docnum), reverse=True)
+    ultima = db().execute(select(UploadBatch).where(UploadBatch.tipo == "OV").order_by(UploadBatch.id.desc())).scalars().first()
+    motivos = {}
+    if ultima is not None and faltan:
+        nums = {str(x.docnum) for x in faltan}
+        for r in db().execute(select(UploadRow).where(UploadRow.batch_id == ultima.id)).scalars():
+            n = str((r.datos or {}).get("numero") or "")
+            if n in nums and n not in motivos:
+                if r.excluida:
+                    motivos[n] = r.motivo_exclusion or "excluida de la carga"
+                elif r.errores:
+                    motivos[n] = "error: " + "; ".join(r.errores)
+                elif ultima.estado != "CONFIRMADO":
+                    motivos[n] = f"la carga de SAP #{ultima.id} está {ultima.estado.lower().replace('_', ' ')}"
+    filas = [{"numero": x.docnum, "fecha": x.fecha, "entrega": x.fecha_entrega, "cliente": x.cliente,
+              "motivo": motivos.get(str(x.docnum), "aún no llega en una carga de OV de SAP")} for x in faltan[:limite]]
+    return {"total": len(faltan), "filas": filas, "carga": ultima}

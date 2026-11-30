@@ -97,7 +97,9 @@ def orders():
                               for c, ovs in gr.items()), key=lambda x: (x["proxima"] or date.max, x["cliente"].nombre if x["cliente"] else ""))
     return render_template("ov_list.html", rows=paginate(rows), estado=estado or "", estado_stock=stock or "", pend=pend,
                            reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden,
-                           alm=alm, conteo_alm=conteo_alm, almacen=almacen)
+                           alm=alm, conteo_alm=conteo_alm, almacen=almacen,
+                           faltan_sap=__import__("app.services.ov_sap", fromlist=["x"]).faltan_en_modulo()
+                           if g.user.role_code != "EJECUTIVO_VENTAS" else None)
 
 
 @bp.route("/api/precio")

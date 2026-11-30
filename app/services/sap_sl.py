@@ -265,6 +265,8 @@ def rows_ov(sl):
         clase, serie = clase_de(o, series), nombre_serie(o, series)
         for ln in o.get("DocumentLines") or []:
             qty = float(ln.get("Quantity") or 0)
+            if not ln.get("ItemCode") or qty <= 0:
+                continue  # V89: líneas de texto o sin cantidad no son producto a despachar (antes frenaban toda la carga)
             filas.append({"Número de documento": o.get("DocNum"), "Estado": "Abierto", "Fecha de Emisión": _d(o.get("DocDate")),
                           "Fecha de Vencimiento": _d(o.get("DocDueDate")), "Vendedor": vend.get(o.get("SalesPersonCode"), ""),
                           "Ruc": _ruc_de(bp) or bp.get("FederalTaxID") or o.get("CardCode"),
@@ -597,6 +599,18 @@ def sync(tipo, user, upload_dir, sl=None, autoconfirmar=None, solo_si_cambia=Fal
             if r.errores and not r.excluida:
                 r.excluida = True
                 r.motivo_exclusion = ("Excluida al traer de SAP: " + "; ".join(r.errores))[:250]
+        validate_batch(b)
+    if auto and b.estado == "VALIDADO_CON_ERRORES" and tipo == "OV":
+        # V89: una OV con un dato que la carga no acepta ya no frena a las demás: se deja fuera esa OV completa (con su
+        # motivo, visible en la carga y en la lista de OV) y se aplican las otras
+        from .uploads import validate_batch
+        malas = {str(r.datos.get("numero") or "") for r in b.rows if r.errores and not r.excluida}
+        for r in b.rows:
+            if not r.excluida and str(r.datos.get("numero") or "") in malas:
+                r.excluida = True
+                r.motivo_exclusion = ("OV con error al traer de SAP: " + "; ".join(
+                    sorted({e for x in b.rows if str(x.datos.get("numero") or "") == str(r.datos.get("numero") or "")
+                            for e in (x.errores or [])})))[:250]
         validate_batch(b)
     if auto and b.estado != "VALIDADO_CON_ERRORES" and SPECS[tipo]["confirm_perm"] and any(not r.excluida for r in b.rows):
         confirm(b, user)

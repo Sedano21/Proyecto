@@ -4098,3 +4098,11 @@ PARAMS += [
      "la factura y la OV.", "DEFINIDO", f"{V88}: «las guías y facturas deberían tener los comentarios internos de la "
                                         "persona que registra» (foto del panel Guía de remisión de SAP)"),
 ]
+
+# ---------------------------------------------------------------------------------------------------------------- V89
+V89 = "Observaciones del usuario del 01-dic-2026 (V89)"
+# «no me está saliendo las últimas OV … debe coincidir en las vistas»: las OV abiertas de SAP entran solas a la lista de
+# OV del módulo (antes la carga quedaba esperando autorización y una línea con error frenaba todas)
+PARAMS_AGREGAR += [
+    ("sap_autoconfirmar", ["OV"], f"{V89}: las OV de SAP deben verse en la lista de OV como en OV vs guías"),
+]

@@ -20,6 +20,7 @@ def sync(user, sl=None, desde=None):
     # V70: si las facturas leídas antes aún no traen de qué guía y OV salen, se relee todo el historial una vez
     sin_origen = hay and any(not (x.origenes or {}).get("leido") or (x.tipo == "NOTA_CREDITO" and "facturas" not in (x.origenes or {}))
                              or "lineas" not in (x.origenes or {})  # V86: detalle por producto para el reporte con costo
+                             or "oc" not in (x.origenes or {})  # V89: orden de compra del cliente (enlace con la OV)
                              for x in db().execute(select(SapBilling).order_by(SapBilling.id.desc()).limit(50)).scalars())
     if sin_origen and desde is None:
         from .sap_v31 import historial_desde as _hd
@@ -42,7 +43,7 @@ def sync(user, sl=None, desde=None):
             extra += "".join(",U_" + n for n in mts[tipo] if ("U_" + n) not in extra)
             for d in sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'",
                                       "$select": "DocEntry,DocNum,FolioPrefixString,FolioNumber,CardCode,CardName,DocDate,"
-                                                 "DocCurrency,DocTotal,VatSum,Cancelled,DocumentLines" + extra}):
+                                                 "DocCurrency,DocTotal,VatSum,Cancelled,NumAtCard,DocumentLines" + extra}):
                 docs.append((tipo, d))
         # V70: OV de origen (líneas basadas en una OV, BaseType 17) para ver la factura en la OV
         from .sap_v29 import _por_entry
@@ -118,6 +119,7 @@ def origenes(d, ovs=None):
                "mueve": not servicio and ln.get("WithoutInventoryMovement") not in ("tYES", "Y")}
               for ln in d.get("DocumentLines") or [] if ln.get("ItemCode")]
     out = {"guias": guias, "ovs": nums, "leido": True, "facturas": facts, "lineas": lineas,
+           "oc": str(d.get("NumAtCard") or "").strip()[:60],  # V89: orden de compra del cliente (referencia)
            "comentario": " · ".join(str(d.get(k)) for k in ["Comments"] + list(param("sap_campos_comentario", []) or [])
                                     if d.get(k))[:500]}
     if facts or d.get("DocType") is not None:
