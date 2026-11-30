@@ -189,6 +189,7 @@
       {% if ve('mantenimiento.gestionar') or ve('tickets.ver_todos') %}{{ nl(url_for('mant2.panel'), 'gauge', 'Panel de mantenimiento') }}{% endif %}
       {% if ve('tickets.ver_todos') or ve('tickets.mantenimiento') or ve('tickets.sistemas') %}{{ nl(url_for('v22.tickets', destino='SISTEMAS' if ve('tickets.sistemas') and not ve('tickets.mantenimiento') else ''), 'alert', 'Tickets de averías y solicitudes') }}{% endif %}
       {% if ve('mantenimiento.gestionar') or ve('mantenimiento.ejecutar') %}{{ nl(url_for('mant2.works'), 'wrench', 'Trabajos' if ve('mantenimiento.gestionar') else 'Mis trabajos') }}{% endif %}
+      {% if ve('mantenimiento.gestionar') or ve('mantenimiento.ejecutar') %}{{ nl(url_for('mant2.daily_report'), 'clipboard', 'Reporte diario') }}{% endif %}
       {% if ve('mantenimiento.gestionar') %}{{ nl(url_for('mant2.report'), 'chart', 'Informe de mantenimiento') }}{% endif %}
       {% if ve('maquinas.ver') %}{{ nl(url_for('mant2.machines'), 'settings', 'Máquinas de producción') }}{% endif %}
       {% if ve('limpieza.gestionar') or ve('limpieza.marcar') %}{{ nl(url_for('mant2.cleaning'), 'check', 'Limpieza' if ve('limpieza.gestionar') else 'Mis zonas de limpieza') }}{% endif %}

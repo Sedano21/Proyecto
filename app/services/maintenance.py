@@ -174,8 +174,10 @@ def save_zone(user, datos, z=None):
     z.frecuencia_limpieza_dias = _int(datos.get("frecuencia_limpieza_dias"))
     z.frecuencia_fumigacion_dias = _int(datos.get("frecuencia_fumigacion_dias"))
     z.activo = str(datos.get("activo", "1")) in ("1", "on", "true")
+    if datos.get("tipo_zona") in ("AREA_COMUN", "PLANTA", "RACK"):  # V86
+        z.tipo_zona = datos.get("tipo_zona")
     db().flush()
-    audit(user, "ZONA_GUARDADA", "SanitationZone", z.id, {"nombre": nombre})
+    audit(user, "ZONA_GUARDADA", "SanitationZone", z.id, {"nombre": nombre, "tipo": z.tipo_zona})
     return z
 
 
@@ -265,7 +267,7 @@ def board(hoy=None):
     planes = list(db().execute(select(MaintenancePlan).where(MaintenancePlan.activo.is_(True))
                                .order_by(MaintenancePlan.vehicle_id)).scalars())
     averias = list(db().execute(select(Breakdown).order_by(Breakdown.estado == "CERRADA", Breakdown.ts.desc()).limit(100)).scalars())
-    zonas = list(db().execute(select(SanitationZone).where(SanitationZone.activo.is_(True)).order_by(SanitationZone.area,
+    zonas = list(db().execute(select(SanitationZone).where(SanitationZone.activo.is_(True)).order_by(SanitationZone.tipo_zona, SanitationZone.area,
                                                                                                        SanitationZone.nombre)).scalars())
     bitacora = list(db().execute(select(SanitationLog).order_by(SanitationLog.fecha.desc(), SanitationLog.id.desc()).limit(60)).scalars())
     return {"vehiculos": vehs, "planes": [(p, due(p, hoy)) for p in planes], "averias": averias,

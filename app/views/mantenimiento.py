@@ -48,6 +48,14 @@ def home():
                                                    f.get("observacion", ""),
                                                    save_upload(request.files.get("evidencia"), up, "saneamiento")),
                        "Registro guardado en la bitácora.", back)
+        if acc in ("equipo", "equipo_quitar"):  # V86: lo que hay en cada zona (compresores, máquina de luz…)
+            from ..models import ZoneEquipment
+            from ..services import mant_v86
+            eq = db().get(ZoneEquipment, int(f["equipo_id"])) if f.get("equipo_id") else None
+            if acc == "equipo_quitar":
+                return act(lambda: mant_v86.quitar_equipo(g.user, eq or abort(404)), "Equipo retirado de la zona.", back)
+            z = db().get(SanitationZone, int(f.get("zone_id") or 0)) or abort(404)
+            return act(lambda: mant_v86.guardar_equipo(g.user, z, f, eq), "Equipo de la zona guardado.", back)
         if acc == "validar_fumigacion":  # V74: Calidad valida el registro de fumigación de la unidad
             from ..models import SanitationLog
             lg = db().get(SanitationLog, int(f.get("log_id") or 0)) or abort(404)
@@ -56,5 +64,7 @@ def home():
         abort(400)
     from ..models import Warehouse
     from sqlalchemy import select
+    from ..services import mant_v86
     return render_template("maintenance.html", tab=tab, tabs=TABS, d=msvc.board(), estados=msvc.ESTADOS_AVERIA,
-                           tipos=msvc.TIPOS_SANEAMIENTO, almacenes=list(db().execute(select(Warehouse)).scalars()))
+                           equipos=mant_v86.equipos_por_zona(), tipos_zona=mant_v86.TIPOS_ZONA,
+                           tipos_equipo=mant_v86.TIPOS_EQUIPO, tipos=msvc.TIPOS_SANEAMIENTO, almacenes=list(db().execute(select(Warehouse)).scalars()))

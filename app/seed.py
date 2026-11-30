@@ -207,7 +207,8 @@ def _sync_zones():
     existentes = {z.nombre for z in s.execute(select(SanitationZone)).scalars()}
     for nombre, grupo, area in getattr(C, "ZONAS_PLANTA", []):
         if nombre not in existentes:
-            s.add(SanitationZone(nombre=nombre, grupo=grupo, area=area))
+            s.add(SanitationZone(nombre=nombre, grupo=grupo, area=area,
+                                 tipo_zona=getattr(C, "TIPO_ZONA_INICIAL", {}).get(nombre, "PLANTA")))
             n += 1
     return n
 

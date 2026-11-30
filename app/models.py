@@ -1933,6 +1933,8 @@ class SanitationZone(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     grupo: Mapped[str] = mapped_column(String(60), default="", server_default="")  # V22: p. ej. Almacén PT, Selección
+    # V86: AREA_COMUN (oficinas, SS. HH.: la limpia el personal de limpieza) / PLANTA / RACK (zonas A y B del almacén PT)
+    tipo_zona: Mapped[str] = mapped_column(String(12), default="PLANTA", server_default="PLANTA")
 
 
 class SanitationLog(Base):
@@ -3182,3 +3184,41 @@ class FumigationVisit(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     user = relationship("User")
+
+
+class ZoneEquipment(Base):
+    """V86: lo que hay en cada zona o punto con bitácora (compresores, tablero o máquina de luz, máquinas, racks…),
+    registrado por Mantenimiento para mapear la planta por zona."""
+    __tablename__ = "zone_equipment"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    zone_id: Mapped[int] = mapped_column(ForeignKey("sanitation_zones.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    tipo: Mapped[str] = mapped_column(String(20), default="OTRO", server_default="OTRO")
+    codigo: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    marca: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    nota: Mapped[str] = mapped_column(Text, default="", server_default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    zone = relationship("SanitationZone")
+
+
+class MaintenanceDailyReport(Base):
+    """V86: reporte diario de mantenimiento del técnico (formato «REPORTE DIARIO DE MANTENIMIENTO»): el sistema lo arma
+    con los trabajos que le asignó su jefe, el técnico lo completa y valida, y queda para el Jefe de Mantenimiento."""
+    __tablename__ = "maintenance_daily_reports"
+    __table_args__ = (UniqueConstraint("worker_id", "fecha", name="uq_mant_reporte_dia"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    # [{work_order_id, hora_inicio, hora_fin, duracion_min, linea, equipo, tipo, descripcion}]
+    filas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    detalle_general: Mapped[str] = mapped_column(Text, default="", server_default="")
+    estado: Mapped[str] = mapped_column(String(12), default="BORRADOR", server_default="BORRADOR")  # BORRADOR/VALIDADO/REVISADO
+    validado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revisado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revisado_por: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    observacion_jefe: Mapped[str] = mapped_column(Text, default="", server_default="")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    worker = relationship("Worker")

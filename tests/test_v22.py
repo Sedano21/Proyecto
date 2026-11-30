@@ -287,7 +287,7 @@ def test_limpieza_programada_marcada_y_desempeno(s, U, today):
     from app.services import ausencias, limpieza as lp
     w = lp.save_person(U("jefe.mantenimiento"), {"nombre": "Limpieza prueba", "puesto": "Limpieza",
                                                  "user_id": U("limpieza1").id})
-    z1 = s.query(SanitationZone).filter_by(nombre="Selección Manual").one()
+    z1 = s.query(SanitationZone).filter_by(nombre="Servicios higiénicos").one()  # V86: solo áreas comunes
     z2 = lp.save_zone(U("jefe.mantenimiento"), {"nombre": "Comedor", "grupo": "Servicios"})
     cs = lp.assign(U("jefe.mantenimiento"), today, w.id, [z1.id, z2.id], veces=2)
     s.commit()

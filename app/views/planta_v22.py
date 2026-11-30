@@ -31,7 +31,10 @@ def panel():
     proximos = mt.board(hoy + timedelta(days=1), hoy + timedelta(days=14), "ABIERTOS")
     limp = lp.day(hoy)
     zonas = [(z, msvc.zone_status(z, hoy)) for z in lp.zones()]
-    return render_template("v22_mant_panel.html", tickets=abiertos[:12], hoy_ots=hoy_ots, proximos=proximos, limp=limp,
+    from ..services import mant_v86
+    return render_template("v22_mant_panel.html", monitor=mant_v86.monitoreo(hoy),
+                           reportes=mant_v86.listar(hoy - timedelta(days=7), hoy), estados_rep=mant_v86.ESTADOS_REPORTE,
+                           tickets=abiertos[:12], hoy_ots=hoy_ots, proximos=proximos, limp=limp,
                            prog=sum(c.veces for c in limp), hechas=sum(min(len(c.checks or []), c.veces) for c in limp),
                            maquinas=mt.machine_summary(30), dias=mt.alert_days(), zonas=zonas, hoy=hoy,
                            rep=mt.report(hoy.replace(day=1), hoy), lugar=mt.lugar)
@@ -171,5 +174,55 @@ def cleaning():
     staff, todos = lp.staff(solo_limpieza=True), lp.staff(False)
     return render_template("v22_limpieza.html", fecha=fecha, dia=lp.day(fecha), staff=staff, todos=todos,
                            usuarios=asvc.usuarios_de(todos),
-                           zonas=lp.zones(), todas_zonas=lp.zones(False), perf=lp.performance(desde, hoy), desde=desde,
+                           zonas=lp.zones(tipo="AREA_COMUN"), todas_zonas=lp.zones(False, tipo="AREA_COMUN"), perf=lp.performance(desde, hoy), desde=desde,
                            cuentas=cuentas)
+
+
+# ------------------------------------------------------------------ V86: reporte diario del técnico
+@bp.route("/reporte-diario", methods=["GET", "POST"])
+@perm_required("mantenimiento.gestionar", "mantenimiento.ejecutar", "mantenimiento.ver")
+def daily_report():
+    """El sistema arma el reporte del día con los trabajos asignados; el técnico lo completa, valida y descarga en PDF;
+    el jefe ve los reportes de su equipo y los marca como revisados."""
+    from ..models import MaintenanceDailyReport
+    from ..services import mant_v86
+    fecha = f_date("fecha") or date.today()
+    gestiona = "mantenimiento.gestionar" in g.perms
+    if request.method == "POST":
+        f = request.form
+        r = db().get(MaintenanceDailyReport, int(f.get("id") or 0)) or abort(404)
+        back = url_for("mant2.daily_report", fecha=r.fecha.isoformat(), id=r.id)
+        acc = f.get("accion")
+        if acc == "guardar":
+            return act(lambda: mant_v86.guardar(g.user, r, f), "Reporte guardado.", back)
+        if acc == "validar":
+            def _val():
+                mant_v86.guardar(g.user, r, f)
+                return mant_v86.validar(g.user, r)
+            return act(_val, "Reporte validado: ya le llegó a su jefe.", back)
+        if acc == "revisar":
+            return act(lambda: mant_v86.revisar(g.user, r, f.get("observacion", "")), "Reporte marcado como revisado.", back)
+        if acc == "regenerar":
+            return act(lambda: mant_v86.generar(g.user, r.worker, r.fecha), "Reporte actualizado con los trabajos del día.", back)
+        abort(400)
+    rid = request.args.get("id", type=int)
+    if rid:
+        r = db().get(MaintenanceDailyReport, rid) or abort(404)
+        if not mant_v86.puede_ver(g.user, r):
+            abort(403)
+    elif gestiona and request.args.get("worker_id", type=int):
+        from ..models import Worker
+        w = db().get(Worker, request.args.get("worker_id", type=int)) or abort(404)
+        r = mant_v86.generar(g.user, w, fecha)
+        db().commit()
+    else:
+        r = mant_v86.mio(g.user, fecha)
+        db().commit()
+    if r is not None and request.args.get("salida") == "pdf":
+        return Response(mant_v86.pdf(r), mimetype="application/pdf",
+                        headers={"Content-Disposition": f"inline; filename=reporte_mantenimiento_{r.fecha:%Y%m%d}_{r.worker_id}.pdf"})
+    lista = mant_v86.listar(fecha - timedelta(days=30), fecha + timedelta(days=1)) if gestiona or "mantenimiento.ver" in g.perms else []
+    return render_template("v86_reporte_mant.html", r=r, fecha=fecha, gestiona=gestiona, lista=lista,
+                           estados=mant_v86.ESTADOS_REPORTE, total=mant_v86.duracion_total(r) if r else 0,
+                           puede_editar=r is not None and r.estado == "BORRADOR"
+                           and (gestiona or (r.worker.user_id == g.user.id)))

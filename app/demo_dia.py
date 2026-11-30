@@ -345,9 +345,9 @@ def seed_operation_day(upload_dir, hoy=None):
                                 user_id=_u("superv.calidad").id))
 
     # ---------------------------------------------------------------- limpieza: hoy y la semana pasada
-    plan = {lim1.id: [("Almacén Producto Terminado – Zona A", 2), ("Almacén Producto Terminado – Zona B", 2),
-                      ("Almacén Producto Terminado – Miniracks", 1)],
-            lim2.id: [("Selección Manual", 3), ("Contenedor de fumigación 1", 1), ("Almacén Producto Terminado – Zona C", 1)]}
+    # V86: al personal de limpieza solo se le asignan áreas comunes (oficinas, servicios higiénicos…)
+    plan = {lim1.id: [("Oficinas administrativas", 2)],
+            lim2.id: [("Servicios higiénicos", 3), ("Oficinas administrativas", 1)]}
     for d in range(7, -1, -1):
         fecha = hoy - timedelta(days=d)
         for wid, zs in plan.items():
@@ -357,7 +357,7 @@ def seed_operation_day(upload_dir, hoy=None):
                 c = CleaningAssignment(fecha=fecha, worker_id=wid, zone_id=zonas[nombre].id, veces=veces, turno="Mañana",
                                        user_id=jefe_mant.id)
                 hechas = veces if d > 1 else (veces - 1 if d == 1 else (1 if wid == lim1.id else 0))
-                if wid == lim2.id and nombre == "Selección Manual" and d > 0:
+                if wid == lim2.id and nombre == "Servicios higiénicos" and d > 0:
                     hechas = 1  # zona que suele quedar incompleta (para la sugerencia)
                 c.checks = [{"ts": f"{fecha.isoformat()}T{8 + k * 3:02d}:15", "user": "demo", "foto": ""} for k in range(hechas)]
                 s.add(c)

@@ -2537,7 +2537,7 @@ _V22_PERMS = [
       "COORD_LOGISTICA", "COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_CALIDAD", JOP]),
     ("tickets.mantenimiento", "Atender los tickets de averías de todas las áreas (Mantenimiento)", "Mantenimiento", "edicion", [JMA]),
     ("tickets.sistemas", "Atender las solicitudes y fallas de equipos y red (Sistemas)", "Sistemas", "edicion", ["SISTEMAS"]),
-    ("tickets.ver_todos", "Ver los tickets de todas las áreas", "Mantenimiento", "consulta", [JMA, "SISTEMAS", JOP]),
+    ("tickets.ver_todos", "Ver los tickets de todas las áreas", "Mantenimiento", "consulta", ["SISTEMAS", JOP]),
     ("mantenimiento.gestionar", "Programar y asignar trabajos preventivos y correctivos, cronograma, alertas e informes de "
      "mantenimiento", "Mantenimiento", "edicion", [JMA]),
     ("mantenimiento.ejecutar", "Ejecutar los trabajos asignados con foto antes y después", "Mantenimiento", "edicion", [TMA, JMA]),
@@ -3978,4 +3978,20 @@ ALERT_TYPES += [
     ("FUMIGACION_PROGRAMADA_SEGURIDAD", "Fumigación programada: registrar ingreso y salida", "Seguridad", "Fumigación",
      "MEDIA", ["SEGURIDAD"], "DEFINIDO", f"{V86}: «los de calidad registran la planificación de fumigación para que "
      "seguridad sepa; seguridad registra a qué hora ingresa»", "Calidad programa una fumigación.", False),
+]
+
+# 6. Mantenimiento: limpieza solo en áreas comunes, tickets del área, zonas A y B son racks, equipos por zona y reporte
+#    diario del técnico
+PERMISOS_RETIRADOS.append((JMA, "tickets.ver_todos", f"{V86}: «la vista de tickets de mantenimiento solo debería estar "
+                           "filtrada para su área de mantenimiento»; los de Sistemas los atiende Sistemas"))
+# áreas comunes iniciales (el jefe cambia el nombre y agrega las demás) y tipo de las zonas de la planta
+ZONAS_PLANTA += [("Oficinas administrativas", "Oficinas", "Áreas comunes"),
+                 ("Servicios higiénicos", "Servicios higiénicos", "Áreas comunes")]
+TIPO_ZONA_INICIAL = {"Almacén Producto Terminado – Zona A": "RACK", "Almacén Producto Terminado – Zona B": "RACK",
+                     "Oficinas administrativas": "AREA_COMUN", "Servicios higiénicos": "AREA_COMUN"}
+ALERT_TYPES += [
+    ("REPORTE_MANTENIMIENTO_DIARIO", "Reporte diario de mantenimiento del técnico", "Mantenimiento", "Mantenimiento",
+     "BAJA", [JMA], "DEFINIDO", f"{V86}: «el sistema genere el informe diario, el técnico lo valida y le carga "
+     "automáticamente a su jefe»", "El técnico valida su reporte del día (o el sistema lo envía sin validar al día siguiente).",
+     False),
 ]

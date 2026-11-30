@@ -147,7 +147,7 @@ def test_asignar_trabajo_y_zona_al_personal_con_usuario(app, s, U):
     w_lim = s.query(Worker).filter(Worker.user_id == lim.id).one()
     assert w_tec in mt.technicians() and w_lim not in mt.technicians()
     assert w_lim in lp.staff(solo_limpieza=True) and w_tec not in lp.staff(solo_limpieza=True)
-    zona = lp.zones()[0]
+    zona = lp.zones(tipo="AREA_COMUN")[0]  # V86: solo áreas comunes
     lp.assign(jefe, date.today(), w_lim.id, [zona.id])
     s.commit()
     w, mias = lp.mine(lim)

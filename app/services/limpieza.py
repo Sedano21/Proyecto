@@ -32,8 +32,11 @@ def staff(activos=True, solo_limpieza=False):
     return filas
 
 
-def zones(activas=True):
+def zones(activas=True, tipo=None):
+    """Zonas; V86: con tipo="AREA_COMUN" solo las áreas comunes (lo único que se asigna al personal de limpieza)."""
     q = select(SanitationZone)
+    if tipo:
+        q = q.where(SanitationZone.tipo_zona == tipo)
     if activas:
         q = q.where(SanitationZone.activo.is_(True))
     return list(db().execute(q.order_by(SanitationZone.grupo, SanitationZone.nombre)).scalars())
@@ -50,8 +53,8 @@ def save_zone(user, datos, z=None):
     if otra is not None and (z is None or otra.id != z.id):
         raise BusinessError("Ya existe una zona con ese nombre.")
     nueva = z is None
-    if nueva:
-        z = SanitationZone(nombre=nombre)
+    if nueva:  # V86: lo que se agrega desde Limpieza es un área común (oficina, SS. HH., comedor…)
+        z = SanitationZone(nombre=nombre, tipo_zona=(datos.get("tipo_zona") or "AREA_COMUN"))
         db().add(z)
     anterior = z.nombre
     z.nombre = nombre
@@ -106,6 +109,9 @@ def assign(user, fecha, worker_id, zone_ids, veces=1, turno="", nota=""):
         z = db().get(SanitationZone, int(zid))
         if z is None:
             continue
+        if z.tipo_zona != "AREA_COMUN":  # V86: la limpieza solo se asigna en áreas comunes, no dentro de la planta
+            raise BusinessError(f"«{z.nombre}» es una zona de la planta: al personal de limpieza solo se le asignan "
+                                "áreas comunes (oficinas, servicios higiénicos…).")
         ya = db().execute(select(CleaningAssignment).where(CleaningAssignment.fecha == fecha,
                                                            CleaningAssignment.worker_id == w.id,
                                                            CleaningAssignment.zone_id == z.id)).scalars().first()

@@ -6,6 +6,7 @@ import pytest
 
 from app.services.core import BusinessError
 
+from .conftest import alerts_of
 from .test_v64 import _cliente
 
 
@@ -224,3 +225,107 @@ def test_fumigacion_planificada_y_registrada_por_seguridad(app, s, U):
     s.refresh(v)
     assert v.estado == "TERMINADA"
     assert _cliente(app, "jefe.calidad").get("/calidad/fumigacion/planificacion").status_code == 200
+
+
+# ------------------------------------------------------------------ 5. mantenimiento
+def test_limpieza_solo_en_areas_comunes_y_racks(s, U):
+    from app.models import SanitationZone, Worker
+    from app.services import limpieza as lp
+    zonas = {z.nombre: z for z in s.query(SanitationZone)}
+    assert zonas["Almacén Producto Terminado – Zona A"].tipo_zona == "RACK"
+    assert zonas["Almacén Producto Terminado – Zona B"].tipo_zona == "RACK"
+    assert zonas["Servicios higiénicos"].tipo_zona == "AREA_COMUN"
+    w = Worker(nombre="LIMPIEZA DEMO", area="Mantenimiento")
+    s.add(w)
+    s.flush()
+    jefe = U("jefe.mantenimiento")
+    with pytest.raises(BusinessError, match="áreas comunes"):
+        lp.assign(jefe, date.today(), w.id, [zonas["Selección Manual"].id])
+    nueva = lp.save_zone(jefe, {"nombre": "Comedor del personal", "grupo": "Comedor"})
+    assert nueva.tipo_zona == "AREA_COMUN"
+    lp.save_zone(jefe, {"nombre": "Comedor principal", "grupo": "Comedor"}, nueva)  # el jefe le cambia el nombre
+    assert len(lp.assign(jefe, date.today(), w.id, [nueva.id, zonas["Servicios higiénicos"].id])) == 2
+    assert all(z.tipo_zona == "AREA_COMUN" for z in lp.zones(tipo="AREA_COMUN"))
+
+
+def test_tickets_del_jefe_de_mantenimiento_solo_de_su_area(s, U):
+    from app.services import tickets as tk
+    t = tk.create(U("vendedor1"), "MANTENIMIENTO", "Luz / eléctrico", "Fluorescente quemado", "Oficinas administrativas")
+    ts = tk.create(U("vendedor1"), "SISTEMAS", "Tintas / tóner", "Sin tóner")
+    s.commit()
+    vistos = {x.id for x in tk.visible(U("jefe.mantenimiento"))}
+    assert t.id in vistos and ts.id not in vistos
+    assert ts.id in {x.id for x in tk.visible(U("sistemas"))}
+
+
+def test_equipos_por_zona(app, s, U):
+    from app.models import SanitationZone
+    from app.services import mant_v86
+    z = s.query(SanitationZone).filter_by(nombre="Selección Manual").one()
+    eq = mant_v86.guardar_equipo(U("jefe.mantenimiento"), z, {"nombre": "Compresor 1", "tipo": "COMPRESOR", "marca": "DEMO"})
+    mant_v86.guardar_equipo(U("jefe.mantenimiento"), z, {"nombre": "Tablero eléctrico", "tipo": "ELECTRICO"})
+    s.commit()
+    assert [e.nombre for e in mant_v86.equipos_por_zona()[z.id]] == ["Compresor 1", "Tablero eléctrico"]
+    with pytest.raises(BusinessError):
+        mant_v86.guardar_equipo(U("vendedor1"), z, {"nombre": "x"})
+    mant_v86.quitar_equipo(U("jefe.mantenimiento"), eq)
+    s.commit()
+    assert len(mant_v86.equipos(z.id)) == 1
+    html = _cliente(app, "jefe.mantenimiento").get("/mantenimiento/?tab=saneamiento").get_data(as_text=True)
+    assert "Tablero eléctrico" in html and "Agregar equipo" in html and "Racks" in html
+
+
+def test_reporte_diario_del_tecnico(app, s, U):
+    from app.models import AlertType, MaintenanceDailyReport, Worker
+    from app.services import mant_trabajos as mt
+    from app.services import mant_v86
+    hoy = date.today()
+    tec = s.query(Worker).filter_by(user_id=U("tecnico.mant1").id).first()
+    if tec is None:
+        tec = Worker(nombre="TECNICO PRUEBA", area="Mantenimiento", user_id=U("tecnico.mant1").id)
+        s.add(tec)
+        s.flush()
+    jefe, tu = U("jefe.mantenimiento"), U("tecnico.mant1")
+    wo = mt.save(jefe, {"tipo": "CORRECTIVO", "titulo": "Cambio de faja", "fecha_programada": hoy, "asignado_worker_id": tec.id,
+                        "maquina": ""})
+    mt.start(tu, wo, ["antes.jpg"])
+    mt.finish(tu, wo, ["despues.jpg"], "faja nueva")
+    s.commit()
+    mon = {m["worker"].id: m for m in mant_v86.monitoreo(hoy)}
+    assert mon[tec.id]["asignados"] == 1 and mon[tec.id]["terminados"] == 1
+    r = mant_v86.mio(tu, hoy)
+    s.commit()
+    assert r.filas[0]["work_order_id"] == wo.id and r.filas[0]["tipo"] == "CORRECTIVO"
+    assert "Cambio de faja" in r.filas[0]["descripcion"]
+    with pytest.raises(BusinessError, match="propio"):
+        mant_v86.generar(U("vendedor1"), tec, hoy)
+
+    class F(dict):
+        def getlist(self, k):
+            return self.get(k, [])
+    mant_v86.guardar(tu, r, F(wo=[str(wo.id), ""], hora_inicio=["08:00", "10:00"], hora_fin=["09:30", ""],
+                              linea=["Selección", "Oficinas"], equipo=["Faja", ""], tipo=["CORRECTIVO", "PREVENTIVO"],
+                              descripcion=["Cambio de faja", "Revisión de luminarias"], detalle_general="Sin novedades"))
+    with pytest.raises(BusinessError, match="fila"):
+        mant_v86.validar(tu, r)
+    r.filas = [dict(r.filas[0])]
+    mant_v86.validar(tu, r)
+    s.commit()
+    assert r.estado == "VALIDADO" and r.filas[0]["duracion_min"] == 90
+    assert alerts_of(s, "REPORTE_MANTENIMIENTO_DIARIO", r.id)
+    assert mant_v86.pdf(r)[:4] == b"%PDF"
+    c = _cliente(app, "tecnico.mant1")
+    assert c.get(f"/planta/reporte-diario?id={r.id}").status_code == 200
+    assert c.get(f"/planta/reporte-diario?id={r.id}&salida=pdf").status_code == 200
+    assert _cliente(app, "jefe.mantenimiento").get("/planta/").status_code == 200
+    mant_v86.revisar(jefe, r, "ok")
+    assert r.estado == "REVISADO"
+    # al día siguiente, el reporte que no se validó se envía igual al jefe
+    wo2 = mt.save(jefe, {"tipo": "PREVENTIVO", "titulo": "Engrase", "fecha_programada": hoy - timedelta(days=1),
+                         "asignado_worker_id": tec.id})
+    s.query(MaintenanceDailyReport).filter_by(fecha=hoy - timedelta(days=1)).delete()
+    s.commit()
+    assert mant_v86.cierre_diario(hoy) == 1
+    r2 = s.query(MaintenanceDailyReport).filter_by(worker_id=tec.id, fecha=hoy - timedelta(days=1)).one()
+    assert r2.estado == "SIN_VALIDAR" and r2.filas[0]["work_order_id"] == wo2.id
+    assert s.get(AlertType, "REPORTE_MANTENIMIENTO_DIARIO") is not None

@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Reporte diario de mantenimiento{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reporte diario de mantenimiento</h1><p class="sub">El sistema lo arma con los trabajos que le asignó su jefe. Revíselo, complete lo que falte y valídelo: le llega a su jefe. Si no lo valida, al día siguiente se envía igual, marcado «sin validar».</p></div>
+<form method="get" class="row noprint"><div><label>Fecha</label><input type="date" name="fecha" value="{{ fecha.isoformat() }}" onchange="this.form.submit()"></div></form></div>
+{% if r %}
+<section class="card"><div class="card-head"><h3>{{ r.worker.nombre }} · {{ r.fecha|d }}</h3><span class="pill">{{ estados.get(r.estado, r.estado) }}</span>
+<a class="btn sec small" href="{{ url_for('mant2.daily_report', id=r.id, salida='pdf') }}" target="_blank">{{ ic('download') }} PDF</a></div>
+<p class="small muted">Duración total: {{ total }} min{% if r.validado_ts %} · validado el {{ r.validado_ts.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% if r.revisado_por %} · revisado por {{ r.revisado_por }}{% endif %}</p>
+{% if puede_editar %}<form method="post">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}">
+<div class="tw"><table class="small apilable" id="rep-filas"><tr><th>Hora inicio</th><th>Hora culminación</th><th>Línea / lugar</th><th>Equipo</th><th>Tipo</th><th>Descripción de la labor</th></tr>
+{% for f in r.filas + [{}] %}<tr>
+<td data-label="Hora inicio"><input type="hidden" name="wo" value="{{ f.work_order_id or '' }}"><input type="time" name="hora_inicio" value="{{ f.hora_inicio or '' }}"></td>
+<td data-label="Hora culminación"><input type="time" name="hora_fin" value="{{ f.hora_fin or '' }}"></td>
+<td data-label="Línea / lugar"><input name="linea" value="{{ f.linea or '' }}"></td>
+<td data-label="Equipo"><input name="equipo" value="{{ f.equipo or '' }}"></td>
+<td data-label="Tipo"><select name="tipo"><option value="PREVENTIVO" {{ 'selected' if f.tipo == 'PREVENTIVO' }}>Preventivo</option><option value="CORRECTIVO" {{ 'selected' if f.tipo != 'PREVENTIVO' }}>Correctivo</option></select></td>
+<td data-label="Descripción"><textarea name="descripcion" rows="2" placeholder="{{ 'Otra labor del día (opcional)' if not f }}">{{ f.descripcion or '' }}</textarea>{% if f.work_order_id %}<small class="muted">Trabajo #{{ f.work_order_id }}</small>{% endif %}</td></tr>{% endfor %}</table></div>
+<label>Detalle general</label><textarea name="detalle_general" rows="3" style="width:100%">{{ r.detalle_general }}</textarea>
+<div class="btns"><button class="btn sec" name="accion" value="guardar">{{ ic('check') }} Guardar</button> <button class="btn sec" name="accion" value="regenerar" formnovalidate>Actualizar con los trabajos</button> <button class="btn" name="accion" value="validar" data-confirm="Al validar, el reporte le llega a su jefe y ya no se edita. ¿Continuar?">{{ ic('send') }} Validar y enviar a mi jefe</button></div></form>
+{% else %}
+{% if r.filas %}<div class="tw"><table class="small apilable"><tr><th>Hora inicio</th><th>Hora culminación</th><th>Duración</th><th>Línea</th><th>Equipo</th><th>Tipo</th><th>Descripción de la labor</th></tr>
+{% for f in r.filas %}<tr><td data-label="Inicio">{{ f.hora_inicio }}</td><td data-label="Culminación">{{ f.hora_fin }}</td><td data-label="Duración">{{ f.duracion_min ~ ' min' if f.duracion_min is not none }}</td><td data-label="Línea">{{ f.linea }}</td><td data-label="Equipo">{{ f.equipo }}</td><td data-label="Tipo">{{ f.tipo|title }}</td><td data-label="Descripción">{{ f.descripcion }}</td></tr>{% endfor %}</table></div>{% else %}{{ empty('Sin labores registradas.') }}{% endif %}
+{% if r.detalle_general %}<p><b>Detalle general:</b> {{ r.detalle_general }}</p>{% endif %}
+{% if r.observacion_jefe %}<p><b>Observación del jefe:</b> {{ r.observacion_jefe }}</p>{% endif %}
+{% if gestiona and r.estado in ['VALIDADO', 'SIN_VALIDAR'] %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="accion" value="revisar"><div class="grow"><label>Observación (opcional)</label><input name="observacion"></div><div><button>{{ ic('check') }} Marcar revisado</button></div></form>{% endif %}
+{% endif %}</section>
+{% elif not gestiona %}{{ empty('Su usuario no está vinculado a un técnico de Mantenimiento: pida al Jefe de Mantenimiento que lo vincule en «Limpieza › Personal».') }}{% endif %}
+{% if lista %}<section class="card"><h3>Reportes del equipo (últimos 30 días)</h3><div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>Técnico</th><th>Labores</th><th>Estado</th><th></th></tr>
+{% for x in lista %}<tr><td data-label="Fecha">{{ x.fecha|d }}</td><td data-label="Técnico">{{ x.worker.nombre }}</td><td data-label="Labores">{{ x.filas|length }}</td><td data-label="Estado">{{ estados.get(x.estado, x.estado) }}</td>
+<td><a href="{{ url_for('mant2.daily_report', id=x.id) }}">Ver</a> · <a href="{{ url_for('mant2.daily_report', id=x.id, salida='pdf') }}" target="_blank">PDF</a></td></tr>{% endfor %}</table></div></section>{% endif %}
+{% endblock %}
