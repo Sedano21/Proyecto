@@ -30,8 +30,11 @@ def _up(campo, prefijo):
 def checklists():
     """V18: todos los checklists vehiculares (Distribución, Jefe de Logística, Jefatura de Operaciones)."""
     from datetime import date as _d, timedelta as _td
-    desde = f_date("desde") or (_d.today() - _td(days=7))
+    dia = f_date("dia")  # V86: checklist de un día (filtrado) y su informe en PDF
+    desde = dia or f_date("desde") or (_d.today() - _td(days=7))
     q = select(VehicleChecklist).where(VehicleChecklist.fecha >= desde).order_by(VehicleChecklist.id.desc())
+    if dia:
+        q = q.where(VehicleChecklist.fecha == dia)
     if request.args.get("estado"):
         q = q.where(VehicleChecklist.estado == request.args["estado"])
     # simulación integral (07-nov-2026): el registro de cada conductor y de cada vehículo
@@ -39,10 +42,28 @@ def checklists():
         q = q.where(VehicleChecklist.driver_id == int(request.args["conductor"]))
     if request.args.get("vehiculo"):
         q = q.where(VehicleChecklist.vehicle_id == int(request.args["vehiculo"]))
+    if request.args.get("salida") == "pdf":
+        from flask import Response
+        from ..services.pdfreport import table_pdf
+        nombres = dict((c, i) for c, _, i, _ in vc.items())
+        filas = []
+        for c in db().execute(q).scalars():
+            malos = [nombres.get(k, k) for k, v in (c.items or {}).items() if v == "M"]
+            filas.append([c.fecha.strftime("%d/%m/%Y"), c.vehicle.placa if c.vehicle else "", c.momento.capitalize(),
+                          c.driver.nombre if getattr(c, "driver", None) else "", f"{c.km:g}" if c.km is not None else "",
+                          c.estado, ", ".join(malos) or "Todo en buen estado",
+                          ", ".join(nombres.get(k, k) for k in c.nn_fallidos or []), c.observaciones or "",
+                          f"{len(sum((list(v) for v in (c.fotos or {}).values() if isinstance(v, list)), []))} foto(s)"])
+        titulo = f"Checklist vehicular del {dia:%d/%m/%Y}" if dia else f"Checklists vehiculares desde {desde:%d/%m/%Y}"
+        pdf = table_pdf(titulo, ["Fecha", "Placa", "Momento", "Chofer", "Km", "Estado", "Puntos en mal estado",
+                                 "No negociables", "Observaciones", "Fotos"], filas,
+                        [f"{len(filas)} checklist(s). Las fotos están en el módulo (Distribución › Checklists vehiculares)."])
+        return Response(pdf, mimetype="application/pdf",
+                        headers={"Content-Disposition": f"inline; filename=checklists_{(dia or desde):%Y%m%d}.pdf"})
     from ..models import Driver, Vehicle
     conductores = list(db().execute(select(Driver).order_by(Driver.nombre)).scalars())
     vehiculos = list(db().execute(select(Vehicle).order_by(Vehicle.placa)).scalars())
-    return render_template("checklists.html", lista=paginate(q, 20), desde=desde,
+    return render_template("checklists.html", lista=paginate(q, 20), desde=desde, dia=dia,
                            items=dict((c, i) for c, _, i, _ in vc.items()), f=request.args, conductores=conductores,
                            vehiculos=vehiculos)
 
@@ -233,6 +254,16 @@ def terceros():
                                                     sv, f_date("fecha")), "Incidencia del proveedor registrada.", back)
         return act(lambda: tp.request_service(g.user, f), lambda t: f"Servicio #{t.id} registrado: pendiente de aprobación de "
                    "Gerencia de Operaciones.", back, redirect_fn=lambda t: url_for("dist.tercero", tid=t.id))
+    if request.args.get("salida") == "mensual":  # V86: reporte mensual en Excel (en lugar de llenarlo a mano)
+        from datetime import date as _d
+        from flask import Response
+        try:
+            anio, mes = (int(x) for x in (request.args.get("mes") or _d.today().strftime("%Y-%m")).split("-")[:2])
+            _d(anio, mes, 1)
+        except ValueError:
+            abort(400)
+        return Response(tp.reporte_mensual_excel(anio, mes), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=transporte_tercero_{anio}{mes:02d}.xlsx"})
     from ..models import TransportRate
     return render_template("terceros.html", servicios=tp.services_for(g.user), indicadores=tp.provider_indicators(),
                            tarifas=list(db().execute(select(TransportRate).order_by(TransportRate.destino)).scalars()),

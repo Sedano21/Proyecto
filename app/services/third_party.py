@@ -382,3 +382,49 @@ def provider_indicators(desde=None, hasta=None):
 def services_for(user):
     q = select(ThirdPartyTransport).order_by(ThirdPartyTransport.id.desc()).limit(300)
     return list(db().execute(q).scalars())
+
+
+def reporte_mensual_excel(anio, mes):
+    """V86: reporte mensual de transporte tercero (lo que Distribución hoy arma en Excel): un servicio por fila con
+    proveedor, motivo, cliente, origen, destino, toneladas, tarifa, monto y documentos; y el resumen por proveedor."""
+    import calendar
+    import io
+    from datetime import date as _d
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    desde = _d(anio, mes, 1)
+    hasta = _d(anio, mes, calendar.monthrange(anio, mes)[1])
+    filas = []
+    for t in db().execute(select(ThirdPartyTransport).order_by(ThirdPartyTransport.fecha_servicio, ThirdPartyTransport.id)).scalars():
+        f = t.fecha_servicio or t.ts.date()
+        if desde <= f <= hasta:
+            filas.append(t)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Servicios"
+    cab = ["N°", "Fecha", "Proveedor", "Motivo", "Cliente", "Tipo de vehículo", "Origen", "Destino", "Toneladas",
+           "Tarifa S/", "Monto S/ (inc. IGV)", "Sobre tarifa", "Estado", "Factura", "Guía", "OC"]
+    ws.append([f"Transporte tercero · {desde:%m/%Y}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append(cab)
+    for c in ws[2]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E78")
+    for t in filas:
+        ws.append([t.id, t.fecha_servicio or t.ts.date(), t.proveedor, t.motivo, t.customer.nombre if t.customer else "",
+                   t.tipo_vehiculo, t.origen, t.destino, t.toneladas, t.tarifa, t.monto,
+                   "Sí" if t.tarifa and (t.monto or 0) > t.tarifa + 1e-6 else "", t.estado.replace("_", " ").lower(),
+                   t.factura_numero, t.guia_numero, t.oc_numero])
+    ws.append([])
+    ws.append(["", "Total", "", "", "", "", "", "", round(sum(t.toneladas or 0 for t in filas), 2), "",
+               round(sum(t.monto or 0 for t in filas), 2)])
+    for col, w in zip("ABCDEFGHIJKLMNOP", (6, 11, 28, 18, 30, 16, 18, 18, 10, 10, 14, 10, 14, 14, 14, 14)):
+        ws.column_dimensions[col].width = w
+    r = wb.create_sheet("Por proveedor")
+    r.append(["Proveedor", "Servicios", "Toneladas", "Monto S/", "Costo por t", "Sobre tarifa", "Incidencias", "Pagado S/"])
+    for x in provider_indicators(desde, hasta):
+        r.append([x["proveedor"], x["servicios"], x["toneladas"], x["monto"], x["costo_tn"], x["sobre_tarifa"],
+                  x["incidencias"], x["pagado"]])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

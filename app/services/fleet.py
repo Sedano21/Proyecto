@@ -13,7 +13,8 @@ from ..models import Driver, FuelLog, Route, Vehicle, VehicleDocument, VehicleMa
 from . import alerts
 from .core import BusinessError, audit, has_perm, param
 
-TIPOS_DOC = {"SOAT": "SOAT", "TARJETA_CIRCULACION": "Tarjeta de circulación", "REVISION_TECNICA": "Revisión técnica",
+TIPOS_DOC = {"SOAT": "SOAT", "TARJETA_CIRCULACION": "Tarjeta de circulación", "REVISION_TECNICA": "Revisión (inspección) técnica",
+             "COMBUSTIBLE": "Combustible (vale o factura)",  # V86: capacitación del Coordinador de Distribución
              "IMPUESTO_VEHICULAR": "Impuesto vehicular", "MULTA": "Multa / papeleta", "OTRO": "Otro"}
 
 

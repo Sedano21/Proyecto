@@ -561,3 +561,47 @@ def test_respaldo_mensual_activable(app, s, U, tmp_path, monkeypatch):
     assert c.get(f"/sistemas/respaldos?descargar={arch[0]['archivo']}").data[:2] == b"PK"
     assert c.get("/sistemas/respaldos?descargar=../../etc/passwd").status_code == 302
     assert _cliente(app, "vendedor1").get("/sistemas/respaldos").status_code in (302, 403)
+
+
+# ------------------------------------------------------------------ 6. distribución (coordinador)
+def test_cuadro_con_folio_cita_despacho_y_excel_de_programacion(app, s, U, new_order):
+    import io
+    from openpyxl import load_workbook
+    from app.models import Route, RouteStop, Vehicle
+    from app.services import rutas_manual as rm
+    o = new_order([("PT-901", 4)])
+    o.hora_cita, o.lugar_entrega = "08:30", "ALMACÉN DEL CLIENTE DEMO"
+    o.preguia = {"estado": "POR_VALIDAR", "items": [{"codigo": "PT-901", "pedido": 4, "preparado": 3}]}
+    v = s.query(Vehicle).first()
+    r = Route(fecha=date.today(), estado="PROPUESTA", vehicle_id=v.id, hora_salida_prog="07:00", peso_total=100)
+    s.add(r)
+    s.flush()
+    s.add(RouteStop(route_id=r.id, order_id=o.id, orden=1, peso_kg=100))
+    r.cambios = [{"campo": "ruta adicional", "a": "Despacho de último momento"}]
+    s.commit()
+    f = [x for x in rm.daily_board(date.today())["filas"] if x["r"].id == r.id][0]
+    it = f["clientes"][o.customer.nombre][0]
+    assert it["folio"] == f"R{r.id}-01" and it["cita"] == "08:30" and it["despacho"] == "INCOMPLETO"
+    assert f["incompletas"] == [o.numero] and f["adicional"] == "Despacho de último momento"
+    c = _cliente(app, "coord.distribucion")
+    html = c.get("/operacion/despacho").get_data(as_text=True)
+    assert f"R{r.id}-01" in html and "Despacho incompleto" in html and "ALMACÉN DEL CLIENTE DEMO" in html
+    data = c.get("/operacion/despacho?salida=programa_xlsx").data
+    ws = load_workbook(io.BytesIO(data)).active
+    valores = [cell.value for row in ws.iter_rows() for cell in row if cell.value]
+    assert "HR SALIDA PROGRAMADA" in valores and "PERSONAL" in valores and "07:00" in valores and o.customer.nombre in valores
+
+
+def test_checklist_del_dia_en_pdf_y_reporte_mensual_de_terceros(app, s, U):
+    c = _cliente(app, "coord.distribucion")
+    r = c.get(f"/distribucion/checklists?dia={date.today().isoformat()}&salida=pdf")
+    assert r.status_code == 200 and r.data[:4] == b"%PDF"
+    r = c.get(f"/distribucion/terceros?salida=mensual&mes={date.today():%Y-%m}")
+    assert r.status_code == 200 and r.data[:2] == b"PK"
+    assert "Reporte mensual" in c.get("/distribucion/terceros").get_data(as_text=True)
+
+
+def test_mi_ruta_muestra_la_guia_y_no_la_ov(app, s, U):
+    c = _cliente(app, "conductor1")
+    html = c.get("/distribucion/mi-ruta/practica").get_data(as_text=True)
+    assert "Guía T999-0001" in html and "OV PRACTICA-01" not in html
