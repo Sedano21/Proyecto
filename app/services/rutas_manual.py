@@ -327,6 +327,11 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
     if not r.zona:
         r.zona = (", ".join(sorted({(o.distrito or o.customer.distrito or "").upper() for o in ordenes} - {""}))[:120]
                   or ", ".join(x["destino"].upper() for x in libre if x["destino"])[:120] or "TRASLADOS")
+    motivo_ad = " — ".join(x for x in ((datos.get("motivo_adicional") or "").strip(),
+                                        (datos.get("motivo_adicional_detalle") or "").strip()) if x)
+    if motivo_ad:  # V86: ruta adicional a la programación: por qué no se incluyó
+        r.cambios = list(r.cambios or []) + [{"campo": "ruta adicional", "de": "", "a": motivo_ad[:250], "motivo": motivo_ad[:250],
+                                              "user": user.nombre, "ts": now().isoformat(timespec="minutes")}]
     _recalc(r, user)
     audit(user, "RUTA_MANUAL", "Route", r.id, {"ov": [o.numero for o in ordenes], "traslados": [t.id for t in traslados],
                                                 "carga_libre": libre, "transportista": trans, "auxiliares": auxs})
@@ -447,6 +452,32 @@ def _guias(stop):
     return [stop.guia_numero] if stop.guia_numero else []
 
 
+def estado_despacho(order):
+    """V86: ¿el despacho de la OV está completo para salir? Compara lo preparado (pre-guía) con lo pedido.
+    Devuelve (COMPLETO / INCOMPLETO / SIN_PICKING, detalle)."""
+    pg = order.preguia or {}
+    items = pg.get("items") or []
+    if not items:
+        if order.estado in ("PREPARADA",):
+            return "COMPLETO", ""
+        return "SIN_PICKING", "aún no termina el picking"
+    falta = [f"{x.get('codigo')}: {float(x.get('preparado') or 0):g} de {float(x.get('pedido') or 0):g}"
+             for x in items if float(x.get("preparado") or 0) + 1e-9 < float(x.get("pedido") or 0)]
+    if falta and pg.get("estado") != "VALIDADA":
+        return "INCOMPLETO", "; ".join(falta)
+    return "COMPLETO", ("despacho parcial validado: " + "; ".join(falta)) if falta else ""
+
+
+def folio(route, stop):
+    """V86: folio de la entrega en la ruta (por cliente): R<ruta>-<orden>."""
+    return f"R{route.id}-{(stop.orden or 0):02d}"
+
+
+def adicional(route):
+    """Motivo de una ruta adicional (no incluida en la programación), si se registró."""
+    return next((c.get("a") for c in route.cambios or [] if c.get("campo") == "ruta adicional"), "")
+
+
 def daily_board(fecha):
     """Cuadro de despacho del día: por vehículo, quién lo lleva, clientes, OV, guías, peso y valor."""
     rutas = list(db().execute(select(Route).where(Route.fecha == fecha, Route.estado != "ANULADA")
@@ -462,9 +493,13 @@ def daily_board(fecha):
         for st in sorted(r.stops, key=lambda s: s.orden):
             m = order_amount(st.order)
             valor += m
-            clientes[st.order.customer.nombre].append({"stop": st, "ov": st.order.numero, "guias": _guias(st), "valor": m,
-                                                       "peso": st.peso_kg, "distrito": st.order.distrito or st.order.customer.distrito,
-                                                       "estado": st.estado})
+            dsp, det = estado_despacho(st.order)
+            o = st.order
+            clientes[o.customer.nombre].append({"stop": st, "ov": o.numero, "guias": _guias(st), "valor": m,
+                                                "peso": st.peso_kg, "distrito": o.distrito or o.customer.distrito,
+                                                "estado": st.estado, "folio": folio(r, st), "cita": o.hora_cita or "",
+                                                "llegada": (o.lugar_entrega or o.direccion or o.customer.direccion or "").strip(),
+                                                "despacho": dsp, "despacho_det": det})
         auxs = [db().get(User, i) for i in (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))]
         t = r.transportista or {}
         quien = (f"{t.get('nombre')} ({t.get('area')})" if t.get("tipo") == "TRABAJADOR" else
@@ -475,7 +510,9 @@ def daily_board(fecha):
         filas.append({"r": r, "quien": quien, "vehiculo": vehiculo, "auxiliares": [a for a in auxs if a],
                       "tipo": t.get("tipo", "TERCERO" if r.requiere_externo else "CHOFER"), "motivo": t.get("motivo", ""),
                       "clientes": dict(clientes), "traslados": trs, "libre": r.carga_libre or [], "peso": peso, "permitido": perm, "real": real,
-                      "uso_pct": round(100 * peso / perm, 1) if perm else None, "valor": round(valor, 2), "sobrecarga": sc})
+                      "uso_pct": round(100 * peso / perm, 1) if perm else None, "valor": round(valor, 2), "sobrecarga": sc,
+                      "adicional": adicional(r),
+                      "incompletas": [it["ov"] for its in clientes.values() for it in its if it["despacho"] != "COMPLETO"]})
         tot["rutas"] += 1
         tot["peso"] += peso
         tot["valor"] += valor
@@ -523,6 +560,65 @@ def board_excel(fecha):
     ws.append(["Total", "", "", "", "", f"{d['tot']['clientes']} clientes", f"{d['tot']['ov']} OV", "", "",
                round(d["tot"]["peso"], 1), round(d["tot"]["valor"], 2)])
     for col, w in zip("ABCDEFGHIJKLMN", (7, 8, 26, 24, 24, 36, 10, 18, 16, 10, 12, 12, 8, 12)):
+        ws.column_dimensions[col].width = w
+    bio = BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def programa_excel(desde, hasta):
+    """V86: programación de rutas en el formato que Distribución envía a diario (TRANSPORTE | CLIENTE | PESO |
+    DIRECCIÓN | HR CITA | HR SALIDA PROGRAMADA | PERSONAL), agrupada por día y por unidad."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Programación"
+    fino = Side(style="thin", color="999999")
+    borde = Border(left=fino, right=fino, top=fino, bottom=fino)
+    cab = ["TRANSPORTE", "CLIENTE", "PESO", "DIRECCIÓN", "HR CITA", "HR SALIDA PROGRAMADA", "PERSONAL"]
+    fila = 1
+    d = desde
+    while d <= hasta:
+        tablero = daily_board(d)
+        if tablero["filas"]:
+            ws.cell(fila, 1, f"PROGRAMACIÓN DEL {d:%d/%m/%Y}").font = Font(bold=True, size=12)
+            fila += 1
+            for i, c in enumerate(cab, 1):
+                x = ws.cell(fila, i, c)
+                x.font = Font(bold=True, color="FFFFFF")
+                x.fill = PatternFill("solid", fgColor="1F4E78")
+                x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                x.border = borde
+            fila += 1
+            for f in tablero["filas"]:
+                items = [(cli, it) for cli, its in f["clientes"].items() for it in its]
+                items += [(f"TRASLADO a {rt.transfer.destino_code}", {"peso": rt.peso_kg, "llegada": rt.transfer.destino_code,
+                                                                      "cita": ""}) for rt in f["traslados"]]
+                items += [(f"SIN OV · {x.get('descripcion', '')}", {"peso": x.get("peso_kg"), "llegada": x.get("destino", ""),
+                                                                     "cita": ""}) for x in f["libre"]]
+                if not items:
+                    continue
+                ini = fila
+                personal = "\n".join([f["quien"]] + [a.nombre for a in f["auxiliares"]])
+                for cli, it in items:
+                    vals = ["", cli, round(it.get("peso") or 0, 1), it.get("llegada", ""), it.get("cita", ""), "", ""]
+                    for i, v in enumerate(vals, 1):
+                        x = ws.cell(fila, i, v)
+                        x.border = borde
+                        x.alignment = Alignment(vertical="center", wrap_text=True)
+                    fila += 1
+                for col, v in ((1, f["vehiculo"]), (6, f["r"].hora_salida_prog or ""), (7, personal)):
+                    ws.cell(ini, col, v).alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                    if fila - 1 > ini:
+                        ws.merge_cells(start_row=ini, start_column=col, end_row=fila - 1, end_column=col)
+                ws.cell(ini, 1).font = Font(bold=True)
+            fila += 1
+        d += timedelta(days=1)
+    if fila == 1:
+        ws.cell(1, 1, "No hay rutas programadas en el periodo.")
+    for col, w in zip("ABCDEFG", (26, 38, 10, 44, 12, 14, 30)):
         ws.column_dimensions[col].width = w
     bio = BytesIO()
     wb.save(bio)

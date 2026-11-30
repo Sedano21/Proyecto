@@ -3,6 +3,7 @@
 <div class="row noprint"><form method="get" class="row"><div><label>Fecha</label><input type="date" name="fecha" value="{{ fecha.isoformat() }}"></div><div><button class="sec">Ver</button></div></form>
 <a class="btn sec" href="{{ url_for('v22.board', fecha=fecha.isoformat(), vista='cuadro') }}">{{ ic('layers') }} Formato cuadro de rutas</a>
 <a class="btn sec" href="{{ url_for('v22.board', fecha=fecha.isoformat(), salida='xlsx') }}">{{ ic('download') }} Excel</a>
+<a class="btn sec" href="{{ url_for('v22.board', fecha=fecha.isoformat(), salida='programa_xlsx') }}" title="TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA · PERSONAL">{{ ic('download') }} Programación (formato de envío)</a>
 <button class="btn sec" onclick="window.print()" type="button">{{ ic("file") }} Imprimir</button>
 {% if can('distribucion.programar') %}<button class="btn" data-open="dlg-ruta">{{ ic('plus') }} Nueva ruta manual</button>{% endif %}</div></div>
 
@@ -22,14 +23,17 @@
 <div class="bar {{ 'over' if f.sobrecarga }}" title="{{ f.uso_pct }} %"><i style="width:{{ [f.uso_pct or 0,100]|min }}%"></i></div><b>{{ f.uso_pct }} %</b>{% endif %}
 <span>· Valor <b>S/ {{ f.valor|n }}</b></span></div>
 {% if f.sobrecarga %}<p class="err small"><b>Sobrecarga:</b> {{ f.sobrecarga }}</p>{% endif %}
-<div class="tw"><table class="small apilable"><tr><th>Cliente</th><th>OV</th><th>Guía(s)</th><th>Distrito</th><th class="r">Peso kg</th><th class="r">Valor S/</th><th>Estado</th></tr>
-{% for cli, items in f.clientes.items() %}{% for it in items %}<tr>{% if loop.first %}<td data-label="Cliente" rowspan="{{ items|length }}"><b>{{ cli }}</b></td>{% endif %}
+{% if f.adicional %}<p class="small"><span class="b warn">Ruta adicional</span> {{ f.adicional }}</p>{% endif %}
+{% if f.incompletas %}<p class="small warn"><b>Despacho incompleto</b> (no debería salir así): OV {{ f.incompletas|join(', ') }}</p>{% elif f.clientes %}<p class="small ok">{{ ic('check') }} Todas las OV de la ruta tienen el despacho completo.</p>{% endif %}
+<div class="tw"><table class="small apilable"><tr><th>Folio</th><th>Cliente</th><th>OV</th><th>Guía(s)</th><th>Punto de llegada</th><th>Cita</th><th class="r">Peso kg</th><th class="r">Valor S/</th><th>Despacho</th><th>Estado</th></tr>
+{% for cli, items in f.clientes.items() %}{% for it in items %}<tr><td data-label="Folio"><b>{{ it.folio }}</b></td>{% if loop.first %}<td data-label="Cliente" rowspan="{{ items|length }}"><b>{{ cli }}</b></td>{% endif %}
 <td data-label="OV"><a href="{{ url_for('com.order_detail', oid=it.stop.order_id) }}">{{ it.ov }}</a></td><td data-label="Guía">{{ it.guias|join(', ') or '—' }}</td>
-<td data-label="Distrito">{{ it.distrito or '—' }}</td><td class="r" data-label="Peso">{{ it.peso|n }}</td><td class="r" data-label="Valor">{{ it.valor|n }}</td><td data-label="Estado">{{ b(it.estado) }}</td></tr>{% endfor %}{% endfor %}
+<td data-label="Punto de llegada">{{ it.llegada or '—' }}{{ ' · ' ~ it.distrito if it.distrito }}</td><td data-label="Cita">{{ it.cita or '—' }}</td><td class="r" data-label="Peso">{{ it.peso|n }}</td><td class="r" data-label="Valor">{{ it.valor|n }}</td>
+<td data-label="Despacho">{% if it.despacho == 'COMPLETO' %}{{ b('COMPLETO', 'ok') }}{% elif it.despacho == 'INCOMPLETO' %}{{ b('INCOMPLETO', 'err') }}{% else %}{{ b('SIN PICKING', 'warn') }}{% endif %}{% if it.despacho_det %}<br><small class="muted">{{ it.despacho_det }}</small>{% endif %}</td><td data-label="Estado">{{ b(it.estado) }}</td></tr>{% endfor %}{% endfor %}
 {% for rt in f.traslados %}<tr class="traslado"><td data-label="Traslado"><b>Traslado #{{ rt.transfer_id }}</b> {{ rt.transfer.lot.warehouse_code if rt.transfer.lot }} → {{ rt.transfer.destino_code }}</td>
-<td data-label="Producto">{{ rt.transfer.lot.product_code if rt.transfer.lot }}</td><td>—</td><td>—</td><td class="r" data-label="Peso">{{ rt.peso_kg|n }}</td><td class="r">—</td><td>{{ b(rt.transfer.estado) }}</td></tr>{% endfor %}
-{% for x in f.libre %}<tr class="traslado"><td data-label="Carga sin OV"><b>Sin OV</b> · {{ x.descripcion }}</td><td>—</td><td>—</td><td data-label="Destino">{{ x.destino or '—' }}</td><td class="r" data-label="Peso">{{ x.peso_kg|n }}</td><td class="r">—</td><td>—</td></tr>{% endfor %}
-{% if not f.clientes and not f.traslados and not f.libre %}<tr><td colspan="7" class="muted">Sin carga.</td></tr>{% endif %}</table></div></section>
+<td data-label="Producto">{{ rt.transfer.lot.product_code if rt.transfer.lot }}</td><td>—</td><td>—</td><td class="r" data-label="Peso">{{ rt.peso_kg|n }}</td><td class="r">—</td><td>—</td><td>—</td><td>—</td><td>{{ b(rt.transfer.estado) }}</td></tr>{% endfor %}
+{% for x in f.libre %}<tr class="traslado"><td>—</td><td data-label="Carga sin OV"><b>Sin OV</b> · {{ x.descripcion }}</td><td>—</td><td>—</td><td data-label="Destino">{{ x.destino or '—' }}</td><td class="r" data-label="Peso">{{ x.peso_kg|n }}</td><td>—</td><td class="r">—</td><td>—</td><td>—</td></tr>{% endfor %}
+{% if not f.clientes and not f.traslados and not f.libre %}<tr><td colspan="10" class="muted">Sin carga.</td></tr>{% endif %}</table></div></section>
 {% else %}{{ empty('No hay rutas para esta fecha. Use «Nueva ruta manual» o genere la programación en «Programación y rutas».', 'truck') }}{% endfor %}
 
 {% if can('distribucion.programar') %}<dialog class="modal wide" id="dlg-ruta"><form method="post">{{ csrf() }}
@@ -38,6 +42,8 @@
 <div class="row"><div><label class="req">Fecha</label><input type="date" name="fecha_ruta" value="{{ fecha.isoformat() }}" required></div>
 <div><label>Hora de salida</label><input name="hora_salida" list="horas-ruta" placeholder="Elija o escriba (07:30)" size="12" autocomplete="off"><datalist id="horas-ruta">{% for h in range(5, 21) %}<option value="{{ '%02d' % h }}:00"><option value="{{ '%02d' % h }}:30">{% endfor %}</datalist></div>
 <div class="grow"><label>Zona / referencia</label><input name="zona" placeholder="p. ej. Lima Este"></div></div>
+<div class="row"><div><label>¿Es adicional a la programación? Motivo</label><select name="motivo_adicional"><option value="">No, es de la programación</option>{% for m in ['Olvido al programar', 'Despacho de último momento', 'Se completó el stock', 'Pedido urgente del cliente', 'Reprogramación', 'Otro'] %}<option>{{ m }}</option>{% endfor %}</select></div>
+<div class="grow"><label>Detalle del motivo</label><input name="motivo_adicional_detalle" placeholder="p. ej. el cliente pidió adelantar su entrega"></div></div>
 <fieldset class="ind-group"><legend>¿Quién lleva la carga?</legend>
 <div class="row"><div class="grow"><label class="req" for="tt-sel">Lo lleva</label><select id="tt-sel" name="tipo_transportista" data-tt required>{% for k, t in [('CHOFER','Chofer de la empresa'),('TRABAJADOR','Otro trabajador (vendedor, etc.)'),('TERCERO','Transporte externo (tercero)')] %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div></div>
 <div class="row tt tt-CHOFER tt-TERCERO"><div><label>Vehículo</label><select name="vehicle_id"><option value="">—</option>{% for v in vehicles %}<option value="{{ v.id }}">{{ v.placa }} · {{ v.descripcion or v.tipo_unidad }} · permitido {{ v.capacidad_kg|n }} kg{% if v.capacidad_real_kg %} / real {{ v.capacidad_real_kg|n }}{% endif %}{{ ' · TERCERO' if not v.propio }}</option>{% endfor %}</select></div>

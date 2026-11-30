@@ -20,7 +20,7 @@
 {% set primera = v.guias|rejectattr('hecho')|first %}
 {% for gx in v.guias %}
 <details class="mr-guia {{ 'lista' if gx.hecho }}" {{ 'open' if primera and gx.oid == primera.oid }} data-guia="{{ gx.oid }}">
-<summary><span class="mr-dot">{{ ic('check') if gx.hecho else loop.index }}</span><span class="mr-guia-t"><b>{{ gx.cliente }}</b><small>Guía {{ loop.index }} de {{ v.guias|length }} · OV {{ gx.numero }} · {{ gx['items']|length }} producto(s)</small></span>
+<summary><span class="mr-dot">{{ ic('check') if gx.hecho else loop.index }}</span><span class="mr-guia-t"><b>{{ gx.cliente }}</b><small>Guía {{ gx.guia }} · {{ loop.index }} de {{ v.guias|length }} · {{ gx['items']|length }} producto(s)</small></span>
 <span class="mr-estado" data-estado>{% if gx.hecho %}{{ 'Conforme' if gx.hecho.conforme else 'Con observaciones' }}{% else %}Por revisar{% endif %}</span></summary>
 <form method="post" class="mr-form" {{ 'data-practica' if practica }}>{{ csrf() }}<input type="hidden" name="accion" value="checklist"><input type="hidden" name="rid" value="{{ v.id }}"><input type="hidden" name="oid" value="{{ gx.oid }}">
 {% if not practica %}<a class="btn sec small mr-doc" href="{{ url_for('dist.folio', rid=v.id, tipo='preguia', volver=url_for('dist.my_route')) }}">{{ ic('file') }} Ver la guía completa</a>{% endif %}
@@ -55,7 +55,7 @@
 <div class="mr-bloque-h"><h2>Sus clientes</h2><span class="mr-cuenta">{{ v.paradas|selectattr('siguiente', 'none')|list|length }} de {{ v.paradas|length }} atendidos</span></div>
 <ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
 <li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if not p.siguiente and v.paso != 'CARGA' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
-<div class="mr-cli-h"><span class="mr-dot">{{ p.orden }}</span><div><b>{{ p.cliente }}</b><small>OV {{ p.ov }} · {{ p.kg|n }} kg{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+<div class="mr-cli-h"><span class="mr-dot">{{ p.orden }}</span><div><b>{{ p.cliente }}</b><small>Guía {{ p.guia }} · {{ p.kg|n }} kg{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
 <ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}" data-h="llegada">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.atencion }}" data-h="atencion">Me atienden <b>{{ p.atencion }}</b></li><li class="{{ 'ok' if p.entrega }}" data-h="conformidad">Conformidad <b>{{ p.entrega }}</b></li><li class="{{ 'ok' if p.salida }}" data-h="salida">Salí <b>{{ p.salida }}</b></li></ol>
 {% for cc in p.correos %}<a class="btn sec small" href="{{ url_for('main.evidence', name=cc.archivo) }}" target="_blank" rel="noopener">{{ ic('mail') }} Correo de la cita (para Seguridad del cliente)</a>{% endfor %}
 {% if v.estado == 'EN_RUTA' or practica %}<div class="mr-accion">

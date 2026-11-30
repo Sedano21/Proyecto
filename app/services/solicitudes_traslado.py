@@ -113,7 +113,8 @@ def guardar(docs, transferencias=()):
 
 
 def sync(user=None, sl=None, desde=None):
-    """Lee de SAP las solicitudes de traslado y las transferencias basadas en ellas (por defecto, los últimos 60 días)."""
+    """Lee de SAP las solicitudes de traslado y las transferencias basadas en ellas que cambiaron en los últimos
+    «solicitudes_traslado_dias» días (UpdateDate: incluye las creadas y las cerradas en ese periodo)."""
     from . import sap_sl
     desde = desde or (date.today() - timedelta(days=int(param("solicitudes_traslado_dias", 60) or 60)))
     propio = sl is None
@@ -122,10 +123,10 @@ def sync(user=None, sl=None, desde=None):
         if propio:
             sl.login()
         docs = sl.get_all("InventoryTransferRequests", {
-            "$filter": f"DocDate ge '{desde.isoformat()}'",
+            "$filter": f"UpdateDate ge '{desde.isoformat()}'",
             "$select": "DocEntry,DocNum,DocDate,FromWarehouse,ToWarehouse,DocumentStatus,CardName,Comments,StockTransferLines"})
         trs = sl.get_all("StockTransfers", {
-            "$filter": f"DocDate ge '{desde.isoformat()}'",
+            "$filter": f"UpdateDate ge '{desde.isoformat()}'",
             "$select": "DocEntry,DocNum,DocDate,FolioPrefixString,FolioNumber,StockTransferLines"})
     finally:
         if propio:

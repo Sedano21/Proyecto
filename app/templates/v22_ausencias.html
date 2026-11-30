@@ -17,6 +17,11 @@
 <div class="small">{% if c.clientes %}Lleva (90 días): {% for n, k in c.clientes %}{{ n }} ({{ k }}){{ ', ' if not loop.last }}{% endfor %}{% else %}<span class="muted">Sin entregas recientes.</span>{% endif %}</div>
 {% if c.proximas %}<div class="small">Próximas rutas: {% for r in c.proximas %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">#{{ r.id }} ({{ r.fecha|d }})</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</article>{% endfor %}</div>
 
+<div class="section-title">Auxiliares de despacho: disponibilidad y rutas</div>
+<div class="cards">{% for a in auxiliares %}<article class="xcard {{ 'alerta' if a.ausencia }}"><div class="xcard-head"><b>{{ a.u.nombre }}</b>{% if a.ausencia %}<span class="b ALTA">{{ texto(a.ausencia) }}</span>{% else %}<span class="b ok">disponible hoy</span>{% endif %}</div>
+<div class="small">Rutas en los últimos 30 días: {{ a.rutas_30 }}</div>
+{% if a.proximas %}<div class="small">Próximas rutas: {% for r in a.proximas %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">#{{ r.id }} ({{ r.fecha|d }})</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</article>{% else %}<p class="small muted">No hay auxiliares de despacho activos.</p>{% endfor %}</div>
+
 {% if can('personal.ausencias') %}<dialog class="modal" id="dlg-aus"><form method="post" enctype="multipart/form-data">{{ csrf() }}
 <div class="dlg-head"><h3>Registrar ausencia</h3><button class="ibtn" type="button" data-close aria-label="Cerrar">{{ ic('x') }}</button></div><div class="dlg-body">
 <label class="req">Persona</label><input list="personas-l" id="persona-txt" required placeholder="Escriba el nombre" style="width:100%"><input type="hidden" name="persona" id="persona-id">

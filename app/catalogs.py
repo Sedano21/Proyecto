@@ -4033,3 +4033,7 @@ PARAMS += [
      "PROPUESTO", V86),
     ("respaldo_ultimo", {}, "json", "Sistemas", "Último respaldo generado (interno).", "DEFINIDO", V86),
 ]
+
+# 9. Distribución (capacitación del Coordinador): compensación de horas como tipo de ausencia
+AUSENCIA_TIPOS["COMPENSACION_HORAS"] = "Compensación de horas"
+AUSENCIA_A_ASISTENCIA["COMPENSACION_HORAS"] = "FALTA JUSTIFICADA"  # en la asistencia cuenta como ausencia justificada

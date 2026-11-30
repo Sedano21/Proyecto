@@ -150,7 +150,7 @@ def marcar_devolucion(order, tipo, user=None):
     nuevo = "DEVUELTA" if (tipo or "").upper() == "TOTAL" else "ENTREGA_PARCIAL"
     if order.estado in ("CANCELADA", "BORRADOR") or order.estado == nuevo:
         return
-    if order.estado == "DEVUELTA":  # ya devuelta por completo
+    if order.estado in ("DEVUELTA", "RECHAZADA"):  # ya devuelta o rechazada por completo: se respeta ese estado
         return
     antes = order.estado
     order.estado = nuevo

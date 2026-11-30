@@ -38,6 +38,13 @@ def board():
     if request.args.get("salida") == "cuadro_xlsx":  # V23: formato del Excel de rutas de la empresa
         return Response(rm.cuadro_empresa_excel(fecha), headers={"Content-Disposition": f"attachment; filename=rutas_{fecha:%Y%m%d}.xlsx"},
                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if request.args.get("salida") == "programa_xlsx":  # V86: TRANSPORTE | CLIENTE | PESO | DIRECCIÓN | CITA | SALIDA | PERSONAL
+        hasta = f_date("hasta") or fecha
+        if hasta < fecha or (hasta - fecha).days > 31:
+            hasta = fecha
+        return Response(rm.programa_excel(fecha, hasta),
+                        headers={"Content-Disposition": f"attachment; filename=programacion_rutas_{fecha:%Y%m%d}_{hasta:%Y%m%d}.xlsx"},
+                        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     if request.args.get("vista") == "cuadro":
         return render_template("v23_cuadro.html", d=rm.cuadro_empresa(fecha), fecha=fecha)
     if request.args.get("salida") == "xlsx":
@@ -143,8 +150,18 @@ def absences():
         clientes, proximas = rm.driver_clients(d)
         a = asv.ausencia_de("DRIVER", d.id, hoy) or (asv.ausencia_de("USER", d.user_id, hoy) if d.user_id else None)
         choferes.append({"d": d, "clientes": clientes[:6], "proximas": proximas, "ausencia": a})
+    # V86: también la información de los auxiliares de despacho (disponibilidad y rutas)
+    auxiliares = []
+    rutas_rec = list(db().execute(select(Route).where(Route.fecha >= hoy - timedelta(days=30), Route.estado != "ANULADA")).scalars())
+    for u in db().execute(select(User).where(User.role_code == "AUX_DESPACHO", User.activo.is_(True)).order_by(User.nombre)).scalars():
+        suyas = [r for r in rutas_rec if u.id in (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))]
+        auxiliares.append({"u": u, "ausencia": asv.ausencia_de("USER", u.id, hoy),
+                           "rutas_30": sum(1 for r in suyas if r.fecha <= hoy),
+                           "proximas": sorted([r for r in suyas if r.fecha >= hoy and r.estado in ("PROPUESTA", "CONFIRMADA")],
+                                              key=lambda r: r.fecha)})
     from ..catalogs import AUSENCIA_TIPOS
     return render_template("v22_ausencias.html", rows=paginate(rows), personas=asv.personas(), tipos=AUSENCIA_TIPOS,
+                           auxiliares=auxiliares,
                            desde=desde, hasta=hasta, area=area or "", choferes=choferes, texto=asv.texto,
                            resumen=asv.summary(desde, hasta), areas=sorted({x[2] for x in asv.personas() if x[2]}))
 
