@@ -55,7 +55,7 @@ def upgrade():
         sa.Column('archivo', sa.String(200), nullable=False, server_default=''),
         sa.Column('fila', sa.Integer(), nullable=True),
         sa.Column('user_id', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
-        sa.Column('ts', sa.DateTime(), nullable=True),
+        sa.Column('ts', sa.DateTime(), nullable=False),
     )
     op.create_table(
         'sap_doc_extras',
@@ -65,7 +65,7 @@ def upgrade():
         sa.Column('docentry', sa.Integer(), nullable=False, index=True),
         sa.Column('comentarios', sa.Text(), nullable=False, server_default=''),
         sa.Column('campos', sa.JSON(), nullable=False, server_default='[]'),
-        sa.Column('ts', sa.DateTime(), nullable=True),
+        sa.Column('ts', sa.DateTime(), nullable=False),
     )
 
 
