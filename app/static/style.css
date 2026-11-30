@@ -1182,3 +1182,4 @@ body:has(.btn-volver) .back-link{display:none!important}
 .ds-lote{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;margin:6px 0 0;padding:6px;border-radius:8px;background:var(--panel)}
 .ds-lote span{display:flex;flex-direction:column}.ds-lote small{color:var(--ink-2);font-size:12px}.ds-lote input[type=number]{font-size:16px;text-align:center}
 .ds-traza>div{min-width:0}
+.ic-unidad{grid-template-columns:1fr 1fr;min-width:120px}

@@ -3816,3 +3816,24 @@ PARAMS += [
      "El desembalaje de PT pasa por Calidad antes de ejecutarse (como el reempaque). Apagado: se ejecuta directo.",
      "PROPUESTO", V82),
 ]
+
+# --- V83 (30-nov-2026): decisiones del usuario sobre los pendientes del manual ---
+V83 = "Decisiones del usuario del 30-nov-2026 (V83)"
+ALERT_TYPES += [
+    ("COSTO_VARIACION", "Variación de costo que puede impactar el costo de la empresa", "Finanzas", "Costos", "ALTA",
+     ["COSTOS_PRESUPUESTOS"], "DEFINIDO", f"{V83}: alertar a Costos y Presupuestos ante variaciones de costo",
+     "El precio de mercado de un artículo o el costo de importación de un SKU varía en el umbral o más frente al anterior.",
+     True),
+]
+PARAMS += [
+    ("variacion_costo_alerta_pct", 5.0, "float", "Costos",
+     "Variación (en %) del precio de mercado o del costo de importación frente al registro anterior desde la que se "
+     "avisa a Costos y Presupuestos.", "PROPUESTO", V83),
+]
+# OTIF a la salida, precio de la semana = promedio, revisión de Calidad antes de desembalar: decisiones confirmadas;
+# envío de liquidaciones a SAP: activado (escribe solo en las bases listadas en «sap_escritura_empresas»)
+_V83_DEF = {"otif_definicion": "SALIDA", "precio_mercado_semana": "PROMEDIO", "desembalaje_requiere_calidad": True,
+            "sap_escritura_liquidacion": True}
+PARAMS[:] = [(k, _V83_DEF.get(k, v), t, g, d, ("DEFINIDO" if k in _V83_DEF else e), (f"{f}; {V83}" if k in _V83_DEF else f))
+             for k, v, t, g, d, e, f in PARAMS]
+PARAMS_CAMBIO.append(("sap_escritura_liquidacion", False, True, f"{V83}: el usuario autoriza activar el envío de liquidaciones"))

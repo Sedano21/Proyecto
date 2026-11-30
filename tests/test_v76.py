@@ -147,6 +147,11 @@ def test_liquidacion_a_sap_apagada_y_cuerpo(app, s, U):
 
         def _req(self, *a, **k):
             return {"DocNum": 9001, "DocEntry": 1}
+    # V83: el envío está activado; aun así solo escribe en las bases autorizadas («sap_escritura_empresas»)
+    with pytest.raises(BusinessError, match="no está autorizada"):
+        sliq.enviar(U("jefe.produccion"), liq, SL())
+    from app.services.core import set_param as _sp
+    _sp("sap_escritura_liquidacion", False)
     with pytest.raises(BusinessError, match="desactivado"):
         sliq.enviar(U("jefe.produccion"), liq, SL())
     assert "desactivado" in liq.sap["error"]

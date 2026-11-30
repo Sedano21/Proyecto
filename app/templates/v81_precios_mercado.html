@@ -2,7 +2,7 @@
 {% block title %}Precios de mercado{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Compras nacionales: precios de mercado</h1>
-<p class="sub">Registre cada visita (puede haber varias por semana) con el precio por kg de cada artículo. El reporte arma la variación semanal como el Excel «VARIACIÓN PRECIOS SEMANALES»: una columna por semana (lunes) agrupada por mes. Si hay varias visitas en la semana se muestra el {{ 'promedio' if rep.modo == 'PROMEDIO' else 'último precio' }}; pase el cursor para ver el detalle.</p></div>
+<p class="sub">Registre cada visita (puede haber varias por semana) con el precio por kg de cada artículo. El reporte arma la variación semanal como el Excel «VARIACIÓN PRECIOS SEMANALES»: una columna por semana (lunes) agrupada por mes. Si hay varias visitas en la semana se muestra el {{ 'promedio' if rep.modo == 'PROMEDIO' else 'último precio' }}; pase el cursor para ver el detalle. Si el precio de un artículo varía {{ doc_param('variacion_costo_alerta_pct', 5)|n }} % o más frente al último registrado, se avisa a Costos y Presupuestos. Elija el rango de fechas abajo.</p></div>
 <div class="acciones">{% if puede %}<button class="btn" data-open="dlg-visita">{{ ic('plus') }} Registrar visita</button>{% endif %}
 <a class="btn sec" href="{{ url_for('buy.market_visits', excel=1, desde=rep.desde.isoformat(), hasta=rep.hasta.isoformat()) }}">{{ ic('download') }} Exportar Excel (como el formato)</a></div></div>
 

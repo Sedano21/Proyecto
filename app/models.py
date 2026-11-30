@@ -3032,7 +3032,8 @@ class ImportCostControl(Base):
     subfamilia: Mapped[str] = mapped_column(String(60), default="", server_default="")
     proveedor: Mapped[str] = mapped_column(String(160), default="", server_default="")
     estado: Mapped[str] = mapped_column(String(20), default="COTIZACION", server_default="COTIZACION")
-    cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # columna «CANTIDAD (TM)» del formato
+    cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # en la unidad de «unidad»
+    unidad: Mapped[str] = mapped_column(String(4), default="TM", server_default="TM")  # V83: TM o KG
     costo_tm: Mapped[float | None] = mapped_column(Float, nullable=True)  # US$ por TM
     tc: Mapped[float | None] = mapped_column(Float, nullable=True)
     gastos_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # % para «puesto en planta» (6 % en el formato)

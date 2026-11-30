@@ -61,7 +61,7 @@ def test_costos_importar_y_exportar_excel(s, U, tmp_path):
     assert x.fecha_sap == date(2026, 10, 1) and x.tc == 3.4
     out = load_workbook(io.BytesIO(av.exportar_costos([x]))).active
     fila = [c.value for c in out[3]]
-    assert fila[3] == p.code and fila[9] == "INGRESADO EN SAP" and fila[12] == 50 * 650
+    assert fila[3] == p.code and fila[9] == "INGRESADO EN SAP" and fila[13] == 50 * 650  # V83: columna CANTIDAD (KG) agregada
 
 
 def test_pantalla_costos_importacion(app, s, U):

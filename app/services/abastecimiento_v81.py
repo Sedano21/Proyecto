@@ -71,14 +71,24 @@ def puede_importaciones(user):
     return has_perm(user, "importaciones.costos")
 
 
+def cantidades(x):
+    """V83: la cantidad en toneladas y en kilos, según la unidad en que se registró."""
+    if x.cantidad is None:
+        return None, None
+    if (x.unidad or "TM").upper() == "KG":
+        return x.cantidad / 1000, x.cantidad
+    return x.cantidad, x.cantidad * 1000
+
+
 def calculo(x):
-    """Las columnas calculadas del formato."""
+    """Las columnas calculadas del formato. El total usa la cantidad en toneladas (el costo es por TM)."""
     pct = x.gastos_pct if x.gastos_pct is not None else float(param("importaciones_gastos_pct", 6) or 0)
-    total = x.cantidad * x.costo_tm if x.cantidad is not None and x.costo_tm is not None else None
+    tm, kg = cantidades(x)
+    total = tm * x.costo_tm if tm is not None and x.costo_tm is not None else None
     ft = x.costo_tm / 1000 if x.costo_tm is not None else None
     planta = ft * (1 + pct / 100) if ft is not None else None
     soles = planta * x.tc if planta is not None and x.tc else None
-    return {"total": total, "ft_kg": ft, "planta_usd_kg": planta, "planta_pen_kg": soles, "pct": pct}
+    return {"total": total, "ft_kg": ft, "planta_usd_kg": planta, "planta_pen_kg": soles, "pct": pct, "tm": tm, "kg": kg}
 
 
 def _producto(code):
@@ -89,7 +99,7 @@ def _producto(code):
 
 
 CAMPOS = ("fecha_cotizacion", "fecha_cierre", "fecha_sap", "product_code", "descripcion", "tipo", "familia", "subfamilia",
-          "proveedor", "estado", "cantidad", "costo_tm", "tc", "gastos_pct", "observacion")
+          "proveedor", "estado", "cantidad", "unidad", "costo_tm", "tc", "gastos_pct", "observacion")
 
 
 def guardar_costo(user, datos, x=None, sistema_origen=""):
@@ -110,6 +120,7 @@ def guardar_costo(user, datos, x=None, sistema_origen=""):
         "subfamilia": (datos.get("subfamilia") or p.subfamilia or "").strip().upper()[:60],
         "proveedor": (datos.get("proveedor") or "").strip().upper()[:160], "estado": estado,
         "cantidad": _f(datos.get("cantidad")), "costo_tm": _f(datos.get("costo_tm")), "tc": _f(datos.get("tc")),
+        "unidad": "KG" if str(datos.get("unidad") or "TM").strip().upper() in ("KG", "KILOS", "KILOGRAMOS") else "TM",
         "gastos_pct": _f(datos.get("gastos_pct")), "observacion": (datos.get("observacion") or "").strip(),
     }
     if not nuevo["proveedor"]:
@@ -140,9 +151,40 @@ def guardar_costo(user, datos, x=None, sistema_origen=""):
     for k, v in nuevo.items():
         setattr(x, k, v)
     db().flush()
+    _alerta_variacion_importacion(user, x)
     audit(user, "IMPORT_COSTO" if cambios is None else "IMPORT_COSTO_CAMBIO", "ImportCostControl", x.id,
           {"sku": x.product_code, "estado": x.estado, "cambios": cambios})
     return x
+
+
+def _umbral():
+    return float(param("variacion_costo_alerta_pct", 5) or 0)
+
+
+def _alerta_variacion_importacion(user, x):
+    """V83: si el costo puesto en planta (US$ por kg) del SKU cambia frente al último registro anterior del mismo SKU en
+    el umbral o más, se avisa a Costos y Presupuestos porque impacta el costo de la empresa."""
+    nuevo = calculo(x)["planta_usd_kg"]
+    if nuevo is None or not _umbral():
+        return None
+    prev = None
+    for y in db().execute(select(ImportCostControl).where(ImportCostControl.product_code == x.product_code,
+                                                         ImportCostControl.id != x.id)
+                          .order_by(ImportCostControl.id.desc())).scalars():
+        if calculo(y)["planta_usd_kg"]:
+            prev = y
+            break
+    if prev is None:
+        return None
+    ant = calculo(prev)["planta_usd_kg"]
+    var = 100 * (nuevo - ant) / ant
+    if abs(var) + 1e-9 < _umbral():
+        return None
+    from . import alerts
+    return alerts.emit("COSTO_VARIACION", f"Costo de importación de {x.product_code}: {var:+.1f} %",
+                       f"{x.descripcion or x.product_code} · {x.proveedor}: puesto en planta {nuevo:.4f} US$/kg frente a "
+                       f"{ant:.4f} US$/kg del registro anterior ({prev.proveedor}, {ESTADOS.get(prev.estado, prev.estado)}).",
+                       "ImportCostControl", x.id, dedup_key=f"COSTOVAR:IMP:{x.id}", creado_por=user)
 
 
 def costos(estado="", q="", familia="", proveedor=""):
@@ -171,12 +213,12 @@ def resumen_costos(rows):
 
 
 EXCEL_COLS = ["FECHA DE COTIZACIÓN", "FECHA DE CIERRE DE CONTRATO", "FECHA DE REGISTRO EN SAP", "SKU", "DESCRIPCIÓN",
-              "TIPO", "FAMILIA", "SUB FAMILIA", "PROVEEDOR", "ESTADO", "CANTIDAD (TM)", "COSTO (TM)", "TOTAL",
+              "TIPO", "FAMILIA", "SUB FAMILIA", "PROVEEDOR", "ESTADO", "CANTIDAD (TM)", "CANTIDAD (KG)", "COSTO (TM)", "TOTAL",
               "COSTO $ FT (KG)", "COSTO $ PUESTO EN PLANTA (KG)", "TC", "COSTO S/ PUESTO EN PLANTA (KG)"]
 _ALIAS_IMP = {"fecha_cotizacion": "FECHA DE COTIZACION", "fecha_cierre": "FECHA DE CIERRE DE CONTRATO",
               "fecha_sap": "FECHA DE REGISTRO EN SAP", "product_code": "SKU", "descripcion": "DESCRIPCION", "tipo": "TIPO",
               "familia": "FAMILIA", "subfamilia": "SUB FAMILIA", "proveedor": "PROVEEDOR", "estado": "ESTADO",
-              "cantidad": "CANTIDAD (TM)", "costo_tm": "COSTO (TM)", "tc": "TC"}
+              "cantidad": "CANTIDAD (TM)", "cantidad_kg": "CANTIDAD (KG)", "costo_tm": "COSTO (TM)", "tc": "TC"}
 
 
 def _n(t):
@@ -199,21 +241,22 @@ def exportar_costos(rows):
     for x in rows:
         k = calculo(x)
         ws.append([x.fecha_cotizacion, x.fecha_cierre, x.fecha_sap, x.product_code, x.descripcion, x.tipo, x.familia,
-                   x.subfamilia, x.proveedor, ESTADOS[x.estado].upper(), x.cantidad, x.costo_tm, k["total"], k["ft_kg"],
+                   x.subfamilia, x.proveedor, ESTADOS[x.estado].upper(), k["tm"], k["kg"], x.costo_tm, k["total"], k["ft_kg"],
                    k["planta_usd_kg"], x.tc, k["planta_pen_kg"]])
     for row in ws.iter_rows(min_row=3, max_col=3):
         for c in row:
             c.number_format = "DD/MM/YYYY"
-    for i, w in enumerate([14, 14, 14, 10, 44, 10, 14, 22, 18, 18, 14, 12, 16, 12, 14, 8, 14]):
+    for i, w in enumerate([14, 14, 14, 10, 44, 10, 14, 22, 18, 18, 14, 14, 12, 16, 12, 14, 8, 14]):
         ws.column_dimensions[chr(65 + i)].width = w
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def importar_costos(user, path, nombre=""):
+def importar_costos(user, path, nombre="", unidad="TM"):
     """Carga el Excel CONTROL DE IMPORTACIONES (o el exportado por el módulo). Fila por fila: las que tienen error se
-    informan y no se cargan."""
+    informan y no se cargan. V83: «unidad» dice en qué está la columna CANTIDAD (TM) del archivo (TM o KG); si el
+    archivo trae la columna CANTIDAD (KG) (el exportado por el módulo), se usa la de toneladas."""
     if not puede_importaciones(user):
         raise BusinessError("El control de costos lo registran el Asistente y el Coordinador de Importaciones.")
     from openpyxl import load_workbook
@@ -239,6 +282,11 @@ def importar_costos(user, path, nombre=""):
         d = {k: (r[i] if i < len(r) else None) for k, i in idx.items()}
         if not str(d.get("product_code") or "").strip():
             continue
+        if d.get("cantidad") in (None, "") and d.get("cantidad_kg") not in (None, ""):
+            d["cantidad"], d["unidad"] = d["cantidad_kg"], "KG"
+        else:
+            d["unidad"] = unidad
+        d.pop("cantidad_kg", None)
         try:
             with db().begin_nested():
                 guardar_costo(user, d, sistema_origen=f"Excel {nombre}".strip())
@@ -281,9 +329,34 @@ def registrar_visita(user, fecha, lugar, items, observacion=""):
         raise BusinessError("Indique el lugar o mercado visitado.")
     db().add(v)
     db().flush()
+    _alertas_variacion_precio(user, v)
     audit(user, "PRECIOS_MERCADO_VISITA", "MarketVisit", v.id, {"fecha": fecha.isoformat(), "lugar": v.lugar,
                                                                "items": len(v.items)})
     return v
+
+
+def _alertas_variacion_precio(user, v):
+    """V83: si el precio de mercado de un artículo varía frente al último precio registrado antes (otra visita) en el
+    umbral o más, se avisa a Costos y Presupuestos porque puede impactar el costo de la empresa."""
+    if not _umbral():
+        return []
+    from . import alerts
+    out = []
+    for it in v.items:
+        prev = db().execute(select(MarketVisitItem).join(MarketVisit)
+                            .where(MarketVisitItem.product_code == it.product_code, MarketVisit.id != v.id,
+                                   MarketVisit.fecha <= v.fecha)
+                            .order_by(MarketVisit.fecha.desc(), MarketVisit.id.desc())).scalars().first()
+        if prev is None or not prev.precio:
+            continue
+        var = 100 * (it.precio - prev.precio) / prev.precio
+        if abs(var) + 1e-9 < _umbral():
+            continue
+        out.append(alerts.emit("COSTO_VARIACION", f"Precio de mercado de {it.product_code}: {var:+.1f} %",
+                               f"S/ {it.precio:g} por kg en {v.lugar} ({v.fecha:%d/%m/%Y}) frente a S/ {prev.precio:g} "
+                               f"({prev.visit.lugar}, {prev.visit.fecha:%d/%m/%Y}).",
+                               "MarketVisit", v.id, dedup_key=f"COSTOVAR:MER:{v.id}:{it.product_code}", creado_por=user))
+    return out
 
 
 def lunes(d):

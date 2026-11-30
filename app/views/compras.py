@@ -173,7 +173,7 @@ def import_costs():
                 path = os.path.join(up, f"imp_costos_{os.urandom(4).hex()}.xlsx")
                 fs.save(path)
                 try:
-                    return av.importar_costos(g.user, path, fs.filename)
+                    return av.importar_costos(g.user, path, fs.filename, f.get("unidad", "TM"))
                 finally:
                     os.remove(path)
             return act(_imp, lambda r: f"{r['creados']} registro(s) cargados." + (
@@ -188,6 +188,7 @@ def import_costs():
     todos = av.costos()
     prods = list(db().execute(select(Product).where(Product.tipo.in_(("GR", "MP", "PT", "MQ"))).order_by(Product.code)).scalars())
     return render_template("v81_import_costos.html", rows=rows, calc=av.calculo, estados=av.ESTADOS,
+                           umbral=float(param("variacion_costo_alerta_pct", 5) or 0),
                            resumen=av.resumen_costos(rows), puede=av.puede_importaciones(g.user), prods=prods,
                            familias=sorted({x.familia for x in todos if x.familia}),
                            proveedores=sorted({x.proveedor for x in todos if x.proveedor}),

@@ -2,7 +2,7 @@
 {% block title %}Control de importaciones{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Control de costos de importación</h1>
-<p class="sub">Cotización → contrato cerrado → ingresado en SAP. Lo registran el Asistente y el Coordinador de Importaciones. Se calcula como en el Excel: total = cantidad × costo (TM); costo FT por kg = costo (TM) / 1000; puesto en planta = FT × (1 + gastos {{ pct|n }} %); en soles = puesto en planta × TC.</p></div>
+<p class="sub">Cotización → contrato cerrado → ingresado en SAP. Lo registran el Asistente y el Coordinador de Importaciones. Se calcula como en el Excel: total = cantidad × costo (TM); costo FT por kg = costo (TM) / 1000; puesto en planta = FT × (1 + gastos {{ pct|n }} %); en soles = puesto en planta × TC. La cantidad se registra en toneladas o en kilos; el total usa las toneladas. Si el costo puesto en planta de un SKU varía {{ umbral|n }} % o más frente al registro anterior, se avisa a Costos y Presupuestos.</p></div>
 <div class="acciones">{% if puede %}<button class="btn" data-open="dlg-ic" data-ic-nuevo>{{ ic('plus') }} Nuevo registro</button>{% endif %}
 <a class="btn sec" href="{{ url_for('buy.import_costs', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Exportar Excel</a></div></div>
 
@@ -17,20 +17,21 @@
 
 {% if puede %}<details class="card"><summary><b>{{ ic('upload') }} Cargar el Excel CONTROL DE IMPORTACIONES</b> (para pasar al módulo lo que ya tiene)</summary>
 <form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="importar">
-<div class="grow"><input type="file" name="archivo" accept=".xlsx,.xlsm" required></div><div><button class="sec">Cargar</button></div></form>
+<div class="grow"><input type="file" name="archivo" accept=".xlsx,.xlsm" required></div>
+<div><label>La columna «CANTIDAD (TM)» del archivo está en</label><select name="unidad"><option value="TM">toneladas (TM)</option><option value="KG">kilos (kg)</option></select></div><div><label>&nbsp;</label><button class="sec">Cargar</button></div></form>
 <p class="small muted">Se lee la hoja con las columnas FECHA DE COTIZACIÓN … TC. Cada fila es un registro; las que tengan error se informan y no se cargan.</p></details>{% endif %}
 
 <div class="tw"><table class="ic-tabla"><tr><th>Cotización</th><th>Cierre contrato</th><th>Registro SAP</th><th>SKU</th><th>Descripción</th><th>Tipo</th><th>Familia</th><th>Sub familia</th><th>Proveedor</th><th>Estado</th>
-<th class="r">Cantidad (TM)</th><th class="r">Costo (TM)</th><th class="r">Total</th><th class="r">$ FT kg</th><th class="r">$ planta kg</th><th class="r">TC</th><th class="r">S/ planta kg</th><th></th></tr>
+<th class="r">Cantidad (TM)</th><th class="r">Cantidad (kg)</th><th class="r">Costo (TM)</th><th class="r">Total</th><th class="r">$ FT kg</th><th class="r">$ planta kg</th><th class="r">TC</th><th class="r">S/ planta kg</th><th></th></tr>
 {% for x in rows %}{% set k = calc(x) %}<tr>
 <td>{{ x.fecha_cotizacion|d if x.fecha_cotizacion else '—' }}</td><td>{{ x.fecha_cierre|d if x.fecha_cierre else '—' }}</td><td>{{ x.fecha_sap|d if x.fecha_sap else '—' }}</td>
 <td><b>{{ x.product_code }}</b></td><td>{{ x.descripcion }}</td><td>{{ x.tipo }}</td><td>{{ x.familia }}</td><td>{{ x.subfamilia }}</td><td>{{ x.proveedor }}</td>
 <td>{{ b(estados[x.estado], 'ok' if x.estado == 'INGRESADO_SAP' else ('info' if x.estado == 'CONTRATO_CERRADO' else 'PENDIENTE')) }}</td>
-<td class="r">{{ x.cantidad|n if x.cantidad is not none }}</td><td class="r">{{ x.costo_tm|n if x.costo_tm is not none }}</td><td class="r">{{ k.total|n if k.total is not none }}</td>
+<td class="r" title="registrado en {{ x.unidad }}">{{ k.tm|n if k.tm is not none }}</td><td class="r" title="registrado en {{ x.unidad }}">{{ k.kg|n if k.kg is not none }}</td><td class="r">{{ x.costo_tm|n if x.costo_tm is not none }}</td><td class="r">{{ k.total|n if k.total is not none }}</td>
 <td class="r">{{ '%.4f'|format(k.ft_kg) if k.ft_kg is not none }}</td><td class="r">{{ '%.4f'|format(k.planta_usd_kg) if k.planta_usd_kg is not none }}</td><td class="r">{{ x.tc|n if x.tc }}</td><td class="r"><b>{{ '%.4f'|format(k.planta_pen_kg) if k.planta_pen_kg is not none }}</b></td>
-<td class="nowrap">{% if puede %}<button type="button" class="small sec" data-ic-editar='{{ {"id": x.id, "fecha_cotizacion": x.fecha_cotizacion.isoformat() if x.fecha_cotizacion else "", "fecha_cierre": x.fecha_cierre.isoformat() if x.fecha_cierre else "", "fecha_sap": x.fecha_sap.isoformat() if x.fecha_sap else "", "product_code": x.product_code, "descripcion": x.descripcion, "tipo": x.tipo, "familia": x.familia, "subfamilia": x.subfamilia, "proveedor": x.proveedor, "estado": x.estado, "cantidad": x.cantidad, "costo_tm": x.costo_tm, "tc": x.tc, "gastos_pct": x.gastos_pct, "observacion": x.observacion}|tojson }}'>{{ ic('edit') }} Editar</button>{% endif %}
+<td class="nowrap">{% if puede %}<button type="button" class="small sec" data-ic-editar='{{ {"id": x.id, "fecha_cotizacion": x.fecha_cotizacion.isoformat() if x.fecha_cotizacion else "", "fecha_cierre": x.fecha_cierre.isoformat() if x.fecha_cierre else "", "fecha_sap": x.fecha_sap.isoformat() if x.fecha_sap else "", "product_code": x.product_code, "descripcion": x.descripcion, "tipo": x.tipo, "familia": x.familia, "subfamilia": x.subfamilia, "proveedor": x.proveedor, "estado": x.estado, "cantidad": x.cantidad, "unidad": x.unidad, "costo_tm": x.costo_tm, "tc": x.tc, "gastos_pct": x.gastos_pct, "observacion": x.observacion}|tojson }}'>{{ ic('edit') }} Editar</button>{% endif %}
 {% if x.historial|length > 1 %}<details class="small"><summary>historial</summary>{% for h in x.historial|reverse %}<div>{{ h.ts|replace('T', ' ') }} · {{ h.user }} · {{ h.campo }}: {{ h.de if h.de is not none }} → {{ h.a if h.a is not none }}</div>{% endfor %}</details>{% endif %}</td></tr>
-{% else %}<tr><td colspan="18">{{ empty('Aún no hay registros de importación con ese filtro.', 'ship') }}</td></tr>{% endfor %}</table></div>
+{% else %}<tr><td colspan="19">{{ empty('Aún no hay registros de importación con ese filtro.', 'ship') }}</td></tr>{% endfor %}</table></div>
 
 {% if puede %}<dialog class="modal ancho" id="dlg-ic"><form method="post" id="ic-form">{{ csrf() }}<input type="hidden" name="id">
 <div class="dlg-head"><h3 id="ic-tit">Nuevo registro de importación</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
@@ -44,7 +45,8 @@
 <div class="row"><div class="grow"><label>Familia</label><input name="familia" list="ic-fam"></div><div class="grow"><label>Sub familia</label><input name="subfamilia"></div></div>
 <datalist id="ic-fam">{% for x in familias %}<option value="{{ x }}">{% endfor %}</datalist>
 <label class="req">Proveedor</label><input name="proveedor" list="ic-prov" required><datalist id="ic-prov">{% for x in proveedores %}<option value="{{ x }}">{% endfor %}</datalist>
-<div class="row"><div><label>Cantidad (TM)</label><input type="number" step="any" min="0" name="cantidad" inputmode="decimal"></div><div><label>Costo US$ por TM</label><input type="number" step="any" min="0" name="costo_tm" inputmode="decimal"></div>
+<div class="row"><div><label>Cantidad</label><input type="number" step="any" min="0" name="cantidad" inputmode="decimal"></div>
+<div><label>Unidad</label><div class="sg-seg ic-unidad"><label><input type="radio" name="unidad" value="TM" checked><span>TM</span></label><label><input type="radio" name="unidad" value="KG"><span>kg</span></label></div></div><div><label>Costo US$ por TM</label><input type="number" step="any" min="0" name="costo_tm" inputmode="decimal"></div>
 <div><label>TC</label><input type="number" step="any" min="0" name="tc" value="{{ tc_ult or '' }}" inputmode="decimal"></div><div><label>% gastos a planta</label><input type="number" step="any" min="0" name="gastos_pct" placeholder="{{ pct|n }}" inputmode="decimal"></div></div>
 <div class="ic-calc" id="ic-calc"></div>
 <label>Observación</label><input name="observacion">
@@ -54,6 +56,7 @@
 (function(){var f=document.getElementById('ic-form'),PCT={{ pct }};
 function v(n){var x=f.elements[n].value;return x===''?null:parseFloat(x);}
 function calc(){var q=v('cantidad'),c=v('costo_tm'),tc=v('tc'),p=v('gastos_pct');p=p===null?PCT:p;var out=[];
+ var u=(f.querySelector('input[name=unidad]:checked')||{}).value||'TM';if(q!==null){var tm=u==='KG'?q/1000:q;out.push(tm.toLocaleString('es-PE',{maximumFractionDigits:3})+' TM = '+(tm*1000).toLocaleString('es-PE',{maximumFractionDigits:1})+' kg');q=tm;}
  if(q!==null&&c!==null)out.push('Total US$ '+(q*c).toLocaleString('es-PE',{maximumFractionDigits:2}));
  if(c!==null){var ft=c/1000,pl=ft*(1+p/100);out.push('FT '+ft.toFixed(4)+' $/kg','Puesto en planta '+pl.toFixed(4)+' $/kg');if(tc)out.push('S/ '+(pl*tc).toFixed(4)+' por kg');}
  document.getElementById('ic-calc').textContent=out.join(' · ');}
