@@ -56,7 +56,9 @@ def held_qty(lot):
         return 0.0
     q = select(RepackRequest).where(RepackRequest.lot_id == lot.id,
                                     RepackRequest.estado.in_(["SOLICITADA", "APROBADA", "EN_EJECUCION"]))
-    return sum(r.cantidad for r in db().execute(q).scalars())
+    total = sum(r.cantidad for r in db().execute(q).scalars())
+    from .desembalaje import retenido  # V82: lo que espera desembalarse no se reserva ni se pica
+    return total + retenido(lot)
 
 
 def free_qty(lot):

@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic %}
+{% block title %}Desembalaje #{{ u.id }}{% endblock %}
+{% block content %}
+<div class="acciones noprint"><a class="btn sec btn-volver" href="{{ url_for('alm.unpackings') }}"><span aria-hidden="true">‹</span> Desembalajes</a></div>
+<div class="page-head"><div><h1>Desembalaje #{{ u.id }} {{ b(estados[u.estado], 'ok' if u.estado == 'EJECUTADO' else ('ALTA' if u.estado == 'RECHAZADO' else 'info')) }}</h1>
+<p class="sub">{{ motivos[u.motivo] }}{{ ' · ' ~ u.detalle if u.detalle }} · registrado por {{ u.user.nombre if u.user }} el {{ u.ts.strftime('%d/%m/%Y %H:%M') }}{% if u.order %} · <a href="{{ url_for('com.order_detail', oid=u.order_id) }}">OV {{ u.order.numero }}</a>{% endif %}{{ ' · ' ~ u.customer.nombre if u.customer }}</p></div></div>
+
+<ol class="cf-pasos"><li class="hecho"><span>1</span> Registrado</li>
+<li class="{{ 'hecho' if u.estado in ['APROBADO', 'EJECUTADO'] else ('on' if u.estado == 'REGISTRADO' else '') }}"><span>2</span> Calidad</li>
+<li class="{{ 'hecho' if u.estado == 'EJECUTADO' else ('on' if u.estado == 'APROBADO' else '') }}"><span>3</span> Ejecutado</li></ol>
+
+<section class="card"><h3>{{ ic('route') }} Trazabilidad</h3>
+<div class="ds-traza"><div><h4>Lotes de PT que se abren</h4>
+<div class="tw"><table class="small"><tr><th>Producto</th><th>Lote</th><th>Almacén</th><th class="r">Unidades</th><th class="r">kg</th><th>Producción</th><th>Vence</th></tr>
+{% for x in u.lineas %}<tr><td><b>{{ x.product_code }}</b> {{ pd(x.product_code) }}</td><td>{{ x.lote }}</td><td>{{ x.warehouse_code }}</td><td class="r">{{ x.cantidad|n }}</td><td class="r">{{ x.kg|n }}</td><td>{{ x.fecha_fab or '—' }}</td><td>{{ x.fecha_venc or '—' }}</td></tr>{% endfor %}
+<tr><th colspan="4" class="r">Total aproximado</th><th class="r">{{ u.kg_teoricos|n }}</th><th colspan="2"></th></tr></table></div></div>
+<div class="ds-flecha grande">→</div>
+<div><h4>Vuelve a proceso como</h4><p><b>{{ u.producto_destino }}</b> {{ dest.descripcion if dest }}<br>Almacén {{ u.warehouse_destino }}</p>
+{% if u.ejecucion.lote %}<p>Lote <b>{{ u.ejecucion.lote }}</b> · {{ u.ejecucion.kg_recuperado|n }} kg recuperados · merma {{ u.ejecucion.merma_kg|n }} kg{{ ' (' ~ u.ejecucion.merma_pct ~ ' %)' if u.ejecucion.merma_pct is not none }}</p>
+<p class="small">{{ u.ejecucion.user }} · {{ u.ejecucion.ts|replace('T', ' ') }}{{ ' · empaque: ' ~ u.ejecucion.empaque if u.ejecucion.empaque }}{{ ' · ' ~ u.ejecucion.observacion if u.ejecucion.observacion }}</p>
+{% if u.lot_resultante %}<p>Estado del lote: {{ b(u.lot_resultante.estado) }} <a href="{{ url_for('alm.stock', q=u.ejecucion.lote) }}">ver en stock</a></p>{% endif %}{% endif %}</div></div></section>
+
+{% if u.calidad %}<section class="card"><h3>{{ ic('shield') }} Calidad</h3>
+{% if u.calidad.aprobado is defined %}<p>{{ b('PUEDE VOLVER A PROCESO' if u.calidad.aprobado else 'NO PROCEDE', 'ok' if u.calidad.aprobado else 'ALTA') }} {{ u.calidad.user }} · {{ u.calidad.ts|replace('T', ' ') }}{{ ' · ' ~ u.calidad.comentario if u.calidad.comentario }}</p>{% endif %}
+{% if u.calidad.anulado %}<p>Anulado por {{ u.calidad.anulado.user }}: {{ u.calidad.anulado.motivo }}</p>{% endif %}</section>{% endif %}
+
+{% if u.estado == 'REGISTRADO' and can('calidad.liberar') %}<section class="card"><h3>¿Puede volver a proceso?</h3>
+<form method="post" class="pila">{{ csrf() }}<input type="hidden" name="accion" value="calidad">
+<div class="sg-seg"><label><input type="radio" name="aprobar" value="1" checked><span>{{ ic('check') }} Sí, vuelve a proceso</span></label><label><input type="radio" name="aprobar" value="0" data-mal><span>{{ ic('alert') }} No procede</span></label></div>
+<input name="comentario" placeholder="Comentario (obligatorio si no procede)"><button>Registrar decisión</button></form></section>{% endif %}
+
+{% if u.estado == 'APROBADO' and can('desembalaje.ejecutar') %}<section class="card"><h3>Registrar el desembalaje hecho</h3>
+<form method="post" data-confirm="¿Registrar el desembalaje? Se descuentan los lotes de PT y se crea el lote recuperado.">{{ csrf() }}<input type="hidden" name="accion" value="ejecutar">
+<div class="row"><div><label class="req">kg recuperados</label><input type="number" step="any" min="0" name="kg" required inputmode="decimal" placeholder="{{ u.kg_teoricos }}"></div>
+<div><label>Merma kg</label><input type="number" step="any" min="0" name="merma" placeholder="se calcula" inputmode="decimal"></div>
+<div class="grow"><label class="req">Lote del granel o MP recuperado</label><input name="lote" required placeholder="p. ej. DES-{{ u.id }}" value="DES-{{ u.id }}"></div></div>
+<div class="row"><div class="grow"><label>Empaque (qué se hizo con bolsas y cajas)</label><input name="empaque" placeholder="p. ej. bolsas desechadas, cajas reutilizables"></div>
+<div class="grow"><label>Observación</label><input name="observacion"></div></div>
+<p><button>{{ ic('check') }} Registrar desembalaje</button></p></form></section>{% endif %}
+
+{% if u.estado in ['REGISTRADO', 'APROBADO'] and can('desembalaje.registrar') %}<details class="card"><summary>Anular el desembalaje</summary>
+<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="anular"><div class="grow"><input name="motivo" placeholder="Motivo" required></div><div><button class="sec">Anular</button></div></form>
+<p class="small muted">Las unidades retenidas vuelven a estar disponibles.</p></details>{% endif %}
+{% endblock %}

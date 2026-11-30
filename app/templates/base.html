@@ -85,6 +85,7 @@
       {% if ve('devoluciones.ver') or ve('devoluciones.recibir') or ve('devoluciones.dejar_en_vehiculo') %}{{ nl(url_for('v22.returns'), 'download', 'Devoluciones por recibir') }}{% endif %}
       {% if ve('reempaque.ver') %}{{ nl(url_for('alm.repacks'), 'refresh', 'Reempaque') }}{% endif %}
       {% if ve('stock.conteo') %}{{ nl(url_for('alm.counts'), 'count', 'Conteos físicos') }}{% endif %}
+      {% if can('desembalaje.registrar') or can('desembalaje.ejecutar') %}{{ nl(url_for('alm.unpackings'), 'box', 'Desembalaje de PT (vuelve a proceso)') }}{% endif %}
       {% if ve('movimiento.solicitar') or ve('movimiento.ejecutar') or ve('movimiento.ver_todos') %}{{ nl(url_for('sup.moves'), 'swap', 'Movimientos punto a punto') }}{% endif %}
       {% if ve('rotacion.ver') %}{{ nl(url_for('sup.rotation'), 'history', 'Stock sin rotación') }}{% endif %}
       {% if ve('stock.ver') or ve('rotacion.ver') %}{{ nl(url_for('alm.rotation_analysis'), 'chart', 'Rotación y stock de seguridad') }}{% endif %}

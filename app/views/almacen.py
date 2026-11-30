@@ -929,3 +929,81 @@ def out_of_hours():
             abort(400)
         return act(fns[acc], f"OV {o.numero}: listo.", back)
     return render_template("v70_fuera_horario.html", d=fh.listado(), nombre=fh.NOMBRE)
+
+
+# ------------------------------------------------------------------ V82: desembalaje de PT
+@bp.route("/desembalajes", methods=["GET", "POST"])
+@perm_required("desembalaje.registrar", "desembalaje.ejecutar", "calidad.liberar", "stock.ver")
+def unpackings():
+    """Registro de lo que se desembala (PT que vuelve a proceso) con sus lotes de origen y el lote resultante."""
+    from ..models import Unpacking
+    from ..services import desembalaje as dsb
+    if request.method == "POST":
+        f = request.form
+        holder = {}
+
+        def _reg():
+            holder["u"] = dsb.registrar(g.user, f.get("motivo", ""), list(zip(f.getlist("d_lot"), f.getlist("d_cant"))),
+                                        f.get("producto_destino", ""), f.get("warehouse_destino", ""), f.get("detalle", ""),
+                                        f.get("ov", ""))
+        resp = act(_reg, "Desembalaje registrado.", url_for("alm.unpackings"))
+        if holder.get("u") is not None and holder["u"].id:
+            return redirect(url_for("alm.unpacking_detail", uid=holder["u"].id))
+        return resp
+    est = request.args.get("estado", "")
+    q = select(Unpacking).order_by(Unpacking.id.desc())
+    if est:
+        q = q.where(Unpacking.estado == est)
+    rows = list(db().execute(q).scalars())
+    whs = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.prioridad)).scalars())
+    pts = [{"c": p.code, "d": p.descripcion or ""} for p in db().execute(select(Product).where(Product.tipo == "PT")
+                                                                        .order_by(Product.code)).scalars()]
+    dests = list(db().execute(select(Product).where(Product.tipo.in_(("GR", "MP"))).order_by(Product.code)).scalars())
+    return render_template("v82_desembalajes.html", rows=rows, motivos=dsb.MOTIVOS, estados=dsb.ESTADOS, whs=whs,
+                           pts=pts, dests=dests, est=est)
+
+
+@bp.route("/desembalajes/lotes")
+@perm_required("desembalaje.registrar")
+def unpacking_lots():
+    """Lotes de un PT en todos los almacenes, con lo que se puede desembalar y la sugerencia de granel o MP (receta)."""
+    from flask import jsonify
+    from ..services import desembalaje as dsb
+    from ..services.parte import insumos_sugeridos
+    from ..services.stock import free_qty
+    from ..services.v30 import ubicaciones_de
+    code = (request.args.get("producto") or "").split(" ")[0].strip().upper()
+    out = []
+    for l in db().execute(select(StockLot).where(StockLot.product_code == code, StockLot.cantidad > 0)
+                          .order_by(StockLot.warehouse_code, StockLot.lote)).scalars():
+        libre = free_qty(l) if l.estado == "DISPONIBLE" else max(l.cantidad - dsb.retenido(l), 0)
+        out.append({"id": l.id, "lote": l.lote, "almacen": l.warehouse_code, "estado": l.estado, "cantidad": l.cantidad,
+                    "libre": round(libre, 3), "vence": l.fecha_venc.isoformat() if l.fecha_venc else "",
+                    "ubicacion": " · ".join(x["ubicacion"] for x in ubicaciones_de(l))})
+    sug = insumos_sugeridos(code) or []
+    return jsonify({"lotes": out, "sugerencia": [{"code": x.get("code"), "descripcion": x.get("descripcion", "")}
+                                                 for x in sug if isinstance(x, dict)][:3]})
+
+
+@bp.route("/desembalajes/<int:uid>", methods=["GET", "POST"])
+@perm_required("desembalaje.registrar", "desembalaje.ejecutar", "calidad.liberar", "stock.ver")
+def unpacking_detail(uid):
+    from ..models import Unpacking
+    from ..services import desembalaje as dsb
+    u = db().get(Unpacking, uid) or abort(404)
+    back = url_for("alm.unpacking_detail", uid=uid)
+    if request.method == "POST":
+        f = request.form
+        acc = f.get("accion")
+        if acc == "calidad":
+            return act(lambda: dsb.decidir_calidad(g.user, u, f.get("aprobar") == "1", f.get("comentario", "")),
+                       "Decisión de Calidad registrada.", back)
+        if acc == "ejecutar":
+            return act(lambda: dsb.ejecutar(g.user, u, f.get("kg"), f.get("lote", ""), f.get("merma"), f.get("empaque", ""),
+                                            f.get("observacion", "")),
+                       lambda l: f"Desembalaje registrado: lote {l.lote} de {l.product_code} pendiente de liberación de Calidad.",
+                       back)
+        if acc == "anular":
+            return act(lambda: dsb.anular(g.user, u, f.get("motivo", "")), "Desembalaje anulado.", back)
+    return render_template("v82_desembalaje.html", u=u, motivos=dsb.MOTIVOS, estados=dsb.ESTADOS,
+                           dest=db().get(Product, u.producto_destino))

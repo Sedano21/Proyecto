@@ -3790,3 +3790,29 @@ PARAMS += [
      "Si en una semana hay varias visitas con precio del mismo artículo, el reporte muestra el PROMEDIO o el ÚLTIMO "
      "precio registrado.", "PROPUESTO", f"{V81}: el formato tiene un solo precio por semana"),
 ]
+
+# --- V82 (29-nov-2026): desembalaje de PT para volver a proceso ---
+V82 = "Mensaje del usuario del 29-nov-2026 (V82)"
+_DES_REG = ["COORD_ALMACEN", "COORD_ALMACEN_MP", "SUPERV_ALMACEN", "LIDER_ALMACEN", "ASIST_ALMACEN", "JEFE_LOGISTICA",
+            "COORD_LOGISTICA", "JEFE_OPERACIONES", "JEFE_PRODUCCION", "JEFE_CALIDAD", "SUPERV_CALIDAD"]
+_DES_EJE = ["ASIST_ALMACEN", "ASIST_PRODUCCION", "JEFE_PRODUCCION", "LIDER_ALMACEN", "SUPERV_ALMACEN"]
+for _code, _n, _t, _roles in [
+        ("desembalaje.registrar", "Registrar desembalajes de producto terminado (lotes que vuelven a proceso)", "edicion", _DES_REG),
+        ("desembalaje.ejecutar", "Registrar el desembalaje hecho (kg recuperados, merma y lote resultante)", "edicion", _DES_EJE)]:
+    if not any(p[0] == _code for p in PERMISSIONS):
+        PERMISSIONS.append((_code, _n, "Almacén", _t))
+    for _r in _roles:
+        if not any(p[0] == _code for p in ROLE_PERMISSIONS.setdefault(_r, [])):
+            ROLE_PERMISSIONS[_r].append((_code, "DEFINIDO", f"{V82}: como en el reempaque (solicita / ejecuta)"))
+ALERT_TYPES += [
+    ("DESEMBALAJE_CALIDAD", "Desembalaje de PT por decidir (¿vuelve a proceso?)", "Calidad", "Reempaque", "MEDIA",
+     ["JEFE_CALIDAD", "SUPERV_CALIDAD"], "DEFINIDO", f"{V82}", "Almacén registra un desembalaje de producto terminado.", True),
+    ("DESEMBALAJE_EJECUTAR", "Desembalaje de PT por ejecutar", "Producción", "Reempaque", "MEDIA",
+     ["JEFE_PRODUCCION", "ASIST_PRODUCCION", "SUPERV_ALMACEN", "LIDER_ALMACEN"], "DEFINIDO", f"{V82}",
+     "Calidad aprueba que el PT desembalado vuelva a proceso.", True),
+]
+PARAMS += [
+    ("desembalaje_requiere_calidad", True, "bool", "Almacén",
+     "El desembalaje de PT pasa por Calidad antes de ejecutarse (como el reempaque). Apagado: se ejecuta directo.",
+     "PROPUESTO", V82),
+]

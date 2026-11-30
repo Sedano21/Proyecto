@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Desembalajes{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Desembalaje de producto terminado</h1>
+<p class="sub">Registro de lo que se desembala para volver a proceso (por ejemplo, un pedido rechazado): qué lotes de PT se abren, por qué, a qué granel o MP vuelve y con qué lote. Calidad decide si puede volver a proceso; al ejecutarlo se descuentan los PT y se crea el lote recuperado, pendiente de liberación.</p></div>
+<div class="acciones">{% if can('desembalaje.registrar') %}<button class="btn" data-open="dlg-des">{{ ic('plus') }} Nuevo desembalaje</button>{% endif %}</div></div>
+
+<div class="row chips noprint" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+<a class="chip {{ 'on' if not est }}" href="{{ url_for('alm.unpackings') }}">Todos</a>
+{% for k, n in estados.items() %}<a class="chip {{ 'on' if est == k }}" href="{{ url_for('alm.unpackings', estado=k) }}">{{ n }}</a>{% endfor %}</div>
+
+{% for u in rows %}<a class="card ds-card" href="{{ url_for('alm.unpacking_detail', uid=u.id) }}">
+<div class="ds-top"><b>Desembalaje #{{ u.id }}</b> {{ b(estados[u.estado], 'ok' if u.estado == 'EJECUTADO' else ('ALTA' if u.estado == 'RECHAZADO' else 'info')) }}</div>
+<div class="small">{{ u.ts.strftime('%d/%m/%Y %H:%M') }} · {{ motivos[u.motivo] }}{{ ' · OV ' ~ u.order.numero if u.order }}{{ ' · ' ~ u.customer.nombre if u.customer }} · {{ u.user.nombre if u.user }}</div>
+<div class="ds-flujo"><span>{% for x in u.lineas %}<i class="ub-chip">{{ x.product_code }} · lote <b>{{ x.lote }}</b> · {{ x.cantidad|n }}</i>{% endfor %}</span>
+<span class="ds-flecha">→</span><span><i class="ub-chip">{{ u.producto_destino }} · {{ u.warehouse_destino }}{% if u.ejecucion.lote %} · lote <b>{{ u.ejecucion.lote }}</b> · {{ u.ejecucion.kg_recuperado|n }} kg{% else %} · {{ u.kg_teoricos|n }} kg aprox.{% endif %}</i></span></div></a>
+{% else %}{{ empty('Aún no hay desembalajes registrados.', 'box') }}{% endfor %}
+
+{% if can('desembalaje.registrar') %}<dialog class="modal ancho" id="dlg-des"><form method="post" id="ds-form">{{ csrf() }}
+<div class="dlg-head"><h3>Nuevo desembalaje</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body">
+<label class="req">1. ¿Por qué se desembala?</label>
+<div class="cf-chips grandes">{% for k, n in motivos.items() %}<label><input type="radio" name="motivo" value="{{ k }}" {{ 'checked' if loop.first }}><span>{{ n }}</span></label>{% endfor %}</div>
+<div class="row"><div><label>OV relacionada (opcional)</label><input name="ov" placeholder="N° de OV" autocomplete="off"></div><div class="grow"><label>Detalle</label><input name="detalle" placeholder="p. ej. el cliente rechazó por empaque dañado"></div></div>
+
+<label class="req">2. ¿Qué producto terminado se abre?</label>
+<div class="cf-buscar"><input id="ds-q" placeholder="Escriba código o nombre del PT" autocomplete="off" aria-label="Producto terminado"><div class="cf-res" id="ds-res" role="listbox"></div></div>
+<div id="ds-lotes" class="ds-lotes"></div>
+<p class="small muted" id="ds-total"></p>
+
+<label class="req">3. ¿A qué vuelve?</label>
+<div class="row"><div class="grow"><label>Granel o materia prima</label><input name="producto_destino" id="ds-dest" list="ds-dests" placeholder="GR-… o MP-… (se sugiere el de la receta)" autocomplete="off" required>
+<datalist id="ds-dests">{% for p in dests %}<option value="{{ p.code }}">{{ p.descripcion }}</option>{% endfor %}</datalist></div>
+<div><label>Almacén de destino</label><select name="warehouse_destino" required>{% for w in whs %}<option value="{{ w.code }}">{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select></div></div>
+<p class="cf-traza small">{{ ic('shield') }} Las unidades elegidas quedan retenidas (no se reservan ni se pican) hasta que se ejecute o se anule el desembalaje.</p>
+</div>
+<div class="dlg-foot"><button type="button" class="sec" data-close>Cancelar</button><button>Registrar desembalaje</button></div></form></dialog>
+<script id="ds-pts" type="application/json">{{ pts|tojson }}</script>
+<script>
+(function(){var f=document.getElementById('ds-form');if(!f)return;var P=JSON.parse(document.getElementById('ds-pts').textContent||'[]');
+function norm(t){return (t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();}
+var q=document.getElementById('ds-q'),res=document.getElementById('ds-res'),box=document.getElementById('ds-lotes');
+q.addEventListener('input',function(){var t=norm(q.value).split(' ').filter(Boolean);res.innerHTML='';if(!t.length)return;var n=0;
+ for(var i=0;i<P.length&&n<20;i++){var p=P[i],h=norm(p.c+' '+p.d);if(t.every(function(w){return h.indexOf(w)>=0})){n++;var b=document.createElement('button');b.type='button';b.className='cf-item';
+  b.innerHTML='<b></b> <span></span>';b.children[0].textContent=p.c;b.children[1].textContent=p.d;(function(p){b.onclick=function(){q.value='';res.innerHTML='';cargar(p);};})(p);res.appendChild(b);}}});
+function total(){var s=0;box.querySelectorAll('input[name=d_cant]').forEach(function(i){s+=parseFloat(i.value)||0;});document.getElementById('ds-total').textContent=s?('Unidades a desembalar: '+s):'';}
+box.addEventListener('input',total);
+function cargar(p){fetch('{{ url_for("alm.unpacking_lots") }}?producto='+encodeURIComponent(p.c),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+ var g=document.createElement('div');g.className='ds-grupo';g.innerHTML='<div class="ds-gh"><b></b> <span class="small"></span><button type="button" class="ibtn" aria-label="Quitar">×</button></div>';
+ g.querySelector('b').textContent=p.c;g.querySelector('.small').textContent=p.d;g.querySelector('button').onclick=function(){g.remove();total();};
+ if(!j.lotes.length){var e=document.createElement('p');e.className='small muted';e.textContent='Este producto no tiene lotes con stock.';g.appendChild(e);}
+ j.lotes.forEach(function(l){var r=document.createElement('label');r.className='ds-lote';
+  r.innerHTML='<span><b></b><small></small></span><input type="hidden" name="d_lot"><input type="number" name="d_cant" step="any" min="0" placeholder="0" inputmode="decimal" aria-label="Unidades">';
+  r.querySelector('b').textContent='Lote '+l.lote;r.querySelector('small').textContent=l.almacen+' · '+l.estado+' · se puede '+l.libre+' de '+l.cantidad+(l.vence?' · vence '+l.vence:'')+(l.ubicacion?' · '+l.ubicacion:'');
+  r.children[1].value=l.id;r.children[2].max=l.libre;g.appendChild(r);});
+ box.appendChild(g);var d=document.getElementById('ds-dest');if(!d.value&&j.sugerencia&&j.sugerencia.length)d.value=j.sugerencia[0].code;});}
+})();
+</script>{% endif %}
+{% endblock %}

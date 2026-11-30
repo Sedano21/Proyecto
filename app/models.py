@@ -3068,3 +3068,30 @@ class MarketVisitItem(Base):
     proveedor: Mapped[str] = mapped_column(String(160), default="", server_default="")
     observacion: Mapped[str] = mapped_column(String(250), default="", server_default="")
     visit = relationship("MarketVisit", back_populates="items")
+
+
+class Unpacking(Base):
+    """V82: desembalaje de producto terminado (p. ej. un pedido rechazado) para que su contenido vuelva a proceso como
+    granel o materia prima. Guarda los lotes de PT que se abren y el lote que resulta, para la trazabilidad."""
+    __tablename__ = "unpackings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    motivo: Mapped[str] = mapped_column(String(30))
+    detalle: Mapped[str] = mapped_column(Text, default="", server_default="")
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("sales_orders.id"), nullable=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True)
+    producto_destino: Mapped[str] = mapped_column(String(30))
+    warehouse_destino: Mapped[str] = mapped_column(String(20))
+    estado: Mapped[str] = mapped_column(String(20), default="REGISTRADO", server_default="REGISTRADO")
+    # [{lot_id, product_code, lote, warehouse_code, cantidad, kg, fecha_fab, fecha_venc}]
+    lineas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    kg_teoricos: Mapped[float] = mapped_column(Float, default=0, server_default="0")
+    calidad: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {aprobado, user, ts, comentario}
+    # {user, ts, kg_recuperado, merma_kg, lote, empaque, observacion}
+    ejecucion: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    lot_resultante_id: Mapped[int | None] = mapped_column(ForeignKey("stock_lots.id"), nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    order = relationship("SalesOrder")
+    customer = relationship("Customer")
+    user = relationship("User")
+    lot_resultante = relationship("StockLot")
