@@ -3124,3 +3124,19 @@ class PlanMaterialDelivery(Base):
     lot = relationship("StockLot")
     transfer = relationship("Transfer")
     user = relationship("User")
+
+
+class ReportIssue(Base):
+    """V85: cada informe que se abre o descarga lleva un código único (para la auditoría): quién lo generó, cuándo, qué
+    informe y con qué filtros, y la huella (SHA-256) del archivo entregado para comprobar que no se alteró."""
+    __tablename__ = "report_issues"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    endpoint: Mapped[str] = mapped_column(String(80))
+    titulo: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    formato: Mapped[str] = mapped_column(String(10), default="HTML", server_default="HTML")
+    huella: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user = relationship("User")

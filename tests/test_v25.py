@@ -97,7 +97,7 @@ def test_inicio_muestra_stock_sin_rotacion(app):
 
 def test_chat_entre_usuarios(s, U, app):
     from app.services import chat
-    a, b = U("vendedor1"), U("jefe.logistica")
+    a, b = U("lider.almacen"), U("jefe.logistica")
     with pytest.raises(BusinessError):
         chat.enviar(a, b.id, "   ")
     with pytest.raises(BusinessError):

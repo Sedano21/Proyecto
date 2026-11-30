@@ -37,7 +37,11 @@ def test_primer_ingreso_aviso_y_cambio_de_clave(app, s):
     tok = csrf(c, "/aviso-datos")
     r = c.post("/aviso-datos", data={"_csrf": tok, "accion": "aceptar", "acepto_datos": "1"})  # falta una casilla
     assert "/aviso-datos" in r.headers["Location"]
-    c.post("/aviso-datos", data={"_csrf": tok, "accion": "aceptar", "acepto_datos": "1", "acepto_responsabilidad": "1"})
+    r = c.post("/aviso-datos", data={"_csrf": tok, "accion": "aceptar", "acepto_datos": "1", "acepto_responsabilidad": "1"})
+    assert "/aviso-datos" in r.headers["Location"]  # V85: falta la confidencialidad
+    assert "confidencial" in html.lower()
+    c.post("/aviso-datos", data={"_csrf": tok, "accion": "aceptar", "acepto_datos": "1", "acepto_responsabilidad": "1",
+                                 "acepto_confidencialidad": "1"})
     r = c.get("/")
     assert r.status_code == 302 and "/cambiar-clave" in r.headers["Location"]  # luego la contraseña propia
     tok = csrf(c, "/cambiar-clave")

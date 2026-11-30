@@ -75,8 +75,33 @@ def guias_de(orders):
             for g in gs.values():
                 if g.get("docentry") and not g.get("factura") and g["docentry"] in por_guia:
                     g["factura"] = por_guia[g["docentry"]]
+    # V85: de dónde sale cada guía: SAP, SUNAT regularizada en SAP o SUNAT aún no regularizada
+    regularizadas = {}
+    for sg in db().execute(select(SunatGuide).where(SunatGuide.order_id.in_(ids), SunatGuide.estado != "ANULADA")).scalars():
+        if (sg.sap or {}).get("docentry"):
+            regularizadas[(sg.sap or {}).get("docentry")] = f"{sg.serie.upper()}-{sg.numero}"
+    for gs in out.values():
+        for g in gs.values():
+            if g["origen"] == "MODULO":
+                g["tipo"], g["regularizada"] = "SUNAT", False
+            elif g.get("docentry") in regularizadas:
+                g["tipo"], g["regularizada"], g["sunat"] = "SUNAT", True, regularizadas[g["docentry"]]
+            else:
+                g["tipo"], g["regularizada"] = "SAP", None
     return {oid: sorted(gs.values(), key=lambda g: (g["fecha"] is None, g["fecha"] or datetime.min.date()))
             for oid, gs in out.items()}
+
+
+def resumen_documentos(guias, facturas=()):
+    """V85: cuántas guías SAP, guías SUNAT (regularizadas o no), facturas y notas de crédito tiene una OV o un grupo."""
+    gs = [g for lst in guias for g in lst] if guias and isinstance(guias[0], list) else list(guias)
+    fs = list(facturas)
+    return {"guias_sap": sum(1 for g in gs if g.get("tipo") == "SAP"),
+            "guias_sunat": sum(1 for g in gs if g.get("tipo") == "SUNAT"),
+            "sunat_regularizadas": sum(1 for g in gs if g.get("tipo") == "SUNAT" and g.get("regularizada")),
+            "sunat_no_regularizadas": sum(1 for g in gs if g.get("tipo") == "SUNAT" and not g.get("regularizada")),
+            "facturas": sum(1 for f in fs if getattr(f, "tipo", "FACTURA") != "NOTA_CREDITO"),
+            "notas_credito": sum(1 for f in fs if getattr(f, "tipo", "") == "NOTA_CREDITO")}
 
 
 def facturas_de(orders):

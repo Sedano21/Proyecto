@@ -1194,3 +1194,62 @@ body:has(.btn-volver) .back-link{display:none!important}
 .pm-ent td.nowrap,.pm-ent td.nowrap .btn{white-space:nowrap}
 .pm-ent td:nth-child(6){white-space:nowrap}
 .pm-ent tr.pm-sub td::before{content:none!important;display:none!important}
+/* V85: Mis actividades en el Inicio */
+.act-lista{list-style:none;margin:0;padding:0;counter-reset:act}
+.act-lista li{counter-increment:act;border-bottom:1px solid var(--line,#e6e9e7)}
+.act-lista li:last-child{border-bottom:0}
+.act-lista a{display:flex;align-items:center;gap:10px;padding:9px 2px;text-decoration:none;color:inherit;min-height:40px}
+.act-lista a::before{content:counter(act);flex:0 0 24px;height:24px;border-radius:50%;background:var(--okbg,#e5f4e4);color:var(--ok,#1b7a3a);font-weight:700;font-size:12px;display:grid;place-items:center}
+.act-lista a span{flex:1;min-width:0}
+.act-lista a .ic{opacity:.5;transform:rotate(-90deg)}
+.act-lista a:hover span{text-decoration:underline}
+.docs-resumen{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 10px;padding:8px 10px;border-radius:8px;background:var(--bg2,#f7f8fa)}
+/* V85: mapa de seguimiento lineal de la OV */
+.mapa-lineal{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:0}
+.mapa-lineal li{position:relative;padding:22px 6px 4px;text-align:center;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mapa-lineal li::before{content:"";position:absolute;top:9px;left:0;right:0;height:3px;background:var(--line,#dfe3e1)}
+.mapa-lineal li:first-child::before{left:50%}.mapa-lineal li:last-child::before{right:50%}
+.mapa-lineal li.hecho::before{background:var(--ok,#1b7a3a)}
+.mapa-lineal .pt{position:absolute;top:3px;left:calc(50% - 8px);width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--line,#cfd5d2)}
+.mapa-lineal li.hecho .pt{background:var(--ok,#1b7a3a);border-color:var(--ok,#1b7a3a)}
+.mapa-lineal li.actual .pt{border-color:var(--warn,#b26a00);box-shadow:0 0 0 4px var(--warnbg,#fdf1dc)}
+.mapa-lineal li.omitido{opacity:.45}
+.mapa-lineal b{font-size:12.5px}.mapa-lineal small{font-size:11px;overflow-wrap:anywhere}
+@media (max-width:640px){.mapa-lineal{grid-template-columns:1fr}.mapa-lineal li{text-align:left;padding:2px 0 10px 30px}
+.mapa-lineal li::before{top:0;bottom:0;left:9px;right:auto;width:3px;height:auto}.mapa-lineal li:first-child::before{left:9px;top:10px}
+.mapa-lineal li:last-child::before{right:auto;bottom:calc(100% - 10px)}.mapa-lineal .pt{left:2px;top:2px}}
+/* V85: informe de incidencias de la ruta */
+.ii-parada{border:1px solid var(--line,#e3e7e5);border-radius:10px;padding:10px 12px;margin:8px 0}
+.ii-parada.tarde{border-left:4px solid var(--err,#c0392b)}
+.ii-cab{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ii-datos{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0}
+.ii-motivos{background:var(--errbg,#fbebeb);border-radius:8px;padding:6px 10px;margin-top:6px}
+.ii-motivos ul{margin:4px 0 0;padding-left:18px}
+.ii-evid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.ii-evid figure{margin:0;break-inside:avoid}.ii-evid img{width:100%;height:150px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#e3e7e5)}
+.ii-doc{display:flex;align-items:center;justify-content:center;gap:6px;height:150px;border:1px dashed var(--line,#cfd5d2);border-radius:8px}
+@media print{.ii-evid{grid-template-columns:repeat(3,1fr)}.ii-evid img{height:auto;max-height:200px}}
+/* V85: «qué requiere atención» visual */
+.atv-sum{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.atv-c{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:999px;font-size:13px;border:1px solid transparent}
+.atv-c b{font-size:18px}
+.atv-c.ALTA{background:var(--errbg);color:var(--err)}.atv-c.MEDIA{background:var(--warnbg);color:var(--warn)}.atv-c.INFO{background:var(--infobg);color:var(--info)}
+.atv-c.cero{opacity:.45}
+.atv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.atv-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--line,#e3e7e5);border-left:5px solid var(--info);background:var(--card,#fff);min-width:0}
+.atv-item.ALTA{border-left-color:var(--err)}.atv-item.MEDIA{border-left-color:var(--warn)}
+.atv-item p{margin:2px 0 0;overflow-wrap:anywhere}.atv-item small{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:10.5px;color:#6b7772}
+.atv-ico{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--info)}
+.atv-item.ALTA .atv-ico{background:var(--err)}.atv-item.MEDIA .atv-ico{background:var(--warn)}
+@media (max-width:640px){.atv-grid{grid-template-columns:1fr}}
+.cod-rep{margin:18px 0 4px;padding-top:8px;border-top:1px dashed var(--line,#d5dad8);color:#5f6b66;overflow-wrap:anywhere}
+.sm-esc{border:1px solid var(--line,#e3e7e5);border-left:5px solid var(--ok,#1b7a3a);border-radius:10px;padding:10px 12px}
+.sm-esc.warn{border-left-color:var(--warn)}.sm-esc.err{border-left-color:var(--err)}
+.sm-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:center}
+.sm-esc ul{margin:6px 0;padding-left:18px}
+/* V85: revisión responsive (celular, tablet, laptop, PC) */
+.seg{max-width:100%;flex-wrap:wrap}
+@media (max-width:640px){.seg{display:flex;border-radius:12px}.seg a,.seg label{flex:1 1 auto;text-align:center}}
+/* tablet: la barra superior muestra solo íconos para que no desborde */
+@media (max-width:1100px){.top .hide-sm,.top-right .who{display:none}.top-right{flex-shrink:1;min-width:0}}
+@media (min-width:481px) and (max-width:1100px){.top .stock-chip span{max-width:140px;overflow:hidden;text-overflow:ellipsis}}

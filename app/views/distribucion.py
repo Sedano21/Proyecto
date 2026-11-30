@@ -650,3 +650,19 @@ def customer_delays():
     """V73: cuánto se espera y cuánto dura la atención en cada cliente (para reducir unidades de terceros)."""
     from ..services import ruta_chofer_v73 as rc
     return render_template("v73_demoras.html", d=rc.demoras(f_date("desde"), f_date("hasta")))
+
+
+# ------------------------------------------------------------------ V85: informe de incidencias de la ruta
+@bp.route("/ruta/<int:rid>/incidencias")
+@perm_required("distribucion.ver", "distribucion.carga", "distribucion.seguridad", "ov.ver")
+def route_incident_report(rid):
+    """Informe de incidencias de la ruta con sus evidencias y el motivo de cada llegada tarde (imprimible como PDF) y la
+    descarga de las evidencias en un ZIP."""
+    import io
+    from flask import current_app, send_file
+    from ..services import informe_incidencias_ruta as iir
+    r = db().get(Route, rid) or abort(404)
+    if request.args.get("formato") == "zip":
+        return send_file(io.BytesIO(iir.zip_evidencias(r, current_app.config["UPLOAD_DIR"])), mimetype="application/zip",
+                         as_attachment=True, download_name=f"evidencias_ruta_{r.id}_{r.fecha:%Y%m%d}.zip")
+    return render_template("v85_informe_incidencias.html", d=iir.informe(r))

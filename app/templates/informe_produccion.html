@@ -10,6 +10,13 @@
 <div class="story-fig {{ 'warn' if d.merma|selectattr('fuera')|list|length else '' }}"><b>{{ d.merma_pct if d.merma_pct is not none else '—' }}{{ ' %' if d.merma_pct is not none }}</b><span>Merma</span><small>{{ d.merma|selectattr('fuera')|list|length }} liquidaciones fuera de lo proyectado</small></div>
 <div class="story-fig {{ 'alert' if cap.paradas|length else '' }}"><b>{{ cap.paradas|length }}</b><span>Paradas de línea</span><small>{{ cap.paradas_min }} min · {{ cap.demoradas|length }} solicitudes atendidas tarde</small></div>
 <div class="story-fig {{ 'warn' if d.programados|length else '' }}"><b>{{ d.programados|length }}</b><span>Partes programados pendientes</span><small>sin completar en el periodo</small></div></div>
+{% if oee %}<div class="card" id="prod-indicadores"><h3>Indicadores de producción</h3>
+<div class="kpis"><div class="kpi primary"><b>{{ oee.oee if oee.oee is not none else '—' }}{{ ' %' if oee.oee is not none }}</b><span>OEE</span><small>eficiencia global del equipo</small></div>
+<div class="kpi"><b>{{ oee.disponibilidad if oee.disponibilidad is not none else '—' }}{{ ' %' if oee.disponibilidad is not none }}</b><span>Disponibilidad</span><small>tiempo que la línea produjo</small></div>
+<div class="kpi"><b>{{ oee.rendimiento if oee.rendimiento is not none else '—' }}{{ ' %' if oee.rendimiento is not none }}</b><span>Rendimiento</span><small>velocidad real vs nominal</small></div>
+<div class="kpi"><b>{{ oee.calidad if oee.calidad is not none else '—' }}{{ ' %' if oee.calidad is not none }}</b><span>Calidad</span><small>producción sin defectos</small></div>
+<div class="kpi"><b>{{ oee.partes }}</b><span>Partes con datos</span><small>{{ oee.sin_velocidad }} sin velocidad nominal</small></div></div>
+{% if oee.lineas %}{{ graf_oee }}{% endif %}<p class="small muted">Calculado con los partes de producción del periodo (mismo cálculo del <a href="{{ url_for('prod.oee_dashboard', desde=d.desde.isoformat(), hasta=d.hasta.isoformat()) }}">tablero OEE</a>).</p></div>{% endif %}
 {{ requiere_atencion(d.recomendaciones + cap.recomendaciones) }}
 {% set m = d.mes %}<div class="card" id="prod-fuentes"><h3>Producción del periodo: SAP y módulo</h3>
 <div class="kpis"><div class="kpi primary" data-ver="#prod-sap"><b>{{ m.sap_kg|n }} kg</b><span>Liquidado en SAP</span><small>{{ m.sap_unidades|n }} unidades · {{ m.sap_docs }} entradas de producción · {{ m.sap_ordenes }} órdenes</small></div>

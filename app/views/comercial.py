@@ -194,7 +194,10 @@ def order_new():
                 if sid == "FISCAL" and not entrega["site_id"]:
                     entrega["lugar_entrega"] = "Dirección fiscal"
             from flask import current_app
+            from ..services.core import param as _param
             from ..services.finance import save_document
+            if _param("ov_estiba_obligatoria", True) and fm.get("requiere_estiba") not in ("0", "1"):
+                raise BusinessError("Indique si la entrega requiere estiba (Sí o No): es obligatorio.")
             oc = save_document(request.files.get("oc_archivo"), current_app.config["UPLOAD_DIR"], "oc")
             o = osvc.create_order(g.user, None, fm.get("customer_id"),
                                   f_date("fecha_compromiso", True), _lines_from_form(), urgente=f_bool("urgente"),
@@ -280,6 +283,8 @@ def order_detail(oid):
     return render_template("ov_detail.html", prefacturas=_pf_ov(o.id), tot=osvc.totales(o), tax_codes=osvc.tax_codes(),
                            costos_lineas=costos_lineas, dias_atencion=dias_atencion, causales=osvc.causales(), pf_total=_pf_total, guias_ov=guias_ov, facturas_sap=facturas_sap, motivo_det=ov_sap.motivo_detencion(o), o=o, sap_pendiente=__import__("app.services.sap_sl", fromlist=["x"]).pending_action(o), prioridades_gg=osvc.PRIORIDADES_GG, alts=alts, paradas=paradas, docs=order_documents(o), tipos_doc=TIPOS_DOC_OV,
                            comp_estados=cmsvc.ESTADOS, dias_prod=cmsvc.production_days(), whs=whs, reqs=reqs, decs=decs, hist=hist, certs=certs,
+                           mapa=__import__("app.services.seguimiento_ov", fromlist=["x"]).pasos(o),
+                           gestion=__import__("app.services.seguimiento_ov", fromlist=["x"]).historial(o),
                            products=products, line_reserved=line_reserved, monto=osvc.order_amount(o), peso=peso,
                            sin_peso=sin_peso, can_auth=osvc.can_authorize_change(g.user, o), prep=osvc.prep_progress(o),
                            saldos=saldos, aprobadores=osvc.partial_approvers(), pendientes_parcial=osvc.partial_pending_roles(o),
@@ -331,7 +336,10 @@ def order_file(oid):
     o = db().get(SalesOrder, oid) or abort(404)
     paradas = list(db().execute(select(RouteStop).where(RouteStop.order_id == o.id).order_by(RouteStop.id)).scalars())
     certs = list(db().execute(select(Certificate).where(Certificate.order_id == o.id, Certificate.estado != "ANULADO")).scalars())
-    return render_template("ov_file.html", o=o, paradas=paradas, certs=certs)
+    from ..services.ov_sap import facturas_de, guias_de, resumen_documentos
+    gs, fs = guias_de([o]).get(o.id, []), facturas_de([o]).get(o.id, [])
+    return render_template("ov_file.html", o=o, paradas=paradas, certs=certs, guias=gs, facturas=fs,
+                           resumen=resumen_documentos(gs, fs))
 
 
 @bp.route("/regularizacion", methods=["GET", "POST"])

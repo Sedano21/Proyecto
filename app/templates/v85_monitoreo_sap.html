@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_m.html" import b, ic, empty %}
+{% block title %}Monitoreo de SAP{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Monitoreo de la sincronización con SAP</h1>
+<p class="sub">Qué se está trayendo de SAP y cuándo se leyó por última vez, y qué registró el módulo que no llegó a SAP (pendiente o con error). Sirve para la auditoría de sistemas: comparar lo del módulo con SAP y detectar lo que no se sincronizó.</p></div>
+<div class="acciones noprint">{% if can('ov.ver') or can('stock.ver') %}<a class="btn sec" href="{{ url_for('alm.sap_sync') }}">{{ ic('refresh') }} Traer de SAP</a>{% endif %}</div></div>
+<div class="kpis"><div class="kpi {{ 'ok' if d.conexion.ok is not false and d.configurado else 'alert' }}"><span>Conexión con SAP</span><b>{{ 'Conectado' if d.configurado and d.conexion.ok is not false else ('Sin conexión' if d.configurado else 'No configurada') }}</b><small>{{ ('desde ' ~ d.conexion.desde|replace('T', ' ')) if d.conexion.ok is false else (d.conexion.ts|replace('T', ' ') if d.conexion.ts else '') }}</small></div>
+<div class="kpi {{ 'ok' if d.vigilante else 'warn' }}"><span>Vigilante de SAP</span><b>{{ 'Activo' if d.vigilante else 'Detenido' }}</b><small>lee cada minuto lo que cambió</small></div>
+<div class="kpi {{ 'alert' if d.resumen.lecturas_atrasadas else 'ok' }}"><span>Lecturas atrasadas o con error</span><b>{{ d.resumen.lecturas_atrasadas }}</b><small>más de {{ d.lecturas.horas|int }} h sin leer</small></div>
+<div class="kpi {{ 'warn' if d.resumen.pendientes else 'ok' }}"><span>Pendientes de enviar a SAP</span><b>{{ d.resumen.pendientes }}</b></div>
+<div class="kpi {{ 'alert' if d.resumen.errores else 'ok' }}"><span>Rechazados por SAP</span><b>{{ d.resumen.errores }}</b></div>
+<div class="kpi {{ 'warn' if d.diferencias.total else 'ok' }}"><span>Diferencias SAP vs módulo</span><b>{{ d.diferencias.total }}</b><small>sin resolver</small></div></div>
+
+<section class="card"><h3>1. Lo que se trae de SAP</h3><div class="tw"><table class="small apilable"><tr><th>Dato</th><th>Última lectura</th><th>Estado</th><th class="r">Filas</th><th class="r">Rechazadas</th><th>Detalle</th></tr>
+{% for x in d.lecturas.filas %}<tr><td data-label="Dato"><b>{{ x.nombre }}</b></td><td data-label="Última lectura">{{ x.ultima.strftime('%d/%m/%Y %H:%M') if x.ultima else 'nunca' }}</td><td data-label="Estado"><span class="b {{ x.nivel if x.nivel != 'err' else 'ALTA' }}">{{ {'ok': 'Al día', 'warn': 'Atrasada', 'err': 'Con error', 'muted': 'Sin lectura'}[x.nivel] }}</span></td><td class="r" data-label="Filas">{{ x.filas if x.filas is not none else '—' }}</td><td class="r" data-label="Rechazadas">{{ x.rechazadas or '—' }}</td><td data-label="Detalle" class="small">{{ x.error }}</td></tr>{% endfor %}</table></div>
+<p class="small muted">«Sin lectura»: ese dato todavía no se trajo nunca de SAP en este servidor. Si falta información de SAP en alguna pantalla, revise aquí si el dato se está leyendo y cuándo fue la última vez.</p></section>
+
+<section class="card"><h3>2. Lo que no llegó a SAP</h3>
+<div class="grid g2">{% for e in d.escrituras %}<div class="sm-esc {{ 'err' if e.errores else ('warn' if e.pendientes else 'ok') }}"><div class="sm-head"><b>{{ e.nombre }}</b><span>{{ b(e.pendientes ~ ' pendiente(s)', 'warn' if e.pendientes else 'ok') }} {{ b(e.errores ~ ' con error', 'ALTA' if e.errores else 'ok') }}</span></div>
+{% if e.detalle %}<ul class="small">{% for x in e.detalle %}<li><b>{{ x.ref }}</b> · {{ x.estado|lower }}{% if x.error %} · <span class="err">{{ x.error[:160] }}</span>{% endif %}{% if x.ts %} <span class="muted">({{ x.ts|replace('T', ' ')|truncate(16, True, '') }})</span>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="small muted">Todo enviado.</p>{% endif %}
+{% if e.enlace and e.detalle %}<a class="small" href="{{ url_for(e.enlace) }}">Ir a la pantalla</a>{% endif %}</div>{% endfor %}</div></section>
+
+<section class="card"><h3>3. Diferencias entre SAP y el módulo sin resolver</h3>{% if d.diferencias.total %}
+<p class="small">{% for o, n in d.diferencias.por_origen %}{{ b(o ~ ': ' ~ n, 'warn') }} {% endfor %}</p>
+<div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>Origen</th><th>Referencia</th><th>Campo</th><th>SAP</th><th>Módulo</th></tr>{% for x in d.diferencias.ultimas %}<tr><td data-label="Fecha">{{ x.ts.strftime('%d/%m %H:%M') }}</td><td data-label="Origen">{{ x.origen }}</td><td data-label="Referencia">{{ x.referencia }} {{ x.product_code }}</td><td data-label="Campo">{{ x.campo }}</td><td data-label="SAP">{{ x.valor_sap }}</td><td data-label="Módulo">{{ x.valor_modulo }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="small muted">No hay diferencias pendientes.</p>{% endif %}</section>
+<p class="small muted">Auditoría de sistemas: la comprobación manual (por ejemplo, contar físicamente los picking del día y compararlos con el módulo) se registra en <a href="{{ url_for('main.report_codes') }}">Auditoría de reportes</a> con el código del informe usado.</p>
+{% endblock %}

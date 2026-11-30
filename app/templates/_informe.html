@@ -11,6 +11,6 @@
 </form>
 {% if atencion %}{{ requiere_atencion(d.recomendaciones) }}{% endif %}
 {% endmacro %}
-{% macro requiere_atencion(recos) %}{% if recos %}<div class="card"><h3>Qué requiere atención</h3>{% for r in recos %}{% if r is string %}<div class="reco">{{ r }}</div>{% else %}<div class="reco-item {{ r[0] }}"><b>{{ {"ALTA": "Prioridad alta", "MEDIA": "Atención", "INFO": "Sugerencia"}[r[0]] }}</b><span>{{ r[1] }}</span></div>{% endif %}{% endfor %}<p class="small muted">Sugerencias calculadas con reglas y umbrales configurables; requieren revisión del responsable.</p></div>
+{% macro requiere_atencion(recos) %}{% from "_m.html" import atencion_visual %}{% if recos %}<div class="card"><h3>Qué requiere atención</h3>{{ atencion_visual(recos) }}<p class="small muted">Sugerencias calculadas con reglas y umbrales configurables; requieren revisión del responsable.</p></div>
 {% else %}<p class="small muted">Sin desviaciones que requieran atención en el periodo.</p>{% endif %}
 {% endmacro %}

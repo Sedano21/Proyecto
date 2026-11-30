@@ -290,7 +290,9 @@ def check_order_prices(order, user=None):
     if bajo_costo:
         alerts.emit("OV_PRECIO_BAJO_COSTO", f"OV {order.numero}{tipo}: precio por debajo del costo",
                     f"Cliente {order.customer.nombre}, ejecutivo comercial {order.vendedor_nombre or '-'}. " + "; ".join(bajo_costo)
-                    + (" La OV queda detenida hasta la confirmación del Coordinador o Jefe Comercial."
+                    + ((" La OV queda detenida hasta la aprobación de la Gerencia de Administración y Finanzas."
+                        if "BAJO_COSTO" in (param("aprobacion_gerencia_finanzas", []) or [])
+                        else " La OV queda detenida hasta la confirmación del Coordinador o Jefe Comercial.")
                        if order.retenida_precio else ""), "SalesOrder", order.id, dedup_key=ckey, creado_por=user)
     else:
         alerts.close_by_system(ckey, "Precios sobre el costo")
@@ -303,10 +305,29 @@ def check_order_prices(order, user=None):
     return observadas, faltantes
 
 
+def bajo_costo_gaf(order):
+    """V85: ¿la OV tiene precio bajo el costo y eso lo aprueba la Gerencia de Administración y Finanzas?"""
+    from ..models import Alert
+    from .alerts import CERRADOS
+    if "BAJO_COSTO" not in (param("aprobacion_gerencia_finanzas", []) or []):
+        return False
+    return db().execute(select(Alert.id).where(Alert.dedup_key == f"COSTO:{order.id}", Alert.estado.not_in(tuple(CERRADOS)))
+                        ).first() is not None
+
+
+def _requiere_perm_precio(order, user, verbo):
+    if bajo_costo_gaf(order):
+        if not has_perm(user, "ov.aprobar_bajo_costo"):
+            raise BusinessError(f"La OV tiene precio por debajo del costo: la {verbo} la Gerencia de Administración y "
+                                "Finanzas.")
+    elif not has_perm(user, "ov.aprobar_precio"):
+        raise BusinessError(f"La OV detenida por precio la {verbo} el Coordinador Comercial o el Jefe Comercial.")
+
+
 def approve_price(order, user, comentario):
-    """Confirmación del Coordinador Comercial o del Jefe Comercial: libera la OV detenida por precio."""
-    if not has_perm(user, "ov.aprobar_precio"):
-        raise BusinessError("La OV detenida por precio la confirma el Coordinador Comercial o el Jefe Comercial.")
+    """Confirmación del Coordinador Comercial o del Jefe Comercial: libera la OV detenida por precio. V85: si el precio
+    está por debajo del costo, la confirma la Gerencia de Administración y Finanzas."""
+    _requiere_perm_precio(order, user, "confirma")
     if not order.retenida_precio:
         raise BusinessError("La OV no está detenida por precio.")
     if not (comentario or "").strip():
@@ -331,8 +352,7 @@ def approve_price(order, user, comentario):
 def reject_price(order, user, comentario):
     """Desaprobación del precio (observaciones al demo v0.6): la OV sigue detenida, sin reservar, hasta que Comercial
     corrija el precio o la anule; el motivo es obligatorio."""
-    if not has_perm(user, "ov.aprobar_precio"):
-        raise BusinessError("La OV detenida por precio la resuelve el Coordinador Comercial o el Jefe Comercial.")
+    _requiere_perm_precio(order, user, "resuelve")
     if not order.retenida_precio:
         raise BusinessError("La OV no está detenida por precio.")
     if not (comentario or "").strip():

@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty, paginacion %}
+{% block title %}Auditoría de reportes{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Auditoría de reportes</h1>
+<p class="sub">Cada informe que se abre o descarga lleva un código único al pie. Aquí se busca el código para saber quién lo emitió, cuándo, qué informe y con qué filtros, y se comprueba si un archivo (PDF, Excel, ZIP) es el mismo que entregó el módulo.</p></div></div>
+<form class="card row" method="get"><div class="grow"><label for="cod">Código de reporte</label><input id="cod" name="codigo" value="{{ codigo }}" placeholder="RPT-AAAAMMDD-XXXXXX" autocomplete="off"></div><div><button>{{ ic('search') }} Buscar</button></div></form>
+{% if codigo %}{% if ri %}<section class="card"><h3>{{ ri.codigo }}</h3>
+<table class="small"><tr><th>Informe</th><td>{{ ri.titulo or ri.endpoint }}</td></tr><tr><th>Emitido por</th><td>{{ ri.user.nombre if ri.user else '—' }}{{ ' · ' ~ ri.user.role.nombre if ri.user and ri.user.role }}</td></tr>
+<tr><th>Fecha y hora</th><td>{{ ri.ts.strftime('%d/%m/%Y %H:%M:%S') }}</td></tr><tr><th>Formato</th><td>{{ ri.formato }}</td></tr><tr><th>Filtros (dirección)</th><td class="mono" style="overflow-wrap:anywhere">{{ ri.url }}</td></tr>
+<tr><th>Huella SHA-256</th><td class="mono" style="overflow-wrap:anywhere">{{ ri.huella or 'pantalla (sin archivo)' }}</td></tr></table>
+{% if ri.huella %}<form method="post" enctype="multipart/form-data" class="row" style="margin-top:10px">{{ csrf() }}<input type="hidden" name="codigo" value="{{ ri.codigo }}"><div class="grow"><label>Comprobar un archivo</label><input type="file" name="archivo" required></div><div><button class="sec">Comprobar</button></div></form>
+{% if verif is not none %}<p class="flash {{ 'ok' if verif else 'error' }}">{{ 'El archivo es idéntico al que entregó el módulo.' if verif else 'El archivo NO coincide con el que entregó el módulo (fue modificado o es otro).' }}</p>{% endif %}{% endif %}</section>
+{% else %}<p class="flash error">No existe un reporte con el código {{ codigo }}.</p>{% endif %}{% endif %}
+<section class="card"><h3>Reportes emitidos</h3>
+<form class="row noprint" method="get"><div><label>Usuario</label><select name="user_id"><option value="">Todos</option>{% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if f.get('user_id') == u.id|string }}>{{ u.nombre }}</option>{% endfor %}</select></div><div><button class="sec">Filtrar</button></div></form>
+{% if filas.items %}<div class="tw"><table class="small apilable"><tr><th>Código</th><th>Fecha y hora</th><th>Usuario</th><th>Informe</th><th>Formato</th></tr>
+{% for r in filas.items %}<tr><td data-label="Código"><a href="?codigo={{ r.codigo }}"><b>{{ r.codigo }}</b></a></td><td data-label="Fecha y hora">{{ r.ts.strftime('%d/%m/%Y %H:%M') }}</td><td data-label="Usuario">{{ r.user.nombre if r.user else '—' }}</td><td data-label="Informe">{{ r.titulo or r.endpoint }}</td><td data-label="Formato">{{ r.formato }}</td></tr>{% endfor %}</table></div>
+{{ paginacion(filas) }}{% else %}{{ empty('Aún no se emitieron reportes.', 'file') }}{% endif %}</section>
+{% endblock %}

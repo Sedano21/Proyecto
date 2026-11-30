@@ -45,6 +45,11 @@ def app():
         # V44: en producción la OV por ahora solo se bloquea por precio; los bloqueos por anticipación y por falta de
         # opción siguen probándose con sus valores anteriores (y test_v44.py prueba el valor nuevo)
         set_param("bloquear_ov_sin_opcion", True)
+        # V85: la estiba (Sí/No) es obligatoria al registrar la OV; los flujos anteriores no la envían (test_v85.py)
+        set_param("ov_estiba_obligatoria", False)
+        # V85: créditos, OV bajo el costo y notas de crédito los aprueba la Gerencia de Administración y Finanzas; los
+        # flujos anteriores las aprueba Comercial o Finanzas como antes (test_v85.py prueba lo nuevo)
+        set_param("aprobacion_gerencia_finanzas", [])
         set_param("dias_minimos_emision_ov", 1)
         SessionLocal().commit()
         yield app

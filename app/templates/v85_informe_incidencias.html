@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% from "_m.html" import b, ic, empty %}
+{% block title %}Incidencias de la ruta #{{ d.route.id }}{% endblock %}
+{% block content %}{% set r = d.route %}
+<div class="page-head"><div><h1>Informe de incidencias · ruta #{{ r.id }}</h1>
+<p class="sub">{{ r.fecha|d }} · {{ r.vehicle.placa if r.vehicle else (r.transportista.placa if r.transportista else 'sin unidad') }} · {{ r.driver.nombre if r.driver else (r.transportista.nombre if r.transportista else 'sin conductor') }}. Lo que pasó en el trayecto, por qué se llegó tarde a cada cliente y las evidencias registradas en el módulo.</p></div>
+<div class="acciones noprint"><a class="btn sec btn-volver" href="{{ url_for('dist.routes') }}"><span aria-hidden="true">‹</span> Rutas</a> <button class="btn" type="button" onclick="window.print()">{{ ic('download') }} Imprimir / guardar PDF</button> <a class="btn sec" href="{{ url_for('dist.route_incident_report', rid=r.id, formato='zip') }}">{{ ic('folder') }} Descargar evidencias (ZIP)</a></div></div>
+
+<div class="kpis"><div class="kpi"><span>Clientes</span><b>{{ d.resumen.paradas }}</b></div>
+<div class="kpi {{ 'alert' if d.resumen.tarde else 'ok' }}"><span>Llegadas tarde</span><b>{{ d.resumen.tarde }}</b><small>más de {{ d.tolerancia }} min sobre la cita</small></div>
+<div class="kpi {{ 'alert' if d.resumen.incidencias else 'ok' }}"><span>Incidencias</span><b>{{ d.resumen.incidencias }}</b></div>
+<div class="kpi {{ 'alert' if d.resumen.impedimentos else 'ok' }}"><span>Impedimentos de ingreso</span><b>{{ d.resumen.impedimentos }}</b></div>
+<div class="kpi {{ 'alert' if d.resumen.inconformes else 'ok' }}"><span>Recepción con novedades</span><b>{{ d.resumen.inconformes }}</b></div>
+<div class="kpi"><span>Evidencias</span><b>{{ d.resumen.evidencias }}</b></div></div>
+
+<section class="card"><h3>Salida de la unidad</h3>
+<p>Programada: <b>{{ r.hora_salida_prog or '—' }}</b> · Real: <b>{{ r.salida_ts.strftime('%H:%M') if r.salida_ts else 'aún no sale' }}</b>{% if d.salida_tarde %} · <span class="b ALTA">salió {{ d.salida_tarde }} min tarde</span>{% endif %}{% if r.retorno_ts %} · Retorno: {{ r.retorno_ts.strftime('%H:%M') }}{% endif %}</p></section>
+
+<section class="card"><h3>Llegada a cada cliente y por qué se llegó tarde</h3>
+{% for p in d.paradas %}{% set o = p.order %}<div class="ii-parada {{ 'tarde' if p.tarde }}">
+<div class="ii-cab"><b>{{ loop.index }}. {{ o.customer.nombre if o else '—' }}</b> <span class="muted">OV {{ o.numero if o else '' }}</span> {{ b(p.stop.estado) }}{% if p.tarde %} <span class="b ALTA">{{ p.tarde }} min tarde</span>{% elif p.llegada %} <span class="b ok">a tiempo</span>{% endif %}</div>
+<div class="ii-datos small"><span>Cita: <b>{{ p.cita.strftime('%H:%M') if p.cita else (o.hora_cita if o and o.hora_cita else 'sin cita') }}</b></span><span>Llegó: <b>{{ p.llegada.strftime('%H:%M') if p.llegada else '—' }}</b></span><span>Esperó: <b>{{ (p.espera ~ ' min') if p.espera is not none else '—' }}</b></span><span>Atención: <b>{{ (p.atencion ~ ' min') if p.atencion is not none else '—' }}</b></span><span>Salió: <b>{{ p.salida.strftime('%H:%M') if p.salida else '—' }}</b></span></div>
+{% if p.motivos %}<div class="ii-motivos"><b>Por qué llegó tarde</b><ul>{% for m in p.motivos %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
+{% if p.impedimentos and not p.tarde %}<p class="small warn">Impedimentos de ingreso: {% for x in p.impedimentos %}{{ x.nota or 'sin detalle' }}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if p.recepcion.resultado %}<p class="small">Recepción: {{ b(p.recepcion.resultado) }}{% for n in p.recepcion.novedades or [] %} · {{ n.tipo|lower }} {{ n.producto }}{% if n.motivo %} ({{ n.motivo }}){% endif %}{% endfor %}</p>{% endif %}
+</div>{% else %}{{ empty('La ruta no tiene clientes.', 'route') }}{% endfor %}</section>
+
+<section class="card"><h3>Incidencias registradas</h3>{% if d.incidencias %}<div class="tw"><table class="small apilable"><tr><th>Hora</th><th>Tipo</th><th>OV</th><th>Detalle</th><th>Estado</th></tr>
+{% for i in d.incidencias %}<tr><td data-label="Hora">{{ i.ts.strftime('%d/%m %H:%M') }}</td><td data-label="Tipo">{{ i.tipo|replace('_', ' ')|lower }}</td><td data-label="OV">{{ i.order.numero if i.order else '—' }}</td><td data-label="Detalle">{{ i.descripcion }}</td><td data-label="Estado">{{ b(i.estado) }}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted small">Sin incidencias registradas.</p>{% endif %}</section>
+
+{% if d.gastos %}<section class="card"><h3>Gastos y avisos del trayecto</h3><ul class="small">{% for g in d.gastos %}<li>{{ g.ts[11:16] if g.ts }} · {{ g.tipo|lower }}{% if g.monto %} S/ {{ g.monto }}{% endif %}{% if g.lugar %} · {{ g.lugar }}{% endif %}{% if g.nota %} · {{ g.nota }}{% endif %} ({{ g.user }})</li>{% endfor %}</ul></section>{% endif %}
+
+<section class="card"><h3>Evidencias</h3>{% if d.evidencias %}<div class="ii-evid">{% for t, a in d.evidencias %}{% set ext = a.rsplit('.', 1)[-1]|lower %}<figure>{% if ext in ['jpg','jpeg','png','webp','gif'] %}<a href="{{ url_for('main.evidence', name=a) }}" target="_blank" rel="noopener"><img src="{{ url_for('main.evidence', name=a) }}" alt="{{ t }}" loading="lazy"></a>{% else %}<a class="ii-doc" href="{{ url_for('main.evidence', name=a) }}" target="_blank" rel="noopener">{{ ic('file') }} Abrir documento</a>{% endif %}<figcaption class="small">{{ t }}</figcaption></figure>{% endfor %}</div>{% else %}<p class="muted small">No hay fotos ni documentos cargados en esta ruta.</p>{% endif %}</section>
+{% endblock %}

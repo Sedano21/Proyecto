@@ -212,6 +212,8 @@
       {% if ve('alertas.configurar') %}{{ nl(url_for('main.alert_config'), 'bell', 'Configurar alertas') }}
       {{ nl(url_for('main.outbox'), 'mail', 'Bandeja de correo') }}{% endif %}
       {% if ve('auditoria.ver') %}{{ nl(url_for('main.audit'), 'history', 'Auditoría') }}{% endif %}
+      {% if ve('auditoria.reportes') or ve('auditoria.ver') %}{{ nl(url_for('main.report_codes'), 'file', 'Auditoría de reportes') }}{% endif %}
+      {% if ve('sap.monitoreo') or ve('auditoria.ver') %}{{ nl(url_for('main.sap_monitor'), 'database', 'Monitoreo de SAP') }}{% endif %}
       {% if ve('turnos.gestionar') %}{{ nl(url_for('mb.shifts'), 'calendar', 'Turnos del personal') }}{% endif %}
       {% if can('contingencia.gestionar') %}{{ nl(url_for('mb.contingency_view'), 'alert', 'Contingencia') }}{% endif %}
     </div>{% endif %}
@@ -254,6 +256,7 @@
       {% with msgs = get_flashed_messages(with_categories=true) %}{% for c, m in msgs %}{% if c == 'fallo' %}{% set p = m.split('|', 1) %}{{ fallo_modal(p[0], p[1] if p|length > 1 else '') }}{% else %}<div class="flash {{ c }}" role="{{ 'alert' if c == 'error' else 'status' }}">{{ ic('x' if c == 'error' else ('check' if c == 'ok' else 'info')) }}<span>{{ m }}</span></div>{% endif %}{% endfor %}{% endwith %}
       <a class="back-link noprint" href="#" data-back hidden>{{ ic('chevron') }}<span>Volver</span></a>
       {% block content %}{% endblock %}
+      {% if g.codigo_reporte %}<p class="cod-rep small">Código de reporte <b>{{ g.codigo_reporte }}</b> · emitido por {{ user.nombre }} el {{ g.codigo_reporte_ts }} · verificable en Auditoría de reportes</p>{% endif %}
     </main>
   </div>
 </div>

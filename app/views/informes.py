@@ -292,8 +292,12 @@ def _show(nombre):
         d["recomendaciones"] = list(d["recomendaciones"]) + reco_cap + [x for x in an["recomendaciones"]
                                                                         if x[1].startswith(("La línea", "Hay "))]
         d["merma_kg"], d["remanente_kg"], d["merma_pct"] = an["merma_kg"], an["remanente_kg"], an["merma_pct"]
+        from ..services import parte as ptsvc  # V85: indicadores de producción (OEE) también en el informe
+        oee = ptsvc.dashboard(g.user, d["desde"], d["hasta"], "", "", "")
         return render_template("informe_produccion.html", d=d, cap=cap, graf_cap=graf_cap, graf_prog=graf_prog,
-                               charts=charts, items=disponibles(), actual=nombre)
+                               charts=charts, items=disponibles(), actual=nombre, oee=oee,
+                               graf_oee=charts.bars([(x["linea"], x["oee"]) for x in oee["lineas"] if x.get("oee") is not None],
+                                                    "%", title="OEE por línea"))
     if nombre == "cumplimiento":
         from datetime import date, timedelta
         from ..services.shifts import compliance

@@ -3849,3 +3849,92 @@ for _r in ("COORD_ALMACEN_MP", "COORD_ALMACEN", "SUPERV_ALMACEN", "LIDER_ALMACEN
     if not any(x[0] == "produccion.materiales_entregar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
         ROLE_PERMISSIONS[_r].append(("produccion.materiales_entregar", "DEFINIDO",
                                      f"{V84}: Almacén registra lo que va entregando a Producción"))
+
+# --- V85 (30-nov-2026): observaciones de la capacitación con las gerencias ---
+V85 = "Observaciones de la capacitación con gerencias (V85, 30-nov-2026)"
+# 1. Confidencialidad de la información en el aviso que se acepta al ingresar
+_AVISO_V85 = _AVISO_BORRADOR.replace(
+    "Al aceptar, declara haber leído este aviso",
+    "6. Confidencialidad de la información. La información que ve y registra en el módulo (clientes, precios, costos, "
+    "volúmenes, inventarios, proveedores, documentos, fotografías, indicadores y datos de otras personas) es "
+    "confidencial y de propiedad de Corporación Productiva. Solo puede usarla para las funciones de su puesto y según "
+    "su perfil. No debe copiarla, descargarla, fotografiarla, reenviarla ni compartirla con terceros, ni con personal "
+    "de la empresa que no la necesite para su trabajo, salvo autorización expresa. Esta obligación continúa después "
+    "de terminar su relación con la empresa. El uso indebido puede dar lugar a las medidas disciplinarias y legales que "
+    "correspondan.\n\n"
+    "Al aceptar, declara haber leído este aviso").replace(
+    " y asume la responsabilidad por el uso de su usuario y contraseña.",
+    ", asume la responsabilidad por el uso de su usuario y contraseña y se compromete a guardar la confidencialidad "
+    "de la información.")
+PARAMS_CAMBIO += [
+    ("aviso_datos_version", "1.0-borrador", "1.1-borrador", f"{V85}: se agrega la confidencialidad de la información"),
+    ("aviso_datos_texto", _AVISO_BORRADOR, _AVISO_V85, f"{V85}: se agrega la confidencialidad de la información"),
+]
+PARAMS[:] = [(k, {"aviso_datos_version": "1.1-borrador", "aviso_datos_texto": _AVISO_V85}.get(k, v), *r) for k, v, *r in PARAMS]
+
+# 2. El chat del módulo es operativo: el personal administrativo se comunica por Teams
+CHAT_AREAS_ADMINISTRATIVAS = ["Gerencia", "Comercial", "Compras", "Importaciones", "Finanzas", "Facturación",
+                              "Gestión Humana"]
+_CHAT_SIN = [r[0] for r in ROLES if r[2] in CHAT_AREAS_ADMINISTRATIVAS] + ["GERENCIA_OPERACIONES"]
+for _r in _CHAT_SIN:
+    if _r in ROLE_PERMISSIONS:
+        ROLE_PERMISSIONS[_r] = [p for p in ROLE_PERMISSIONS[_r] if p[0] != "chat.usar"]
+    PERMISOS_RETIRADOS.append((_r, "chat.usar", f"{V85}: lo administrativo se comunica por Teams; el chat es operativo"))
+
+# 3. Gerencia de Administración y Finanzas: misma vista de informes y bandeja que las gerencias
+for _p in ("desempeno.personas", "informes.reempaque", "observaciones.gestionar"):
+    if not any(x[0] == _p for x in ROLE_PERMISSIONS.setdefault(GAF, [])):
+        ROLE_PERMISSIONS[GAF].append((_p, "DEFINIDO", f"{V85}: acceso de la Gerencia de Administración y Finanzas"))
+_PAC_ANT = ["GERENCIA_GENERAL", GGA]
+PARAMS_CAMBIO.append(("perfiles_alertas_consolidadas", _PAC_ANT, _PAC_ANT + [GAF], f"{V85}: bandeja de gerencia para GAF"))
+PARAMS[:] = [(k, (_PAC_ANT + [GAF] if k == "perfiles_alertas_consolidadas" else v), *r) for k, v, *r in PARAMS]
+PARAMS += [
+    ("ov_estiba_obligatoria", True, "bool", "Comercial",
+     "Al registrar la OV se debe indicar si la entrega requiere estiba (Sí o No); no se toma por defecto.", "DEFINIDO",
+     f"{V85}: «como estiba o no estiba debe colocarlo como obligatorio»"),
+]
+
+# 4. Aprobaciones de la Gerencia de Administración y Finanzas: créditos, OV con precio bajo el costo y notas de crédito
+for _code, _n in [("ov.aprobar_bajo_costo", "Aprobar o desaprobar una OV con precio por debajo del costo"),
+                  ("credito.aprobar", "Aprobar la condición de pago a crédito de un cliente"),
+                  ("nc.aprobar", "Aprobar o desaprobar la nota de crédito que solicita Comercial")]:
+    if not any(p[0] == _code for p in PERMISSIONS):
+        PERMISSIONS.append((_code, _n, "Finanzas", "aprobacion"))
+    if not any(p[0] == _code for p in ROLE_PERMISSIONS.setdefault(GAF, [])):
+        ROLE_PERMISSIONS[GAF].append((_code, "DEFINIDO", f"{V85}: «créditos, órdenes debajo de costo y nota de crédito: "
+                                                         "esto aprueba la Gerencia de Administración y Finanzas»"))
+ALERT_TYPES += [
+    ("NOTA_CREDITO_POR_APROBAR", "Nota de crédito por aprobar", "Finanzas", "Notas de crédito", "ALTA", [GAF], "DEFINIDO",
+     V85, "Comercial solicita una nota de crédito: la aprueba la Gerencia de Administración y Finanzas antes de que "
+     "Facturación la emita.", True),
+    ("NOTA_CREDITO_RESUELTA", "Nota de crédito no aprobada", "Comercial", "Notas de crédito", "MEDIA",
+     ["JEFE_VENTAS", "COORD_VENTAS"], "DEFINIDO", V85, "La Gerencia de Administración y Finanzas no aprueba la nota de "
+     "crédito (con motivo).", False),
+]
+ALERTAS_ROLES_CAMBIO.append(("OV_PRECIO_BAJO_COSTO", [], [GAF]))
+ALERTAS_ROLES_CAMBIO.append(("CONDICION_PAGO_SOLICITADA", [], [GAF]))
+ALERT_TYPES[:] = [(x[0], x[1], x[2], x[3], x[4], (list(x[5]) + [GAF] if x[0] in ("OV_PRECIO_BAJO_COSTO", "CONDICION_PAGO_SOLICITADA")
+                                                   and GAF not in x[5] else x[5]), *x[6:]) for x in ALERT_TYPES]
+PARAMS += [
+    ("aprobacion_gerencia_finanzas", ["BAJO_COSTO", "CREDITO", "NOTA_CREDITO"], "list", "Finanzas",
+     "Qué aprueba la Gerencia de Administración y Finanzas: BAJO_COSTO (OV con precio bajo el costo), CREDITO "
+     "(condición de pago a crédito) y NOTA_CREDITO (antes de que Facturación la emita).", "DEFINIDO", V85),
+]
+PARAMS += [
+    ("ruta_tolerancia_llegada_min", 15, "int", "Distribución",
+     "Minutos de tolerancia: llegar al cliente (o salir del almacén) después de la hora de la cita (o la programada) por "
+     "más de estos minutos cuenta como llegada tarde en el informe de incidencias de la ruta.", "PROPUESTO", V85),
+]
+
+# 5. Auditoría de reportes (código único) y monitoreo de la sincronización con SAP
+for _code, _n in [("auditoria.reportes", "Auditoría de reportes: buscar el código único de un informe y verificar el archivo"),
+                  ("sap.monitoreo", "Monitoreo de la sincronización con SAP (lo que no se leyó o no se envió)")]:
+    if not any(p[0] == _code for p in PERMISSIONS):
+        PERMISSIONS.append((_code, _n, "Configuración", "consulta"))
+    for _r in ("SISTEMAS", "GERENCIA_GENERAL", GGA, GAF):
+        if not any(p[0] == _code for p in ROLE_PERMISSIONS.setdefault(_r, [])):
+            ROLE_PERMISSIONS[_r].append((_code, "DEFINIDO", f"{V85}: auditoría de sistemas (Sistemas y gerencias)"))
+PARAMS += [
+    ("sap_monitor_horas_lectura", 24, "int", "Integración SAP",
+     "Horas sin leer un tipo de dato de SAP a partir de las cuales el monitoreo lo marca como atrasado.", "PROPUESTO", V85),
+]

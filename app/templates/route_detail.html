@@ -36,7 +36,8 @@
 <h2>Despacho: carga, documentos y salida</h2>
 {% include "_docs_ruta.html" %}{% set accion_url = url_for('alm.loading') %}{% set cv = carga_v70 %}{% include "_novedades_carga.html" %}
 <p><a class="btn sec" href="{{ url_for('dist.folio', rid=r.id, tipo='preguia') }}" target="_blank">Ver / imprimir pre-guía</a>
-<a class="btn sec" href="{{ url_for('dist.folio', rid=r.id) }}" target="_blank">Imprimir folio de documentos</a></p>
+<a class="btn sec" href="{{ url_for('dist.folio', rid=r.id) }}" target="_blank">Imprimir folio de documentos</a>
+<a class="btn sec" href="{{ url_for('dist.route_incident_report', rid=r.id) }}">Informe de incidencias y evidencias</a></p>
 <div class="grid g2">
 <div class="card"><h3>1. Fotos de la carga</h3>
 {% for k, v in etapas.items() %}<p class="small"><b>{{ v[0] }}</b>: {% for f in (r.fotos or {}).get(k, []) %}<a href="{{ url_for('main.evidence', name=f.archivo) }}">foto</a> ({{ f.user }} {{ f.ts[11:16] }}{{ ' · ' ~ f.nota if f.nota }}) {% else %}<span class="muted">sin foto</span>{% endfor %}</p>{% endfor %}

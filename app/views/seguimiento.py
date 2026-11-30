@@ -61,8 +61,11 @@ def group(cid, fecha):
     for st in db().execute(select(RouteStop).where(RouteStop.order_id.in_([o.id for o in ovs] or [0]))).scalars():
         if st.guia_firmada_path or st.foto_path:
             firmadas.setdefault(st.order_id, []).append(st)
+    from ..services.ov_sap import resumen_documentos
+    gds, fds = guias_de(ovs), facturas_de(ovs)
     return render_template("seg_expediente.html", c=c, fecha=f, ovs=ovs, docs={o.id: order_documents(o) for o in ovs},
-                           guias=guias_de(ovs), facturas=facturas_de(ovs), firmadas=firmadas,
+                           guias=gds, facturas=fds, firmadas=firmadas,
+                           resumen=resumen_documentos([g for gs in gds.values() for g in gs], [x for xs in fds.values() for x in xs]),
                            avance={o.id: seg.progress(o) for o in ovs}, area={o.id: seg.order_area(o) for o in ovs},
                            retraso={o.id: seg.delay(o) for o in ovs}, certs=seg.group_certificates(ovs, modo != "consolidado"),
                            modo=modo, imprimir=request.args.get("imprimir") == "1")

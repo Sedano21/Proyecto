@@ -108,6 +108,9 @@ def resolve_condition(customer, user, decision, comentario=""):
         raise BusinessError("Decisión inválida.")
     if customer.condicion_estado != "PENDIENTE":
         raise BusinessError("La condición de pago no está pendiente de aprobación.")
+    if (customer.condicion_pago == "CREDITO" and "CREDITO" in (param("aprobacion_gerencia_finanzas", []) or [])
+            and not has_perm(user, "credito.aprobar")):
+        raise BusinessError("Los créditos los aprueba la Gerencia de Administración y Finanzas.")
     if decision != "APROBADA" and not (comentario or "").strip():
         raise BusinessError("Indique el motivo (qué falta o por qué se rechaza).")
     customer.condicion_estado = decision
@@ -466,11 +469,39 @@ def request_credit_note(order, user, motivo, monto=None):
         raise BusinessError("Solicitan notas de crédito el ejecutivo comercial, el coordinador o el jefe comercial.")
     if not (motivo or "").strip():
         raise BusinessError("Indique el motivo de la nota de crédito.")
+    texto = (f"Motivo: {motivo.strip()}" + (f". Monto estimado S/ {float(monto):,.2f}" if monto else "")
+             + f". Solicitado por {user.nombre}.")
+    if "NOTA_CREDITO" in (param("aprobacion_gerencia_finanzas", []) or []):
+        # V85: primero la aprueba la Gerencia de Administración y Finanzas; luego Facturación la emite
+        a = alerts.emit("NOTA_CREDITO_POR_APROBAR", f"Aprobar nota de crédito: OV {order.numero} ({order.customer.nombre})",
+                        texto, "SalesOrder", order.id, creado_por=user)
+        audit(user, "NOTA_CREDITO_SOLICITADA", "SalesOrder", order.numero, {"motivo": motivo, "monto": monto,
+                                                                            "requiere_aprobacion": True})
+        return a
     a = alerts.emit("NOTA_CREDITO_SOLICITADA", f"Nota de crédito para la OV {order.numero} ({order.customer.nombre})",
-                    f"Motivo: {motivo.strip()}" + (f". Monto estimado S/ {float(monto):,.2f}" if monto else "")
-                    + f". Solicitado por {user.nombre}.", "SalesOrder", order.id, creado_por=user)
+                    texto, "SalesOrder", order.id, creado_por=user)
     audit(user, "NOTA_CREDITO_SOLICITADA", "SalesOrder", order.numero, {"motivo": motivo, "monto": monto})
     return a
+
+
+def resolve_credit_note(alert, user, aprobar, motivo=""):
+    """V85: la Gerencia de Administración y Finanzas aprueba (pasa a Facturación) o desaprueba (con motivo) la nota de
+    crédito que pidió Comercial."""
+    if not has_perm(user, "nc.aprobar"):
+        raise BusinessError("Las notas de crédito las aprueba la Gerencia de Administración y Finanzas.")
+    order = db().get(SalesOrder, int(alert.entidad_id))
+    if order is None:
+        raise BusinessError("No se encontró la OV de la nota de crédito.")
+    if aprobar:
+        alerts.emit("NOTA_CREDITO_SOLICITADA", f"Nota de crédito para la OV {order.numero} ({order.customer.nombre})",
+                    f"{alert.mensaje} Aprobada por {user.nombre}" + (f": {motivo}" if motivo else "") + ".",
+                    "SalesOrder", order.id, creado_por=user)
+    else:
+        alerts.emit("NOTA_CREDITO_RESUELTA", f"Nota de crédito no aprobada: OV {order.numero}",
+                    f"{user.nombre}: {motivo}", "SalesOrder", order.id, creado_por=user,
+                    extra_users=[x for x in (alert.creado_por, order.vendedor_id) if x])
+    audit(user, "NOTA_CREDITO_APROBADA" if aprobar else "NOTA_CREDITO_DESAPROBADA", "SalesOrder", order.numero,
+          {"motivo": motivo, "alerta": alert.id})
 
 
 def order_documents(order):

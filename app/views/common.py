@@ -43,6 +43,7 @@ def perm_required(*perms):
                 if not ("vista.total" in g.perms and request.method in ("GET", "HEAD")):
                     abort(403)
             return fn(*a, **kw)
+        wrapper._perms = perms  # V85: para saber qué pantallas puede abrir cada usuario (p. ej. «Mis actividades»)
         return wrapper
     return deco
 

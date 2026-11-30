@@ -15,9 +15,16 @@ def _req(user):
         raise BusinessError("Su perfil no usa el chat.")
 
 
+def _roles_con_chat():
+    from ..models import RolePermission
+    return {r for r, in db().execute(select(RolePermission.role_code).where(RolePermission.perm_code == "chat.usar"))}
+
+
 def contactos(user):
+    """V85: el chat es operativo; solo aparecen quienes lo usan (lo administrativo se comunica por Teams)."""
+    roles = _roles_con_chat()
     return [u for u in db().execute(select(User).where(User.activo.is_(True), User.id != user.id).order_by(User.nombre)).scalars()
-            if not u.username.startswith("sim.")]
+            if not u.username.startswith("sim.") and u.role_code in roles]
 
 
 def enviar(user, para_id, texto, ref_url="", ref_titulo="", archivo=""):
@@ -32,6 +39,8 @@ def enviar(user, para_id, texto, ref_url="", ref_titulo="", archivo=""):
     para = db().get(User, int(para_id or 0))
     if para is None or not para.activo or para.id == user.id:
         raise BusinessError("Elija a quién escribir.")
+    if para.role_code not in _roles_con_chat():
+        raise BusinessError("Esa persona no usa el chat del módulo (el personal administrativo se comunica por Teams).")
     ref_url = (ref_url or "").strip()
     if ref_url and not (ref_url.startswith("/") and not ref_url.startswith("//")):
         ref_url = ""  # solo enlaces internos del sistema

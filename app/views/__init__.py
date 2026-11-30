@@ -61,6 +61,16 @@ def register_views(app):
     from . import facturacion  # V56: pre-facturas (desde las guías de SAP) y regularización de facturas de SUNAT
     app.register_blueprint(facturacion.bp)
 
+    from ..services import codigo_reporte as _cr  # V85: código único por cada informe emitido
+
+    @app.before_request
+    def _codigo_reporte():
+        _cr.antes()
+
+    @app.after_request
+    def _registro_reporte(resp):
+        return _cr.despues(resp)
+
     @app.after_request
     def _aviso_descarga(resp):
         """V19: al terminar de generar un archivo (Excel, PDF…), una cookie avisa a la página para quitar el velo de carga."""
@@ -251,10 +261,11 @@ def privacy_notice():
             session.clear()
             flash("Para usar el sistema debe aceptar el aviso de datos personales y la responsabilidad por su usuario.", "error")
             return redirect(url_for("main.login"))
-        if not (request.form.get("acepto_datos") and request.form.get("acepto_responsabilidad")):
-            flash("Marque ambas casillas para continuar.", "error")
+        if not (request.form.get("acepto_datos") and request.form.get("acepto_responsabilidad")
+                and request.form.get("acepto_confidencialidad")):
+            flash("Marque las tres casillas para continuar.", "error")
             return redirect(url_for("main.privacy_notice", next=request.args.get("next")))
-        g.user.aviso_aceptado = {"version": version, "ts": datetime.now().isoformat(timespec="seconds"),
+        g.user.aviso_aceptado = {"version": version, "ts": datetime.now().isoformat(timespec="seconds"), "confidencialidad": True,
                                  "ip": request.headers.get("X-Forwarded-For", request.remote_addr or "")}
         audit(g.user, "AVISO_DATOS_ACEPTADO", "User", g.user.username, {"version": version})
         db().commit()
@@ -350,7 +361,12 @@ def dashboard():
     return render_template("dashboard.html", rot=rot, ver_costos=("costos.ver" in p or "costos.analisis" in p), k=k, prod=prod, hp=hoy_prod, mis_alertas=mis, tareas=tareas, desde=desde or "", hasta=hasta or "",
                            canal=canal, areas_gg=areas_gg, sug=sug, bandeja=bandeja,
                            estado_txt=alert_svc.ESTADO_TXT, arrastre=pending_carryover(g.user), com=com, det=det,
-                           mis_ov=mis_ov, nivel=nivel, despachos=despachos)
+                           mis_ov=mis_ov, nivel=nivel, despachos=despachos, actividades=_actividades())
+
+
+def _actividades():
+    from ..actividades_rol import para
+    return para(g.user, g.perms)
 
 
 @bp.route("/verificaciones", methods=["POST"])
@@ -1187,6 +1203,35 @@ def audit_view():
     entidades = sorted({e for e in db().execute(select(AuditLog.entidad).distinct()).scalars() if e})
     return render_template("audit.html", rows=paginate(rows), ent=ent or "", acc=acc or "", usuarios=usuarios, entidades=entidades,
                            f=request.args)
+
+
+@bp.route("/auditoria/reportes", methods=["GET", "POST"])
+@perm_required("auditoria.reportes", "auditoria.ver")
+def report_codes():
+    """V85: auditoría de reportes: buscar un código y comprobar si un archivo es el mismo que se entregó."""
+    from ..models import ReportIssue
+    from ..services import codigo_reporte as cr
+    codigo = (request.values.get("codigo") or "").strip().upper()
+    ri = cr.buscar(codigo) if codigo else None
+    verif = None
+    if request.method == "POST" and ri is not None and request.files.get("archivo"):
+        verif = cr.verificar_archivo(ri, request.files["archivo"].read())
+    q = select(ReportIssue).order_by(ReportIssue.id.desc())
+    uid = request.args.get("user_id")
+    if uid and uid.isdigit():
+        q = q.where(ReportIssue.user_id == int(uid))
+    filas = paginate(list(db().execute(q.limit(1000)).scalars()))
+    usuarios = list(db().execute(select(User).order_by(User.nombre)).scalars())
+    return render_template("v85_auditoria_reportes.html", codigo=codigo, ri=ri, verif=verif, filas=filas,
+                           usuarios=usuarios, f=request.args)
+
+
+@bp.route("/sistemas/monitoreo-sap")
+@perm_required("sap.monitoreo", "auditoria.ver")
+def sap_monitor():
+    """V85: qué se trae de SAP (y cuándo) y qué quedó sin enviar a SAP o con error."""
+    from ..services import sap_monitor as sm
+    return render_template("v85_monitoreo_sap.html", d=sm.panel())
 
 
 # ------------------------------- exportación -------------------------------

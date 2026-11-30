@@ -47,6 +47,7 @@
 {% set pasos = ['REGISTRADA','EVALUADA','EN_PREPARACION','PREPARADA','PROGRAMADA','EN_RUTA','ENTREGADA'] %}
 {% if o.estado in pasos %}{% set idx = pasos.index(o.estado) %}<ol class="steps" aria-label="Avance de la OV">{% for p in pasos %}<li class="{{ 'done' if loop.index0 < idx else ('now' if loop.index0 == idx else '') }}">{{ p|replace('_',' ')|capitalize }}</li>{% endfor %}</ol>{% endif %}
 
+{% if mapa %}<div class="card ov-mapa" aria-label="Seguimiento del pedido de principio a fin"><h3>Seguimiento de la OV</h3><ol class="mapa-lineal">{% for x in mapa %}<li class="{{ x.estado }}"><span class="pt" aria-hidden="true"></span><b>{{ x.paso }}</b><small>{% if x.estado == 'hecho' %}{{ x.fecha.strftime('%d/%m %H:%M') if x.fecha and x.fecha.hour is defined else (x.fecha|d if x.fecha else '') }}{% elif x.estado == 'actual' %}en curso{% elif x.estado == 'omitido' %}no aplica{% else %}pendiente{% endif %}</small>{% if x.quien %}<small>{{ x.quien }}</small>{% endif %}{% if x.detalle %}<small class="muted">{{ x.detalle }}</small>{% endif %}</li>{% endfor %}</ol></div>{% endif %}
 <nav class="tabs" aria-label="Secciones de la OV">
   <a href="#resumen">Resumen</a>
   {% if can('ov.reservas_ver') %}<a href="#productos">Productos y reservas</a>{% endif %}
@@ -54,7 +55,7 @@
   {% if puede_editar %}<a href="#editar">{{ 'Editar' if can('ov.modificar') else 'Solicitar modificación' }}</a>{% endif %}
   {% if puede_gestionar %}<a href="#gestionar">Gestionar</a>{% endif %}
   <a href="#expediente">Expediente</a>
-  {% if reqs or decs or hist %}<a href="#historial">Solicitudes e historial</a>{% endif %}
+  {% if reqs or decs or hist or gestion %}<a href="#historial">Solicitudes e historial</a>{% endif %}
 </nav>
 
 <section class="tabpane" id="resumen" aria-label="Resumen">
@@ -235,6 +236,7 @@
 {% for c in certs %}<tr><td>Certificado</td><td>{{ c.numero }}</td><td>{{ b(c.estado) }}</td><td>{% if can('calidad.ver') or can('distribucion.ver') %}<a href="{{ url_for('cal.certificate_detail', cid=c.id, imprimir=1) }}">ver</a>{% endif %}</td></tr>{% else %}<tr><td>Certificado</td><td colspan="3" class="muted">Pendiente</td></tr>{% endfor %}
 {% for st in paradas %}<tr><td>Guía de remisión</td><td>{{ st.guia_numero or '—' }}</td><td>{% if st.guia_numero %}{{ b('APROBADA' if st.guia_aprobada else 'EMITIDA') }}{% else %}{{ b('PENDIENTE') }}{% endif %}</td><td>{% if can('distribucion.ver') %}<a href="{{ url_for('dist.folio', rid=st.route_id, tipo='guia') }}">ver</a>{% endif %}{% if st.guia_path %} · <a href="{{ url_for('main.evidence', name=st.guia_path) }}">archivo</a>{% endif %}</td></tr>
 <tr><td>Factura</td><td>{{ st.factura_numero or '—' }}</td><td>{{ b('CARGADA' if st.factura_path else 'PENDIENTE') }}</td><td>{% if st.factura_path %}<a href="{{ url_for('main.evidence', name=st.factura_path) }}">archivo</a>{% endif %}</td></tr>
+<tr><td>Incidencias y evidencias de la ruta #{{ st.route_id }}</td><td colspan="2" class="small muted">fotos, guía firmada y por qué llegó tarde</td><td><a href="{{ url_for('dist.route_incident_report', rid=st.route_id) }}">ver / descargar</a></td></tr>
 {% else %}{% if not guias_ov %}<tr><td>Guía y factura</td><td colspan="3" class="muted">Se generan al programar la ruta de despacho.</td></tr>{% endif %}{% endfor %}
 {% for fb in facturas_sap %}<tr><td>{{ 'Nota de crédito' if fb.tipo == 'NOTA_CREDITO' else 'Factura' }} (SAP)</td><td><a href="{{ url_for('com.sap_invoice', doc=fb.numero) }}" target="_blank" rel="noopener"><b>{{ fb.numero }}</b> · ver / imprimir</a></td><td>{{ b('EMITIDA') }} {{ fb.fecha|d }}</td><td class="small">S/ {{ fb.total|n }}</td></tr>{% endfor %}
 {% for gx in guias_ov %}<tr><td>Guía de remisión ({{ 'SAP' if gx.origen == 'SAP' else 'subida al módulo' }})</td><td>{% if gx.docentry %}<a href="{{ url_for('com.sap_guide', docentry=gx.docentry) }}" target="_blank" rel="noopener"><b>{{ gx.documento }}</b> · ver / imprimir</a>{% if gx.factura %}<br><a href="{{ url_for('com.sap_invoice', doc=gx.factura) }}" target="_blank" rel="noopener">factura {{ gx.factura }} · ver / imprimir</a>{% endif %}{% elif gx.archivo %}<a href="{{ url_for('main.evidence', name=gx.archivo) }}" target="_blank" rel="noopener"><b>{{ gx.documento }}</b> · ver / imprimir</a>{% else %}{{ gx.documento }}{% endif %}</td><td>{{ b('EMITIDA') }} {{ gx.fecha|d }}</td><td class="small">{% for c, q in gx.lineas.items() %}{{ c }} × {{ q|n }}{{ ', ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}
@@ -260,8 +262,10 @@
 </div>
 </section>
 
-{% if reqs or decs or hist %}
+{% if reqs or decs or hist or gestion %}
 <section class="tabpane" id="historial" aria-label="Solicitudes e historial">
+{% if gestion %}<div class="card"><h3>Quién gestionó la OV</h3><div class="tw" style="max-height:360px"><table class="small apilable"><tr><th>Fecha y hora</th><th>Persona</th><th>Perfil</th><th>Qué hizo</th></tr>
+{% for h in gestion %}<tr><td data-label="Fecha y hora">{{ h.ts.strftime('%d/%m/%Y %H:%M') }}</td><td data-label="Persona"><b>{{ h.persona }}</b></td><td data-label="Perfil">{{ h.perfil }}</td><td data-label="Qué hizo">{{ h.accion }}</td></tr>{% endfor %}</table></div></div>{% endif %}
 {% if reqs %}<div class="card"><h3>Solicitudes de modificación</h3><table><tr><th>#</th><th>Fecha</th><th>Cambios</th><th>Motivo</th><th>Estado</th><th></th></tr>
 {% for r in reqs %}<tr><td>{{ r.id }}</td><td>{{ r.ts|d }}</td><td>{{ r.payload|dictfmt }}</td><td>{{ r.motivo }}</td><td>{{ b(r.estado) }}</td>
 <td>{% if r.estado=='PENDIENTE' and can_auth %}{{ post(url_for('com.change_request', rid=r.id, decision='aprobar'), 'Autorizar', '', '¿Autorizar la modificación?') }} {{ post(url_for('com.change_request', rid=r.id, decision='rechazar'), 'Rechazar', 'sec', '¿Rechazar la modificación?') }}{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}

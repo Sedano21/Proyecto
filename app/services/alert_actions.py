@@ -72,6 +72,7 @@ HANDLERS = {
     "COMPRA_APROBACION_GERENCIA": (_compra_go, False),
     "OV_MODIF_SOLICITUD": (_modif, False),
     "RUTA_EXTERNO_VALIDAR": (_externo, False),
+    "NOTA_CREDITO_POR_APROBAR": (lambda *a: _nc(*a), False),  # V85 (_nc se define más abajo)
 }
 
 
@@ -85,9 +86,31 @@ def _puede_modif(user, alert):
     return orders.can_authorize_change(user, req.order)
 
 
+def _puede_precio(user, alert):
+    """V85: si la OV tiene precio bajo el costo, lo decide la Gerencia de Administración y Finanzas."""
+    from . import prices
+    from .core import has_perm
+    try:
+        o = _get(SalesOrder, alert)
+    except BusinessError:
+        return False
+    return has_perm(user, "ov.aprobar_bajo_costo" if prices.bajo_costo_gaf(o) else "ov.aprobar_precio")
+
+
+def _nc(alert, user, aprobar, motivo):
+    from . import finance
+    finance.resolve_credit_note(alert, user, aprobar, motivo)
+
+
+def _puede_nc(user, alert):
+    from .core import has_perm
+    return has_perm(user, "nc.aprobar")
+
+
 DECIDE_PERM = {
-    "OV_PRECIO_BAJO_MINIMO": "ov.aprobar_precio",
-    "OV_PRECIO_BAJO_COSTO": "ov.aprobar_precio",
+    "OV_PRECIO_BAJO_MINIMO": _puede_precio,
+    "OV_PRECIO_BAJO_COSTO": _puede_precio,
+    "NOTA_CREDITO_POR_APROBAR": _puede_nc,
     "TRASLADO_SOLICITADO": "traslado.autorizar",
     "REEMPAQUE_PRESOLICITUD": "reempaque.solicitar",
     "REEMPAQUE_SOLICITUD": "reempaque.evaluar",

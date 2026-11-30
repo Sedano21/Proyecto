@@ -22,7 +22,8 @@
 <div class="grow"><label>Lugar de entrega del cliente</label><select name="site_id" id="site_id"><option value="FISCAL">Dirección 1 (fiscal)</option><option value="OTRO">Otra dirección…</option></select></div>
 <div><label>Hora de cita (24 h)</label><select name="hora_cita" id="hora_cita"><option value="">Sin cita / horario del cliente</option>{% for h in horas %}<option>{{ h }}</option>{% endfor %}</select></div>
 <div><label><input type="checkbox" name="cita_confirmada" value="1"> Cita confirmada</label><label><input type="checkbox" name="urgente" value="1"> Urgente</label><label title="Sin precio: la OV queda detenida hasta la confirmación del Coordinador o Jefe Comercial"><input type="checkbox" name="muestra" id="muestra" value="1"> Muestra comercial (sin precio)</label>
-<label title="Se completa con la ficha del cliente; depende de la negociación de cada OV"><input type="checkbox" name="requiere_auxiliar" id="req_aux" value="1"> Entrega con auxiliar</label><label title="El cliente pide estiba (descarga) en la entrega; se completa con la ficha del cliente"><input type="checkbox" name="requiere_estiba" id="req_est" value="1"> Requiere estiba</label></div>
+<label title="Se completa con la ficha del cliente; depende de la negociación de cada OV"><input type="checkbox" name="requiere_auxiliar" id="req_aux" value="1"> Entrega con auxiliar</label></div>
+<fieldset class="estiba-req"><legend class="req">¿Requiere estiba? (obligatorio)</legend><div class="cf-chips"><label><input type="radio" name="requiere_estiba" value="1" required><span>Sí, con estiba</span></label><label><input type="radio" name="requiere_estiba" value="0" required><span>No, sin estiba</span></label></div><p class="small muted" id="est_ficha"></p></fieldset>
 </div>
 <div id="otro" class="row" style="display:none"><div class="grow"><label>Nombre del lugar (opcional: almacén, tienda, sede)</label><input name="lugar_otro" id="lugar_otro"></div>
 <p class="small muted">La nueva dirección se guarda sola en la ficha del cliente como una dirección más (no reemplaza las anteriores) y aparecerá en esta lista en la próxima OV.</p></div>
@@ -138,9 +139,10 @@
     if (e.target.classList && e.target.classList.contains('prod')) taxDefault(e.target.closest('tr')); totales(); });
   form.addEventListener('input', function(e){ if (e.target.classList && e.target.classList.contains('prod')) taxDefault(e.target.closest('tr')); totales(); });
   totales();
-  function apoyo(){ var e = EC[cid.value]; if (!e) return; var a = document.getElementById('req_aux'), b = document.getElementById('req_est');
-    if (!a.dataset.touched) a.checked = !!e.auxiliar; if (!b.dataset.touched) b.checked = !!e.estiba; }
-  ['req_aux','req_est'].forEach(function(i){ document.getElementById(i).addEventListener('change', function(){ this.dataset.touched = 1; }); });
+  function apoyo(){ var e = EC[cid.value], f = document.getElementById('est_ficha'); if (!e) { f.textContent = ''; return; } var a = document.getElementById('req_aux');
+    if (!a.dataset.touched) a.checked = !!e.auxiliar;
+    f.textContent = 'Según la ficha del cliente: ' + (e.estiba ? 'requiere estiba.' : 'no requiere estiba.') + ' Confirme lo que se negoció en esta OV.'; }
+  ['req_aux'].forEach(function(i){ document.getElementById(i).addEventListener('change', function(){ this.dataset.touched = 1; }); });
   cli.addEventListener('change', apoyo); cli.addEventListener('input', apoyo);
   function avisoCli(){ var e = EC[cid.value], a = document.getElementById('aviso_cli'); if (!e) { a.textContent = ''; return; }
     a.textContent = e.prospecto ? 'Prospecto: solo admite OV de muestra hasta que pase a cliente (Oportunidades).' :
