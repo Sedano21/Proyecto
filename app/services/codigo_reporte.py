@@ -57,13 +57,16 @@ def despues(resp):
             if i >= 0:
                 import re
                 titulo = re.sub(r"<[^>]+>", "", txt[txt.find(">", i) + 1:txt.find("</h1>", i)]).strip()[:160]
-        db().add(ReportIssue(codigo=codigo, user_id=g.user.id, endpoint=request.endpoint or "", titulo=titulo,
-                             url=request.full_path.rstrip("?")[:500], formato=fmt,
-                             huella=hashlib.sha256(datos).hexdigest() if datos and fmt != "HTML" else ""))
-        db().commit()
+        # sesión aparte: el registro no confirma ni deshace nada de la sesión de la pantalla
+        from sqlalchemy.orm import Session
+        with Session(bind=db().get_bind()) as aparte:
+            aparte.add(ReportIssue(codigo=codigo, user_id=g.user.id, endpoint=request.endpoint or "", titulo=titulo,
+                                   url=request.full_path.rstrip("?")[:500], formato=fmt,
+                                   huella=hashlib.sha256(datos).hexdigest() if datos and fmt != "HTML" else ""))
+            aparte.commit()
         resp.headers["X-Codigo-Reporte"] = codigo
     except Exception:  # noqa: BLE001 — el registro nunca impide entregar el informe
-        db().rollback()
+        pass
     return resp
 
 
