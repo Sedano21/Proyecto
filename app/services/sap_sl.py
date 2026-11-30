@@ -1162,7 +1162,8 @@ def push_delivery(o, preguia, sl=None):
     if not lines:
         raise BusinessError("La pre-guía no tiene cantidades preparadas.")
     body = {"CardCode": o.customer.codigo_sap or "", "DocDate": preguia.get("fecha_guia"), "TaxDate": preguia.get("fecha_guia"),
-            "Comments": f"Guía de la OV {o.numero} (pre-guía validada en el módulo).", "DocumentLines": lines}
+            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(o),
+            "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
     own = sl is None
     sl = sl or ServiceLayer()
     if own:

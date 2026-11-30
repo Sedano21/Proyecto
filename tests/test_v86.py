@@ -329,3 +329,89 @@ def test_reporte_diario_del_tecnico(app, s, U):
     r2 = s.query(MaintenanceDailyReport).filter_by(worker_id=tec.id, fecha=hoy - timedelta(days=1)).one()
     assert r2.estado == "SIN_VALIDAR" and r2.filas[0]["work_order_id"] == wo2.id
     assert s.get(AlertType, "REPORTE_MANTENIMIENTO_DIARIO") is not None
+
+
+# ------------------------------------------------------------------ 10. asistente de distribución
+def _guia_s(s, o=None, numero="901", **kw):
+    from app.models import SunatGuide
+    g = SunatGuide(serie="T001", numero=numero, lineas=[{"codigo": "PT-901", "descripcion": "LENTEJA DEMO", "lote": "L-ERRADO",
+                                                          "cantidad": 12, "fp": "", "fv": ""}],
+                   sap_ov="1636999", order_id=o.id if o else None, archivo="", estado="REGISTRADA",
+                   inventario=kw.get("inventario", {}), sap=kw.get("sap", {}), prestamo={}, destinatario="CLIENTE DEMO")
+    s.add(g)
+    s.commit()
+    return g
+
+
+def test_comentario_de_la_guia_oc_primero_y_ov_al_final(s, new_order):
+    from app.services import guias_v86
+    o = new_order([("PT-901", 4)])
+    o.oc_numero, o.sap_docnum = "OC-100", "1636999"
+    txt = guias_v86.comentario_guia(o)
+    assert txt.startswith("OC-100 ") and txt.endswith("Basado en Pedidos de cliente 1636999.")
+
+
+def test_guia_sunat_anular_y_corregir_lote_despues_de_sap(app, s, U, new_order):
+    from werkzeug.datastructures import MultiDict
+    from app.services import guias_sunat as gs
+    from app.services import guias_v86
+    u = U("asist.distribucion")
+    o = new_order([("PT-901", 12)])
+    g = _guia_s(s, o, sap={"estado": "OK", "docnum": "55"})
+    lote = MultiDict([("codigo", "PT-901"), ("lote", "L-CORRECTO"), ("cantidad", "12"), ("motivo", "picaron tarde")])
+    gs.editar(u, g, lote)
+    s.commit()
+    assert g.lineas[0]["lote"] == "L-CORRECTO" and g.sap["lote_corregido_en_modulo"]
+    with pytest.raises(BusinessError, match="anule"):
+        gs.editar(u, g, MultiDict([("codigo", "PT-901"), ("lote", "L-CORRECTO"), ("cantidad", "10"), ("motivo", "salió menos")]))
+    with pytest.raises(BusinessError, match="por qué"):
+        guias_v86.anular(u, g, "")
+    guias_v86.anular(u, g, "cambió la cantidad, se carga de nuevo")
+    s.commit()
+    assert g.estado == "ANULADA" and g.sap["anular_en_sap"]
+    with pytest.raises(BusinessError, match="anulada"):
+        guias_v86.anular(u, g, "otra vez por error")
+    filas = guias_v86.detalle()
+    assert any(x["guia"] == "T001-901" and x["estado"] == "ANULADA" and x["lote"] == "L-CORRECTO" for x in filas)
+    c = _cliente(app, "asist.distribucion")
+    assert "T001-901" in c.get("/operacion/guias/detalle?desde=2000-01-01").get_data(as_text=True)
+    assert c.get("/operacion/guias/detalle?salida=xlsx").data[:2] == b"PK"
+    assert "Anular la guía" not in c.get("/operacion/guias-sunat").get_data(as_text=True).split("T001-901")[1][:3000]
+
+
+def test_anular_guia_devuelve_el_stock_descontado(s, U):
+    from app.models import StockLot
+    from app.services import guias_v86
+    lot = StockLot(product_code="PT-901", warehouse_code="ALM-001", lote="L-DEV", cantidad=8, estado="DISPONIBLE")
+    s.add(lot)
+    s.flush()
+    g = _guia_s(s, numero="902", inventario={"decision": "DESCONTADO", "detalle": [
+        {"producto": "PT-901", "lote": "L-DEV", "almacen": "ALM-001", "cantidad": 4}]})
+    guias_v86.anular(U("asist.distribucion"), g, "no debió subirse")
+    s.commit()
+    assert lot.cantidad == 12 and g.inventario["devuelto_al_anular"]
+
+
+def test_solicitudes_de_traslado_de_sap(app, s, U):
+    from app.models import SapTransferRequest
+    from app.services import solicitudes_traslado as st
+    docs = [{"DocEntry": 1516, "DocNum": 1516, "DocDate": date.today().isoformat(), "FromWarehouse": "EXT-002",
+             "ToWarehouse": "ALM-003", "DocumentStatus": "bost_Open", "CardName": "EMPRESA DEMO",
+             "StockTransferLines": [{"ItemCode": "GR-271", "ItemDescription": "LENTEJA DEMO", "Quantity": 4536,
+                                     "FromWarehouseCode": "EXT-002", "WarehouseCode": "ALM-003"}]},
+            {"DocEntry": 1517, "DocNum": 1517, "DocDate": date.today().isoformat(), "FromWarehouse": "ALM-003",
+             "ToWarehouse": "ALM-001", "DocumentStatus": "bost_Open", "StockTransferLines": []}]
+    r = st.guardar(docs)
+    s.commit()
+    assert r == {"nuevas": 2, "cerradas": 0, "avisos": 1}
+    x = s.query(SapTransferRequest).filter_by(docentry=1516).one()
+    assert x.tipo == "RECEPCION" and alerts_of(s, "SOLICITUD_TRASLADO_SAP", x.id)
+    assert st.resumen()["recepcion"] == 1
+    trs = [{"DocEntry": 900, "DocNum": 900, "DocDate": date.today().isoformat(), "FolioPrefixString": "T001",
+            "FolioNumber": 35827, "StockTransferLines": [{"BaseType": "1250000001", "BaseEntry": 1516}]}]
+    assert st.guardar(docs[:1], trs)["cerradas"] == 1
+    s.commit()
+    assert x.estado == "CERRADA" and x.transferencias[0]["guia"] == "T001-35827"
+    c = _cliente(app, "asist.distribucion")
+    assert "T001-35827" in c.get("/operacion/solicitudes-traslado?estado=CERRADA").get_data(as_text=True)
+    assert "1517" in c.get("/operacion/solicitudes-traslado").get_data(as_text=True)

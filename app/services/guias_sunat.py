@@ -590,7 +590,10 @@ def enviar_sap(user, g, sl=None):
                 d.pop("BatchNumbers")
         body = {"CardCode": ov["CardCode"], "DocDate": (g.fecha_traslado or g.fecha_emision or date.today()).isoformat(),
                 "FolioPrefixString": g.serie, "FolioNumber": int(g.numero),
-                "Comments": f"Guía emitida en SUNAT {g.serie}-{g.numero} (regularizada desde el módulo de operaciones)",
+                # V86: OC primero y la OV al final (como lo escribe Distribución), con la guía SUNAT en medio
+                "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(
+                    g.order, ov=g.sap_ov, producto=(g.lineas or [{}])[0].get("descripcion", ""),
+                    extra=""),
                 "DocumentLines": lines}
         udf = campos_de_entregas(sl, g.serie)  # V41: tipo de operación de la localización, como en las entregas de SAP
         for k, v in udf.get("cabecera", {}).items():
@@ -691,9 +694,10 @@ def editar(user, g, datos):
     from ..models import Product
     if not (has_perm(user, "guias.sunat_cargar") or has_perm(user, "guias.regularizar_inventario")):
         raise BusinessError("Editan la guía Distribución y la Jefatura de Operaciones.")
-    if (g.sap or {}).get("estado") == "OK":
-        raise BusinessError("La guía ya está registrada en SAP: la corrección se hace en SAP.")
-    if (g.inventario or {}).get("decision") == "DESCONTADO":
+    en_sap = (g.sap or {}).get("estado") == "OK"
+    if g.estado == "ANULADA":
+        raise BusinessError("La guía está anulada.")
+    if (g.inventario or {}).get("decision") == "DESCONTADO" and not en_sap:
         raise BusinessError("El stock de esta guía ya se descontó en el módulo: primero corrija la decisión de inventario.")
     get = datos.getlist if hasattr(datos, "getlist") else (lambda k: datos.get(k) or [])
     cods, descs, lotes_, fps, fvs, cants, ums = (get(k) for k in ("codigo", "descripcion", "lote", "fp", "fv", "cantidad", "um"))
@@ -724,6 +728,14 @@ def editar(user, g, datos):
         return [(str(x.get("codigo") or ""), str(x.get("lote") or ""), float(x.get("cantidad") or 0),
                  str(x.get("fp") or ""), str(x.get("fv") or "")) for x in xs]
     cambia_lineas = clave(antes["lineas"]) != clave(nuevas)
+    if en_sap and cambia_lineas:  # V86: ya generada, se corrige el lote; si cambia la cantidad se anula y se carga de nuevo
+        from .guias_v86 import solo_cambia_lote
+        if not solo_cambia_lote(antes["lineas"], nuevas):
+            raise BusinessError("La guía ya está registrada en SAP: aquí solo se corrige el lote, la FP o la FV. Si cambia la cantidad "
+                                "o el producto, anule la guía y cárguela de nuevo.")
+        if (g.inventario or {}).get("decision") == "DESCONTADO":
+            raise BusinessError("El stock de esta guía ya se descontó en el módulo con el lote anterior: la Jefatura de "
+                                "Operaciones debe corregir primero la decisión de inventario.")
     motivo = (datos.get("motivo") or "").strip()
     if cambia_lineas and not motivo:
         raise BusinessError("Indique el motivo del cambio en las líneas (p. ej. «salió menos», «lote distinto»).")
@@ -754,6 +766,8 @@ def editar(user, g, datos):
     g.lineas = nuevas
     if (g.sap or {}).get("estado") == "ERROR":
         g.sap = dict(g.sap, editada_despues_del_error=True)
+    if en_sap and cambia_lineas:
+        g.sap = dict(g.sap, lote_corregido_en_modulo=True)  # falta corregirlo también en la entrega de SAP
     g.ediciones = list(g.ediciones or []) + [{"user": user.nombre, "ts": now().isoformat(timespec="minutes"),
                                               "motivo": motivo, "antes": antes,
                                               "lineas_cambiadas": cambia_lineas}]

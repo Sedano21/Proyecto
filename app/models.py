@@ -3222,3 +3222,23 @@ class MaintenanceDailyReport(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     worker = relationship("Worker")
+
+
+class SapTransferRequest(Base):
+    """V86: solicitud de traslado de SAP (InventoryTransferRequests) entre almacenes, incluidos los externos. Abierta
+    mientras no se copie a una transferencia de stock; al cerrarse se ve la transferencia y su guía (serie-número)."""
+    __tablename__ = "sap_transfer_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    docentry: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    docnum: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    fecha: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    origen: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    destino: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    tipo: Mapped[str] = mapped_column(String(12), default="INTERNO", server_default="INTERNO")  # RECEPCION / SALIDA / INTERNO
+    estado: Mapped[str] = mapped_column(String(10), default="ABIERTA", server_default="ABIERTA")  # ABIERTA / CERRADA
+    socio: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    comentarios: Mapped[str] = mapped_column(Text, default="", server_default="")
+    lineas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{codigo, descripcion, cantidad, origen, destino}]
+    transferencias: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{docnum, fecha, guia}]
+    atencion: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {user, ts, nota}
+    leida_ts: Mapped[datetime] = mapped_column(DateTime, default=now)

@@ -26,7 +26,7 @@ from .core import BusinessError, param
 GRUPOS = {"OV": ("Orders",), "GUIAS": ("DeliveryNotes",), "FACTURAS": ("Invoices", "CreditNotes"),
           "INVENTARIO": ("InventoryGenExits", "InventoryGenEntries"),
           # V57: todo lo que mueve el stock o los maestros también se detecta al minuto
-          "COMPRAS": ("PurchaseOrders", "PurchaseDeliveryNotes"), "TRASLADOS": ("StockTransfers",),
+          "COMPRAS": ("PurchaseOrders", "PurchaseDeliveryNotes"), "TRASLADOS": ("StockTransfers", "InventoryTransferRequests"),
           "ARTICULOS": ("Items",), "SOCIOS": ("BusinessPartners",)}
 CLAVE = {"Items": "ItemCode", "BusinessPartners": "CardCode"}  # los maestros no tienen DocEntry
 LATIDO_MAX_SEG = 180
@@ -167,6 +167,14 @@ def ciclo(user, upload_dir, forzar=False, sl=None):
             paso("historial", lambda: sap_v31.sync_historial(user, sl=sl))
         if cambio["FACTURAS"]:
             paso("reservas", lambda: facturas_reserva.sync(user, sl=sl))
+        if cambio.get("TRASLADOS") or not _p("sap_solicitudes_traslado_leidas", ""):
+            # V86: solicitudes de traslado (abiertas y cerradas con su guía) para la asistente de distribución
+            from . import solicitudes_traslado
+            paso("solicitudes_traslado", lambda: solicitudes_traslado.sync(None, sl=sl))
+            if res.get("solicitudes_traslado") == "ok":
+                _set("sap_solicitudes_traslado_leidas", datetime.now().isoformat(timespec="seconds"),
+                     "Última lectura de las solicitudes de traslado de SAP (interno)")
+                db().commit()
         from . import facturacion_sap
         if cambio["FACTURAS"] or not _p("sap_facturacion_leida", ""):
             # V52: facturación del mes (facturas − notas de crédito) para los indicadores, sin depender de los clientes.

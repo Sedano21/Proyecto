@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic, empty, b, paginacion %}
+{% block title %}Solicitudes de traslado{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Solicitudes de traslado (SAP)</h1><p class="sub">Las solicitudes de traslado de SAP entre almacenes. Las <b>abiertas</b> se atienden en SAP con «Copiar a › Transferencia de stock», que genera la guía. Al cerrarse se ve aquí la transferencia y su guía. Avisamos de las nuevas que tocan un almacén externo ({{ externos }}).</p></div>
+<form method="post" class="row noprint">{{ csrf() }}<input type="hidden" name="accion" value="leer"><button class="btn sec">{{ ic('refresh') }} Leer de SAP</button></form></div>
+<div class="kpis"><a class="kpi {{ 'warn' if res.abiertas }}" href="{{ url_for('v22.transfer_requests', estado='ABIERTA') }}"><b>{{ res.abiertas }}</b><span>Abiertas</span><small>{{ res.antiguas }} con más de 2 días</small></a>
+<a class="kpi" href="{{ url_for('v22.transfer_requests', estado='ABIERTA', tipo='RECEPCION') }}"><b>{{ res.recepcion }}</b><span>Recepciones de externos</span></a>
+<a class="kpi" href="{{ url_for('v22.transfer_requests', estado='ABIERTA', tipo='SALIDA') }}"><b>{{ res.salida }}</b><span>Salidas a externos</span></a>
+<a class="kpi" href="{{ url_for('v22.transfer_requests', estado='CERRADA') }}"><b>{{ ic('check') }}</b><span>Cerradas (con guía)</span></a></div>
+<form method="get" class="card row noprint"><div><label>Estado</label><select name="estado" onchange="this.form.submit()"><option value="ABIERTA" {{ 'selected' if estado == 'ABIERTA' }}>Abiertas</option><option value="CERRADA" {{ 'selected' if estado == 'CERRADA' }}>Cerradas</option><option value="TODAS" {{ 'selected' if estado == 'TODAS' }}>Todas</option></select></div>
+<div><label>Tipo</label><select name="tipo" onchange="this.form.submit()"><option value="">(todos)</option>{% for k, v in tipos.items() %}<option value="{{ k }}" {{ 'selected' if k == tipo }}>{{ v }}</option>{% endfor %}</select></div>
+<div class="grow"><label>Buscar</label><input name="q" value="{{ q }}" placeholder="N° SAP, almacén, producto o guía"></div><div><button>{{ ic('search') }} Filtrar</button></div></form>
+{% for x in filas %}<section class="card"><div class="card-head"><h3>Solicitud {{ x.docnum }} · {{ x.origen }} → {{ x.destino }}</h3>
+<span>{{ b(tipos.get(x.tipo, x.tipo), 'info' if x.tipo == 'INTERNO' else 'warn') }} {% if x.estado == 'ABIERTA' %}{{ b('ABIERTA', 'warn') }}{% else %}{{ b('CERRADA', 'ok') }}{% endif %}</span></div>
+<div class="meta small"><span>{{ x.fecha|d if x.fecha }}</span>{% if x.socio %}<span>{{ x.socio }}</span>{% endif %}{% if x.comentarios %}<span>{{ x.comentarios }}</span>{% endif %}</div>
+<div class="tw"><table class="small apilable"><tr><th>Artículo</th><th>Descripción</th><th>Origen</th><th>Destino</th><th class="r">Cantidad</th></tr>
+{% for l in x.lineas %}<tr><td data-label="Artículo">{{ l.codigo }}</td><td data-label="Descripción">{{ l.descripcion }}</td><td data-label="Origen">{{ l.origen }}</td><td data-label="Destino">{{ l.destino }}</td><td class="r" data-label="Cantidad">{{ l.cantidad|n }}</td></tr>{% endfor %}</table></div>
+{% if x.transferencias %}<p class="small"><b>Transferencia:</b> {% for t in x.transferencias %}N° {{ t.docnum }} del {{ t.fecha }}{% if t.guia %} · <b>guía {{ t.guia }}</b>{% else %} · <span class="muted">sin número de guía en SAP</span>{% endif %}{{ '; ' if not loop.last }}{% endfor %}</p>{% elif x.estado == 'CERRADA' %}<p class="small muted">Cerrada en SAP sin transferencia leída (puede haberse cerrado a mano).</p>{% endif %}
+{% if x.atencion and x.atencion.nota %}<p class="small"><b>Nota:</b> {{ x.atencion.nota }} <span class="muted">({{ x.atencion.user }}, {{ x.atencion.ts|replace('T', ' ') }})</span></p>{% endif %}
+{% if x.estado == 'ABIERTA' %}<details class="small"><summary>Dejar una nota</summary><form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="nota"><input type="hidden" name="id" value="{{ x.id }}"><div class="grow"><input name="nota" required placeholder="p. ej. se atiende mañana con la unidad de 10 t"></div><div><button class="small">Guardar</button></div></form></details>{% endif %}
+</section>{% else %}{{ empty('No hay solicitudes de traslado con ese filtro. Use «Leer de SAP» para traer las de SAP.', 'swap') }}{% endfor %}
+{{ paginacion(filas, 'solicitudes') }}{% endblock %}

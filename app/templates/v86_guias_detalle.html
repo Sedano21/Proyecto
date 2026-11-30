@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty, paginacion %}
+{% block title %}Guías con detalle{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Guías con detalle</h1><p class="sub">Todas las guías cargadas en el módulo (SUNAT regularizadas y pre-guías de las OV), una fila por producto y lote, con su OC y su OV.</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('v22.sunat_guides') }}">{{ ic('arrow-left') }} Guías SUNAT</a><a class="btn" href="{{ url_for('v22.guides_detail', desde=desde.isoformat(), hasta=hasta.isoformat(), q=q, estado=estado, salida='xlsx') }}">{{ ic('download') }} Excel</a></div></div>
+<form method="get" class="card row noprint"><div><label>Desde</label><input type="date" name="desde" value="{{ desde.isoformat() }}"></div><div><label>Hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() }}"></div>
+<div class="grow"><label>Buscar</label><input name="q" value="{{ q }}" placeholder="guía, cliente, OC, OV, producto o lote"></div>
+<div><label>Estado</label><select name="estado" onchange="this.form.submit()"><option value="">(todos)</option>{% for e in estados %}<option {{ 'selected' if e == estado }}>{{ e }}</option>{% endfor %}</select></div><div><button>{{ ic('search') }} Filtrar</button></div></form>
+<div class="kpis"><div class="kpi"><b>{{ guias }}</b><span>Guías</span></div><div class="kpi"><b>{{ total }}</b><span>Líneas</span></div><div class="kpi"><b>{{ kg|n }}</b><span>Cantidad total</span></div></div>
+{% if filas %}<div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>Guía</th><th>Cliente</th><th>OC</th><th>OV</th><th>Código</th><th>Descripción</th><th>Lote</th><th>FV</th><th class="r">Cantidad</th><th>Placa</th><th>Estado</th></tr>
+{% for x in filas %}<tr><td data-label="Fecha">{{ x.fecha|d }}</td><td data-label="Guía"><a href="{{ url_for(x.url[0], **x.url[1]) }}">{{ x.guia }}</a> <small class="muted">{{ x.origen }}</small></td><td data-label="Cliente">{{ x.cliente }}</td><td data-label="OC">{{ x.oc }}</td><td data-label="OV">{{ x.ov }}</td>
+<td data-label="Código">{{ x.codigo }}</td><td data-label="Descripción">{{ x.descripcion }}</td><td data-label="Lote">{{ x.lote or '—' }}</td><td data-label="FV">{{ x.fv }}</td><td class="r" data-label="Cantidad">{{ x.cantidad|n }}</td><td data-label="Placa">{{ x.placa }}</td><td data-label="Estado">{{ x.estado }}</td></tr>{% endfor %}</table></div>
+{{ paginacion(filas, 'líneas') }}{% else %}{{ empty('No hay guías en el periodo.', 'file') }}{% endif %}
+{% endblock %}

@@ -3995,3 +3995,24 @@ ALERT_TYPES += [
      "automáticamente a su jefe»", "El técnico valida su reporte del día (o el sistema lo envía sin validar al día siguiente).",
      False),
 ]
+
+# 7. Asistente de distribución: guías (comentario OC → OV, anular, corregir lote, detalle), solicitudes de traslado
+PARAMS += [
+    ("guia_comentario_formato", "{oc} {producto} Basado en Pedidos de cliente {ov}.", "str", "Distribución",
+     "Comentario de la guía (entrega) que el módulo registra en SAP: {oc} número de la OC del cliente, {producto} el "
+     "producto y {ov} el número de la OV. Primero va la OC y al final la OV.", "DEFINIDO",
+     f"{V86}: «en comentario ella coloca el número primero de la OC y luego al final la OV»"),
+]
+PARAMS += [
+    ("almacenes_externos", ["EXT-"], "list", "Distribución",
+     "Almacenes externos (código exacto o prefijo terminado en guion, p. ej. «EXT-»): una solicitud de traslado de SAP desde "
+     "uno de ellos es una recepción y hacia uno de ellos es una salida; de esas se avisa a Distribución.", "PROPUESTO",
+     f"{V86}: «alerta de traslados: solicitud de transferencia de externos, recepción y salida»"),
+    ("solicitudes_traslado_dias", 60, "int", "Distribución",
+     "Días hacia atrás que se leen de SAP las solicitudes de traslado y sus transferencias.", "PROPUESTO", V86),
+]
+ALERT_TYPES += [
+    ("SOLICITUD_TRASLADO_SAP", "Solicitud de traslado de SAP con almacén externo", "Distribución", "Traslados", "MEDIA",
+     ["ASIST_DISTRIBUCION", "COORD_DISTRIBUCION"], "DEFINIDO", f"{V86}: «a veces hay tantas y ya es donde me pierdo»",
+     "SAP tiene una solicitud de traslado nueva, abierta, desde o hacia un almacén externo.", False),
+]

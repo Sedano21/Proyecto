@@ -309,6 +309,11 @@ def sunat_guides():
                                                    "ya estaba descontado (no se cambió el stock)."), back)
         if acc == "editar":  # V46: corregir lo leído de la guía y dejar una observación
             return act(lambda: gs.editar(g.user, gd, f), "Guía actualizada (queda en su historial).", back)
+        if acc == "anular":  # V86: se subió por error o cambió la cantidad (se anula y se carga de nuevo)
+            from ..services import guias_v86
+            return act(lambda: guias_v86.anular(g.user, gd, f.get("motivo", "")),
+                       lambda x: "Guía anulada." + (" Su stock volvió a los lotes." if (x.inventario or {}).get("devuelto_al_anular") else "")
+                       + (" Anule también la entrega en SAP." if (x.sap or {}).get("anular_en_sap") else ""), back)
         if acc == "corregir_inventario":
             return act(lambda: gs.corregir_inventario(g.user, gd, f.get("motivo", "")),
                        lambda x: "Decisión de inventario anulada (lo descontado volvió al lote). Decida de nuevo.", back)
@@ -332,6 +337,54 @@ def sunat_guides():
     guias = list(db().execute(select(SunatGuide).order_by(SunatGuide.id.desc()).limit(200)).scalars())
     return render_template("guias_sunat.html", guias=paginate(guias, 25), campos_transporte=gs.CAMPOS_TRANSPORTE, cand={x.id: gs.candidatas(x) for x in guias
                                                                        if (x.sap or {}).get("estado") != "OK"})
+
+
+@bp.route("/guias/detalle")
+@perm_required("guias.sunat_cargar", "guias.regularizar_inventario", "distribucion.ver")
+def guides_detail():
+    """V86: todas las guías (SUNAT regularizadas y pre-guías de las OV) con su detalle por producto y lote."""
+    from ..services import guias_v86
+    hoy = date.today()
+    desde, hasta = f_date("desde") or hoy.replace(day=1), f_date("hasta") or hoy
+    filas = guias_v86.detalle(desde, hasta, request.args.get("q", ""), request.args.get("estado", ""))
+    if request.args.get("salida") == "xlsx":
+        return Response(guias_v86.detalle_excel(filas), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=guias_detalle_{desde:%Y%m%d}_{hasta:%Y%m%d}.xlsx"})
+    estados = sorted({x["estado"] for x in guias_v86.detalle(desde, hasta)})
+    return render_template("v86_guias_detalle.html", filas=paginate(filas, 50), total=len(filas), desde=desde, hasta=hasta,
+                           q=request.args.get("q", ""), estado=request.args.get("estado", ""), estados=estados,
+                           kg=sum(x["cantidad"] for x in filas), guias=len({(x["origen"], x["guia"]) for x in filas}))
+
+
+@bp.route("/solicitudes-traslado", methods=["GET", "POST"])
+@perm_required("distribucion.ver", "distribucion.programar", "guias.sunat_cargar")
+def transfer_requests():
+    """V86: solicitudes de traslado de SAP abiertas (por atender) y cerradas (con su transferencia y su guía)."""
+    from ..models import SapTransferRequest
+    from ..services import solicitudes_traslado as st
+    estado = request.args.get("estado", "ABIERTA")
+    back = url_for("v22.transfer_requests", estado=estado)
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "leer":
+            from flask import flash
+            try:
+                r = st.sync(g.user)
+                db().commit()
+                flash(f"Leído de SAP: {r['nuevas']} solicitud(es) nueva(s), {r['cerradas']} cerrada(s).", "ok")
+            except BusinessError as e:
+                db().rollback()
+                flash(f"No se pudo leer de SAP: {e}", "error")
+            return redirect(back)
+        x = db().get(SapTransferRequest, int(f.get("id") or 0)) or abort(404)
+        if f.get("accion") == "nota":
+            return act(lambda: st.anotar(g.user, x, f.get("nota", "")), "Nota guardada.", back)
+        abort(400)
+    filas = st.listar(estado if estado in ("ABIERTA", "CERRADA") else "", request.args.get("tipo", ""),
+                      request.args.get("q", ""), f_date("desde"), f_date("hasta"))
+    return render_template("v86_solicitudes_traslado.html", filas=paginate(filas, 30), estado=estado, tipos=st.TIPOS,
+                           tipo=request.args.get("tipo", ""), q=request.args.get("q", ""), res=st.resumen(),
+                           externos=", ".join(st._externos()))
 
 
 @bp.route("/ingresos-mercaderia", methods=["GET", "POST"])
