@@ -19,6 +19,7 @@ def sync(user, sl=None, desde=None):
     hay = db().execute(select(SapBilling.id).limit(1)).first() is not None
     # V70: si las facturas leídas antes aún no traen de qué guía y OV salen, se relee todo el historial una vez
     sin_origen = hay and any(not (x.origenes or {}).get("leido") or (x.tipo == "NOTA_CREDITO" and "facturas" not in (x.origenes or {}))
+                             or "lineas" not in (x.origenes or {})  # V86: detalle por producto para el reporte con costo
                              for x in db().execute(select(SapBilling).order_by(SapBilling.id.desc()).limit(50)).scalars())
     if sin_origen and desde is None:
         from .sap_v31 import historial_desde as _hd
@@ -100,7 +101,13 @@ def origenes(d, ovs=None):
         if not servicio and ln.get("WithoutInventoryMovement") not in ("tYES", "Y") and float(ln.get("Quantity") or 0) > 0:
             mueve = True
             cant_dev += float(ln.get("Quantity") or 0)
-    out = {"guias": guias, "ovs": nums, "leido": True, "facturas": facts,
+    # V86: detalle por producto (para el reporte de ventas con costo): código, cantidad, total de la línea sin IGV y si
+    # la línea mueve stock (en las NC por precio no se restan kilos)
+    lineas = [{"codigo": ln.get("ItemCode") or "", "cantidad": float(ln.get("Quantity") or 0),
+               "total": float(ln.get("LineTotal") or 0),
+               "mueve": not servicio and ln.get("WithoutInventoryMovement") not in ("tYES", "Y")}
+              for ln in d.get("DocumentLines") or [] if ln.get("ItemCode")]
+    out = {"guias": guias, "ovs": nums, "leido": True, "facturas": facts, "lineas": lineas,
            "comentario": " · ".join(str(d.get(k)) for k in ["Comments"] + list(param("sap_campos_comentario", []) or [])
                                     if d.get(k))[:500]}
     if facts or d.get("DocType") is not None:

@@ -186,10 +186,14 @@ def rows_ordenes_fabricacion(sl, desde=None):
     desde = desde or (date.today() - timedelta(days=int(param("sap_liquidacion_dias", 30) or 30)))
     est = {"boposPlanned": "PLANIFICADA", "boposReleased": "LIBERADA", "boposClosed": "CERRADA"}
     out = []
+    # V86: también el almacén de ingreso, el comentario y los campos de usuario del sustento (parámetro
+    # «sap_campos_comentario»), para las alertas de Costos (almacén de producción, OF para cambiar el lote, reprocesos)
+    udf = [c for c in (param("sap_campos_comentario", []) or []) if c]
     for po in sl.get_all("ProductionOrders", {
             "$filter": f"PostingDate ge '{desde.isoformat()}' and ProductionOrderStatus ne 'boposCancelled'",
             "$select": "AbsoluteEntry,DocumentNumber,ItemNo,ProductDescription,PlannedQuantity,CompletedQuantity,"
-                       "RejectedQuantity,ProductionOrderStatus,PostingDate,ProductionOrderLines"}):
+                       "RejectedQuantity,ProductionOrderStatus,PostingDate,Warehouse,Remarks,ProductionOrderLines"
+                       + "".join("," + c for c in udf)}):
         comps = []
         for ln in po.get("ProductionOrderLines") or []:
             if ln.get("ItemType") not in (None, "pit_Item"):
@@ -201,5 +205,7 @@ def rows_ordenes_fabricacion(sl, desde=None):
                                                                                        po.get("ProductionOrderStatus") or ""),
                     "fecha": str(po.get("PostingDate") or "")[:10], "planificado": float(po.get("PlannedQuantity") or 0),
                     "completado": float(po.get("CompletedQuantity") or 0), "rechazado": float(po.get("RejectedQuantity") or 0),
+                    "almacen": po.get("Warehouse") or "",
+                    "comentario": " · ".join(str(po.get(k)) for k in ["Remarks"] + udf if po.get(k))[:500],
                     "componentes": comps})
     return out

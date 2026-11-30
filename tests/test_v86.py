@@ -605,3 +605,69 @@ def test_mi_ruta_muestra_la_guia_y_no_la_ov(app, s, U):
     c = _cliente(app, "conductor1")
     html = c.get("/distribucion/mi-ruta/practica").get_data(as_text=True)
     assert "Guía T999-0001" in html and "OV PRACTICA-01" not in html
+
+
+# ------------------------------------------------------------------ 7. costos y presupuestos
+def test_ventas_con_costo_nc_por_precio_no_resta_kilos(app, s, U):
+    from app.models import ProductCost, SapBilling
+    from app.services import costos_v86 as cv
+    from app.services import facturacion_sap as fs
+    hoy = date.today()
+    s.add(ProductCost(product_code="PT-901", unidad="KG", costo=2.0, vigente=True))
+    fact = {"DocumentLines": [{"ItemCode": "PT-901", "Quantity": 1000, "LineTotal": 3000, "BaseType": 15, "BaseEntry": 1}]}
+    nc_p = {"DocType": "dDocument_Items", "DocumentLines": [{"ItemCode": "PT-901", "Quantity": 1000, "LineTotal": 200,
+                                                             "BaseType": 13, "BaseEntry": 9101, "WithoutInventoryMovement": "tYES"}]}
+    nc_d = {"DocType": "dDocument_Items", "DocumentLines": [{"ItemCode": "PT-901", "Quantity": 100, "LineTotal": 300,
+                                                             "BaseType": 13, "BaseEntry": 9101, "WithoutInventoryMovement": "tNO"}]}
+    s.add(SapBilling(clave="FACTURA:9101", tipo="FACTURA", numero="F1", fecha=hoy, cliente="CLIENTE DEMO", total=3540, igv=540,
+                     origenes=fs.origenes(fact)))
+    s.add(SapBilling(clave="NOTA_CREDITO:9201", tipo="NOTA_CREDITO", numero="NC1", fecha=hoy, cliente="CLIENTE DEMO", total=236,
+                     igv=36, origenes=fs.origenes(nc_p)))
+    s.add(SapBilling(clave="NOTA_CREDITO:9202", tipo="NOTA_CREDITO", numero="NC2", fecha=hoy, cliente="CLIENTE DEMO", total=354,
+                     igv=54, origenes=fs.origenes(nc_d)))
+    s.commit()
+    v = cv.ventas_con_costo(hoy.replace(day=1), hoy)
+    f = [x for x in v["filas"] if x["codigo"] == "PT-901"][0]
+    from app.models import Product
+    p = s.get(Product, "PT-901")
+    kg = (lambda q: q if (p.um or "").upper().startswith("K") else q * (p.peso_kg or 0))
+    assert f["nc_precio_soles"] == 200 and f["nc_dev_kg"] == round(kg(100), 2)
+    assert f["neto_kg"] == round(kg(1000) - kg(100), 2) and f["neto_soles"] == 2500
+    c = _cliente(app, "costos.presupuestos")
+    assert "Ventas con costo" in c.get("/gestion/costos/analisis-v86").get_data(as_text=True)
+    assert c.get("/gestion/costos/analisis-v86?salida=xlsx").data[:2] == b"PK"
+    for tab in ("precios", "muestras", "of", "auditoria"):
+        assert c.get(f"/gestion/costos/analisis-v86?tab={tab}").status_code == 200
+    html = c.get("/gestion/costos/analisis-v86?tab=auditoria&sku=PT-901").get_data(as_text=True)
+    assert "Stock en el módulo" in html
+
+
+def test_costo_empresa_y_precio_minimo_por_canal(s, U):
+    from app.models import Product, ProductCost
+    from app.services import costos_v86 as cv
+    from app.services.core import set_param
+    s.add(ProductCost(product_code="PT-901", unidad="KG", costo=2.0, vigente=True))
+    s.commit()
+    set_param("costo_empresa_gasto_administrativo_pct", 10)
+    set_param("costo_empresa_gasto_venta_pct", 5)
+    set_param("margen_minimo_por_canal", {"MAYORISTA": 10})
+    costo, emp = cv.costo_empresa_kg(s.get(Product, "PT-901"))
+    assert costo == 2.0 and emp == 2.3
+    fila = [x for x in cv.precios_minimos("PT-901") if x["producto"].code == "PT-901"][0]
+    assert fila["canales"]["MAYORISTA"]["minimo_kg"] == 2.53
+
+
+def test_of_observadas_almacen_cambio_de_lote_y_reproceso(s, U):
+    from app.services import costos_v86 as cv
+    from app.services.core import set_param
+    set_param("of_almacen_produccion", "ALM-003")
+    ordenes = [{"orden": "501", "producto": "PT-901", "almacen": "ALM-001", "comentario": "",
+                "componentes": [{"producto": "GR-001"}]},
+               {"orden": "502", "producto": "PT-901", "almacen": "ALM-003", "comentario": "cambio de lote",
+                "componentes": [{"producto": "PT-901"}]},
+               {"orden": "503", "producto": "PT-902", "almacen": "ALM-003", "comentario": "Reproceso por humedad",
+                "componentes": [{"producto": "GR-001"}]}]
+    r = cv.revisar_of(U("costos.presupuestos"), ordenes)
+    s.commit()
+    assert (r["fuera_almacen"], r["cambio_lote"], r["reprocesos"]) == (1, 1, 1)
+    assert alerts_of(s, "OF_OBSERVADA", "501") and alerts_of(s, "OF_OBSERVADA", "502")

@@ -161,6 +161,35 @@ def imports():
                                                                        or "importaciones.seguimiento" in g.perms)))
 
 
+# ------------------------------------------------------------------ V86: capacitación de Costos y Presupuestos
+@bp.route("/costos/analisis-v86")
+@perm_required("costos.gestionar", "costos.analisis")
+def costs_v86():
+    from flask import Response
+    from ..services import costos_v86 as cv
+    from ..services.core import param
+    hoy = date.today()
+    desde, hasta = f_date("desde") or hoy.replace(day=1), f_date("hasta") or hoy
+    tab = request.args.get("tab", "ventas")
+    if request.args.get("salida") == "xlsx":
+        return Response(cv.excel(desde, hasta), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=ventas_con_costo_{desde:%Y%m%d}_{hasta:%Y%m%d}.xlsx"})
+    ctx = {"tab": tab, "desde": desde, "hasta": hasta, "pcts": cv.pcts(), "q": request.args.get("q", "")}
+    if tab == "precios":
+        ctx["precios"] = cv.precios_minimos(request.args.get("q", ""), request.args.get("tipo", ""))
+    elif tab == "muestras":
+        ctx["muestras"] = cv.muestras(desde, hasta)
+    elif tab == "auditoria":
+        ctx["aud"] = cv.auditoria_stock(request.args.get("sku", ""), f_date("desde"), f_date("hasta")) if request.args.get("sku") else None
+        ctx["sku"] = request.args.get("sku", "")
+    elif tab == "of":
+        ctx["of"] = param("costos_of_ultimo", {}) or {}
+        ctx["alm"] = param("of_almacen_produccion", "")
+    else:
+        ctx["ventas"] = cv.ventas_con_costo(desde, hasta)
+    return render_template("v86_costos.html", **ctx)
+
+
 # ------------------------------------------------------------------ costos y presupuestos
 @bp.route("/costos", methods=["GET", "POST"])
 @perm_required("costos.gestionar", "costos.analisis")

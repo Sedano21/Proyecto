@@ -142,6 +142,8 @@ def sync(user, sl=None):
     finally:
         if propio:
             sl.logout()
+    from .costos_v86 import revisar_of
+    revisar_of(user, ordenes)  # V86: almacén de producción, OF para cambiar el lote y reprocesos
     return revisar(user, ordenes)
 
 

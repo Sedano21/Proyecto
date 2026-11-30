@@ -4037,3 +4037,32 @@ PARAMS += [
 # 9. Distribución (capacitación del Coordinador): compensación de horas como tipo de ausencia
 AUSENCIA_TIPOS["COMPENSACION_HORAS"] = "Compensación de horas"
 AUSENCIA_A_ASISTENCIA["COMPENSACION_HORAS"] = "FALTA JUSTIFICADA"  # en la asistencia cuenta como ausencia justificada
+
+# 10. Costos y Presupuestos (capacitación): costo empresa, precios mínimos por canal, OF
+PARAMS += [
+    ("costo_empresa_gasto_administrativo_pct", 0, "float", "Costos",
+     "Gasto administrativo (% sobre el costo de producción) que se carga para obtener el costo empresa. Lo define "
+     "Costos y Presupuestos; en 0 el costo empresa es igual al costo de producción.", "PROPUESTO",
+     f"{V86}: «el costo empresa carga gasto administrativo»"),
+    ("costo_empresa_gasto_venta_pct", 0, "float", "Costos",
+     "Gasto de venta (% sobre el costo de producción) que se carga para obtener el costo empresa.", "PROPUESTO", V86),
+    ("margen_minimo_por_canal", {}, "json", "Costos",
+     "Margen mínimo (%) sobre el costo empresa por canal de venta, para levantar la lista de precios mínimos por canal "
+     "(p. ej. {\"MAYORISTA\": 8, \"MODERNO\": 15}). Vacío: solo se compara la lista con el costo empresa.", "PROPUESTO",
+     f"{V86}: «levantar una lista de precios mínimos a los que Comercial quiere vender por canal»"),
+    ("of_almacen_produccion", "", "str", "Producción",
+     "Almacén de SAP al que debe ingresar la producción (p. ej. el almacén 3). Si una orden de fabricación ingresa a "
+     "otro, se avisa a Costos y Producción. Vacío: no se revisa.", "PROPUESTO",
+     f"{V86}: «la producción debe ir al almacén 3»"),
+    ("of_palabras_reproceso", ["reproceso"], "list", "Producción",
+     "Palabras que, en el comentario o sustento de la orden de fabricación, la identifican como reproceso.", "PROPUESTO", V86),
+]
+ALERT_TYPES += [
+    ("OF_OBSERVADA", "Orden de fabricación observada (almacén o cambio de lote)", "Costos", "Producción", "MEDIA",
+     [CYP, "JEFE_PRODUCCION"], "DEFINIDO", f"{V86}: «una OF para cambiar el lote está mal: debería ser salida + entrada»",
+     "Una OF de SAP ingresa a un almacén distinto al de producción o tiene el mismo artículo como producto y componente.",
+     False),
+]
+PARAMS += [
+    ("costos_of_ultimo", {}, "json", "Costos", "Última revisión de las órdenes de fabricación de SAP (interno).", "DEFINIDO", V86),
+]
