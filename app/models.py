@@ -2586,6 +2586,9 @@ class ImportFollowup(Base):
     historial_status: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{campo, de, a, ts, user}]
     retrasos: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{campo, motivo, fecha_antes, fecha_nueva, ts, user}]
     estado: Mapped[str] = mapped_column(String(15), default="EN_TRANSITO")  # EN_TRANSITO / EN_PUERTO / RETIRADO / CERRADO
+    # V87: todas las columnas del reporte RE001 «BD-IMPO» (agentes, aduana, PFI, embarque, nave, BL, costos y pagos)
+    bd: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    clave_bd: Mapped[str] = mapped_column(String(250), default="", server_default="", index=True)  # contrato|ítem|BL
     shipment_id: Mapped[int | None] = mapped_column(ForeignKey("import_shipments.id"), nullable=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)

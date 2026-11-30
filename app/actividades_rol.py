@@ -118,6 +118,7 @@ _COMPRAS = [
     ("Analizar la reposición", "buy.replenishment"),
 ]
 _IMPORT = [
+    ("Base de importaciones (reporte RE001): llegadas, pagos, PFI y retiros", "v24.imports_base"),
     ("Registrar y seguir importaciones", "buy.imports"),
     ("Registrar el control de costos (toneladas o kilos)", "buy.import_costs"),
     ("Revisar abastecimiento (quiebre y por ingresar)", "v24.abastecimiento"),
@@ -161,7 +162,7 @@ ACTIVIDADES = {
     "SEGURIDAD": _SEG,
     "JEFE_PRODUCCION": _PROD_JEFE, "ASIST_PRODUCCION": _PROD_ASIS,
     "JEFE_CALIDAD": _CAL_JEFE, "SUPERV_CALIDAD": _CAL_JEFE, "ASIST_CALIDAD": _CAL_ASIS,
-    "COMPRAS": _COMPRAS, "IMPORTACIONES": _IMPORT, "ASIST_IMPORTACIONES": _IMPORT[:2],
+    "COMPRAS": _COMPRAS, "IMPORTACIONES": _IMPORT, "ASIST_IMPORTACIONES": _IMPORT[:3],
     "JEFE_MANTENIMIENTO": _MANT, "TECNICO_MANTENIMIENTO": _MANT[:2],
     "PERSONAL_LIMPIEZA": [("Registrar la limpieza", "mant2.cleaning")],
     "GESTION_HUMANA": [("Desempeño por persona", "seg.people_performance"), ("Disponibilidad del personal", "v22.absences"),

@@ -4066,3 +4066,20 @@ ALERT_TYPES += [
 PARAMS += [
     ("costos_of_ultimo", {}, "json", "Costos", "Última revisión de las órdenes de fabricación de SAP (interno).", "DEFINIDO", V86),
 ]
+
+# ----------------------------------------------------------------------------------------------------------------------
+# V87 (01-dic-2026): preprogramaciones en preparación y picking; base de importaciones del reporte RE001 (BD-IMPO)
+V87 = "Observaciones del usuario del 01-dic-2026 (V87)"
+PARAMS += [
+    ("importaciones_costo_cp_adicional", 0.06, "float", "Importaciones",
+     "US$ por kg que se suman al costo invoice para el «costo aproximado en CP» (fórmula del reporte RE001: costo "
+     "invoice + 0,06).", "DEFINIDO", f"{V87}: fórmula de la hoja BD-IMPO del reporte de importación"),
+    ("importaciones_pfi_aviso_dias", 30, "int", "Importaciones",
+     "Días antes del vencimiento del PFI en que se avisa a Importaciones (si la importación aún no se retira).",
+     "PROPUESTO", V87),
+]
+ALERT_TYPES += [
+    ("IMPORTACION_PFI_POR_VENCER", "PFI de importación por vencer", "Importaciones", "Importaciones", "MEDIA",
+     ["IMPORTACIONES", AIM], "DEFINIDO", f"{V87}: columnas «EMISIÓN / VENCIMIENTO DE PFI» y «SOLICITUD DE EXTENSIÓN» del RE001",
+     "El PFI de una importación que aún no se retira vence dentro de «importaciones_pfi_aviso_dias».", False),
+]

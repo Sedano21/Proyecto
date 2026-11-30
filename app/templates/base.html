@@ -38,6 +38,7 @@
       {% if ve('compras.ver') or ve('importaciones.ver') or ve('compras.consolidado') %}{{ nl(url_for('v24.abastecimiento'), 'trend', 'Abastecimiento (quiebre y por ingresar)') }}{% endif %}
       {% if ve('compras.rendiciones') or ve('centros_costo.cargar') %}{{ nl(url_for('v24.expenses'), 'file', 'Rendiciones, movilidad y centros de costo') }}{% endif %}
       {% if ve('importaciones.ver') or ve('importaciones.seguimiento') or ve('importaciones.calidad') %}{{ nl(url_for('v24.imports'), 'ship', 'Seguimiento de importaciones') }}{% endif %}
+      {% if ve('importaciones.ver') or ve('importaciones.seguimiento') or ve('importaciones.calidad') %}{{ nl(url_for('v24.imports_base'), 'database', 'Base de importaciones (RE001)') }}{% endif %}
       {% if ve('costos.gestionar') or ve('costos.analisis') %}{{ nl(url_for('v24.costs'), 'scale', 'Costos y reposición') }}{% endif %}
       {% if ve('costos.gestionar') or ve('costos.analisis') %}{{ nl(url_for('v24.costs_v86'), 'chart', 'Ventas con costo y auditoría') }}{% endif %}
       {% if ve('costos.analisis') or ve('costos.gestionar') or ve('costos.ver') %}{{ nl(url_for('v24.gross_margin'), 'trend', 'Margen bruto') }}{% endif %}

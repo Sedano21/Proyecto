@@ -161,6 +161,54 @@ def imports():
                                                                        or "importaciones.seguimiento" in g.perms)))
 
 
+# ------------------------------------------------------------------ V87: base de importaciones (reporte RE001)
+@bp.route("/importaciones/base", methods=["GET", "POST"])
+@perm_required("importaciones.ver", "importaciones.seguimiento", "importaciones.calidad")
+def imports_base():
+    """Base de importaciones con todas las columnas del Excel RE001 (BD-IMPO) y sus reportes: llegadas, prioridades de
+    pago, PFI por vencer, retiros, contabilidad y por proveedor o ítem."""
+    from ..services import importaciones_bd as ib
+    tab = request.args.get("tab", "resumen")
+    if request.method == "POST":
+        def _cargar():
+            ruta = _archivo("archivo", "reporte_importacion")
+            if not ruta:
+                raise BusinessError("Adjunte el Excel del reporte de importación (hoja BD-IMPO).")
+            return ib.importar(g.user, os.path.join(_up(), ruta), request.files.get("archivo").filename)
+        return act(_cargar, lambda r: f"Reporte cargado: {r['filas']} fila(s) de BD-IMPO ({r['nuevos']} nuevas, "
+                   f"{r['actualizados']} actualizadas), {r['retiros']} retiro(s) y {r['multas']} multa(s) SENASA"
+                   + (f" ({r['multas_sin_contrato']} sin contrato en la base)" if r["multas_sin_contrato"] else "") + ".",
+                   url_for("v24.imports_base"))
+    rows = ib.filas(request.args.get("estado", ""), request.args.get("q", ""), request.args.get("proveedor", ""),
+                    request.args.get("item", ""))
+    if request.args.get("salida") == "xlsx":
+        return Response(ib.excel(rows), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=BD-IMPO_{date.today():%Y%m%d}.xlsx"})
+    todas = ib.filas()
+    ctx = {"tab": tab, "res": ib.resumen(rows), "q": request.args.get("q", ""), "estado": request.args.get("estado", ""),
+           "proveedor": request.args.get("proveedor", ""), "item": request.args.get("item", ""),
+           "proveedores": sorted({f.proveedor for f in todas if f.proveedor}), "items": sorted({f.item for f in todas if f.item}),
+           "puede": "importaciones.seguimiento" in g.perms, "etiqueta": ib.ETIQUETA, "columnas": ib.COLUMNAS,
+           "estados": imp.ESTADOS, "hoy": date.today()}
+    if tab == "base":
+        ctx["rows"] = rows
+    elif tab == "llegadas":
+        ctx["llegadas"] = ib.llegadas(rows)
+    elif tab == "pagos":
+        ctx["pagos"] = ib.prioridades_pago(rows)
+    elif tab == "pfi":
+        ctx["pfi"] = ib.pfi_por_vencer(rows, dias=int(request.args.get("dias") or 60))
+    elif tab == "retiros":
+        ctx["ret"] = ib.retiros(rows)
+    elif tab == "contabilidad":
+        ctx["cont"] = ib.contabilidad(rows)
+    else:
+        ctx["por_proveedor"] = ib.agrupar(rows, "proveedor")[:15]
+        ctx["por_item"] = ib.agrupar(rows, "item")[:15]
+        ctx["por_mes"] = ib.agrupar(rows, "mes_llegada")
+    return render_template("v87_importaciones_base.html", **ctx)
+
+
 # ------------------------------------------------------------------ V86: capacitación de Costos y Presupuestos
 @bp.route("/costos/analisis-v86")
 @perm_required("costos.gestionar", "costos.analisis")

@@ -92,6 +92,7 @@ def _pasos(user, today):
         ("rutas_trafico", lambda: maps.check_active_routes(today)),
         ("avisos_fumigacion", lambda: quality.fumigation_alerts(today)),
         ("traslados_llegan_hoy", lambda: transfers.remind_arrivals(today)),
+        ("importaciones_pfi", lambda: __import__("app.services.importaciones_bd", fromlist=["x"]).check_alerts(today)),
         ("respaldo_mensual", lambda: __import__("app.services.respaldo", fromlist=["x"]).mensual(today)),
         ("reporte_mantenimiento_diario", lambda: __import__("app.services.mant_v86", fromlist=["x"]).cierre_diario(today)),
         ("entregas_produccion_hoy", lambda: __import__("app.services.entregas_produccion", fromlist=["x"]).recordar_hoy(today)),
