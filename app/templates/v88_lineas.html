@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Líneas de producción{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Líneas de producción</h1><p class="sub">Las líneas que aparecen en el planeamiento, los partes y la capacidad. El Jefe de Producción agrega líneas nuevas y define qué tipos de producto puede generar cada una (R1, R2, R3 y envasado manual: solo PT y MQ).</p></div>
+<div class="acciones noprint"><a class="btn sec btn-volver" href="{{ url_for('prod.plan') }}"><span aria-hidden="true">‹</span> Planeamiento</a>{% if puede %}<button class="btn" data-open="dlg-linea" data-set-accion="nueva" data-set-code="" data-set-nombre="" data-set-capacidad="" data-set-tipo="" data-set-nombres-excel="" data-set-activa="1">{{ ic('plus') }} Nueva línea</button>{% endif %}</div></div>
+<div class="tw"><table class="small apilable"><thead><tr><th>Código</th><th>Nombre</th><th>Proceso</th><th>Genera</th><th class="r">Capacidad kg/día</th><th>Cómo se escribe en el Excel</th><th>Estado</th>{% if puede %}<th class="noprint"></th>{% endif %}</tr></thead><tbody>
+{% for l in rows %}<tr><td data-label="Código"><b>{{ l.code }}</b></td><td data-label="Nombre">{{ l.nombre }}<div class="small muted">{{ l.fuente }}</div></td><td data-label="Proceso">{{ l.tipo or '—' }}</td>
+<td data-label="Genera">{% if l.tipos_producto %}{% for t in l.tipos_producto %}<span class="chip">{{ t }}</span> {% endfor %}{% else %}<span class="muted">cualquier tipo</span>{% endif %}</td>
+<td class="r" data-label="Capacidad">{{ l.capacidad_kg_dia|n if l.capacidad_kg_dia else '—' }}</td><td data-label="Excel">{{ (l.nombres_excel or [])|join('; ') or '—' }}</td><td data-label="Estado">{{ b('ACTIVA' if l.activa else 'INACTIVA') }}</td>
+{% if puede %}<td class="noprint"><button class="ibtn" data-open="dlg-linea" data-set-accion="editar" data-set-code="{{ l.code }}" data-set-nombre="{{ l.nombre }}" data-set-capacidad="{{ '%g'|format(l.capacidad_kg_dia) if l.capacidad_kg_dia else '' }}" data-set-tipo="{{ l.tipo }}" data-set-nombres-excel="{{ (l.nombres_excel or [])|join('; ') }}" data-set-activa="{{ '1' if l.activa else '0' }}" data-tipos="{{ (l.tipos_producto or [])|join(',') }}" aria-label="Editar {{ l.code }}">{{ ic('edit') }}</button></td>{% endif %}</tr>
+{% else %}<tr><td colspan="8">{{ empty('Sin líneas registradas.') }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">La capacidad compartida (p. ej. RAUMAK 1 y 2) se configura en el parámetro «capacidad_lineas». Una línea no se borra: se desactiva y queda en el historial de planes y partes.</p>
+{% if puede %}<dialog class="modal" id="dlg-linea" aria-labelledby="dlg-linea-t"><form method="post">{{ csrf() }}<input type="hidden" name="accion">
+<div class="dlg-head"><h3 id="dlg-linea-t">Línea de producción</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><div class="row"><div><label class="req" for="ln-c">Código</label><input id="ln-c" name="code" required maxlength="20" placeholder="p. ej. R4" style="text-transform:uppercase"></div>
+<div class="grow"><label class="req" for="ln-n">Nombre</label><input id="ln-n" name="nombre" required maxlength="80"></div></div>
+<div class="row"><div><label for="ln-cap">Capacidad kg/día</label><input id="ln-cap" name="capacidad" type="number" step="any" min="0" inputmode="decimal"></div>
+<div><label for="ln-t">Proceso</label><select id="ln-t" name="tipo"><option value="">(—)</option>{% for t in tipos_proceso %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></div>
+<div><label for="ln-a">Estado</label><select id="ln-a" name="activa"><option value="1">Activa</option><option value="0">Inactiva</option></select></div></div>
+<fieldset><legend class="small">Tipos de producto que genera (ninguno marcado = cualquiera)</legend>{% for t in tipos_producto %}<label class="check"><input type="checkbox" name="tipos_producto" value="{{ t }}"> {{ t }}</label> {% endfor %}</fieldset>
+<label for="ln-x">Cómo se escribe en el Excel de programación (separe con «;»)</label><input id="ln-x" name="nombres_excel" placeholder="p. ej. RAUMAK 4; R4" style="width:100%"></div>
+<div class="dlg-foot"><button class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div></form></dialog>
+<script>
+document.addEventListener('click', function(e){ var b = e.target.closest('[data-open="dlg-linea"]'); if (!b) return;
+  var t = (b.getAttribute('data-tipos') || '').split(','); var d = document.getElementById('dlg-linea');
+  d.querySelectorAll('input[name=tipos_producto]').forEach(function(c){ c.checked = t.indexOf(c.value) >= 0; });
+  d.querySelector('input[name=code]').readOnly = b.getAttribute('data-set-accion') === 'editar'; }, true);
+</script>{% endif %}
+{% endblock %}

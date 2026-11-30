@@ -47,6 +47,7 @@ _ALM_SUP = [
 ]
 _ALM_AUX = [
     ("Preparar el picking", "com.preparation"),
+    ("Probar el escaneo con el celular o la pistola RF", "alm.scan_practice"),
     ("Registrar lo contado en los conteos abiertos", "alm.counts"),
     ("Recibir devoluciones", "v22.returns"),
     ("Cargar las unidades (checklist de carga por guía)", "alm.loading"),
@@ -88,6 +89,8 @@ _SEG = [
 ]
 _PROD_JEFE = [
     ("Planear la producción", "prod.plan"),
+    ("Plan semanal con el formato de Producción (subir el Excel o registrar)", "prod.plan_week"),
+    ("Agregar o editar líneas de producción", "prod.lines_admin"),
     ("Revisar el plan y los materiales (y lo entregado por Almacén)", "prod.plan_materials"),
     ("Atender solicitudes de Almacén y Comercial", "prod.requests"),
     ("Confirmar liquidaciones", "prod.liquidations"),
@@ -95,6 +98,7 @@ _PROD_JEFE = [
 ]
 _PROD_ASIS = [
     ("Registrar los partes de producción", "prod.reports"),
+    ("Plan semanal con el formato de Producción", "prod.plan_week"),
     ("Registrar la asistencia", "prod.attendance"),
     ("Seguir la línea en tiempo real", "prod.monitor"),
 ]

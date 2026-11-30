@@ -224,6 +224,16 @@ def sync_historial(user, sl=None, completo=False):
             prod_err = ""
         except Exception as e:  # noqa: BLE001  (sin lectura de entradas: lo demás se guarda igual)
             prod_err = str(e)[:200]
+        extras_err = ""
+        try:  # V88: comentarios y campos internos de las guías (panel «Guía de remisión» de SAP)
+            from .sap_doc_extras import sync as _sync_extras
+            if param("sap_leer_datos_internos", True):
+                filtro_g = f"DocDate ge '{desde.isoformat()}' and Cancelled eq 'tNO'"
+                if cambios:
+                    filtro_g += f" and UpdateDate ge '{cambios.isoformat()}'"
+                _sync_extras(sl, "GUIA", filtro_g)
+        except Exception as e:  # noqa: BLE001  (lo demás se guarda igual)
+            extras_err = str(e)[:200]
     finally:
         if propio:
             sl.logout()
@@ -241,6 +251,8 @@ def sync_historial(user, sl=None, completo=False):
         res["consumos_error"] = consumo_err
     if prod_err:
         res["producciones_error"] = prod_err
+    if extras_err:
+        res["datos_internos_error"] = extras_err
     from .guias_sunat import conciliar_con_sap  # V35: guías SUNAT del módulo que ya están en SAP
     res["guias_sunat_en_sap"] = conciliar_con_sap()
     # V54: la OV del módulo toma el estado de SAP (guías, cierre, anulación)

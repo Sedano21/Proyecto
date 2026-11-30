@@ -126,7 +126,8 @@ def to_work_order(user, t, fecha=None, worker_id=None):
         raise BusinessError("Solo el Jefe de Mantenimiento programa trabajos desde un ticket.")
     from ..models import SanitationZone
     zona = db().execute(select(SanitationZone).where(SanitationZone.nombre == (t.lugar or "").strip())).scalars().first()
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     maq = next((c for c, n, _ in PRODUCTION_LINES if c.upper() in (t.lugar or "").upper() or
                 (t.lugar or "").upper().endswith(c.upper())), "")
     wo = mant_trabajos.save(user, {"tipo": "CORRECTIVO", "titulo": f"Ticket #{t.id}: {t.categoria}",

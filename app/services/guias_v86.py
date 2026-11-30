@@ -87,6 +87,8 @@ def detalle(desde=None, hasta=None, q="", estado=""):
     """Una fila por producto y lote de cada guía: SUNAT regularizadas y pre-guías de las OV."""
     q = (q or "").strip().lower()
     filas = []
+    from ..models import SapMovement  # V88: guías que ya están en SAP (para ver sus datos internos)
+    docs_sap = set(db().execute(select(SapMovement.documento).where(SapMovement.tipo == "GUIA")).scalars())
     sq = select(SunatGuide).order_by(SunatGuide.id.desc())
     for g in db().execute(sq).scalars():
         f = g.fecha_traslado or g.fecha_emision or g.ts.date()
@@ -99,7 +101,8 @@ def detalle(desde=None, hasta=None, q="", estado=""):
                           "ov": g.sap_ov or (g.order.numero if g.order else ""), "codigo": x.get("codigo", ""),
                           "descripcion": x.get("descripcion", ""), "lote": x.get("lote", ""), "fv": x.get("fv", ""),
                           "cantidad": float(x.get("cantidad") or 0), "placa": g.placa, "estado": est,
-                          "url": ("v22.sunat_guides", {})})
+                          "url": ("v22.sunat_guides", {}),
+                          "sap_doc": f"{g.serie}-{g.numero}" if f"{g.serie}-{g.numero}" in docs_sap else ""})
     oq = select(SalesOrder).where(SalesOrder.preguia.isnot(None))
     for o in db().execute(oq).scalars():
         pg = o.preguia or {}

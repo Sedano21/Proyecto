@@ -943,6 +943,11 @@ PRODUCTION_LINES = [
     ("SEL_MANUAL", "SEL. MANUAL (selección manual)", "SEL-MANUAL.pdf; tabla de capacidades (15-oct-2026)"),
     ("ENV_MANUAL", "ENV. MANUAL (envasado manual)", "Tabla de capacidades (14 y 15-oct-2026)"),
 ]
+# V88 (01-dic-2026): tipo de proceso de cada línea y tipos de producto que genera ([] = sin restricción). Indicación de
+# Producción: «raumak 1 y 2; raumak 3 y env manual SOLO generan PT y MQ». Las líneas nuevas se agregan desde el módulo.
+LINEAS_TIPOS = {"R1": ("ENVASADO", ["PT", "MQ"]), "R2": ("ENVASADO", ["PT", "MQ"]), "R3": ("ENVASADO", ["PT", "MQ"]),
+                "TRUER": ("SELECCION", []), "CIMBRIA": ("SELECCION", []), "SEL_MANUAL": ("SELECCION", []),
+                "ENV_MANUAL": ("ENVASADO", ["PT", "MQ"])}
 
 # Límites críticos de humedad PCC1 (REG-HACCP-CAL-002)
 PCC1_HUMEDAD = [
@@ -4082,4 +4087,14 @@ ALERT_TYPES += [
     ("IMPORTACION_PFI_POR_VENCER", "PFI de importación por vencer", "Importaciones", "Importaciones", "MEDIA",
      ["IMPORTACIONES", AIM], "DEFINIDO", f"{V87}: columnas «EMISIÓN / VENCIMIENTO DE PFI» y «SOLICITUD DE EXTENSIÓN» del RE001",
      "El PFI de una importación que aún no se retira vence dentro de «importaciones_pfi_aviso_dias».", False),
+]
+
+# ---------------------------------------------------------------------------------------------------------------- V88
+V88 = "Observaciones del usuario del 01-dic-2026 (V88)"
+PARAMS += [
+    ("sap_leer_datos_internos", True, "bool", "SAP",
+     "Leer de SAP (solo lectura) los comentarios y los campos de usuario de las guías y facturas (panel «Guía de "
+     "remisión»: transportista, conductor, placa, motivo y modalidad de traslado, fechas, peso) para verlos en la guía, "
+     "la factura y la OV.", "DEFINIDO", f"{V88}: «las guías y facturas deberían tener los comentarios internos de la "
+                                        "persona que registra» (foto del panel Guía de remisión de SAP)"),
 ]

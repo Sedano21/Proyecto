@@ -206,7 +206,8 @@ def liquidations():
 @perm_required("produccion.ver")
 def plan():
     """Planeamiento diario, semanal y mensual de Producción vs liquidación (tasa de cumplimiento)."""
-    from ..catalogs import PRODUCTION_LINES
+    from ..services.lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     from ..models import ProductionPlan
     if request.method == "POST" and request.form.get("accion") == "excel":
         # V45: actualizar el planeamiento subiendo el Excel de Producción
@@ -224,6 +225,31 @@ def plan():
         os.makedirs(d, exist_ok=True)
         path = os.path.join(d, f"{datetime.now():%Y%m%d%H%M%S}_{secure_filename(fs.filename)}")
         fs.save(path)
+        # V88: el Excel CONTROL DE PRODUCCION (hoja PROGRAMACION) se guarda completo, con sus 16 columnas, como Producción
+        # lo registra; las filas reconocidas pasan al plan diario. Otros formatos siguen la carga anterior.
+        from ..services import plan_semanal
+        try:
+            plan_semanal.leer(path)
+            es_programacion = True
+        except BusinessError:
+            es_programacion = False
+        except Exception:  # noqa: BLE001 — archivo dañado: lo informa la carga
+            es_programacion = False
+        if es_programacion:
+            return act(lambda: plan_semanal.importar(g.user, path, fs.filename),
+                       lambda r: (f"Plan semanal cargado desde la hoja {r['hoja']}: {r['filas']} fila(s) guardada(s) tal como "
+                                  "están en el Excel" + (f" ({r['desde']:%d/%m/%Y} – {r['hasta']:%d/%m/%Y})" if r["desde"] else "")
+                                  + (f"; reemplazan {r['reemplazadas']} fila(s) cargadas antes en esas fechas" if r["reemplazadas"] else "")
+                                  + f". {r['en_plan']} entraron al plan diario ({r['plan_creadas']} nueva(s), "
+                                  f"{r['plan_actualizadas']} actualizada(s))."
+                                  + (f" {r['sin_producto']} fila(s) con producto que no coincide con el maestro y "
+                                     f"{r['linea_no_reconocida']} con línea no reconocida: se ven marcadas en el plan semanal."
+                                     if r["sin_producto"] or r["linea_no_reconocida"] else "")
+                                  + (f" {len(r['errores'])} no entraron al plan diario: " + "; ".join(r["errores"][:5]) + "."
+                                     if r["errores"] else "")),
+                       url_for("prod.plan_week"),
+                       redirect_fn=lambda r: url_for("prod.plan_week", desde=(r["desde"] or date.today()).isoformat(),
+                                                     hasta=(r["hasta"] or date.today()).isoformat()))
         # V48: el Excel trae fechas por día: se guarda como plan diario y se ve también en la semana y el mes
         return act(lambda: plan_excel.importar(g.user, "DIA", path, fs.filename),
                    lambda r: (f"Plan actualizado desde Excel: {r['creadas']} nueva(s), {r['actualizadas']} actualizada(s), "
@@ -355,7 +381,22 @@ def plan():
         rot_p, rot_g, rot_fuente, rot_ant = rotacion_plan({e.product_code for e in entradas}, _rd, _rh)
     except Exception:  # noqa: BLE001 — sin historial de ventas la columna queda vacía; el plan se muestra igual
         rot_p, rot_g, rot_fuente, rot_ant = {}, {}, "", (None, None)
-    return render_template("prod_plan.html", capa=capa, d=d, por_linea=plan_por_linea(entradas, capa_dia, dia_linea, r_desde, r_hasta), dia_linea=dia_linea,
+    # V88: el plan semanal con el formato de Producción (hoja PROGRAMACION) del día/rango mostrado
+    from ..services import plan_semanal as _ps
+    if d["periodo"] == "DIA":
+        _sd = dia_linea - _td(days=dia_linea.weekday())
+        _sh = _sd + _td(days=6)
+    else:
+        _sd, _sh = r_desde, r_hasta
+    _recetas = {}
+
+    def _receta(code, cant):
+        k = (code, round(cant or 0, 6))
+        if k not in _recetas:
+            _recetas[k] = _ps.receta(code, cant)
+        return _recetas[k]
+    return render_template("prod_plan.html", capa=capa, semana_filas=_ps.filas(_sd, _sh), semana_rango=(_sd, _sh),
+                           receta=_receta, cols_semana=_ps.COLUMNAS, d=d, por_linea=plan_por_linea(entradas, capa_dia, dia_linea, r_desde, r_hasta), dia_linea=dia_linea,
                            r_desde=r_desde, r_hasta=r_hasta,
                            kg_de=psvc.kg_de, timedelta=_td, graf=graf, products=products, insumos_mp=insumos_mp, rot_p=rot_p, rot_g=rot_g, rot_fuente=rot_fuente, rot_ant=rot_ant, lineas=PRODUCTION_LINES, hoy=date.today(),
                            entradas=entradas, req=req, faltan=faltan, estados=estados,
@@ -367,7 +408,8 @@ def plan():
 def reports():
     """Partes de producción: un solo formato (Registrar ahora / Programar), programación en tarjetas editables y
     partes recientes con rendimiento y desmedro."""
-    from ..catalogs import PRODUCTION_LINES
+    from ..services.lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     from ..models import ProductionReport
     from ..services import parte as ptsvc
     from ..services.core import param
@@ -562,5 +604,79 @@ def grain_analysis():
         "evol_desm": charts.line([(g, [(lab(s), a["desmedro"] if a else None) for s, a in serie]) for g, serie in d["evolucion"].items()],
                                  "%", title="Evolución semanal del desmedro por grano"),
     }
-    from ..catalogs import PRODUCTION_LINES
+    from ..services.lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     return render_template("v76_granos.html", d=d, graf=graf, lineas=PRODUCTION_LINES)
+
+
+# ------------------------------------------------------------------ V88: plan semanal (hoja PROGRAMACION) y líneas
+@bp.route("/plan/semanal", methods=["GET", "POST"])
+@perm_required("produccion.ver")
+def plan_week():
+    """El plan de producción con el mismo formato de la hoja PROGRAMACION del Excel de Producción: todas las filas,
+    editables, con su enlace al plan diario y los avisos (producto o línea no reconocidos, línea que no genera ese tipo)."""
+    from flask import Response
+    from ..services import plan_semanal as ps
+    puede = "produccion.programar" in g.perms or "produccion.liquidar" in g.perms
+    a = request.values
+    hoy = date.today()
+    desde = f_date("desde") or (hoy - timedelta(days=hoy.weekday()))
+    hasta = f_date("hasta") or (desde + timedelta(days=6))
+    if hasta < desde:
+        desde, hasta = hasta, desde
+    volver = url_for("prod.plan_week", desde=desde.isoformat(), hasta=hasta.isoformat(), linea=a.get("linea", ""),
+                     q=a.get("q", ""))
+    if request.method == "POST":
+        if not puede:
+            abort(403)
+        f = request.form
+        if f.get("accion") == "quitar":
+            return act(lambda: ps.quitar(g.user, f.get("fila_id"), f.get("motivo", "")), "Fila quitada del plan.", volver)
+        datos = {k: f.get(k) for k, _, _ in ps.COLUMNAS}
+        return act(lambda: ps.guardar(g.user, f.get("fila_id") or None, datos, f.get("motivo", "")),
+                   lambda r: ("Fila guardada" + (" y enlazada al plan diario" if r.plan_id else "")
+                              + (". Revise: " + "; ".join(r.avisos) if r.avisos else "") + "."), volver)
+    rows = ps.filas(desde, hasta, a.get("linea", ""), a.get("q", ""))
+    if a.get("formato") == "xlsx":
+        return Response(ps.excel(rows), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=plan_semanal_{desde:%Y%m%d}_{hasta:%Y%m%d}.xlsx"})
+    from ..services.lineas_prod import lineas as _lineas
+    resumen = {"filas": len(rows), "kg": sum(r.planificado_kg or 0 for r in rows),
+               "en_plan": sum(1 for r in rows if r.plan_id), "con_aviso": sum(1 for r in rows if r.avisos),
+               "programadas": sum(1 for r in rows if r.programado)}
+    por_linea = {}
+    for r in rows:
+        k = r.line_code or r.linea or "(sin línea)"
+        por_linea.setdefault(k, {"filas": 0, "kg": 0.0})
+        por_linea[k]["filas"] += 1
+        por_linea[k]["kg"] += r.planificado_kg or 0
+    return render_template("v88_plan_semanal.html", rows=rows, desde=desde, hasta=hasta, f=a, puede=puede,
+                           cols=ps.COLUMNAS, lineas=_lineas(), resumen=resumen, por_linea=sorted(por_linea.items()),
+                           ejecutado_op=ps.EJECUTADO_OPCIONES, timedelta=timedelta)
+
+
+@bp.route("/lineas", methods=["GET", "POST"])
+@perm_required("produccion.ver")
+def lines_admin():
+    """V88: líneas de producción: agregar nuevas, editar nombre, capacidad, tipo y los tipos de producto que generan."""
+    from ..models import ProductionLine
+    from ..services import lineas_prod as lp
+    if request.method == "POST":
+        if "produccion.configurar" not in g.perms:
+            abort(403)
+        f = request.form
+
+        def _cap():
+            v = (f.get("capacidad") or "").strip()
+            try:
+                return float(v.replace(",", ".")) if v else None
+            except ValueError:
+                raise BusinessError(f"Capacidad inválida: {v}")
+        return act(lambda: lp.guardar(g.user, f.get("code", ""), f.get("nombre", ""), _cap(), f.get("tipo", ""),
+                                      f.getlist("tipos_producto"),
+                                      [x for x in (f.get("nombres_excel") or "").split(";")], f.get("activa") == "1",
+                                      nueva=f.get("accion") == "nueva"),
+                   lambda l: f"Línea {l.code} guardada.", url_for("prod.lines_admin"))
+    rows = list(db().execute(select(ProductionLine).order_by(ProductionLine.orden, ProductionLine.code)).scalars())
+    return render_template("v88_lineas.html", rows=rows, tipos_proceso=lp.TIPOS_PROCESO, tipos_producto=lp.TIPOS_PRODUCTO,
+                           puede="produccion.configurar" in g.perms)

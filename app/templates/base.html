@@ -82,7 +82,7 @@
       {% if ve('indicadores.servicio') %}{{ nl(url_for('seg.service'), 'gauge', 'Nivel de servicio (OTIF, fill rate)') }}{% endif %}
       {% if ve('desempeno.equipo') %}{{ nl(url_for('seg.performance'), 'chart', 'Tiempos de respuesta y desempeño') }}{% endif %}
       {% if (ve('preparacion.registrar') or ve('ov.ver')) and user.role.area != 'Producción' %}{{ nl(url_for('com.preparation'), 'clipboard', 'Preparación (picking)') }}{% endif %}{# V12: a Producción no le suma; si lo necesita, lo consulta desde la OV #}
-      {% if (ve('picking.asignar') or ve('tareas.ejecutar') or ve('preparacion.registrar')) and user.role.area != 'Producción' %}{{ nl(url_for('alm.picking_schedule'), 'calendar', 'Programación de picking') }}{% endif %}
+      {% if (ve('picking.asignar') or ve('tareas.ejecutar') or ve('preparacion.registrar')) and user.role.area != 'Producción' %}{{ nl(url_for('alm.picking_schedule'), 'calendar', 'Programación de picking') }}{{ nl(url_for('alm.scan_practice'), 'search', 'Probar el escaneo (celular / RF)') }}{% endif %}
       {% if ve('traslados.ver') %}{{ nl(url_for('alm.transfers'), 'swap', 'Traslados') }}{% endif %}
       {% if ve('devoluciones.ver') or ve('devoluciones.recibir') or ve('devoluciones.dejar_en_vehiculo') %}{{ nl(url_for('v22.returns'), 'download', 'Devoluciones por recibir') }}{% endif %}
       {% if ve('reempaque.ver') %}{{ nl(url_for('alm.repacks'), 'refresh', 'Reempaque') }}{% endif %}
@@ -108,7 +108,7 @@
     </div>{% endif %}
     {% if ve('produccion.ver') %}<div class="grp" data-grupo="Producción"><h4><span class="lbl">Producción</span></h4>
       {{ nl(url_for('prod.requests'), 'factory', 'Solicitudes y programa') }}
-      {{ nl(url_for('prod.plan'), 'calendar', 'Planeamiento') }}
+      {{ nl(url_for('prod.plan'), 'calendar', 'Planeamiento') }}{{ nl(url_for('prod.plan_week'), 'calendar', 'Plan semanal (formato Producción)') }}{{ nl(url_for('prod.lines_admin'), 'layers', 'Líneas de producción') }}
       {{ nl(url_for('prod.plan_materials'), 'layers', 'Plan: materiales y revisión') }}
       {{ nl(url_for('prod.product_times'), 'gauge', 'Tiempos por producto') }}
       {{ nl(url_for('prod.grain_analysis'), 'trend', 'Comportamiento por grano') }}

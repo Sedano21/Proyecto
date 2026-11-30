@@ -202,7 +202,8 @@ def attendance():
     cambios += asvc.sincronizar_usuarios(g.user)  # V78: técnicos y personal de limpieza con usuario, en su área
     if cambios:
         db().commit()
-    from ..catalogs import PRODUCTION_LINES
+    from ..services.lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     # V17: Almacén y Logística ven solo su propio personal (no el de Producción); Jefatura de Operaciones, todo
     visibles = asvc.visible_areas(g.user)
     area = asvc.area_of(g.user) or ("todas las áreas" if visibles is None else ", ".join(sorted(visibles)) or "su área")
@@ -285,7 +286,7 @@ def _save_tolerances(user, f):
 
 def _speed_rows():
     from .. import catalogs as C
-    seleccion = {c for c, *_ in C.PRODUCTION_LINES if ptsvc.tipo_linea(c) == "SELECCION"}
+    seleccion = {c for c, *_ in __import__('app.services.lineas_prod', fromlist=['x']).lineas() if ptsvc.tipo_linea(c) == "SELECCION"}
     rows = []
     for k, v in sorted((param("velocidad_nominal", {}) or {}).items()):
         maq, _, pres = k.partition("|")
@@ -327,7 +328,8 @@ def prod_config():
         p = db().get(Param, key) or abort(404)
         return act(lambda: set_param(key, coerce_param(p.tipo, f.get("valor", "")), g.user), "Parámetro guardado.", back + f"#{key}")
     params = [db().get(Param, k) for k in PARAMS_PRODUCCION]
-    from ..catalogs import PRODUCTION_LINES
+    from ..services.lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     vel, seleccion = _speed_rows()
     return render_template("prod_config.html", params=[p for p in params if p], json=json, velocidades=vel, seleccion=seleccion,
                            tolerancias=param("tolerancia_rendimiento", []) or [], lineas=PRODUCTION_LINES,

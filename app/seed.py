@@ -101,8 +101,10 @@ def seed_catalogs():
                        fuente="Informe Funcional §7"))
     cap = {g["lineas"][0]: g["kg_dia"] for g in next(v for k, v, *_ in C.PARAMS if k == "capacidad_lineas")
            if len(g["lineas"]) == 1}  # las líneas de un grupo compartido usan la capacidad del grupo
-    for code, nombre, fuente in C.PRODUCTION_LINES:
-        s.add(ProductionLine(code=code, nombre=nombre, fuente=fuente, capacidad_kg_dia=cap.get(code)))
+    for i, (code, nombre, fuente) in enumerate(C.PRODUCTION_LINES):
+        tipo, tipos = C.LINEAS_TIPOS.get(code, ("", []))
+        s.add(ProductionLine(code=code, nombre=nombre, fuente=fuente, capacidad_kg_dia=cap.get(code), tipo=tipo,
+                             tipos_producto=list(tipos), orden=i + 1))
     for orden, nombre, dias, rec, rol in C.DEMO_IMPORT_PHASES:
         s.add(ImportPhaseTemplate(orden=orden, nombre=nombre, dias_desde_inicio=dias, recordatorio_dias=rec,
                                   responsable_rol=rol, estado_def="DEMO"))

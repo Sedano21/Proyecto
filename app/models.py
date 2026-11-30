@@ -668,6 +668,12 @@ class ProductionLine(Base):
     capacidad_kg_dia: Mapped[float | None] = mapped_column(Float, nullable=True)
     activa: Mapped[bool] = mapped_column(Boolean, default=True)
     fuente: Mapped[str] = mapped_column(Text, default="")
+    # V88: tipo de proceso (ENVASADO / SELECCION) y tipos de producto que la línea puede generar ([] = cualquiera);
+    # R1, R2, R3 y envasado manual solo generan PT y MQ (indicación de Producción del 01-dic-2026)
+    tipo: Mapped[str] = mapped_column(String(15), default="", server_default="")
+    tipos_producto: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    nombres_excel: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # cómo se escribe en el Excel
+    orden: Mapped[int] = mapped_column(Integer, default=50, server_default="50")
 
 
 class ProductionRequest(Base):
@@ -3251,3 +3257,51 @@ class SapTransferRequest(Base):
     transferencias: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{docnum, fecha, guia}]
     atencion: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # {user, ts, nota}
     leida_ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ProductionPlanRow(Base):
+    """V88 (01-dic-2026): fila del plan de producción tal como Producción la registra en la hoja PROGRAMACION del Excel
+    CONTROL DE PRODUCCION (FECHA · SEMANA · # OP · LINEA · PROGRAMADO · EJECUTADO · CLIENTE · PLANIFICADO MP-KG ·
+    PRESENTACION · U.M · CODIGO · PRODUCTO · PRESENTACION/GRANEL · CANTIDAD/SACOS · DATOS DE GRANEL · OBSERVACION).
+    Se guardan todas las filas, aunque el producto no coincida con el maestro; las que coinciden se enlazan al plan."""
+    __tablename__ = "production_plan_rows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    semana: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    op: Mapped[str] = mapped_column(String(30), default="")
+    linea: Mapped[str] = mapped_column(String(60), default="")  # como está escrita (p. ej. «R1&R2»)
+    line_code: Mapped[str | None] = mapped_column(String(20), nullable=True)  # línea del sistema reconocida
+    programado: Mapped[bool] = mapped_column(Boolean, default=False)
+    ejecutado: Mapped[str] = mapped_column(String(30), default="")
+    cliente: Mapped[str] = mapped_column(String(200), default="")
+    planificado_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    presentacion: Mapped[float | None] = mapped_column(Float, nullable=True)
+    um: Mapped[str] = mapped_column(String(20), default="")
+    codigo: Mapped[str] = mapped_column(String(30), default="")
+    producto: Mapped[str] = mapped_column(String(250), default="")
+    presentacion_granel: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # CANTIDAD / SACOS
+    datos_granel: Mapped[str] = mapped_column(String(250), default="")
+    observacion: Mapped[str] = mapped_column(Text, default="")
+    product_code: Mapped[str] = mapped_column(String(30), default="")  # artículo reconocido ("" si no coincide)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("production_plans.id", ondelete="SET NULL"), nullable=True)
+    avisos: Mapped[list] = mapped_column(JSON, default=list)  # p. ej. «la línea R3 solo genera PT y MQ»
+    origen: Mapped[str] = mapped_column(String(10), default="EXCEL")  # EXCEL / MANUAL
+    archivo: Mapped[str] = mapped_column(String(200), default="")
+    fila: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class SapDocExtra(Base):
+    """V88: datos internos de una guía (entrega) o factura de SAP que registra quien la emite: comentarios y campos de
+    usuario del panel «Guía de remisión» (transportista, conductor, placa, motivo y modalidad de traslado, fechas, peso…),
+    con su descripción de SAP. Se leen de SAP (solo lectura) y se muestran en la guía, la factura y la OV."""
+    __tablename__ = "sap_doc_extras"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clave: Mapped[str] = mapped_column(String(40), unique=True)  # GUIA:DocEntry / FACTURA:DocEntry / NOTA_CREDITO:…
+    tipo: Mapped[str] = mapped_column(String(15), index=True)
+    docentry: Mapped[int] = mapped_column(Integer, index=True)
+    comentarios: Mapped[str] = mapped_column(Text, default="")
+    campos: Mapped[list] = mapped_column(JSON, default=list)  # [{campo, descripcion, valor}]
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)

@@ -63,7 +63,8 @@ def _capacidad_linea():
 
 def line_status(ahora=None):
     """Una fila por línea: estado, parte, avance, ritmo, fin estimado, kg al cierre del turno y paradas."""
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     from .parte import _min, live
     ahora = ahora or now()
     hoy = ahora.date()

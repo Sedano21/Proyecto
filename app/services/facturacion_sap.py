@@ -34,8 +34,12 @@ def sync(user, sl=None, desde=None):
         if propio:
             sl.login()
         docs = []
+        from . import sap_doc_extras as _dx  # V88: comentarios y campos internos de quien registra la factura
+        mts = {t: (_dx.metas(sl, _dx.TABLAS[t][1]) if param("sap_leer_datos_internos", True) else {})
+               for t in ("FACTURA", "NOTA_CREDITO")}
         for tipo, ent in (("FACTURA", "Invoices"), ("NOTA_CREDITO", "CreditNotes")):
             extra = ",DocType,Comments" + "".join("," + c for c in (param("sap_campos_comentario", []) or []) if c)
+            extra += "".join(",U_" + n for n in mts[tipo] if ("U_" + n) not in extra)
             for d in sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'",
                                       "$select": "DocEntry,DocNum,FolioPrefixString,FolioNumber,CardCode,CardName,DocDate,"
                                                  "DocCurrency,DocTotal,VatSum,Cancelled,DocumentLines" + extra}):
@@ -47,6 +51,12 @@ def sync(user, sl=None, desde=None):
     finally:
         if propio:
             sl.logout()
+    for tipo, d in docs:  # V88
+        try:
+            if d.get("DocEntry") and d.get("Cancelled") not in ("tYES", "csYes", "Y"):
+                _dx.guardar(tipo, d["DocEntry"], d, mts.get(tipo))
+        except Exception:  # noqa: BLE001 — los datos internos no impiden la facturación
+            pass
     existentes = {x.clave: x for x in db().execute(select(SapBilling).where(SapBilling.fecha >= desde)).scalars()}
     nuevas = act = anuladas = 0
     vistos = set()

@@ -1,0 +1,5 @@
+{# V88: comentarios y campos internos que registró en SAP quien emitió la guía o la factura (panel «Guía de remisión»). Recibe `x` (SapDocExtra) y `titulo`. #}
+{% if x and (x.campos or x.comentarios) %}<section class="card datos-internos"><h3>{{ titulo or 'Datos internos registrados en SAP' }}</h3>
+{% if x.comentarios %}<p><b>Comentarios:</b> <span style="white-space:pre-line">{{ x.comentarios }}</span></p>{% endif %}
+{% if x.campos %}<div class="tw"><table class="small apilable"><tr><th>Campo (como está en SAP)</th><th>Valor</th></tr>{% for c in x.campos %}<tr><td data-label="Campo">{{ c.descripcion }}</td><td data-label="Valor">{{ c.valor }}</td></tr>{% endfor %}</table></div>{% endif %}
+<p class="small muted">Leído de SAP el {{ x.ts.strftime('%d/%m/%Y %H:%M') if x.ts }} (solo lectura).</p></section>{% endif %}

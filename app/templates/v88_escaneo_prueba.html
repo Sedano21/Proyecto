@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}
+{% block title %}Probar el escaneo{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Probar el escaneo (celular o pistola RF)</h1><p class="sub">Practique aquí antes del picking: escanee con la cámara del celular o con una pistola lectora RF. El módulo dice qué es lo leído (producto, lote, almacén, ubicación y estado). <b>No registra nada.</b></p></div></div>
+<section class="card esc-card">
+<h3>1. Escanear</h3>
+<div class="esc-cam"><video id="rf-video" playsinline muted hidden style="max-width:100%"></video><div id="rf-msg" class="small muted">Con pistola RF: deje el cursor en el campo «Código leído» y dispare (la pistola escribe el código y Enter). Con el celular: pulse «Escanear con la cámara».</div>
+<p><button type="button" class="btn" id="rf-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="rf-parar" hidden>Detener cámara</button></p></div>
+<div class="row"><div class="grow"><label for="rf-texto">Código leído</label><input id="rf-texto" autocomplete="off" autofocus placeholder="SKU|LOTE, EAN o la etiqueta de práctica" inputmode="text"></div><div><button type="button" class="sec" id="rf-validar">Consultar</button></div></div>
+<div id="rf-res" role="status" aria-live="polite" class="small"></div>
+<h4 class="small">Lecturas de esta práctica</h4><ol id="rf-hist" class="rf-hist small"></ol>
+</section>
+<section class="card"><h3>2. Etiquetas para practicar</h3>
+<p class="small">Etiqueta de práctica (código ficticio, no es un lote real). Imprímala o muéstrela en otra pantalla y escanéela:</p>
+<div style="background:#fff;padding:12px;display:inline-block;border-radius:6px">{{ demo_svg|safe }}</div>
+{% if lotes %}<p class="small">O imprima la etiqueta de un lote real del inventario:</p><ul class="small">{% for l in lotes %}<li><a href="{{ url_for('alm.lot_label', lot_id=l.id) }}" target="_blank" rel="noopener">{{ l.product_code }} · lote {{ l.lote }} · {{ l.warehouse_code }}</a></li>{% endfor %}</ul>{% endif %}
+<p class="small muted">Celular: la lectura con cámara funciona en Chrome de Android (en iPhone use una pistola lectora o escriba el código). La pistola RF debe estar configurada como teclado y con «Enter» al final de cada lectura. Para el picking real use «Escanear» dentro de la tarea de picking.</p></section>
+<script>
+(function(){
+  var url = {{ url_for('alm.scan_practice_read')|tojson }};
+  var res = document.getElementById('rf-res'), txt = document.getElementById('rf-texto'), hist = document.getElementById('rf-hist');
+  function esc(s){ var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function consultar(t){
+    t = (t || '').trim(); if (!t) return;
+    fetch(url + '?codigo=' + encodeURIComponent(t), {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      res.className = d.ok ? 'rf-ok' : 'rf-err';
+      var h = '<b>' + esc(d.mensaje) + '</b>';
+      if (d.sku) h += '<div>' + esc(d.sku) + ' · ' + esc(d.descripcion) + (d.tipo ? ' (' + esc(d.tipo) + ')' : '') + '</div>';
+      (d.lotes || []).forEach(function(l){ h += '<div>Almacén ' + esc(l.almacen) + ' · ' + esc(l.cantidad) + ' · ' + esc(l.estado) + (l.fv ? ' · FV ' + esc(l.fv) : '') + (l.ubicaciones ? ' · ubicación ' + esc(l.ubicaciones) : '') + '</div>'; });
+      res.innerHTML = h;
+      var li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString() + ' · ' + t + ' → ' + (d.ok ? 'OK' : 'revisar'); hist.insertBefore(li, hist.firstChild);
+      if (navigator.vibrate) navigator.vibrate(d.ok ? 80 : [120, 60, 120]);
+      txt.value = ''; txt.focus();
+    }).catch(function(){ res.className = 'rf-err'; res.textContent = 'No se pudo consultar (revise la conexión).'; });
+  }
+  document.getElementById('rf-validar').onclick = function(){ consultar(txt.value); };
+  txt.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); consultar(txt.value); } });
+  var video = document.getElementById('rf-video'), stream = null, timer = null, det = null;
+  var bIni = document.getElementById('rf-iniciar'), bPar = document.getElementById('rf-parar'), msg = document.getElementById('rf-msg');
+  function parar(){ if (timer) clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; video.hidden = true; bPar.hidden = true; bIni.hidden = false; }
+  bPar.onclick = parar;
+  bIni.onclick = function(){
+    if (!('BarcodeDetector' in window)) { msg.textContent = 'Este navegador no lee códigos con la cámara (en iPhone use una pistola lectora o escriba el código). En Android use Chrome.'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'La cámara no está disponible (se necesita https).'; return; }
+    det = new window.BarcodeDetector({formats: ['code_128', 'qr_code', 'ean_13', 'code_39']});
+    navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(function(s){
+      stream = s; video.srcObject = s; video.hidden = false; video.play(); bPar.hidden = false; bIni.hidden = true; msg.textContent = 'Apunte a la etiqueta…';
+      timer = setInterval(function(){ det.detect(video).then(function(c){ if (c && c.length) { parar(); consultar(c[0].rawValue); } }).catch(function(){}); }, 400);
+    }).catch(function(){ msg.textContent = 'No se pudo abrir la cámara: revise el permiso del navegador.'; });
+  };
+})();
+</script>
+{% endblock %}

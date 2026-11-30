@@ -52,7 +52,8 @@ def technicians():
 
 
 def machines():
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     return [(c, n) for c, n, _ in PRODUCTION_LINES]
 
 

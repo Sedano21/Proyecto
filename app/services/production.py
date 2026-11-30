@@ -344,6 +344,8 @@ def schedule(req, user, line_code, fecha):
     line = db().get(ProductionLine, line_code)
     if line is None or not line.activa:
         raise BusinessError("Línea de producción no válida.")
+    from .lineas_prod import validar as _validar_linea  # V88: tipos de producto que genera la línea
+    _validar_linea(line_code, req.product_code)
     avisos = []
     kg = req.cantidad * (req.product.peso_kg or 0)
     grupo = capacity_group(line_code)
@@ -736,7 +738,7 @@ def register_report(user, linea, fecha, product_code, peso_entrada_kg, granel_kg
     from .core import has_perm
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Registra el parte Producción (asistentes de producción).")
-    lineas = {c for c, _, _ in __import__("app.catalogs", fromlist=["x"]).PRODUCTION_LINES}
+    lineas = set(__import__("app.services.lineas_prod", fromlist=["x"]).codigos())
     if linea not in lineas:
         raise BusinessError("Línea de producción no válida.")
     if not product_code or db().get(Product, product_code) is None:
@@ -821,6 +823,9 @@ def add_plan(user, periodo, fecha, product_code, cantidad, line_code=None, comen
         raise BusinessError(f"Producto {product_code} no existe.")
     if not cantidad or cantidad <= 0:
         raise BusinessError("La cantidad planificada debe ser mayor que cero.")
+    if line_code:  # V88: R1, R2, R3 y envasado manual solo generan PT y MQ (y lo que se configure por línea)
+        from .lineas_prod import validar as _validar_linea
+        _validar_linea(line_code, product_code)
     pl = ProductionPlan(periodo=periodo, fecha=_inicio(periodo, fecha), product_code=product_code, cantidad=cantidad,
                         line_code=line_code or None, comentario=comentario, user_id=user.id,
                         insumo=(insumo or "").strip().split(" · ")[0].split(" ")[0].upper()[:60])
@@ -870,6 +875,9 @@ def update_plan(user, pl, cantidad, comentario, fecha=None, line_code=None):
     nueva_linea = (line_code or "").strip() or None  # V49: también se cambia de línea
     if nueva_linea == (pl.line_code or None):
         nueva_linea = None
+    if nueva_linea:  # V88: la línea nueva debe poder generar el producto
+        from .lineas_prod import validar as _validar_linea
+        _validar_linea(nueva_linea, pl.product_code)
     if not has_perm(user, "produccion.plan_validar"):
         # ronda 23-oct-2026: el cambio del asistente queda pendiente hasta que lo valida el Jefe de Producción
         pl.cambio_pendiente = {"cantidad": cantidad, "motivo": comentario.strip(), "user": user.nombre, "user_id": user.id,

@@ -1070,3 +1070,62 @@ def picking_scan(tid):
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                        "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos})
     return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas)
+
+
+# ------------------------------------------------------------------ V88: probar el escaneo (celular o pistola RF)
+_RF_PERMS = ("stock.ver", "preparacion.registrar", "picking.asignar", "tareas.ejecutar", "calidad.ver", "produccion.ver")
+RF_DEMO = "PRUEBA-RF|LOTE-PRUEBA-01"  # código ficticio de la etiqueta de práctica
+
+
+@bp.route("/escaneo-prueba")
+@perm_required(*_RF_PERMS)
+def scan_practice():
+    """V88: «quiero poder probar lo del celular escanear como RF». Página de práctica: se escanea con la cámara del
+    celular o con una pistola lectora (RF, que escribe el código y Enter) y el módulo dice qué es lo leído (producto,
+    lote, almacén, ubicación, estado). No registra nada: sirve para probar el equipo y capacitar antes del picking."""
+    from ..services import codigo_barras as cb
+    lotes = list(db().execute(select(StockLot).where(StockLot.cantidad > 0).order_by(StockLot.id.desc()).limit(8)).scalars())
+    return render_template("v88_escaneo_prueba.html", demo=RF_DEMO, demo_svg=cb.svg(RF_DEMO), lotes=lotes)
+
+
+@bp.route("/escaneo-prueba/leer")
+@perm_required(*_RF_PERMS)
+def scan_practice_read():
+    """Qué es el código leído (solo consulta, JSON)."""
+    from flask import jsonify
+    from ..services import codigo_barras as cb
+    from ..services.v30 import ubicaciones_de
+    texto = (request.args.get("codigo") or "").strip()[:120]
+    if not texto:
+        return jsonify({"ok": False, "mensaje": "No se leyó ningún código."})
+    if texto.upper() == RF_DEMO:
+        return jsonify({"ok": True, "demo": True, "mensaje": "✓ Etiqueta de práctica leída correctamente: el equipo "
+                                                                "escanea bien. (Código ficticio: no es un lote real.)"})
+    sku, lote = cb.leer(texto)
+    p = db().get(Product, sku) if sku else None
+    if p is None:
+        from ..models import ProductGTIN  # EAN/GTIN del producto (Excel GS1)
+        gt = db().get(ProductGTIN, texto) if texto.isdigit() else None
+        ean = db().get(Product, gt.product_code) if gt is not None else None
+        if ean is None:
+            return jsonify({"ok": False, "mensaje": f"✗ «{texto}» no es un producto del maestro. Las etiquetas del lote "
+                                                    "llevan «SKU|LOTE»."})
+        p, lote = ean, ""
+    out = {"ok": True, "sku": p.code, "descripcion": p.descripcion, "tipo": p.tipo or "", "lote": lote, "lotes": []}
+    if not lote:
+        out["mensaje"] = f"✓ Producto {p.code} · {p.descripcion}. La etiqueta no trae el lote (en el picking se pide el lote)."
+        return jsonify(out)
+    norm = lambda s: "".join(ch for ch in str(s).upper() if ch.isalnum())  # noqa: E731
+    ls = [l for l in db().execute(select(StockLot).where(StockLot.product_code == p.code)).scalars()
+          if norm(l.lote) == norm(lote)]
+    for l in ls:
+        out["lotes"].append({"almacen": l.warehouse_code, "cantidad": l.cantidad, "estado": ESTADOS_LABEL.get(l.estado, l.estado),
+                             "fv": l.fecha_venc.strftime("%d/%m/%Y") if l.fecha_venc else "",
+                             "ubicaciones": ", ".join(u["ubicacion"] + (f" ({u['cantidad']:g})" if u["cantidad"] else "")
+                                                      for u in ubicaciones_de(l))})
+    if ls:
+        out["mensaje"] = f"✓ {p.code} · lote {lote}: {len(ls)} registro(s) en el módulo."
+    else:
+        out["ok"] = False
+        out["mensaje"] = f"⚠ {p.code} existe, pero el lote {lote} no está en el inventario del módulo."
+    return jsonify(out)

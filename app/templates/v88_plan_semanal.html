@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block title %}Plan semanal de producción{% endblock %}
+{% block content %}
+{% macro val(r, k) %}{% set v = r[k] %}{% if k == 'fecha' %}{{ v|d if v else '—' }}{% elif k == 'programado' %}{{ '✔' if v else '' }}{% elif k in ('planificado_kg', 'cantidad') %}{{ v|n if v is not none else '' }}{% elif k in ('presentacion', 'presentacion_granel') %}{{ '%g'|format(v) if v is not none else '' }}{% else %}{{ v if v is not none else '' }}{% endif %}{% endmacro %}
+<div class="page-head"><div><h1>Plan semanal de producción</h1><p class="sub">Con el mismo formato de la hoja PROGRAMACION del Excel de Producción. Se guardan todas las filas; las que coinciden con un artículo y una línea entran al plan diario (cumplimiento, capacidad por línea, receta y materiales).</p></div>
+<div class="acciones noprint"><a class="btn sec btn-volver" href="{{ url_for('prod.plan', periodo='DIA', dia=desde.isoformat()) }}"><span aria-hidden="true">‹</span> Planeamiento</a><a class="btn sec" href="{{ url_for('prod.plan_week', desde=desde.isoformat(), hasta=hasta.isoformat(), linea=f.get('linea', ''), q=f.get('q', ''), formato='xlsx') }}">{{ ic('download') }} Excel</a>{% if can('produccion.configurar') or can('produccion.ver') %}<a class="btn sec" href="{{ url_for('prod.lines_admin') }}">Líneas de producción</a>{% endif %}</div></div>
+{% if puede %}<div class="row noprint card"><form method="post" enctype="multipart/form-data" action="{{ url_for('prod.plan') }}" class="row">{{ csrf() }}<input type="hidden" name="accion" value="excel"><input type="hidden" name="periodo" value="DIA"><label class="btn" for="ps-xlsx">{{ ic('upload') }} Subir el Excel de Producción</label><input id="ps-xlsx" type="file" name="archivo" accept=".xlsx,.xlsm" required hidden onchange="this.form.submit()"></form>
+<button class="btn sec" data-open="dlg-fila" data-set-fila-id=""{% for k, _, _ in cols %} data-set-{{ k|replace('_', '-') }}="{{ desde.isoformat() if k == 'fecha' else '' }}"{% endfor %} data-set-motivo="">{{ ic('plus') }} Agregar fila</button>
+<span class="small muted">Se lee la hoja PROGRAMACION. Al volver a subirlo, se reemplazan las filas cargadas desde Excel en las fechas del archivo; lo agregado aquí a mano no se toca.</span></div>{% endif %}
+<form method="get" class="card row noprint"><div><label for="ps-d">Desde</label><input id="ps-d" type="date" name="desde" value="{{ desde.isoformat() }}"></div><div><label for="ps-h">Hasta</label><input id="ps-h" type="date" name="hasta" value="{{ hasta.isoformat() }}"></div>
+<div><label for="ps-l">Línea</label><select id="ps-l" name="linea"><option value="">(todas)</option>{% for c, n, _ in lineas %}<option value="{{ c }}" {{ 'selected' if f.get('linea') == c }}>{{ c }}</option>{% endfor %}</select></div>
+<div class="grow"><label for="ps-q">Buscar</label><input id="ps-q" name="q" value="{{ f.get('q', '') }}" placeholder="OP, cliente, código, producto, granel…"></div><div><button class="sec">{{ ic('search') }} Ver</button></div>
+<div class="row-end dias-sem">{% set lun = desde - timedelta(days=desde.weekday()) %}<a class="chip" href="{{ url_for('prod.plan_week', desde=(lun - timedelta(days=7)).isoformat(), hasta=(lun - timedelta(days=1)).isoformat()) }}">Semana anterior</a><a class="chip" href="{{ url_for('prod.plan_week') }}">Esta semana</a><a class="chip" href="{{ url_for('prod.plan_week', desde=(lun + timedelta(days=7)).isoformat(), hasta=(lun + timedelta(days=13)).isoformat()) }}">Semana siguiente</a></div></form>
+<div class="kpis"><div class="kpi"><b>{{ resumen.filas }}</b><span>Filas</span><small>{{ desde|d }} – {{ hasta|d }}</small></div><div class="kpi"><b>{{ resumen.kg|n }}</b><span>Planificado MP (kg)</span></div><div class="kpi"><b>{{ resumen.programadas }}</b><span>Programadas</span></div><div class="kpi"><b>{{ resumen.en_plan }}</b><span>En el plan diario</span></div><div class="kpi {{ 'warn' if resumen.con_aviso }}"><b>{{ resumen.con_aviso }}</b><span>Con aviso</span><small>producto o línea por revisar</small></div></div>
+{% if por_linea %}<p class="small">{% for k, x in por_linea %}<span class="chip">{{ k }} · {{ x.filas }} fila(s) · {{ x.kg|n }} kg</span> {% endfor %}</p>{% endif %}
+{% if rows %}<div class="tw"><table class="small no-apilar plan-semanal"><thead><tr>{% for k, enc, _ in cols %}<th class="{{ 'r' if k in ('planificado_kg', 'presentacion', 'presentacion_granel', 'cantidad', 'semana') }}">{{ enc }}</th>{% endfor %}<th>En el sistema</th>{% if puede %}<th class="noprint">Acciones</th>{% endif %}</tr></thead><tbody>
+{% for r in rows %}<tr class="{{ 'row-warn' if r.avisos }}">{% for k, enc, _ in cols %}<td class="{{ 'r' if k in ('planificado_kg', 'presentacion', 'presentacion_granel', 'cantidad', 'semana') }}" data-label="{{ enc }}">{{ val(r, k) }}</td>{% endfor %}
+<td>{% if r.plan_id %}<a href="{{ url_for('prod.plan', periodo='DIA', dia=r.fecha.isoformat()) }}#linea-{{ r.line_code }}">{{ b('EN PLAN') }}</a>{% endif %}{% if r.product_code %}<div><b>{{ r.product_code }}</b>{{ ' · ' ~ r.line_code if r.line_code }}</div>{% endif %}{% if r.origen == 'MANUAL' %}<span class="b info">agregada en el módulo</span>{% endif %}
+{% for a in r.avisos %}<div class="small err">{{ a }}</div>{% endfor %}</td>
+{% if puede %}<td class="noprint"><button class="ibtn" data-open="dlg-fila" data-set-fila-id="{{ r.id }}"{% for k, _, _ in cols %} data-set-{{ k|replace('_', '-') }}="{% if k == 'fecha' %}{{ r.fecha.isoformat() if r.fecha else '' }}{% elif k == 'programado' %}{{ '1' if r.programado else '' }}{% elif r[k] is not none %}{{ r[k] if k not in ('planificado_kg', 'presentacion', 'presentacion_granel', 'cantidad') else '%g'|format(r[k]) }}{% endif %}"{% endfor %} aria-label="Editar la fila" title="Editar">{{ ic('edit') }}</button>
+<button class="ibtn" data-open="dlg-quitar" data-set-fila-id="{{ r.id }}" data-set-titulo="{{ r.producto or r.codigo }}" aria-label="Quitar la fila" title="Quitar">{{ ic('x') }}</button></td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+{% else %}{{ empty('Sin filas del plan en estas fechas. Suba el Excel de Producción o agregue filas.', 'calendar') }}{% endif %}
+{% if puede %}
+<dialog class="modal ancho" id="dlg-fila" aria-labelledby="dlg-fila-t"><form method="post">{{ csrf() }}<input type="hidden" name="fila_id">
+<div class="dlg-head"><h3 id="dlg-fila-t">Fila del plan semanal</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><div class="grid g4">
+<div><label class="req" for="pf-fecha">FECHA</label><input id="pf-fecha" type="date" name="fecha" required></div>
+<div><label for="pf-sem">SEMANA</label><input id="pf-sem" name="semana" type="number" min="1" max="53" inputmode="numeric" placeholder="se calcula"></div>
+<div><label for="pf-op"># OP</label><input id="pf-op" name="op"></div>
+<div><label for="pf-lin">LINEA</label><input id="pf-lin" name="linea" list="ps-lineas" placeholder="R1&R2, R3, CIMBRIA + IQ…"></div>
+<div><label for="pf-prog">PROGRAMADO</label><select id="pf-prog" name="programado"><option value="">No</option><option value="1">Sí</option></select></div>
+<div><label for="pf-eje">EJECUTADO</label><select id="pf-eje" name="ejecutado">{% for e in ejecutado_op %}<option value="{{ e }}">{{ e or '(—)' }}</option>{% endfor %}</select></div>
+<div class="g-span2"><label for="pf-cli">CLIENTE</label><input id="pf-cli" name="cliente"></div>
+<div><label for="pf-kg">PLANIFICADO MP- KG</label><input id="pf-kg" name="planificado_kg" type="number" step="any" min="0" inputmode="decimal"></div>
+<div><label for="pf-pre">PRESENTACION</label><input id="pf-pre" name="presentacion" type="number" step="any" min="0" inputmode="decimal"></div>
+<div><label for="pf-um">U.M</label><select id="pf-um" name="um"><option value="">(—)</option><option>UNIDADES</option><option>KG</option></select></div>
+<div><label for="pf-cod">CODIGO</label><input id="pf-cod" name="codigo" placeholder="PT-…, MQ-…, MP-…"></div>
+<div class="g-span2"><label for="pf-prod">PRODUCTO</label><input id="pf-prod" name="producto"></div>
+<div><label for="pf-pg">PRESENTACION / GRANEL</label><input id="pf-pg" name="presentacion_granel" type="number" step="any" min="0" inputmode="decimal"></div>
+<div><label for="pf-cant">CANTIDAD / SACOS</label><input id="pf-cant" name="cantidad" type="number" step="any" min="0" inputmode="decimal"></div>
+<div class="g-span2"><label for="pf-gr">DATOS DE GRANEL</label><input id="pf-gr" name="datos_granel"></div>
+<div class="g-span2"><label for="pf-obs">OBSERVACION</label><input id="pf-obs" name="observacion"></div>
+<div class="g-span2"><label for="pf-mot">Motivo del cambio (si modifica)</label><input id="pf-mot" name="motivo" placeholder="p. ej. falta MP, pedido urgente"></div></div>
+<datalist id="ps-lineas">{% for c, n, _ in lineas %}<option value="{{ c }}">{{ n }}</option>{% endfor %}</datalist>
+<p class="small muted">El producto se reconoce por el CODIGO (o por el nombre); la línea, por su código o su nombre en el Excel. R1, R2, R3 y envasado manual solo generan PT y MQ.</p></div>
+<div class="dlg-foot"><button class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div></form></dialog>
+<dialog class="modal" id="dlg-quitar" aria-labelledby="dlg-quitar-t"><form method="post">{{ csrf() }}<input type="hidden" name="accion" value="quitar"><input type="hidden" name="fila_id">
+<div class="dlg-head"><h3 id="dlg-quitar-t">Quitar · <span data-show="titulo"></span></h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><label class="req" for="pq-mot">Motivo</label><input id="pq-mot" name="motivo" required style="width:100%"><p class="small muted">Si la fila estaba en el plan diario, esa entrada también se quita (si la quita un asistente, la valida el Jefe de Producción).</p></div>
+<div class="dlg-foot"><button class="btn sec" data-close>Cancelar</button><button class="btn">Quitar</button></div></form></dialog>{% endif %}
+{% endblock %}

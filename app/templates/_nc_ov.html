@@ -8,4 +8,6 @@
 {% set _gs = guias_sap_ov(o) %}{% if _gs %}<div class="card" id="guias-sap"><h3>{{ ic('truck') }} Guías de esta OV en SAP</h3>
 <div class="tw"><table class="small apilable"><tr><th>Guía</th><th>Fecha</th><th>Producto</th><th class="r">Cantidad</th></tr>
 {% for m in _gs %}<tr><td data-label="Guía">{{ m.documento }}</td><td data-label="Fecha">{{ m.fecha|d }}</td><td data-label="Producto">{{ m.product_code }} <span class="muted">{{ pd(m.product_code) }}</span></td><td class="r" data-label="Cantidad">{{ m.cantidad|n }}</td></tr>{% endfor %}</table></div>
-<p class="small muted">Leídas de SAP (se actualizan solas con el vigilante de SAP).</p></div>{% endif %}
+<p class="small muted">Leídas de SAP (se actualizan solas con el vigilante de SAP).</p>
+{% set _di = datos_internos_ov(o) %}{% if _di %}<details><summary><b>Datos internos de las guías y facturas en SAP</b> <span class="small muted">(comentarios de quien las registró; transportista, conductor, placa, motivo y modalidad de traslado, fechas, peso…)</span></summary>
+{% for doc, x in _di.items() %}<h4 class="small">{{ doc }}</h4>{% if x.comentarios %}<p class="small"><b>Comentarios:</b> {{ x.comentarios }}</p>{% endif %}{% if x.campos %}<p class="small">{% for c in x.campos %}<span class="chip">{{ c.descripcion }}: <b>{{ c.valor }}</b></span> {% endfor %}</p>{% endif %}{% endfor %}</details>{% endif %}</div>{% endif %}

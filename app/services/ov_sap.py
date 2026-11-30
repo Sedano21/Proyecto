@@ -347,6 +347,11 @@ def guia_sap(docentry, leer_sap=True):
                 sl.login()
                 try:
                     d = sl._req("GET", f"DeliveryNotes({int(docentry)})")
+                    try:  # V88: datos internos de quien registró la guía (panel «Guía de remisión», comentarios)
+                        from .sap_doc_extras import leer_uno
+                        leer_uno(sl, "GUIA", docentry, d)
+                    except Exception:  # noqa: BLE001
+                        pass
                 finally:
                     sl.logout()
                 g["direccion"] = d.get("Address2") or d.get("Address") or ""
@@ -363,6 +368,8 @@ def guia_sap(docentry, leer_sap=True):
                         x["lotes"] = "; ".join(l for l in por_cod[x["code"]] if l)
         except Exception as e:  # noqa: BLE001 - sin conexión: se muestra lo ya leído
             g["aviso_sap"] = f"No se pudo leer la guía en SAP en este momento ({str(e)[:120]}); se muestra lo ya leído."
+    from .sap_doc_extras import de as _extra
+    g["internos"] = _extra("GUIA", docentry)
     return g
 
 
@@ -402,6 +409,11 @@ def factura_sap(numero, leer_sap=True):
                 sl.login()
                 try:
                     d = sl._req("GET", f"{'CreditNotes' if f['tipo'] == 'NOTA_CREDITO' else 'Invoices'}({docentry})")
+                    try:  # V88: comentarios y campos internos de quien registró la factura
+                        from .sap_doc_extras import leer_uno
+                        leer_uno(sl, "NOTA_CREDITO" if f["tipo"] == "NOTA_CREDITO" else "FACTURA", docentry, d)
+                    except Exception:  # noqa: BLE001
+                        pass
                 finally:
                     sl.logout()
                 f["direccion"] = d.get("Address") or ""
@@ -418,4 +430,6 @@ def factura_sap(numero, leer_sap=True):
                     f["lineas"] = lin
         except Exception as e:  # noqa: BLE001
             f["aviso_sap"] = f"No se pudo leer la factura en SAP en este momento ({str(e)[:120]}); se muestra lo ya leído."
+    from .sap_doc_extras import de as _extra
+    f["internos"] = _extra("NOTA_CREDITO" if f["tipo"] == "NOTA_CREDITO" else "FACTURA", docentry) if docentry else None
     return f

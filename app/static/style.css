@@ -1264,3 +1264,10 @@ body:has(.btn-volver) .back-link{display:none!important}
 .esc-res{margin:10px 0;padding:10px 12px;border-radius:10px;font-weight:600}.esc-res:empty{display:none}
 .esc-res.ok{background:var(--okbg);color:var(--ok)}.esc-res.err{background:var(--errbg);color:var(--err)}
 tr.row-ok td{background:var(--okbg)}
+/* V88: receta en la programación por línea y plan semanal con el formato de Producción */
+tr.receta-fila td{background:transparent;border-top:0;padding-top:0}
+.receta-v88{font-size:.85em;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 0 8px;border-left:3px solid #8bb3e0;padding-left:8px}
+table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
+.rf-ok{background:#e7f6ea;border:2px solid #2e7d32;padding:10px;border-radius:8px}
+.rf-err{background:#fdecea;border:2px solid #c62828;padding:10px;border-radius:8px}
+.rf-hist li{margin:2px 0}

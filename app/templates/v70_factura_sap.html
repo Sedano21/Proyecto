@@ -3,4 +3,5 @@
 <p class="sub">Leída de SAP{{ ' (ahora)' if fd.fuente == 'SAP' else ' por el vigilante' }}. Representación de los datos de SAP para consulta e impresión interna; el comprobante electrónico se imprime desde SAP o el OSE.</p></div>
 <div class="row noprint"><button class="btn sec" onclick="window.print()">{{ ic('file') }} Imprimir</button> <a class="btn sec" href="?doc={{ fd.numero }}&formato=pdf">{{ ic('download') }} PDF</a></div></div>
 {% include "_doc_factura_sap.html" %}
+{% set x = fd.internos %}{% set titulo = "Comentarios y datos internos de la factura en SAP" %}<div class="noprint">{% include "_v88_datos_internos.html" %}</div>
 {% endblock %}

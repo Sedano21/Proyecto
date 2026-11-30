@@ -310,6 +310,8 @@ def install(app):
         return list(db().execute(_s(SapMovement).where(SapMovement.tipo == "GUIA", SapMovement.ov_numero.in_(nums))
                                  .order_by(SapMovement.fecha, SapMovement.documento)).scalars())
     app.jinja_env.globals["guias_sap_ov"] = _guias_sap_ov
+    # V88: comentarios y campos internos (panel «Guía de remisión») de las guías y facturas de SAP de la OV
+    app.jinja_env.globals["datos_internos_ov"] = lambda o: __import__("app.services.sap_doc_extras", fromlist=["x"]).de_ov(o)
     app.jinja_env.globals["sim_cargada"] = lambda: __import__("app.services.simulacion", fromlist=["x"]).hay_simulacion()
     app.jinja_env.globals["centros_costo"] = lambda: __import__("app.services.centros_costo", fromlist=["x"]).lista()
     app.jinja_env.globals["es_video"] = lambda n: __import__("app.services.distribution", fromlist=["x"]).es_video(n)

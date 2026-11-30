@@ -80,12 +80,17 @@ def _num(v):
 
 
 def _linea(v):
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     t = _norm(v)
     if not t:
         return None
     if t in LINEAS_EXCEL:
         return LINEAS_EXCEL[t]
+    from .lineas_prod import por_nombre_excel  # V88: nombres del Excel registrados en las líneas agregadas
+    alias = por_nombre_excel()
+    if t in alias:
+        return alias[t]
     for code, nombre, _ in PRODUCTION_LINES:
         if t in (_norm(code), _norm(nombre)) or _norm(code) in t.replace(" ", "_") or t in _norm(nombre):
             return code

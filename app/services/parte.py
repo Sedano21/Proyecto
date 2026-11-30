@@ -25,12 +25,16 @@ LINEAS_ENVASADO = ("R1", "R2", "R3", "ENV_MANUAL")
 
 
 def tipo_linea(linea):
-    return "ENVASADO" if linea in LINEAS_ENVASADO else "SELECCION"
+    if linea in LINEAS_ENVASADO:
+        return "ENVASADO"
+    from .lineas_prod import de_envasado  # V88: líneas nuevas de envasado agregadas en el módulo
+    return "ENVASADO" if linea in de_envasado() else "SELECCION"
 
 
 def lines_for(user):
     """Líneas que ve el usuario: las de su alcance (asistentes) o todas."""
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     todas = [c for c, _, _ in PRODUCTION_LINES]
     propias = user_scope(user).get("lineas")
     return [l for l in todas if l in propias] if propias else todas
@@ -258,7 +262,8 @@ def start(user, datos, r=None):
     """Inicia un parte (nuevo o uno PROGRAMADO)."""
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Registra el parte Producción (asistentes de producción).")
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     if r is None:
         linea = datos.get("linea")
         if linea not in {c for c, _, _ in PRODUCTION_LINES}:
@@ -663,7 +668,8 @@ NO_EDITABLES = ("LIQUIDADO", "LIQ. EXT. LIQUIDADO", "ANULADO")
 
 def program(user, datos):
     """Programa un parte a futuro con el mismo formato del registro: línea, producto, fecha, kg previstos y horario."""
-    from ..catalogs import PRODUCTION_LINES
+    from .lineas_prod import lineas as _lineas_v88
+    PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Programa los partes Producción.")
     linea = datos.get("linea")
