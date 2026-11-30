@@ -70,6 +70,16 @@ def orders():
     orden = request.args.get("orden", "")
     if orden == "emision":  # V64: por fecha de emisión (lo último ingresado primero)
         rows.sort(key=lambda o: (o.fecha_emision or date.min, o.creado_ts or datetime.min, o.id), reverse=True)
+    # V86: almacén de despacho de cada OV según sus productos (PT → 1560; MP y granel → 1524)
+    from ..services.carga_v70 import _clave_almacen
+    alm = {o.id: sorted({_clave_almacen(l.product) for l in o.lines if l.activa}) for o in rows}
+    conteo_alm = {}
+    for o in rows:
+        for a in alm[o.id]:
+            conteo_alm[a] = conteo_alm.get(a, 0) + 1
+    almacen = request.args.get("almacen", "")
+    if almacen:
+        rows = [o for o in rows if almacen in alm[o.id]]
     pend = list(db().execute(select(OVChangeRequest).where(OVChangeRequest.estado == "PENDIENTE")).scalars())
     pend = [r for r in pend if osvc.can_authorize_change(g.user, r.order) or r.solicitado_por == g.user.id]
     from ..services.stock import line_reserved
@@ -86,7 +96,8 @@ def orders():
                                "proxima": min([o.fecha_compromiso for o in ovs if o.fecha_compromiso] or [None])}
                               for c, ovs in gr.items()), key=lambda x: (x["proxima"] or date.max, x["cliente"].nombre if x["cliente"] else ""))
     return render_template("ov_list.html", rows=paginate(rows), estado=estado or "", estado_stock=stock or "", pend=pend,
-                           reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden)
+                           reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden,
+                           alm=alm, conteo_alm=conteo_alm, almacen=almacen)
 
 
 @bp.route("/api/precio")

@@ -415,3 +415,149 @@ def test_solicitudes_de_traslado_de_sap(app, s, U):
     c = _cliente(app, "asist.distribucion")
     assert "T001-35827" in c.get("/operacion/solicitudes-traslado?estado=CERRADA").get_data(as_text=True)
     assert "1517" in c.get("/operacion/solicitudes-traslado").get_data(as_text=True)
+
+
+def test_devolucion_con_validacion_del_chofer_e_ingreso_sap(app, s, U, new_order):
+    from app.models import Route
+    from app.services import devoluciones as dev
+    from app.services.core import set_param
+    set_param("devolucion_validacion_chofer", True)
+    o = new_order([("PT-901", 10)])
+    o.lines[0].despachado = 10
+    ruta = Route(fecha=date.today(), estado="EN_RUTA")
+    s.add(ruta)
+    s.flush()
+    r = dev.create_for(o, U("coord.distribucion"), "PARCIAL", lineas=[{"line_id": o.lines[0].id, "devuelto": 4}])
+    r.route_id = ruta.id
+    s.commit()
+    lid = str(o.lines[0].id)
+    with pytest.raises(BusinessError, match="chofer valida"):
+        dev.receive(U("lider.almacen"), r, {lid: {"cantidad": 4}})
+    with pytest.raises(BusinessError, match="chofer de la ruta"):
+        dev.validar_chofer(U("lider.almacen"), r, {lid: 4})
+    dev.validar_chofer(U("coord.distribucion"), r, {lid: "3"}, "un saco se quedó en el cliente")
+    difs = dev.receive(U("lider.almacen"), r, {lid: {"cantidad": 3}}, ["foto.jpg"])
+    assert any("guía 4" in d for d in difs) and not any("chofer declaró" in d for d in difs)
+    with pytest.raises(BusinessError, match="número"):
+        dev.registrar_ingreso_sap(U("coord.distribucion"), r, "")
+    dev.registrar_ingreso_sap(U("coord.distribucion"), r, "DEV-500")
+    s.commit()
+    assert r.sap_ingreso["numero"] == "DEV-500" and r.chofer["en_nombre_del_chofer"]
+    html = _cliente(app, "coord.distribucion").get("/operacion/devoluciones?estado=TODAS").get_data(as_text=True)
+    assert "DEV-500" in html and "Validada por el chofer" in html
+
+
+def test_ingreso_de_muestra_parcial(app, s, U, new_order):
+    from app.services import devoluciones as dev
+    o = new_order([("PT-901", 10)])
+    o.tipo_venta = "MUESTRA"
+    o.lines[0].despachado = 10
+    s.commit()
+    with pytest.raises(BusinessError, match="más de lo que salió"):
+        dev.devolucion_muestra(U("coord.distribucion"), o, [{"line_id": o.lines[0].id, "devuelto": 11}])
+    estado = o.estado
+    r = dev.devolucion_muestra(U("coord.distribucion"), o, [{"line_id": o.lines[0].id, "devuelto": 4}])
+    s.commit()
+    assert r.tipo == "MUESTRA" and r.esperado[0]["cantidad"] == 4 and o.estado == estado
+    c = _cliente(app, "coord.distribucion")
+    assert c.post(f"/operacion/ov/{o.id}/muestra-devuelta", data={"line_id": [o.lines[0].id], "devuelto": ["2"]}).status_code == 302
+
+
+def test_quitar_chofer_de_la_ruta_y_carga_del_dia(app, s, U, new_order):
+    from app.models import Driver, Route, RouteStop, Vehicle
+    from app.services import rutas_manual as rm
+    v = s.query(Vehicle).first()
+    d = Driver(nombre="CHOFER DEMO")
+    s.add(d)
+    s.flush()
+    r = Route(fecha=date.today(), estado="PROPUESTA", vehicle_id=v.id, driver_id=d.id, peso_total=1000)
+    s.add(r)
+    s.flush()
+    s.add(RouteStop(route_id=r.id, order_id=new_order([("PT-901", 2)]).id, orden=1, peso_kg=1000))
+    s.commit()
+    rm.modify(r, U("coord.distribucion"), "el chofer no vino", driver_id="0")
+    s.commit()
+    assert r.driver_id is None
+    fila = [x for x in rm.daily_loads(date.today()) if x["v"] and x["v"].id == v.id][0]
+    assert fila["kg"] >= 1000 and r in fila["rutas"]
+    html = _cliente(app, "coord.distribucion").get("/operacion/flota/cargas").get_data(as_text=True)
+    assert "Carga del día" in html and v.placa in html
+
+
+def test_chofer_externo_con_foto_del_dni(app, s, U):
+    import io
+    from app.models import Driver
+    c = _cliente(app, "coord.distribucion")
+    r = c.post("/distribucion/flota", data={"tipo": "conductor", "nombre": "EXTERNO DEMO", "externo": "1", "disponible": "1"})
+    assert s.query(Driver).filter_by(nombre="EXTERNO DEMO").count() == 0  # sin DNI ni foto no se guarda
+    c.post("/distribucion/flota", data={"tipo": "conductor", "nombre": "EXTERNO DEMO", "externo": "1", "disponible": "1",
+                                        "documento": "00000001", "empresa": "TRANSPORTES DEMO",
+                                        "foto_dni": (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 64), "dni.png")},
+           content_type="multipart/form-data")
+    s.expire_all()
+    d = s.query(Driver).filter_by(nombre="EXTERNO DEMO").one()
+    assert d.documento == "00000001" and d.foto_dni and d.empresa == "TRANSPORTES DEMO"
+
+
+def test_practica_por_rol_no_guarda_nada(app, s, U):
+    from app.models import ReturnReceipt, SalesOrder, SunatGuide
+    from app.services import practica
+    antes = (s.query(SalesOrder).count(), s.query(ReturnReceipt).count(), s.query(SunatGuide).count())
+    u = U("coord.distribucion")
+    assert {e["id"] for e in practica.de_rol(u)} >= {"devolucion_chofer", "anular_guia"}
+    ok, msg = practica.ensayar(u, "devolucion_chofer", {"devuelve": "5", "numero_sap": "DEV-1"})
+    assert ok and "DEV-1" in msg
+    ok, msg = practica.ensayar(u, "corregir_lote", {"lote": "L-BIEN", "cantidad": "10", "motivo": "x"})
+    assert not ok and "anule" in msg
+    ok, msg = practica.ensayar(u, "anular_guia", {"motivo": ""})
+    assert not ok and "por qué" in msg
+    with pytest.raises(BusinessError, match="otro perfil"):
+        practica.ensayar(U("vendedor1"), "anular_guia", {"motivo": "no corresponde"})
+    s.commit()
+    assert (s.query(SalesOrder).count(), s.query(ReturnReceipt).count(), s.query(SunatGuide).count()) == antes
+    c = _cliente(app, "coord.distribucion")
+    html = c.get("/practica").get_data(as_text=True)
+    assert "Devolución: validación del chofer" in html and "Validar mi reporte diario" not in html
+    html = c.post("/practica", data={"ejercicio": "anular_guia", "motivo": "no debió subirse"}).get_data(as_text=True)
+    assert "quedó ANULADA" in html
+    assert s.query(SunatGuide).count() == antes[2]
+    ok, msg = practica.ensayar(U("tecnico.mant1"), "reporte_tecnico", {"hora_inicio": "08:00", "hora_fin": "09:00",
+                                                                       "descripcion": "Cambio de fluorescente"})
+    assert ok, msg
+    ok, msg = practica.ensayar(U("jefe.mantenimiento"), "limpieza", {"zona": "Planta X", "tipo_zona": "PLANTA"})
+    assert not ok and "áreas comunes" in msg
+
+
+# ------------------------------------------------------------------ 8. OV por almacén y respaldo mensual
+def test_lista_de_ov_por_almacen_de_despacho(app, s, U, new_order):
+    from app.services.carga_v70 import _clave_almacen
+    o = new_order([("PT-901", 2)])
+    a = _clave_almacen(o.lines[0].product)
+    c = _cliente(app, "coord.ventas")
+    html = c.get(f"/ov/?almacen={a}").get_data(as_text=True)
+    assert "Almacén de despacho" in html and o.numero in html
+    otro = "1524" if a == "1560" else "1560"
+    assert o.numero not in c.get(f"/ov/?almacen={otro}").get_data(as_text=True)
+
+
+def test_respaldo_mensual_activable(app, s, U, tmp_path, monkeypatch):
+    import zipfile
+    from app.services import respaldo
+    from app.services.core import set_param
+    monkeypatch.setenv("RESPALDO_DIR", str(tmp_path))
+    hoy = date.today().replace(day=1)
+    assert respaldo.mensual(hoy) == "desactivado"
+    set_param("respaldo_mensual_activo", True)
+    set_param("respaldo_mensual_dia", 1)
+    assert respaldo.mensual(hoy.replace(day=2)) == "no toca"
+    assert respaldo.mensual(hoy) == "generado"
+    assert respaldo.mensual(hoy) == "ya hecho"
+    arch = respaldo.listar()
+    assert len(arch) == 1
+    with zipfile.ZipFile(tmp_path / arch[0]["archivo"]) as z:
+        assert "indice.json" in z.namelist() and "sales_orders.jsonl" in z.namelist()
+    c = _cliente(app, "sistemas")
+    assert arch[0]["archivo"] in c.get("/sistemas/respaldos").get_data(as_text=True)
+    assert c.get(f"/sistemas/respaldos?descargar={arch[0]['archivo']}").data[:2] == b"PK"
+    assert c.get("/sistemas/respaldos?descargar=../../etc/passwd").status_code == 302
+    assert _cliente(app, "vendedor1").get("/sistemas/respaldos").status_code in (302, 403)

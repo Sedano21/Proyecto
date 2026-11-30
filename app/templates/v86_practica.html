@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic, empty %}
+{% block title %}Práctica de mi rol{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Práctica de mi rol</h1><p class="sub">Ejercicios con datos de práctica para aprender su flujo. Se usa la misma lógica del sistema, pero <b>nada se guarda</b>: no se crean documentos, no se avisa a nadie y no se conecta a SAP. Solo ve los ejercicios de su perfil.</p></div></div>
+{% for e in ejercicios %}<section class="card" id="{{ e.id }}"><h3>{{ e.titulo }}</h3><p class="small">{{ e.objetivo }}</p>
+{% set r = resultado if resultado and resultado.ejercicio == e.id else none %}
+{% if r %}<div class="card {{ 'ok' if r.ok else 'warn' }} small" role="status"><b>{{ 'Resultado' if r.ok else 'El sistema respondería' }}:</b> {{ r.msg }}{% if not r.ok %} <span class="muted">(corrija y vuelva a intentar)</span>{% endif %}</div>{% endif %}
+<form method="post" action="{{ url_for('main.practice') }}#{{ e.id }}" class="stack-form">{{ csrf() }}<input type="hidden" name="ejercicio" value="{{ e.id }}">
+<div class="row">{% for k, etq, defecto in e.campos %}<div class="grow"><label for="{{ e.id }}-{{ k }}">{{ etq }}</label><input id="{{ e.id }}-{{ k }}" name="{{ k }}" value="{{ r.form.get(k, defecto) if r else defecto }}"></div>{% endfor %}</div>
+<p><button>{{ ic('check') }} Practicar</button></p></form></section>
+{% else %}{% if not otras %}{{ empty('Aún no hay ejercicios de práctica para su perfil. Revise «Mis actividades» en Inicio y el manual de usuario.', 'help') }}{% endif %}{% endfor %}
+{% if otras %}<section class="card"><h3>Otras prácticas de su perfil</h3><ul>{% for t, u in otras %}<li><a href="{{ u }}">{{ t }}</a></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

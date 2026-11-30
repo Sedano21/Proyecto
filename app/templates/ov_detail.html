@@ -275,5 +275,9 @@
 <div class="tbl" style="max-height:320px"><table class="small"><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr>
 {% for h in hist %}<tr><td>{{ h.ts|d }}</td><td>{{ h.user.nombre if h.user else 'Sistema' }}</td><td>{{ h.accion }}</td><td class="mono">{{ h.detalle|tojson|truncate(300) }}</td></tr>{% endfor %}</table></div></div>{% endif %}
 </section>{% endif %}
+{% if 'MUESTRA' in (o.tipo_venta or '')|upper and o.estado not in ['BORRADOR', 'CANCELADA'] and (can('distribucion.programar') or can('ov.crear') or can('devoluciones.dejar_en_vehiculo')) %}<details class="card"><summary><b>Ingreso de la muestra</b> <span class="small muted">(lo que vuelve de la muestra; a veces no vuelve todo)</span></summary>
+<form method="post" action="{{ url_for('v22.sample_return', oid=o.id) }}">{{ csrf() }}<div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Salió</th><th>Vuelve</th></tr>
+{% for l in o.lines if l.activa %}<tr><td data-label="Producto">{{ l.product_code }}</td><td class="r" data-label="Salió">{{ (l.despachado or l.cantidad)|n }}</td><td data-label="Vuelve"><input type="hidden" name="line_id" value="{{ l.id }}"><input name="devuelto" inputmode="decimal" size="8" placeholder="0"></td></tr>{% endfor %}</table></div>
+<label>Observación</label><input name="observacion" style="width:100%"><p><button>{{ ic('check') }} Registrar: Almacén lo recibe</button></p></form></details>{% endif %}
 <datalist id="prods">{% for p in products %}<option value="{{ p.code }}">{{ p.descripcion }}</option>{% endfor %}</datalist>
 {% endblock %}

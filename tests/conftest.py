@@ -50,6 +50,8 @@ def app():
         # V85: créditos, OV bajo el costo y notas de crédito los aprueba la Gerencia de Administración y Finanzas; los
         # flujos anteriores las aprueba Comercial o Finanzas como antes (test_v85.py prueba lo nuevo)
         set_param("aprobacion_gerencia_finanzas", [])
+        # V86: el chofer valida la devolución antes de que Almacén la reciba (test_v86.py prueba lo nuevo)
+        set_param("devolucion_validacion_chofer", False)
         set_param("dias_minimos_emision_ov", 1)
         SessionLocal().commit()
         yield app

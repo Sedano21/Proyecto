@@ -508,7 +508,17 @@ def fleet():
                 d.licencia = f.get("licencia", d.licencia)
                 d.externo = f.get("externo") == "1"
                 d.disponible = f.get("disponible") == "1"
-                audit(g.user, "CONDUCTOR_GUARDADO", "Driver", d.nombre, {"disponible": d.disponible})
+                # V86: del chofer externo (tercero) se guarda su DNI con foto, teléfono y empresa
+                for campo, largo in (("documento", 20), ("telefono", 30), ("empresa", 160)):
+                    if campo in f:
+                        setattr(d, campo, f.get(campo, "").strip()[:largo])
+                foto = dsvc.save_upload(request.files.get("foto_dni"), current_app.config["UPLOAD_DIR"], "dni_chofer")
+                if foto:
+                    d.foto_dni = foto
+                if d.externo and not d.user_id and not (d.documento and d.foto_dni):
+                    raise BusinessError("Del chofer externo registre su DNI y suba la foto del DNI.")
+                audit(g.user, "CONDUCTOR_GUARDADO", "Driver", d.nombre, {"disponible": d.disponible, "dni": d.documento,
+                                                                       "foto_dni": bool(d.foto_dni)})
         return act(_do, "Guardado.", url_for("dist.fleet"))
     from ..services.fleet import soat_status, sync_conductor_users
     if sync_conductor_users():  # V28: los usuarios con perfil de conductor aparecen solos

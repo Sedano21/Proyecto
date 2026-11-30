@@ -369,6 +369,25 @@ def _actividades():
     return para(g.user, g.perms)
 
 
+@bp.route("/practica", methods=["GET", "POST"])
+@login_required
+def practice():
+    """V86: simulador de práctica por rol. Cada ensayo ejecuta la lógica real con datos ficticios y se deshace."""
+    from flask import current_app, url_for as _u
+    from ..services import practica
+    resultado = None
+    if request.method == "POST":
+        try:
+            ok, msg = practica.ensayar(g.user, request.form.get("ejercicio", ""), request.form)
+            resultado = {"ejercicio": request.form.get("ejercicio"), "ok": ok, "msg": msg, "form": request.form}
+        except BusinessError as e:
+            db().rollback()
+            resultado = {"ejercicio": request.form.get("ejercicio"), "ok": False, "msg": str(e), "form": request.form}
+        db().commit()  # solo la auditoría de que practicó
+    otras = [(t, _u(ep)) for t, ep in practica.OTRAS.get(g.user.role_code, []) if ep in current_app.view_functions]
+    return render_template("v86_practica.html", ejercicios=practica.de_rol(g.user), resultado=resultado, otras=otras)
+
+
 @bp.route("/verificaciones", methods=["POST"])
 @perm_required("alertas.configurar", "config.editar", "dashboard.ver")
 def run_checks():
@@ -1224,6 +1243,42 @@ def report_codes():
     usuarios = list(db().execute(select(User).order_by(User.nombre)).scalars())
     return render_template("v85_auditoria_reportes.html", codigo=codigo, ri=ri, verif=verif, filas=filas,
                            usuarios=usuarios, f=request.args)
+
+
+@bp.route("/sistemas/respaldos", methods=["GET", "POST"])
+@perm_required("usuarios.administrar")
+def backups():
+    """V86: respaldo mensual (activar/desactivar, día del mes) y respaldo a mano con descarga (solo Sistemas)."""
+    from ..services import respaldo
+    from ..services.core import param
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "config":
+            def _cfg():
+                dia = int(f.get("dia") or 1)
+                if not 1 <= dia <= 28:
+                    raise BusinessError("El día debe estar entre 1 y 28.")
+                set_param("respaldo_mensual_activo", f.get("activo") == "1", g.user)
+                set_param("respaldo_mensual_dia", dia, g.user)
+                audit(g.user, "RESPALDO_CONFIG", "Respaldo", "", {"activo": f.get("activo") == "1", "dia": dia})
+            return act(_cfg, "Configuración del respaldo mensual guardada.", url_for("main.backups"))
+        if f.get("accion") == "generar":
+            return act(lambda: respaldo.generar(g.user, "manual"),
+                       lambda i: f"Respaldo generado: {i['archivo']} ({i['filas']} filas de {i['tablas']} tablas).",
+                       url_for("main.backups"))
+        abort(400)
+    if request.args.get("descargar"):
+        try:
+            p = respaldo.ruta_segura(request.args["descargar"])
+        except BusinessError as e:
+            flash(str(e), "error")
+            return redirect(url_for("main.backups"))
+        audit(g.user, "RESPALDO_DESCARGADO", "Respaldo", request.args["descargar"], {})
+        db().commit()
+        return send_file(p, as_attachment=True, download_name=os.path.basename(p))
+    return render_template("v86_respaldos.html", activo=bool(param("respaldo_mensual_activo", False)),
+                           dia=int(param("respaldo_mensual_dia", 1) or 1), guardar=param("respaldo_meses_guardados", 6),
+                           ultimo=param("respaldo_ultimo", {}) or {}, archivos=respaldo.listar())
 
 
 @bp.route("/sistemas/monitoreo-sap")

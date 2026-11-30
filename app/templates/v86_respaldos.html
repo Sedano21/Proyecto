@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic, empty %}
+{% block title %}Respaldos{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Respaldos del sistema</h1><p class="sub">Respaldo mensual de toda la base de datos (un ZIP en el servidor). Complementa el respaldo diario cifrado de PostgreSQL, que es el que se usa para restaurar el sistema completo.</p></div></div>
+<div class="grid g2"><form method="post" class="card">{{ csrf() }}<input type="hidden" name="accion" value="config"><h3>Respaldo mensual</h3>
+<div class="row"><div><label>Estado</label><select name="activo"><option value="1" {{ 'selected' if activo }}>Activado</option><option value="0" {{ 'selected' if not activo }}>Desactivado</option></select></div>
+<div><label>Día del mes</label><input type="number" name="dia" min="1" max="28" value="{{ dia }}"></div></div>
+<p class="small muted">Se conservan los últimos {{ guardar }} respaldos (parámetro «respaldo_meses_guardados»).</p><p><button>{{ ic('check') }} Guardar</button></p></form>
+<section class="card"><h3>Último respaldo</h3>{% if ultimo.ts %}<p class="small">{{ ultimo.ts|replace('T', ' ') }} · {{ ultimo.archivo }} · {{ ultimo.filas }} filas de {{ ultimo.tablas }} tablas ({{ ultimo.motivo }})</p>{% else %}<p class="small muted">Aún no se genera ningún respaldo.</p>{% endif %}
+<form method="post">{{ csrf() }}<input type="hidden" name="accion" value="generar"><button class="sec" data-confirm="¿Generar ahora un respaldo de toda la base de datos?">{{ ic('database') }} Generar ahora</button></form></section></div>
+<section class="card"><h3>Respaldos en el servidor</h3>{% if archivos %}<div class="tw"><table class="small apilable"><tr><th>Archivo</th><th>Fecha</th><th class="r">Tamaño</th><th></th></tr>
+{% for a in archivos %}<tr><td data-label="Archivo">{{ a.archivo }}</td><td data-label="Fecha">{{ a.ts.strftime('%d/%m/%Y %H:%M') }}</td><td class="r" data-label="Tamaño">{{ (a.bytes / 1024)|round(1) }} KB</td><td><a href="{{ url_for('main.backups', descargar=a.archivo) }}">{{ ic('download') }} Descargar</a></td></tr>{% endfor %}</table></div>
+{% else %}{{ empty('No hay respaldos en el servidor.', 'database') }}{% endif %}</section>
+{% endblock %}

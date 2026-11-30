@@ -218,6 +218,7 @@
       {% if ve('auditoria.ver') %}{{ nl(url_for('main.audit'), 'history', 'Auditoría') }}{% endif %}
       {% if ve('auditoria.reportes') or ve('auditoria.ver') %}{{ nl(url_for('main.report_codes'), 'file', 'Auditoría de reportes') }}{% endif %}
       {% if ve('sap.monitoreo') or ve('auditoria.ver') %}{{ nl(url_for('main.sap_monitor'), 'database', 'Monitoreo de SAP') }}{% endif %}
+      {% if ve('usuarios.administrar') %}{{ nl(url_for('main.backups'), 'folder', 'Respaldos') }}{% endif %}
       {% if ve('turnos.gestionar') %}{{ nl(url_for('mb.shifts'), 'calendar', 'Turnos del personal') }}{% endif %}
       {% if can('contingencia.gestionar') %}{{ nl(url_for('mb.contingency_view'), 'alert', 'Contingencia') }}{% endif %}
     </div>{% endif %}
@@ -244,6 +245,7 @@
         <details class="usermenu"><summary aria-label="Menú de usuario"><span class="avatar" aria-hidden="true">{{ user.nombre[:1] }}</span><span class="who hide-sm"><b>{{ user.nombre }}</b><small>{{ user.role.nombre }}</small></span></summary>
           <div class="menu-pop"><div class="menu-head"><b>{{ user.nombre }}</b><small>{{ user.role.nombre }}</small></div>
             <a href="{{ url_for('main.help') }}">{{ ic('help') }} Manual de usuario</a>
+            <a href="{{ url_for('main.practice') }}">{{ ic('award') }} Práctica de mi rol</a>
             <a href="{{ url_for('main.change_password') }}">{{ ic('key') }} Mi cuenta (nombre y contraseña)</a>
             <a href="{{ url_for('main.notifications') }}">{{ ic('bell') }} Notificaciones en el celular</a>
             {% if can('chat.usar') %}<a href="{{ url_for('chat.home', ref_url=request.full_path.rstrip('?')) }}">{{ ic('chat') }} Enviar esta pantalla por mensaje</a>{% endif %}

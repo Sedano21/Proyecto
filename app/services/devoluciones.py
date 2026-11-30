@@ -1,5 +1,12 @@
 """V22 (06-nov-2026): recepción de devoluciones en almacén.
 
+V86 (30-nov-2026), capacitación de la asistente de distribución:
+- Pre-solicitud con validación del chofer: antes de que Almacén reciba, el chofer confirma cuánto devuelve de cada
+  producto (parámetro «devolucion_validacion_chofer»). Si Almacén recibe otra cantidad, queda como diferencia.
+- Ingreso en SAP: la asistente abre la OV en SAP, hace el ingreso de la devolución y anota aquí su número.
+- Muestras: lo que vuelve de una muestra (a veces no todo) se registra como devolución de tipo MUESTRA; la OV no
+  cambia de estado.
+
 Cuando una entrega vuelve total o parcialmente (devolución, rechazo, cliente ausente o entrega parcial), queda una
 recepción PENDIENTE para Almacén. Almacén la contrasta con la guía cuando llega: cantidad, presentación y si llegó dañado.
 Si hay observaciones adjunta foto o video. Lo devuelto ya ingresó como «Pendiente de revisión» (flujo existente); esta
@@ -60,10 +67,86 @@ def create_for(order, user, tipo="TOTAL", incident=None, stop=None, lineas=None)
     return r
 
 
+def validar_chofer(user, r, cantidades, observacion=""):
+    """El chofer de la ruta confirma lo que devuelve. cantidades: {line_id: cantidad}. Si la ruta la hizo un chofer sin
+    usuario (externo), lo registra Distribución en su nombre."""
+    if r.estado not in POR_RECIBIR:
+        raise BusinessError("La devolución ya fue recibida.")
+    from ..models import Route
+    ruta = db().get(Route, r.route_id) if r.route_id else None
+    es_chofer = ruta is not None and ruta.driver is not None and ruta.driver.user_id == user.id
+    if not (es_chofer or has_perm(user, "distribucion.programar")):
+        raise BusinessError("Valida la devolución el chofer de la ruta (o Distribución si el chofer no tiene usuario).")
+    lineas = {}
+    for e in r.esperado:
+        v = cantidades.get(str(e["line_id"]), cantidades.get(e["line_id"]))
+        try:
+            q = float(str(v).replace(",", ".")) if v not in (None, "") else None
+        except ValueError:
+            raise BusinessError(f"{e['producto']}: cantidad no válida.") from None
+        if q is None or q < 0:
+            raise BusinessError(f"{e['producto']}: indique cuánto devuelve.")
+        lineas[str(e["line_id"])] = q
+    r.chofer = {"user": user.nombre, "user_id": user.id, "ts": now().isoformat(timespec="minutes"), "lineas": lineas,
+                "observacion": (observacion or "").strip(), "en_nombre_del_chofer": not es_chofer,
+                "chofer": ruta.driver.nombre if ruta is not None and ruta.driver else ""}
+    audit(user, "DEVOLUCION_VALIDADA_CHOFER", "ReturnReceipt", r.id, {"lineas": lineas})
+    return r
+
+
+def registrar_ingreso_sap(user, r, numero, observacion=""):
+    """La asistente de distribución anota el número del ingreso (devolución) que hizo en SAP sobre la OV."""
+    if not (has_perm(user, "distribucion.programar") or has_perm(user, "guias.sunat_cargar") or has_perm(user, "stock.ingreso_sap")):
+        raise BusinessError("El ingreso en SAP lo registra Distribución.")
+    if r.estado in POR_RECIBIR:
+        raise BusinessError("Primero Almacén recibe la devolución: el ingreso en SAP es por lo que realmente llegó.")
+    numero = (numero or "").strip()
+    if not numero:
+        raise BusinessError("Indique el número del documento de SAP.")
+    r.sap_ingreso = {"numero": numero[:30], "user": user.nombre, "ts": now().isoformat(timespec="minutes"),
+                     "observacion": (observacion or "").strip()}
+    audit(user, "DEVOLUCION_INGRESO_SAP", "ReturnReceipt", r.id, {"numero": numero})
+    return r
+
+
+def devolucion_muestra(user, order, lineas, observacion=""):
+    """Lo que vuelve de una muestra (a veces no todo): queda por recibir en Almacén; la OV no cambia de estado."""
+    if "MUESTRA" not in (order.tipo_venta or "").upper():
+        raise BusinessError("Solo para OV de muestra.")
+    if not (has_perm(user, "distribucion.programar") or has_perm(user, "devoluciones.dejar_en_vehiculo")
+            or has_perm(user, "ov.crear")):
+        raise BusinessError("La devolución de la muestra la registra Distribución o el ejecutivo.")
+    por_id = {l.id: l for l in order.lines}
+    esperado = []
+    for x in lineas or []:
+        l = por_id.get(int(x.get("line_id") or 0))
+        try:
+            q = float(str(x.get("devuelto") or 0).replace(",", "."))
+        except ValueError:
+            raise BusinessError("Cantidad no válida.") from None
+        if l is not None and q > 0:
+            if q > (l.despachado or l.cantidad or 0) + 1e-9:
+                raise BusinessError(f"{l.product_code}: vuelve más de lo que salió.")
+            esperado.append(_linea(l, q))
+    if not esperado:
+        raise BusinessError("Indique cuánto vuelve de la muestra.")
+    r = ReturnReceipt(order_id=order.id, tipo="MUESTRA", esperado=esperado, plazo=_plazo(),
+                      observacion=(observacion or "").strip())
+    db().add(r)
+    db().flush()
+    alerts.emit("DEVOLUCION_POR_RECIBIR", f"Ingreso de muestra de OV {order.numero} por recibir",
+                f"{order.customer.nombre}: " + "; ".join(f"{e['producto']} {e['cantidad']:g}" for e in esperado) + ".",
+                "ReturnReceipt", r.id, dedup_key=f"DEVREC:{r.id}", creado_por=user)
+    audit(user, "MUESTRA_DEVUELTA", "ReturnReceipt", r.id, {"ov": order.numero, "lineas": esperado})
+    return r
+
+
 def marcar_devolucion(order, tipo, user=None):
     """V86: una OV con devolución registrada no queda como «despachada completa»: devolución total → DEVUELTA; parcial
     → ENTREGA_PARCIAL (lo devuelto no cuenta como entregado en los indicadores)."""
     from .core import audit
+    if (tipo or "").upper() == "MUESTRA":  # lo que vuelve de una muestra no cambia el estado de la OV
+        return
     nuevo = "DEVUELTA" if (tipo or "").upper() == "TOTAL" else "ENTREGA_PARCIAL"
     if order.estado in ("CANCELADA", "BORRADOR") or order.estado == nuevo:
         return
@@ -94,6 +177,10 @@ def receive(user, r, datos, evidencias=None, observacion=""):
         raise BusinessError("Las devoluciones las recibe Almacén.")
     if r.estado not in POR_RECIBIR:
         raise BusinessError("La devolución ya fue recibida.")
+    if (param("devolucion_validacion_chofer", True) and r.route_id and r.tipo != "MUESTRA"
+            and not (r.chofer or {}).get("ts")):
+        raise BusinessError("Primero el chofer valida lo que devuelve (pre-solicitud de devolución).")
+    declarado = (r.chofer or {}).get("lineas") or {}
     recibido, difs = [], []
     for e in r.esperado:
         d = datos.get(str(e["line_id"])) or {}
@@ -108,6 +195,9 @@ def receive(user, r, datos, evidencias=None, observacion=""):
         detalle = (d.get("detalle") or "").strip()
         if abs(q - float(e["cantidad"])) > 1e-6:
             difs.append(f"{e['producto']}: guía {e['cantidad']:g}, llegó {q:g}")
+        dq = declarado.get(str(e["line_id"]))
+        if dq is not None and abs(q - float(dq)) > 1e-6:
+            difs.append(f"{e['producto']}: el chofer declaró {float(dq):g}, llegó {q:g}")
         if not pres_ok:
             difs.append(f"{e['producto']}: presentación distinta")
         if danado:

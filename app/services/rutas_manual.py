@@ -352,6 +352,12 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         route.requiere_externo = not v.propio
         db().flush()
         db().refresh(route)
+    if str(driver_id or "") == "0":  # V86: quitar el chofer (se asignará otro o la ruta la hace un tercero)
+        if route.driver_id:
+            _log(route, user, "chofer", route.driver.nombre if route.driver else "-", "(sin chofer)", motivo)
+            route.driver_id = None
+            route.carga_chofer = {}
+        driver_id = None
     if driver_id and int(driver_id) != (route.driver_id or 0):
         d = db().get(Driver, int(driver_id))
         _driver_free(d, route.fecha, route)
@@ -541,6 +547,31 @@ def vehicle_load_stats(dias=90, hoy=None):
                     "habitual": v.carga_habitual_kg, "sobrecargas": len(sobre),
                     "pct_sobrecarga": round(100 * len(sobre) / len(pesos), 1) if pesos else None,
                     "uso_prom_pct": round(100 * (sum(pesos) / len(pesos)) / perm, 1) if pesos and perm else None})
+    return out
+
+
+def daily_loads(fecha):
+    """V86: carga de los vehículos de un día: por unidad sus rutas, clientes, kilos frente al permitido, chofer,
+    auxiliares y estado (para la asistente de distribución)."""
+    from ..models import User
+    out = []
+    rutas = list(db().execute(select(Route).where(Route.fecha == fecha, Route.estado != "ANULADA")
+                              .order_by(Route.vehicle_id, Route.id)).scalars())
+    por_v = defaultdict(list)
+    for r in rutas:
+        por_v[r.vehicle_id].append(r)
+    for vid, rs in por_v.items():
+        v = db().get(Vehicle, vid) if vid else None
+        kg = sum(r.peso_real_kg or r.peso_total or 0 for r in rs)
+        perm = (v.capacidad_kg if v else 0) or 0
+        auxs = {i for r in rs for i in (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))}
+        out.append({"v": v, "rutas": rs, "kg": round(kg, 1), "permitido": perm,
+                    "uso_pct": round(100 * kg / perm, 1) if perm else None, "sobrecarga": bool(perm and kg > perm + 1e-9),
+                    "clientes": sorted({st.order.customer.nombre for r in rs for st in r.stops if st.order and st.order.customer}),
+                    "paradas": sum(len(r.stops) for r in rs),
+                    "choferes": sorted({r.driver.nombre for r in rs if r.driver}),
+                    "auxiliares": sorted(u.nombre for u in (db().get(User, i) for i in auxs) if u is not None)})
+    out.sort(key=lambda x: (x["v"] is None, -(x["uso_pct"] or 0)))
     return out
 
 

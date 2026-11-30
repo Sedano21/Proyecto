@@ -990,6 +990,8 @@ class Driver(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     documento: Mapped[str] = mapped_column(String(20), default="", server_default="")
     telefono: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    foto_dni: Mapped[str] = mapped_column(String(250), default="", server_default="")  # V86: chofer externo (tercero)
+    empresa: Mapped[str] = mapped_column(String(160), default="", server_default="")  # V86: transportista del externo
 
 
 class Route(Base):
@@ -2424,6 +2426,10 @@ class ReturnReceipt(Base):
     # V23: sin hora de corte; si no hay personal para recibir, se reporta y la mercadería queda en el vehículo
     # {motivo, user, user_id, ts, vehiculo, evidencias}
     en_vehiculo: Mapped[dict] = mapped_column(JSON, default=dict)
+    # V86: el chofer valida lo que devuelve antes de que Almacén reciba {user, ts, lineas: {line_id: cantidad}, observacion}
+    chofer: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # V86: ingreso registrado en SAP (devolución sobre la OV) {numero, user, ts, observacion}
+    sap_ingreso: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     order = relationship("SalesOrder")
 
 

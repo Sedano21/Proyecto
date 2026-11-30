@@ -92,7 +92,9 @@ def route_action(rid):
 def vehicle_loads():
     dias = int(request.args.get("dias") or 90)
     from ..catalogs import IMAGENES_CHECKLIST
-    return render_template("v22_cargas.html", filas=rm.vehicle_load_stats(dias), dias=dias, imagenes=IMAGENES_CHECKLIST)
+    fecha = f_date("fecha") or date.today()
+    return render_template("v22_cargas.html", filas=rm.vehicle_load_stats(dias), dias=dias, imagenes=IMAGENES_CHECKLIST,
+                           fecha=fecha, del_dia=rm.daily_loads(fecha))
 
 
 @bp.route("/flota/vehiculo/<int:vid>/capacidad", methods=["POST"])
@@ -159,6 +161,13 @@ def returns():
             return act(lambda: dev.leave_in_vehicle(g.user, r, f.get("motivo", ""),
                                                     save_evidences(request.files.getlist("evidencias"), _up(), f"devolucion_{r.id}_veh")),
                        "Registrado: la mercadería queda en el vehículo. Se avisó a Almacén, Logística y Distribución.", back)
+        if f.get("accion") == "validar_chofer":  # V86: pre-solicitud validada por el chofer
+            return act(lambda: dev.validar_chofer(g.user, r, {str(e["line_id"]): f.get(f"c_{e['line_id']}") for e in r.esperado},
+                                                  f.get("observacion", "")),
+                       "Devolución validada por el chofer: Almacén ya puede recibirla.", back)
+        if f.get("accion") == "ingreso_sap":  # V86: número del ingreso (devolución) hecho en SAP sobre la OV
+            return act(lambda: dev.registrar_ingreso_sap(g.user, r, f.get("numero", ""), f.get("observacion", "")),
+                       "Ingreso en SAP registrado.", back)
         datos = {str(e["line_id"]): {"cantidad": f.get(f"q_{e['line_id']}"), "presentacion_ok": f.get(f"pres_{e['line_id']}", "1"),
                                      "danado": f.get(f"dan_{e['line_id']}", "0"), "detalle": f.get(f"det_{e['line_id']}", "")}
                  for e in r.esperado}
@@ -174,10 +183,23 @@ def returns():
     elif estado != "TODAS":
         q = q.where(ReturnReceipt.estado == estado)
     tipo = request.args.get("tipo", "")  # V75: TOTAL (devolución general) o PARCIAL
-    if tipo in ("TOTAL", "PARCIAL"):
+    if tipo in ("TOTAL", "PARCIAL", "MUESTRA"):
         q = q.where(ReturnReceipt.tipo == tipo)
     rows = list(db().execute(q).scalars())
-    return render_template("v22_devoluciones.html", rows=paginate(rows), estado=estado, hoy=date.today(), tipo=tipo)
+    from ..services.core import param
+    return render_template("v22_devoluciones.html", rows=paginate(rows), estado=estado, hoy=date.today(), tipo=tipo,
+                           valida_chofer=bool(param("devolucion_validacion_chofer", True)))
+
+
+@bp.route("/ov/<int:oid>/muestra-devuelta", methods=["POST"])
+@login_required
+def sample_return(oid):
+    """V86: lo que vuelve de una muestra (guía interna); queda por recibir en Almacén."""
+    o = db().get(SalesOrder, oid) or abort(404)
+    f = request.form
+    lineas = [{"line_id": a, "devuelto": b} for a, b in zip(f.getlist("line_id"), f.getlist("devuelto")) if (b or "").strip()]
+    return act(lambda: dev.devolucion_muestra(g.user, o, lineas, f.get("observacion", "")),
+               "Ingreso de la muestra registrado: Almacén lo recibirá.", url_for("com.order_detail", oid=oid))
 
 
 # ------------------------------------------------------------------ tickets («Reportar avería»)

@@ -4016,3 +4016,20 @@ ALERT_TYPES += [
      ["ASIST_DISTRIBUCION", "COORD_DISTRIBUCION"], "DEFINIDO", f"{V86}: «a veces hay tantas y ya es donde me pierdo»",
      "SAP tiene una solicitud de traslado nueva, abierta, desde o hacia un almacén externo.", False),
 ]
+PARAMS += [
+    ("devolucion_validacion_chofer", True, "bool", "Distribución",
+     "Antes de que Almacén reciba una devolución de una ruta, el chofer confirma cuánto devuelve de cada producto "
+     "(pre-solicitud); si Almacén recibe otra cantidad, queda como diferencia.", "DEFINIDO",
+     f"{V86}: «devolución: pre-solicitud con una validación de chofer»"),
+]
+
+# 8. Respaldo mensual del sistema (se activa o desactiva)
+PARAMS += [
+    ("respaldo_mensual_activo", False, "bool", "Sistemas",
+     "Generar cada mes un respaldo de toda la base de datos (ZIP en el servidor, carpeta RESPALDO_DIR). Lo activa o "
+     "desactiva Sistemas.", "PROPUESTO", f"{V86}: «backup mensual del sistema que se pueda habilitar o deshabilitar»"),
+    ("respaldo_mensual_dia", 1, "int", "Sistemas", "Día del mes (1 a 28) en que se genera el respaldo mensual.", "PROPUESTO", V86),
+    ("respaldo_meses_guardados", 6, "int", "Sistemas", "Cuántos respaldos se conservan en el servidor (los más antiguos se borran).",
+     "PROPUESTO", V86),
+    ("respaldo_ultimo", {}, "json", "Sistemas", "Último respaldo generado (interno).", "DEFINIDO", V86),
+]
