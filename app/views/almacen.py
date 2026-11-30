@@ -461,11 +461,30 @@ def picking_schedule():
     for t in rows:  # programación organizada por cliente
         grupos.setdefault(t.order.customer, []).append(t)
     personal = {w: pk.staff(w) for w in sorted({t.warehouse_code for t in rows} | ({wh} if wh else set()))}
-    return render_template("picking_schedule.html", rows=rows, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
+    # V87: OV listas para preparar (incluidas las de factura de reserva) que aún no tienen picking programado
+    from ..services.orders import preparation_queue
+    sin_programar = [o for o in preparation_queue() if not pk.tasks_of(o)] if asigna else []
+    return render_template("picking_schedule.html", rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
                            clientes=clientes, cliente=cli, grupos=sorted(grupos.items(), key=lambda kv: kv[0].nombre if kv[0] else ""),
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
+
+
+@bp.route("/picking/preprogramar", methods=["POST"])
+@perm_required("picking.asignar")
+def picking_preschedule():
+    """V87: programa el picking de una OV lista que no lo tenía (p. ej. OV de entrega de una factura de reserva)."""
+    from ..models import SalesOrder
+    from ..services import picking as pk
+    o = db().get(SalesOrder, int(request.form.get("oid") or 0)) or abort(404)
+
+    def _do():
+        n = pk.preschedule(o, g.user)
+        if not n:
+            raise BusinessError("La OV no está lista para preparar o ya tiene su picking programado.")
+        return n
+    return act(_do, lambda n: f"Picking programado para la OV {o.numero} ({len(n)} almacén(es)).", url_for("alm.picking_schedule"))
 
 
 @bp.route("/picking/<int:tid>", methods=["GET", "POST"])

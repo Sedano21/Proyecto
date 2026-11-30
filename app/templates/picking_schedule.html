@@ -1,6 +1,10 @@
-{% extends "base.html" %}{% from "_m.html" import b, ic %}
+{% extends "base.html" %}{% from "_m.html" import b, ic, csrf %}
 {% block content %}<h1>Programación de picking</h1>
 <p class="muted small">El sistema preprograma el picking de cada OV lista para preparar y propone el auxiliar con menor carga del día. {% if asigna %}El Líder Operativo y el Coordinador revisan el detalle y asignan a una persona o grupo.{% else %}Aquí ve su programación diaria y semanal.{% endif %}</p>
+{% if sin_programar %}<section class="card warn"><h3>OV listas sin picking programado ({{ sin_programar|length }})</h3><p class="small muted">Incluye las OV de entrega de las facturas de reserva (preprogramaciones). Programe su picking para que aparezcan abajo.</p>
+<div class="tw"><table class="small apilable"><tr><th>OV</th><th>Cliente</th><th>Despacho</th><th>Origen</th><th></th></tr>
+{% for o in sin_programar %}<tr><td data-label="OV"><a href="{{ url_for('com.order_detail', oid=o.id) }}">{{ o.numero }}</a></td><td data-label="Cliente">{{ o.customer.nombre }}</td><td data-label="Despacho">{{ o.fecha_compromiso|d }}</td><td data-label="Origen">{{ 'Factura de reserva' if o.origen == 'RESERVA_SAP' else o.origen|lower }}</td>
+<td><form method="post" action="{{ url_for('alm.picking_preschedule') }}">{{ csrf() }}<input type="hidden" name="oid" value="{{ o.id }}"><button class="small">Programar picking</button></form></td></tr>{% endfor %}</table></div></section>{% endif %}
 <form class="row card" method="get"><div><label>Vista</label><select name="vista"><option value="dia" {{ 'selected' if vista=='dia' }}>Diaria</option><option value="semana" {{ 'selected' if vista=='semana' }}>Semanal</option></select></div>
 <div><label>Fecha</label><input type="date" name="fecha" value="{{ ref.isoformat() }}"></div>
 <div data-semana><label>Desde (semanal)</label><input type="date" name="desde" value="{{ desde.isoformat() }}"></div><div data-semana><label>Hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() }}"></div>

@@ -1257,7 +1257,7 @@ def _c_ov(b, user, opciones):
             cerradas_auto += 1
     if alertar:  # OV abiertas del módulo que SAP da por cerradas o que no figuran en la carga
         for o in s.execute(select(SalesOrder).where(SalesOrder.estado.notin_(ORDEN_ESTADOS_CERRADOS))).scalars():
-            if o.numero in grupos or (o.regularizacion or {}):
+            if o.numero in grupos or (o.regularizacion or {}) or o.origen == "RESERVA_SAP":  # V87: entrega de factura de reserva
                 continue
             if o.numero in con_reserva or (o.sap_docnum and o.sap_docnum in con_reserva):
                 continue  # V30: cerrada en SAP por la factura de reserva, con mercadería aún por entregar

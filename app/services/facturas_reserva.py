@@ -132,3 +132,57 @@ def para_preprogramacion():
         abiertas |= {numero, sap}
     return [x for x in vigentes() if (x.aprobacion or {}).get("estado") == "APROBADA" and x.pendiente > 1e-9
             and x.ov_numero not in abiertas]
+
+
+# ------------------------------------------------------------------ V87: de la preprogramación a la preparación
+def por_preparar():
+    """V87: facturas de reserva aprobadas para la preprogramación que aún no tienen su OV de entrega en el módulo,
+    agrupadas por factura: {numero: [líneas]}. Son las que faltaban en «Preparación por prioridad y corte» y en la
+    «Programación de picking»."""
+    from collections import OrderedDict
+    out = OrderedDict()
+    for x in sorted(para_preprogramacion(), key=lambda x: (x.fecha_entrega or date.max, x.numero)):
+        if (x.aprobacion or {}).get("ov_modulo"):
+            continue
+        out.setdefault(x.numero, []).append(x)
+    return out
+
+
+def crear_ov_entrega(user, numero_factura):
+    """V87: crea en el módulo la OV de entrega de una factura de reserva aprobada (origen RESERVA_SAP, número
+    «FR-<factura>») con lo pendiente por entregar. Se evalúa contra el stock y, si queda completa, entra sola a la
+    preparación por prioridad y corte y a la programación de picking."""
+    from ..models import Customer, Product, SalesOrder
+    from .orders import create_order
+    if not (has_perm(user, "preparacion.registrar") or has_perm(user, "picking.asignar")
+            or has_perm(user, "facturas_reserva.aprobar")):
+        raise BusinessError("La OV de entrega de una factura de reserva la crean Almacén o la Jefatura de Producción.")
+    lineas = [x for x in para_preprogramacion() if x.numero == numero_factura and not (x.aprobacion or {}).get("ov_modulo")]
+    if not lineas:
+        raise BusinessError("La factura de reserva no tiene líneas aprobadas por entregar (o ya tiene su OV de entrega).")
+    x0 = lineas[0]
+    c = None
+    if x0.codigo_cliente:
+        c = db().execute(select(Customer).where(Customer.codigo_sap == x0.codigo_cliente)).scalars().first()
+    if c is None and x0.cliente:
+        c = db().execute(select(Customer).where(Customer.nombre == x0.cliente)).scalars().first()
+    if c is None:
+        raise BusinessError(f"El cliente {x0.cliente or x0.codigo_cliente} no está en el maestro de clientes del módulo: "
+                            "actualice los clientes desde SAP.")
+    faltan = [x.product_code for x in lineas if db().get(Product, x.product_code) is None]
+    if faltan:
+        raise BusinessError("Productos que no están en el maestro del módulo: " + ", ".join(sorted(set(faltan))) + ".")
+    numero = f"FR-{numero_factura}"[:30]
+    if db().execute(select(SalesOrder).where(SalesOrder.numero == numero)).scalars().first() is not None:
+        raise BusinessError(f"Ya existe la OV {numero}.")
+    agrupadas = {}
+    for x in lineas:
+        agrupadas[x.product_code] = agrupadas.get(x.product_code, 0) + x.pendiente
+    o = create_order(user, numero, c.id, max(x0.fecha_entrega or date.today(), date.today()),
+                     [{"product_code": k, "cantidad": round(v, 4), "precio_unitario": None} for k, v in agrupadas.items()],
+                     comentarios=f"Entrega de la factura de reserva {numero_factura} (OV de SAP {x0.ov_numero or '—'}).",
+                     origen="RESERVA_SAP", tipo_venta="FACTURA DE RESERVA")
+    for x in lineas:
+        x.aprobacion = dict(x.aprobacion or {}, ov_modulo=o.numero)
+    audit(user, "FACTURA_RESERVA_OV_ENTREGA", "SalesOrder", o.numero, {"factura": numero_factura, "lineas": len(lineas)})
+    return o

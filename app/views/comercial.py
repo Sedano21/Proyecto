@@ -552,8 +552,22 @@ def preparation():
     for o in queue:
         cortes.setdefault(o.corte or "Sin corte configurado", []).append(o)
     from ..services.core import param
+    from ..services import facturas_reserva as frsvc
     return render_template("prep_list.html", cortes=cortes, progress=osvc.prep_progress, tiempos=param("tiempos_preparacion", {}),
-                           peso=lambda o: osvc.order_weight_kg(o)[0])
+                           peso=lambda o: osvc.order_weight_kg(o)[0], reservas=frsvc.por_preparar(),
+                           puede_crear_fr=bool(g.perms & {"preparacion.registrar", "picking.asignar", "facturas_reserva.aprobar"}))
+
+
+@bp.route("/preparacion/factura-reserva", methods=["POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "facturas_reserva.aprobar")
+def reserve_invoice_to_order():
+    """V87: la factura de reserva aprobada para la preprogramación pasa a OV de entrega (preparación y picking)."""
+    from ..services import facturas_reserva as frsvc
+    return act(lambda: frsvc.crear_ov_entrega(g.user, request.form.get("factura", "")),
+               lambda o: f"OV de entrega {o.numero} creada: " + ("entró a preparación y al picking."
+                                                                 if osvc.ready_for_preparation(o) else
+                                                                 f"stock {o.estado_stock.lower()}, se prepara cuando se complete."),
+               url_for("com.preparation"))
 
 
 @bp.route("/preparacion/<int:oid>", methods=["GET", "POST"])

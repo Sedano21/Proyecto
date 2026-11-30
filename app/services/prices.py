@@ -221,6 +221,9 @@ def check_order_prices(order, user=None):
     """Valida cada línea contra el mínimo; detiene la OV si alguna está en el límite o por debajo (incluye precio 0,
     p. ej. muestras comerciales) y alerta. Productos o clientes sin mínimo generan PRECIO_FALTANTE."""
     from . import alerts
+    if getattr(order, "origen", "") == "RESERVA_SAP":  # V87: entrega de una factura de reserva: el precio ya se facturó en SAP
+        order.retenida_precio = False
+        return
     margen = float(param("margen_alerta_precio_pct", 0) or 0)
     from .costs import cost_for_line
     observadas, faltantes, bajo_costo, en_limite = [], [], [], []
