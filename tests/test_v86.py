@@ -671,3 +671,28 @@ def test_of_observadas_almacen_cambio_de_lote_y_reproceso(s, U):
     s.commit()
     assert (r["fuera_almacen"], r["cambio_lote"], r["reprocesos"]) == (1, 1, 1)
     assert alerts_of(s, "OF_OBSERVADA", "501") and alerts_of(s, "OF_OBSERVADA", "502")
+
+
+# ------------------------------------------------------------------ 9. revisión de errores
+def test_recorrido_de_rutas_con_identificador_sin_errores(app, new_order):
+    """Todas las pantallas GET que reciben un identificador (1 y 2) con varios perfiles: ninguna responde error 500."""
+    from .test_web import login
+    new_order([("PT-901", 2)])
+    saltar = ("/logout", "/static", "/demo/")
+    reglas = [r for r in app.url_map.iter_rules() if "GET" in r.methods and r.arguments and not r.rule.startswith(saltar)]
+    errores = []
+    for un in ("sistemas", "coord.distribucion", "lider.almacen", "jefe.mantenimiento", "costos.presupuestos", "conductor1"):
+        c = app.test_client()
+        login(c, un)
+        for r in reglas:
+            for v in (1, 2):
+                p = r.rule
+                for a in r.arguments:
+                    p = (p.replace(f"<int:{a}>", str(v)).replace(f"<{a}>", str(v)).replace(f"<path:{a}>", "x")
+                         .replace(f"<string:{a}>", "x"))
+                if "<" in p:
+                    continue
+                st = c.get(p).status_code
+                if st >= 500:
+                    errores.append((un, p, st))
+    assert not errores, errores[:20]
