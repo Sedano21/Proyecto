@@ -328,9 +328,14 @@ def _agrupar(filas, fecha_defecto):
 def _datos(g):
     tipo = _n(g["transporte"]) or "CHOFER"
     tipo = "TERCERO" if tipo.startswith("TERC") or tipo.startswith("EXTER") else "CHOFER"
+    libre = g.get("libre") or []
     return {"vehicle_id": g["vehicle"].id if g.get("vehicle") else "", "driver_id": g["driver"].id if g.get("driver") else "",
             "tipo_transportista": tipo, "costo_tercero": g["costo"], "proveedor_tercero": g["proveedor"],
-            "hora_salida": g["hora"], "zona": g["zona"]}
+            "hora_salida": g["hora"], "zona": g["zona"],
+            # V90: clientes del formato de la empresa sin OV: carga sin OV (qué se lleva, a dónde y kg)
+            "libre_desc": [(x["descripcion"] + (f" · cita {x['cita']}" if x.get("cita") else ""))[:200] for x in libre],
+            "libre_destino": [x.get("destino", "")[:200] for x in libre],
+            "libre_kg": [str(x.get("kg") or "") for x in libre]}
 
 
 def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
@@ -338,21 +343,33 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
     if not puede(user):
         raise BusinessError("La programación de rutas la sube Distribución.")
     from .rutas_manual import create_manual
-    grupos, errores = _agrupar(leer(path), fecha_defecto)
+    omitidos = []
+    try:
+        grupos, errores = _agrupar(leer(path), fecha_defecto)
+        formato = "plantilla"
+    except BusinessError as e:
+        if "No se encontraron las columnas" not in str(e):
+            raise
+        grupos, errores, omitidos = _agrupar_empresa(leer_empresa(path), fecha_defecto)  # V90: formato de la empresa
+        formato = "empresa"
     rutas, creadas = [], []
     for g in grupos.values():
         res = {"ruta": g["ruta"], "fecha": g["fecha"], "filas": g["filas"], "placa": g["vehicle"].placa if g.get("vehicle") else g["placa"],
                "chofer": g["driver"].nombre if g.get("driver") else g["chofer"], "auxiliares": g["aux"],
                "ov": [o.numero for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))],
                "traslados": [t.id for t in g["traslados"]], "hora": g["hora"], "errores": list(g["errores"]), "id": None,
-               "peso": 0.0, "avisos": []}
+               "peso": 0.0, "avisos": list(g.get("avisos") or []),
+               "libre": [f"{x['descripcion']}" + (f" ({x['destino']})" if x.get("destino") else "")
+                         + (f" · {x['kg']} kg" if x.get("kg") else "") + (f" · cita {x['cita']}" if x.get("cita") else "")
+                         for x in g.get("libre") or []]}
         if not res["errores"]:
             sp = db().begin_nested()
             try:
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
-                r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"])
+                r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
+                                  sin_unidad_ok=formato == "empresa")
                 res["peso"] = round(r.peso_total or 0, 1)
-                res["avisos"] = list(r.advertencias or [])
+                res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
                 if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
                     res["avisos"].append(f"Sobrecarga: {r.peso_total:,.0f} kg en {r.vehicle.placa} ({r.vehicle.capacidad_kg:,.0f} kg).")
                 if aplicar:
@@ -376,5 +393,206 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                                   for r in rs), "Route", rs[0].id, creado_por=user)
         audit(user, "RUTAS_EXCEL", "Route", nombre_archivo or "excel",
               {"rutas": [r.id for r in creadas], "errores": errores[:50]})
-    return {"rutas": rutas, "errores": errores, "creadas": [r.id for r in creadas],
+    return {"rutas": rutas, "errores": errores, "creadas": [r.id for r in creadas], "formato": formato,
+            "omitidos": omitidos,
             "ok": sum(1 for x in rutas if not x["errores"]), "con_error": sum(1 for x in rutas if x["errores"])}
+
+
+
+# ------------------------------------------------------------------ V90: formato de programación de la empresa
+"""V90 (01-dic-2026): «en la parte de suba su programación debe poder subirse en ese formato en Excel, para que lo
+reconozca, y no pedir obligatorio placa ni OV sino permitir subir el archivo».
+
+Formato que Distribución usa a diario: columna TRANSPORTE (la unidad, p. ej. «HYUNDAI CBB883», en celdas combinadas que
+abarcan sus filas) y, por cada día (uno al lado del otro), un bloque con el día y la fecha arriba y las columnas
+CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL. Cada unidad de cada día es una ruta:
+- la placa se toma del texto de TRANSPORTE si está en Flota (si no, la ruta queda sin unidad, con aviso);
+- PERSONAL: el primer nombre que coincide con un chofer es el chofer y los que coinciden con auxiliares de despacho son
+  los auxiliares; los que no están registrados se avisan (no impiden la carga);
+- CLIENTE: si el cliente tiene una OV por despachar ese día, se agrega la OV; si no, va como carga sin OV con su dirección,
+  peso y hora de cita (no se exige OV);
+- «UT DISPONIBLE» (unidad libre) no es una parada; los días anteriores a hoy no se cargan (no se registran rutas pasadas).
+"""
+_EMP = {"cliente": ("CLIENTE",), "peso": ("PESO", "PESO KG", "KG"), "direccion": ("DIRECCION", "DIRECCIÓN", "DESTINO"),
+        "cita": ("HR CITA", "HORA CITA", "CITA"), "salida": ("HR SALIDA PROGRAMADA", "HORA SALIDA PROGRAMADA", "HR SALIDA",
+                                                              "HORA SALIDA"),
+        "personal": ("PERSONAL", "CHOFER Y AUXILIARES")}
+
+
+def _es_fecha_celda(v):
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    t = _txt(v)
+    for fmt in ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(t, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def leer_empresa(path):
+    """Bloques [{fecha, transporte, filas: [{fila, cliente, peso, direccion, cita, salida, personal}]}] del formato de la
+    empresa (todas las hojas que lo tengan)."""
+    if os.path.splitext(path)[1].lower() == ".csv":
+        raise BusinessError("No se encontraron las columnas «OV» y «Placa» ni el formato de programación de la empresa "
+                            "(TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL).")
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(path, data_only=True)
+    except Exception:  # noqa: BLE001
+        raise BusinessError("No se pudo leer el archivo: use Excel (.xlsx).") from None
+    bloques = []
+    for ws in wb.worksheets:
+        filas = [list(r) for r in ws.iter_rows(values_only=True, max_row=3000)]
+        # valores de las celdas combinadas en todas sus celdas (la unidad abarca varias filas)
+        for rng in ws.merged_cells.ranges:
+            v = ws.cell(rng.min_row, rng.min_col).value
+            for rr in range(rng.min_row, min(rng.max_row, len(filas)) + 1):
+                fila = filas[rr - 1]
+                for cc in range(rng.min_col, rng.max_col + 1):
+                    if cc - 1 < len(fila) and fila[cc - 1] is None:
+                        fila[cc - 1] = v
+        cab_i = None
+        for i, r in enumerate(filas[:30]):
+            cab = [_n(h) for h in r]
+            if "CLIENTE" in cab and "PERSONAL" in cab and any(c in ("DIRECCION", "DESTINO") for c in cab):
+                cab_i = i
+                break
+        if cab_i is None:
+            continue
+        cab = [_n(h) for h in filas[cab_i]]
+        col_t = next((j for i in range(0, cab_i + 1) for j, h in enumerate(filas[i]) if "TRANSPORTE" in _n(h)), 0)
+        inicios = [j for j, h in enumerate(cab) if h == "CLIENTE"]
+        for k, c0 in enumerate(inicios):
+            c1 = inicios[k + 1] if k + 1 < len(inicios) else len(cab)
+            cols = {}
+            for j in range(c0, c1):
+                for clave, noms in _EMP.items():
+                    if clave not in cols and cab[j] in [_n(x) for x in noms]:
+                        cols[clave] = j
+            fecha = None
+            for rango in (range(c0, c1), range(max(c0 - 1, 0), c0)):  # la fecha del día está arriba de su bloque
+                for i in range(cab_i - 1, -1, -1):
+                    for j in rango:
+                        if j < len(filas[i]):
+                            fecha = _es_fecha_celda(filas[i][j])
+                            if fecha:
+                                break
+                    if fecha:
+                        break
+                if fecha:
+                    break
+            actual = None
+            for n, r in enumerate(filas[cab_i + 1:], start=cab_i + 2):
+                def v(clave):
+                    j = cols.get(clave)
+                    return r[j] if j is not None and j < len(r) else None
+                t = _txt(r[col_t] if col_t < len(r) else None)
+                if t and (actual is None or t != actual["transporte"]):
+                    actual = {"fecha": fecha, "transporte": t, "filas": [], "hoja": ws.title}
+                    bloques.append(actual)
+                cli = _txt(v("cliente"))
+                if not cli or actual is None:
+                    continue
+                actual["filas"].append({"fila": n, "cliente": cli, "peso": v("peso"), "direccion": _txt(v("direccion")),
+                                        "cita": _txt(v("cita")), "salida": _txt(v("salida")), "personal": _txt(v("personal"))})
+    wb.close()
+    bloques = [b for b in bloques if b["filas"]]
+    if not bloques:
+        raise BusinessError("No se encontraron las columnas «OV» y «Placa» (plantilla del módulo) ni el formato de "
+                            "programación de la empresa (TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA "
+                            "PROGRAMADA · PERSONAL).")
+    return bloques
+
+
+def _vehiculo_de(texto, veh):
+    t = _placa(texto)
+    hallados = [v for k, v in veh.items() if k and k in t]
+    return hallados[0] if len(hallados) == 1 else None
+
+
+def _agrupar_empresa(bloques, fecha_defecto):
+    """Mismos grupos que _agrupar (una ruta por unidad y día), sin exigir placa ni OV."""
+    hoy = date.today()
+    veh = {_placa(v.placa): v for v in _vehiculos()}
+    cho, aux = _choferes(), _auxiliares()
+    grupos, errores, omitidos = OrderedDict(), [], []
+    usadas = set()
+    por_fecha = {}
+    for b in bloques:
+        fecha = b["fecha"] or fecha_defecto
+        if fecha is None:
+            errores.append({"fila": b["filas"][0]["fila"], "texto": f"{b['transporte']}: no se encontró la fecha del día"})
+            continue
+        filas = [x for x in b["filas"] if "DISPONIBLE" not in _n(x["cliente"])]
+        if not filas:
+            continue
+        if fecha < hoy:
+            omitidos.append({"fecha": fecha, "transporte": b["transporte"], "filas": len(filas)})
+            continue
+        clave = (fecha, b["hoja"], b["transporte"])
+        g = grupos.setdefault(clave, {"fecha": fecha, "ruta": b["transporte"], "filas": [], "ov": [], "traslados": [],
+                                      "placa": "", "chofer": "", "aux": [], "hora": "", "zona": "", "transporte": "",
+                                      "costo": "", "proveedor": "", "errores": [], "avisos": [], "libre": [],
+                                      "aux_ids": [], "vehicle": None, "driver": None})
+        g["vehicle"] = g["vehicle"] or _vehiculo_de(b["transporte"], veh)
+        g["placa"] = g["vehicle"].placa if g["vehicle"] else ""
+        if g["vehicle"] is None:
+            g["avisos"].append(f"«{b['transporte']}» no coincide con una placa de Flota: la ruta queda sin unidad.")
+        if fecha not in por_fecha:
+            por_fecha[fecha] = ov_por_programar(fecha)
+        nombres = []
+        for x in filas:
+            g["filas"].append(x["fila"])
+            g["hora"] = g["hora"] or x["salida"]
+            for nom in [p.strip() for p in x["personal"].replace(";", ",").replace("/", ",").split(",") if p.strip()]:
+                if _n(nom) not in [_n(p) for p in nombres]:
+                    nombres.append(nom)
+            # el cliente con OV por despachar ese día: se agrega la OV; si no, va como carga sin OV
+            q = _n(x["cliente"])
+            ovs = [o for o in por_fecha[fecha] if o.id not in usadas and o.customer is not None
+                   and (q in _n(o.customer.nombre) or (_n(o.customer.nombre) in q and len(_n(o.customer.nombre)) >= 4))
+                   and (o.fecha_compromiso is None or o.fecha_compromiso == fecha)]
+            if ovs and len({o.customer_id for o in ovs}) == 1:
+                for o in ovs:
+                    usadas.add(o.id)
+                    g["ov"].append((len(g["ov"]) + 1, len(g["ov"]), o))
+            else:
+                try:
+                    kg = float(str(x["peso"]).replace(",", ".")) if x["peso"] not in (None, "") else 0.0
+                except ValueError:
+                    kg = 0.0
+                g["libre"].append({"descripcion": x["cliente"], "destino": x["direccion"], "kg": round(kg, 2) or "",
+                                   "cita": x["cita"]})
+        for nom in nombres:  # personal: chofer y auxiliares registrados; los demás se avisan
+            d = a = None
+            try:
+                d = _buscar(nom, cho, ("nombre", "documento", "licencia"))
+            except BusinessError:
+                try:
+                    a = _buscar(nom, aux, ("nombre", "username"))
+                except BusinessError:
+                    pass
+            if d is not None and g["driver"] is None:
+                g["driver"], g["chofer"] = d, d.nombre
+            elif a is not None and a.id not in g["aux_ids"]:
+                g["aux_ids"].append(a.id)
+                g["aux"].append(a.nombre)
+            elif d is None and a is None:
+                g["avisos"].append(f"«{nom}» (PERSONAL) no está registrado como chofer ni auxiliar: asígnelo en la ruta.")
+        if g["driver"] is None:
+            g["avisos"].append("Sin chofer registrado: complételo en la ruta antes de confirmarla.")
+    usados_v, usados_d = {}, {}
+    for g in grupos.values():
+        for obj, usados, txt in ((g["vehicle"], usados_v, "la placa"), (g["driver"], usados_d, "el chofer")):
+            if obj is None:
+                continue
+            k = (g["fecha"], obj.id)
+            if k in usados:
+                g["errores"].append(f"{txt} {getattr(obj, 'placa', None) or obj.nombre} está en dos rutas del archivo "
+                                    f"({usados[k]} y {g['ruta']})")
+            usados[k] = g["ruta"]
+    return grupos, errores, omitidos

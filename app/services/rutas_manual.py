@@ -279,8 +279,9 @@ def _transportista(datos):
 
 
 # ------------------------------------------------------------------ ruta manual
-def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_ids=()):
-    """Ruta registrada a mano por Distribución para el día."""
+def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_ids=(), sin_unidad_ok=False):
+    """Ruta registrada a mano por Distribución para el día. V90: con sin_unidad_ok (programación subida en el formato
+    de la empresa) la ruta se crea aunque falten la unidad o el chofer: queda con el aviso para completarlos."""
     _req(user)
     if fecha is None:
         raise BusinessError("Indique la fecha de la ruta.")
@@ -305,7 +306,7 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
         if datos.get("driver_id"):
             driver = db().get(Driver, int(datos["driver_id"]))
             _driver_free(driver, fecha)
-        if trans["tipo"] == "CHOFER" and (vehicle is None or driver is None):
+        if trans["tipo"] == "CHOFER" and (vehicle is None or driver is None) and not sin_unidad_ok:
             raise BusinessError("Elija el vehículo y el chofer de la ruta.")
         if trans["tipo"] == "TERCERO" and vehicle is None:
             raise BusinessError("Elija la unidad del transporte tercero (regístrela en Flota si no existe).")
@@ -333,6 +334,10 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
         r.cambios = list(r.cambios or []) + [{"campo": "ruta adicional", "de": "", "a": motivo_ad[:250], "motivo": motivo_ad[:250],
                                               "user": user.nombre, "ts": now().isoformat(timespec="minutes")}]
     _recalc(r, user)
+    if sin_unidad_ok and trans["tipo"] == "CHOFER" and (vehicle is None or driver is None):
+        r.advertencias = list(r.advertencias or []) + [
+            "Falta asignar " + " y ".join(x for x, falta in (("la unidad", vehicle is None), ("el chofer", driver is None))
+                                          if falta) + " (programación subida por Excel): complételo antes de confirmar."]
     audit(user, "RUTA_MANUAL", "Route", r.id, {"ov": [o.numero for o in ordenes], "traslados": [t.id for t in traslados],
                                                 "carga_libre": libre, "transportista": trans, "auxiliares": auxs})
     return r

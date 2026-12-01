@@ -12,7 +12,7 @@
 <div><label>&nbsp;</label><button name="descargar" value="1">{{ ic('download') }} Descargar plantilla</button></div></form></section>
 
 <section class="card"><h3><span class="rx-n">2</span> Suba su programación</h3>
-<p class="small">Las filas con el mismo valor en «Ruta» forman una ruta (si «Ruta» está vacía, se agrupan por placa). Primero se revisa: nada se guarda hasta que confirme.</p>
+<p class="small">Se acepta la plantilla del módulo o <b>su formato de programación de siempre</b>: TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL, con un bloque por día (fecha arriba). En su formato no se exige placa ni OV: cada unidad de cada día es una ruta; si el cliente tiene una OV por despachar ese día se agrega, si no, va como carga sin OV. Primero se revisa: nada se guarda hasta que confirme.</p>
 <form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="revisar"><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
 <div class="grow"><label>Archivo Excel (.xlsx) o CSV</label><input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required></div>
 <div><label>&nbsp;</label><button>{{ ic('upload') }} Revisar archivo</button></div></form></section>
@@ -21,6 +21,8 @@
 {% if res %}
 <section class="card"><div class="card-head"><h3>{{ ic('check') if aplicado else ic('eye') }} {{ 'Rutas creadas' if aplicado else 'Revisión de ' ~ nombre }}</h3>
 <span>{{ b(res.ok ~ ' ' ~ ('creada(s)' if aplicado else 'lista(s)'), 'ok') }} {% if res.con_error %}{{ b(res.con_error ~ ' con problemas', 'ALTA') }}{% endif %}</span></div>
+{% if res.formato == 'empresa' %}<p class="small">Formato reconocido: <b>programación de Distribución</b> (TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL).</p>{% endif %}
+{% if res.omitidos %}<p class="small muted">No se cargan {{ res.omitidos|length }} unidad(es) de días anteriores a hoy ({{ res.omitidos|map(attribute='fecha')|unique|map('d')|join(', ') }}): las rutas no se registran en fechas pasadas.</p>{% endif %}
 {% if res.errores %}<div class="rx-err"><b>Filas que no se pudieron leer</b><ul>{% for e in res.errores %}<li>Fila {{ e.fila }}: {{ e.texto }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="rx-rutas">{% for r in res.rutas %}
 <div class="rx-ruta{{ ' mal' if r.errores }}">
@@ -31,6 +33,7 @@
     <span>{{ ic('users') }} {{ r.auxiliares|join(', ') or 'sin auxiliar' }}</span>{% if r.hora %}<span>Sale {{ r.hora }}</span>{% endif %}
     {% if r.peso %}<span>{{ r.peso|n }} kg</span>{% endif %}</div>
   <div class="small">OV en orden: {{ r.ov|join(' → ') or '—' }}{% if r.traslados %} · traslados {{ r.traslados|join(', ') }}{% endif %}</div>
+  {% if r.libre %}<div class="small">Sin OV: {{ r.libre|join(' · ') }}</div>{% endif %}
   {% for e in r.errores %}<p class="rx-msg mal">{{ ic('alert') }} {{ e }}</p>{% endfor %}
   {% for a in r.avisos %}<p class="rx-msg">{{ ic('info') }} {{ a }}</p>{% endfor %}
 </div>{% endfor %}</div>

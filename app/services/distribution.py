@@ -338,7 +338,7 @@ def confirm_route(route, user):
     if route.estado != "PROPUESTA":
         raise BusinessError("Solo se confirman rutas propuestas.")
     from .rutas_manual import route_transfers
-    if not route.stops and not route_transfers(route):
+    if not route.stops and not route_transfers(route) and not (route.carga_libre or []):  # V90: carga sin OV
         raise BusinessError("La ruta no tiene paradas.")
     if route.vehicle_id is None and (route.transportista or {}).get("tipo") != "TRABAJADOR":
         raise BusinessError("Asigne una unidad (propia o tercera registrada) antes de confirmar.")
