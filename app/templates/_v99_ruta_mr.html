@@ -1,0 +1,15 @@
+{# V99: la ruta con la misma vista de «Mi ruta» / ruta de práctica (unidad, chofer, auxiliares, peso, pasos y clientes en
+   el orden de la programación, con su bolita verde al entregar). Solo lectura. Variables: v (vista_ruta), pasos. #}
+{% set _orden = ['CARGA', 'SALIDA', 'ENTREGA', 'FIN'] %}
+<header class="mr-head">
+  <div class="mr-placa"><span class="mr-placa-n">{{ v.placa or '—' }}</span><span class="small">{{ v.fecha|d }}{{ ' · sale ' ~ v.r.hora_salida_prog if v.r and v.r.hora_salida_prog }}</span></div>
+  <div class="mr-quien"><div>{{ ic('user') }} {{ v.chofer }}</div><div class="small muted">Auxiliar: {{ v.auxiliares|map('usuario_nombre')|join(', ') if v.auxiliares else 'sin auxiliar' }}</div>
+  <div class="small"><a href="{{ url_for('dist.route_detail', rid=v.id) }}">Ruta #{{ v.id }}</a> · {{ b(v.estado) }}</div></div>
+  {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg</div><div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad.</b></div>{% endif %}</div>{% endif %}
+</header>
+<ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ 'hecho' if _orden.index(v.paso) > _orden.index(k) else ('actual' if v.paso == k else '') }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
+{% if v.puntos %}{% set puntos_bol = v.puntos %}{% include "_v99_bolitas.html" %}{% endif %}
+<details class="mr-guia" open><summary><span class="mr-guia-t"><b>Clientes en orden</b><small>{{ v.entregados }} de {{ v.activos }} entregados</small></span></summary>
+<ol class="mr-clientes">{% for p in v.paradas %}<li class="mr-cli {{ 'actual' if p.id == v.actual }} {{ 'listo' if p.verde }} {{ 'cancelado' if p.tipo == 'CANCELADO' }}">
+<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div><b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{{ ' · OV ' ~ p.ov if p.ov }}{% else %}OV {{ p.ov }} · guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small>
+{% if p.tipo == 'CANCELADO' %}<small class="err">{{ p.motivo }}</small>{% elif p.llegada or p.entrega %}<small>{{ 'Llegó ' ~ p.llegada if p.llegada }}{{ ' · entregó ' ~ p.entrega if p.entrega }}</small>{% endif %}</div></div></li>{% endfor %}</ol></details>

@@ -365,6 +365,7 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
     getl = (lambda k: list(datos.getlist(k))) if hasattr(datos, "getlist") else (lambda k: list(datos.get(k) or []))
     # V97: a una línea «sin OV» (p. ej. de la programación subida) se le asigna después su OV: pasa a ser parada de la ruta
     libre_datos = None
+    orden_ov = {}
     if getv("libre_enviado"):
         desc, dest, kgs, ovs = getl("libre_desc"), getl("libre_destino"), getl("libre_kg"), getl("libre_ov")
         libre_datos = {"libre_desc": [], "libre_destino": [], "libre_kg": []}
@@ -376,6 +377,9 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
                 if o is None:
                     raise BusinessError(f"La OV {num} no existe.")
                 agregar_ov.append(o.id)
+                viejo_l = (route.carga_libre or [])[i] if i < len(route.carga_libre or []) else {}
+                if viejo_l.get("orden") is not None:  # V99: la OV toma el lugar de esa línea en el orden de visita
+                    orden_ov[o.id] = viejo_l["orden"]
                 _log(route, user, "OV asignada a la carga sin OV", desc[i] if i < len(desc) else "", o.numero, motivo)
                 continue
             for k, lst in (("libre_desc", desc), ("libre_destino", dest), ("libre_kg", kgs)):
@@ -460,11 +464,13 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         if any(st.order_id == o.id for st in route.stops):
             continue
         _take_from_proposal(o, user, route)
-        route.stops.append(RouteStop(order_id=o.id, orden=len(route.stops) + 1, peso_kg=peso_ov(o)))
+        route.stops.append(RouteStop(order_id=o.id, orden=orden_ov.get(o.id, len(route.stops) + 1000), peso_kg=peso_ov(o)))
         _log(route, user, "OV agregada", "-", o.numero, motivo)
     if libre_datos is not None:  # V93: la carga sin OV se edita completa (agregar, cambiar o quitar líneas)
-        libre = carga_libre(libre_datos)
-        if libre != list(route.carga_libre or []):
+        from .ruta_puntos import conservar
+        libre = conservar(carga_libre(libre_datos), route.carga_libre or [])
+        if [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg")} for x in libre] != \
+                [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg")} for x in (route.carga_libre or [])]:
             txt = lambda xs: "; ".join(f"{x['descripcion']} {x.get('peso_kg') or ''}".strip() for x in xs) or "-"  # noqa: E731
             _log(route, user, "carga sin OV", txt(route.carga_libre or []), txt(libre), motivo)
             route.carga_libre = libre
@@ -510,8 +516,8 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         despues = [st.order.numero for st in sorted(route.stops, key=lambda s: (s.orden, s.id))]
         if despues != antes:
             _log(route, user, "orden de visita", " → ".join(antes), " → ".join(despues), motivo)
-    for i, st in enumerate(sorted(route.stops, key=lambda s: (s.orden, s.id)), 1):
-        st.orden = i
+    from .ruta_puntos import renumerar
+    renumerar(route)  # V99: OV y líneas sin OV en una sola secuencia (el orden de la programación)
     if not route.stops and not route_transfers(route) and not (route.carga_libre or []):
         raise BusinessError("La ruta quedaría vacía: anúlela en lugar de quitar todo.")
     _recalc(route, user)

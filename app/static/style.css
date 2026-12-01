@@ -1271,3 +1271,18 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .rf-ok{background:#e7f6ea;border:2px solid #2e7d32;padding:10px;border-radius:8px}
 .rf-err{background:#fdecea;border:2px solid #c62828;padding:10px;border-radius:8px}
 .rf-hist li{margin:2px 0}
+/* V99: bolitas de avance de la ruta (una por cliente) */
+.v99-bolitas{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.v99-b{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:700;border:2px solid var(--line-2);background:var(--panel);color:var(--ink-2)}
+.v99-b.v99-ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.v99-b.v99-actual{border-color:var(--cp-verde-700);box-shadow:0 0 0 3px var(--okbg)}
+.v99-b.v99-mal{background:var(--errbg,#fde8e8);border-color:var(--err,#c0392b);color:var(--err,#c0392b)}
+.v99-b.v99-cancel{opacity:.55;text-decoration:line-through}
+.v99-cuenta{margin-left:4px}
+.mr-cli.cancelado{opacity:.6}.mr-cli.cancelado b{text-decoration:line-through}
+.v99-puntos{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.v99-puntos li{display:flex;gap:10px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.v99-puntos li.v99-cancel{opacity:.6}.v99-puntos li.v99-cancel b{text-decoration:line-through}
+.v99-puntos .v99-info{flex:1;min-width:0}.v99-puntos .v99-info small{display:block;color:var(--muted)}
+.v99-puntos details{margin-top:4px}.v99-puntos form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.v99-puntos form input{max-width:9em}

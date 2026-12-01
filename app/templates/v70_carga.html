@@ -1,10 +1,9 @@
-{% extends "base.html" %}{% from "_m.html" import csrf, empty, ic %}
+{% extends "base.html" %}{% from "_m.html" import b, csrf, empty, ic %}
 {% block content %}<div class="page-head"><div><h1>Carga de unidades</h1>
 <p class="sub">El chofer avisa que la unidad está lista (limpia y dentro del almacén). Le llega la alerta al almacén que corresponde: granel y MP al 1524, producto terminado al 1560. Almacén responde a quién asignó el traslado y la carga, y sube las fotos del antes y del después (y, si puede, un video). Antes de salir firman Seguridad, el chofer, el Auxiliar de Despacho (si la ruta lleva uno) y, de forma opcional, Calidad.</p></div></div>
 {% for r in rutas %}{% set ac = r.aviso_carga or {} %}{% set al = ac.lista %}{% set rs = ac.respuesta %}
-<section class="card" id="ruta{{ r.id }}"><h3><a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }}</a> · {{ r.fecha|d }} · {{ r.vehicle.placa if r.vehicle else (r.transportista or {}).get('placa', 'sin unidad') }} · {{ r.driver.nombre if r.driver else (r.transportista or {}).get('nombre', 'sin chofer') }}
-<span class="b {{ 'ok' if rs else ('warn' if al else '') }}">{{ 'carga en curso' if rs else ('unidad lista: esperando a Almacén' if al else 'sin aviso') }}</span></h3>
-<p class="small">Cargar en: <b>{{ cv.almacenes_de(r)|join(' y ') or '—' }}</b> · OV: {% for st in r.stops %}{{ st.order.numero }} ({{ st.order.customer.nombre }}){{ ', ' if not loop.last }}{% endfor %} · Auxiliar de despacho: <b>{{ (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))|map('usuario_nombre')|join(', ') or 'sin auxiliar' }}</b></p>
+<section class="card mr-ruta" id="ruta{{ r.id }}">{% set v = vistas[r.id] %}{% include "_v99_ruta_mr.html" %}
+<p class="small"><span class="b {{ 'ok' if rs else ('warn' if al else '') }}">{{ 'carga en curso' if rs else ('unidad lista: esperando a Almacén' if al else 'sin aviso de carga') }}</span> · Cargar en: <b>{{ cv.almacenes_de(r)|join(' y ') or '—' }}</b></p>
 {% include "_docs_ruta.html" %}{% set accion_url = url_for('alm.loading') %}{% include "_novedades_carga.html" %}
 {% if al %}<p class="small">✓ <b>Unidad lista</b> ({{ al.ts|replace('T', ' ') }}, {{ al.user }}): limpia, en <b>{{ al.ubicacion }}</b>{{ ' · ' ~ al.nota if al.nota }}</p>{% endif %}
 {% if rs %}<p class="small">✓ <b>Almacén inició el traslado y la carga</b> ({{ rs.ts|replace('T', ' ') }}, {{ rs.user }}): asignado a <b>{{ rs.asignados|map(attribute='nombre')|join(', ') }}</b>{{ ' · ' ~ rs.nota if rs.nota }}</p>{% endif %}

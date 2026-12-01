@@ -18,6 +18,8 @@ ESTADO_PARADA = {"PENDIENTE": "por salir", "EN_CAMINO": "en camino", "LLEGADA": 
 def del_dia(fecha=None):
     fecha = fecha or date.today()
     rutas = list(db().execute(select(Route).where(Route.fecha == fecha, Route.estado != "ANULADA")).scalars())
+    # V99: se ve la programación cargada (Excel, imagen o a mano), no las propuestas automáticas sin confirmar
+    rutas = [r for r in rutas if r.manual or r.estado != "PROPUESTA"]
     por = defaultdict(list)
     for r in rutas:
         if r.vehicle is not None:
@@ -37,16 +39,24 @@ def del_dia(fecha=None):
                           ("en carga" if (r.aviso_carga or {}).get("respuesta") else "por cargar"),
                           "hora": r.salida_ts.strftime("%H:%M") if r.salida_ts else r.hora_salida_prog,
                           "auxiliares": [nombres.get(a, f"#{a}") for a in auxs]})
-            for st in sorted(r.stops, key=lambda s: s.orden or 0):
-                pasos.append({"tipo": "ENTREGA", "texto": st.order.customer.nombre, "ov": st.order, "stop": st, "ruta": r,
-                              "vuelta": i, "estado": ESTADO_PARADA.get(st.estado, (st.estado or "").lower()),
-                              "hecho": st.estado in ("ENTREGADO", "ENTREGADA", "ENTREGA_PARCIAL"),
-                              "hora": (st.entrega_ts or st.llegada_ts).strftime("%H:%M") if (st.entrega_ts or st.llegada_ts) else "",
-                              "kg": st.peso_kg})
+            # V99: los clientes tal como se programaron (Excel, imagen o a mano), con y sin OV, y los cancelados
+            from .ruta_puntos import puntos as _puntos
+            for p in _puntos(r):
+                st = p.get("stop")
+                if st is not None:
+                    hora = (st.entrega_ts or st.llegada_ts).strftime("%H:%M") if (st.entrega_ts or st.llegada_ts) else ""
+                    estado = ESTADO_PARADA.get(st.estado, (st.estado or "").lower())
+                else:
+                    hora = p.get("entrega") or p.get("llegada") or ""
+                    estado = p["estado"].lower()
+                pasos.append({"tipo": "ENTREGA", "texto": p["cliente"], "ov": st.order if st is not None else None, "stop": st,
+                              "ruta": r, "vuelta": i, "estado": estado, "hecho": p["color"] == "ok", "color": p["color"],
+                              "hora": hora, "kg": p["kg"], "destino": p["destino"], "n": p["n"],
+                              "motivo": (p.get("cancelado") or {}).get("motivo", "")})
             pasos.append({"tipo": "RETORNO", "texto": "Retorno a la central", "ruta": r, "vuelta": i,
                           "estado": "hecho" if r.retorno_ts else ("pendiente" if r.salida_ts else ""),
                           "hora": r.retorno_ts.strftime("%H:%M") if r.retorno_ts else ""})
-        entregas = [p for p in pasos if p["tipo"] == "ENTREGA"]
+        entregas = [p for p in pasos if p["tipo"] == "ENTREGA" and p.get("color") != "cancel"]
         out.append({"placa": placa, "capacidad": cap, "rutas": rs, "pasos": pasos, "vueltas": len(rs),
                     "chofer": next((r.driver.nombre for r in rs if r.driver), (rs[0].transportista or {}).get("nombre", "")),
                     "entregas": len(entregas), "entregadas": sum(1 for p in entregas if p["hecho"])})

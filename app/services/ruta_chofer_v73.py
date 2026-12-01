@@ -36,7 +36,9 @@ def rutas_de(user):
     rs = db().execute(select(Route).where(Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
                                           Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1))
                       .order_by(Route.fecha, Route.id)).scalars()
-    return [r for r in rs if es_de_la_ruta(user, r) or has_perm(user, "distribucion.programar")]
+    # V99: el panel muestra la programación cargada (Excel, imagen o a mano) y las rutas ya confirmadas
+    return [r for r in rs if (r.manual or r.estado != "PROPUESTA")
+            and (es_de_la_ruta(user, r) or has_perm(user, "distribucion.programar"))]
 
 
 def _check_participa(user, route):
@@ -351,7 +353,35 @@ def vista_ruta(r, user):
                         "entrega": s.entrega_ts.strftime("%H:%M") if s.entrega_ts else "",
                         "salida": (h.get("salida") or {}).get("ts", "")[11:16],
                         "correos": h.get("correos_cita") or [], "impedimentos": h.get("impedimentos") or [],
-                        "siguiente": _siguiente(s) if r.estado == "EN_RUTA" else None})
+                        "siguiente": _siguiente(s) if r.estado == "EN_RUTA" else None, "tipo": "OV",
+                        "verde": s.estado in ("ENTREGADO", "ENTREGADA", "ENTREGA_PARCIAL")})
+    # V99: también los clientes sin OV de la programación (Excel, imagen o a mano) y los cancelados, en su orden
+    from .ruta_puntos import puntos as _puntos
+    pts = _puntos(r)
+    orden_de = {p["ref"]: p["orden"] for p in pts if p["tipo"] == "OV" and p["ref"] is not None}
+    for pa in paradas:
+        pa["orden_g"] = orden_de.get(pa["id"], pa["orden"] or 0)
+    for p in pts:
+        if p["tipo"] == "LIBRE" and p["ref"] is not None and p["color"] != "cancel":
+            sig = None
+            if r.estado == "EN_RUTA" and p["color"] != "ok":
+                sig = "libre_entrega" if p.get("llegada") else "libre_llegada"
+            paradas.append({"id": f"L{p['ref']}", "ref": p["ref"], "orden": p["n"], "orden_g": p["orden"], "tipo": "LIBRE",
+                            "cliente": p["cliente"], "ov": "", "guia": "sin OV", "direccion": p["destino"], "cita": p["cita"],
+                            "kg": p["kg"], "estado": p["estado"], "stop": None, "llegada": p.get("llegada", ""),
+                            "entrega": p.get("entrega", ""), "atencion": "", "descarga_fin": "", "salida": "",
+                            "guias_firmadas": p.get("fotos") or [], "correos": [], "impedimentos": [], "siguiente": sig,
+                            "verde": p["color"] == "ok", "desc": p["cliente"], "rid": r.id})
+        elif p["color"] == "cancel":
+            c = p["cancelado"]
+            paradas.append({"id": f"C{p['n']}", "orden": p["n"], "orden_g": p["orden"], "tipo": "CANCELADO",
+                            "cliente": p["cliente"], "ov": p["ov"], "guia": "", "direccion": p["destino"], "cita": "",
+                            "kg": p["kg"], "estado": "CANCELADO", "stop": None, "llegada": "", "entrega": "",
+                            "atencion": "", "descarga_fin": "", "salida": "", "guias_firmadas": [], "correos": [],
+                            "impedimentos": [], "siguiente": None, "motivo": c.get("motivo", ""), "cuando": c.get("ts", "")})
+    paradas.sort(key=lambda x: (x["orden_g"], x["tipo"] != "OV"))
+    for n, pa in enumerate(paradas, 1):
+        pa["orden"] = n
     validadas = sum(1 for x in guias if x["hecho"])
     if r.estado in ("PROPUESTA", "CONFIRMADA"):
         paso = "CARGA" if validadas < len(guias) else "SALIDA"
@@ -366,7 +396,9 @@ def vista_ruta(r, user):
             "auxiliares": r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []),
             "peso": peso or 0, "cap": cap, "excede": excede, "pct": min(100, round(100 * (peso or 0) / cap)) if cap else None,
             "guias": guias, "paradas": paradas, "actual": actual["id"] if actual else None, "gastos": r.gastos or [],
-            "es_chofer": bool(r.driver and r.driver.user_id == user.id), "practica": False}
+            "es_chofer": bool(r.driver and r.driver.user_id == user.id), "practica": False,
+            "puntos": pts, "entregados": sum(1 for p in pts if p["color"] == "ok"),
+            "activos": sum(1 for p in pts if p["color"] != "cancel")}
 
 
 def vista_practica():

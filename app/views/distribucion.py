@@ -32,8 +32,14 @@ def routes():
     from ..services.rutas_recomendaciones import recomendaciones
     usados = dsvc.orders_in_active_route()
     recs = recomendaciones(fecha, [o for o in dsvc.dispatchable_orders(fecha, require_prepared=False) if o.id not in usados])
-    return render_template("routes.html", rows=rows, otras=otras, fecha=fecha, pend=pend, peso=lambda o: order_weight_kg(o)[0],
-                           recs=recs)
+    from ..services.ruta_puntos import puntos
+    # V99: se ve la programación cargada (Excel, imagen o a mano) y lo ya confirmado; las propuestas automáticas
+    # del sistema quedan aparte, plegadas
+    cargadas = [r for r in rows if r.estado != "ANULADA" and (r.manual or r.estado != "PROPUESTA")]
+    automaticas = [r for r in rows if r not in cargadas]
+    otras = [r for r in otras if r.manual or r.estado != "PROPUESTA"]
+    return render_template("routes.html", rows=automaticas, cargadas=cargadas, puntos=puntos, otras=otras, fecha=fecha,
+                           pend=pend, peso=lambda o: order_weight_kg(o)[0], recs=recs)
 
 
 @bp.route("/programacion-excel", methods=["GET", "POST"])
@@ -89,6 +95,32 @@ def routes_excel():
     return render_template("v80_rutas_excel.html", fecha=fecha, res=res, archivo=archivo, nombre=nombre,
                            imagen_ok=_ri.configurado(),
                            aplicado=request.form.get("accion") == "aplicar" and res is not None)
+
+
+@bp.route("/ruta/<int:rid>/puntos", methods=["POST"])
+@perm_required("distribucion.programar", "distribucion.ruta_editar")
+def route_points(rid):
+    """V99: peso de un cliente de la ruta, cancelar la visita a un cliente (alerta al chofer) o eliminar la ruta."""
+    from ..services import ruta_puntos as rp
+    r = db().get(Route, rid) or abort(404)
+    f = request.form
+    volver = f.get("volver") or ""
+    if not volver.startswith("/") or volver.startswith("//"):
+        volver = url_for("dist.route_detail", rid=rid)
+    acc = f.get("accion")
+    if acc == "peso":
+        return act(lambda: rp.cambiar_peso(g.user, r, f.get("tipo"), f.get("ref"), f.get("kg"), f.get("desc")),
+                   "Peso actualizado.", volver)
+    if acc == "cancelar":
+        return act(lambda: rp.cancelar(g.user, r, f.get("tipo"), f.get("ref"), f.get("motivo", ""), f.get("desc")),
+                   lambda reg: f"Visita a {reg['cliente']} cancelada: el chofer y los auxiliares recibieron la alerta"
+                               + (" y la OV queda libre para reprogramarla." if reg.get("ov") else "."), volver)
+    if acc == "eliminar":
+        destino = url_for("dist.routes", fecha=r.fecha.isoformat())
+        return act(lambda: rp.eliminar_ruta(g.user, r, f.get("motivo", "")),
+                   lambda d: f"Ruta #{rid} eliminada" + (f"; sus OV ({', '.join(d['ov'])}) quedan libres para programarlas."
+                                                          if d["ov"] else "."), destino)
+    abort(400)
 
 
 @bp.route("/ruta/<int:rid>", methods=["GET", "POST"])
@@ -246,7 +278,9 @@ def route_detail(rid):
     from ..services.ov_sap import guias_de  # V70: guía y factura de SAP de cada OV para validar la carga
     from ..services import carga_v70
     from ..services.ruta_chofer_v73 import certificados_de
+    from ..services.ruta_puntos import puntos as _puntos_v99
     return render_template("route_detail.html", r=r, guias=guias_de([st.order for st in r.stops]), carga_v70=carga_v70,
+                           puntos_bol=_puntos_v99(r),
                            certs_ov=certificados_de([r]),
                            vehicles=vehicles, drivers=drivers, others=others, auxiliares=auxiliares,
                            gmaps=maps.gmaps_link(r), embed=maps.embed_url(r), estimado=maps.estimate(r) if not maps.api_key() else None,
@@ -673,6 +707,17 @@ def my_route():
                 for a in archs:
                     _dsp.add_photo(r, g.user, "zona_limpia", a, "")
             return act(_zl, "Foto de la zona de carga limpia registrada.", back + f"#ruta{r.id}")
+        if acc in ("libre_llegada", "libre_entrega"):  # V99: clientes sin OV de la programación
+            r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
+            from ..services import ruta_puntos as _rp
+            from ..services.distribution import save_evidences
+
+            def _li():
+                fotos = save_evidences(request.files.getlist("fotos"), up, f"ruta{r.id}_sinov", videos=False) \
+                    if acc == "libre_entrega" else []
+                return _rp.marcar_libre(g.user, r, f.get("ref"), acc[6:], f.get("desc"), fotos)
+            return act(_li, "Llegada registrada." if acc == "libre_llegada" else "Entrega registrada.",
+                       back + f"#parada-L{f.get('ref')}")
         if acc in ("checklist", "gasto"):
             r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
             if acc == "checklist":

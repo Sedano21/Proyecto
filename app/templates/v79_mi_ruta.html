@@ -12,6 +12,7 @@
   {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg</div><div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad:</b> avise a Distribución antes de salir.</div>{% endif %}</div>{% endif %}
 </header>
 <ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ paso_estado(v, k) }}" data-paso="{{ k }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
+{% if v.puntos %}{% set puntos_bol = v.puntos %}{% include "_v99_bolitas.html" %}{% endif %}
 
 {# ---------------- 1. Cargar: guía por guía ---------------- #}
 <div class="mr-bloque" data-bloque="CARGA" {{ 'hidden' if v.paso != 'CARGA' }}>
@@ -56,8 +57,15 @@
 <div class="mr-bloque" data-bloque="ENTREGA" {{ 'hidden' if v.paso not in ['ENTREGA', 'FIN'] }}>
 <div class="mr-bloque-h"><h2>Sus clientes</h2><span class="mr-cuenta">{{ v.paradas|selectattr('siguiente', 'none')|list|length }} de {{ v.paradas|length }} atendidos</span></div>
 <ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
-<li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if not p.siguiente and v.paso != 'CARGA' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
-<div class="mr-cli-h"><span class="mr-dot">{{ p.orden }}</span><div><b>{{ p.cliente }}</b><small>Guía {{ p.guia }} · {{ p.kg|n }} kg{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+<li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if (p.verde if p.verde is defined else (not p.siguiente and v.paso != 'CARGA')) }} {{ 'cancelado' if p.tipo == 'CANCELADO' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
+<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div><b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{{ ' · OV ' ~ p.ov if p.ov }}{% else %}Guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+{% if p.tipo == 'CANCELADO' %}<p class="small err">{{ ic('alert') }} Distribución canceló esta visita{{ ': ' ~ p.motivo if p.motivo }}{{ ' (' ~ p.cuando|replace('T', ' ') ~ ')' if p.cuando }}. No vaya a este cliente.</p>
+{% elif p.tipo == 'LIBRE' %}<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.entrega }}">Entregado <b>{{ p.entrega }}</b></li></ol>
+{% if p.siguiente and not practica %}<div class="mr-accion"><form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="rid" value="{{ p.rid }}"><input type="hidden" name="ref" value="{{ p.ref }}"><input type="hidden" name="desc" value="{{ p.desc }}">
+{% if p.siguiente == 'libre_llegada' %}<button class="btn mr-grande" name="accion" value="libre_llegada">{{ ic('flag') }} Llegué al cliente</button>
+{% else %}<label>Foto de la guía o del documento firmado (opcional)</label><input type="file" name="fotos" accept="image/*,.pdf" multiple><button class="btn mr-grande" name="accion" value="libre_entrega">{{ ic('check') }} Entregado</button>{% endif %}</form></div>{% endif %}
+{% for gf in p.guias_firmadas %}<a class="small" href="{{ url_for('main.evidence', name=gf.archivo) }}" target="_blank" rel="noopener">foto {{ loop.index }} ({{ gf.ts[11:16] }})</a> {% endfor %}
+{% else %}
 <ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}" data-h="llegada">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.atencion }}" data-h="atencion">Descargando <b>{{ p.atencion }}</b></li><li class="{{ 'ok' if p.descarga_fin }}" data-h="descarga_fin">Terminé la descarga <b>{{ p.descarga_fin }}</b></li><li class="{{ 'ok' if p.entrega }}" data-h="conformidad">Conformidad y guía firmada <b>{{ p.entrega }}</b></li><li class="{{ 'ok' if p.salida }}" data-h="salida">Salí <b>{{ p.salida }}</b></li></ol>
 {% for cc in p.correos %}<a class="btn sec small" href="{{ url_for('main.evidence', name=cc.archivo) }}" target="_blank" rel="noopener">{{ ic('mail') }} Correo de la cita (para Seguridad del cliente)</a>{% endfor %}
 {% if v.estado == 'EN_RUTA' or practica %}<div class="mr-accion">
@@ -79,7 +87,7 @@
 </div>{% endif %}
 {% for im in p.impedimentos %}<p class="small err">No dejaron ingresar · {{ im.ts|replace('T', ' ') }}{{ ': ' ~ im.nota if im.nota }}</p>{% endfor %}
 {% if can('distribucion.programar') and not practica %}<details class="small"><summary>Adjuntar el correo de la cita</summary><form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><input type="hidden" name="accion" value="correo_cita"><input type="file" name="archivo" accept="image/*,application/pdf" required><input name="nota" placeholder="nota (opcional)"><button class="btn sec">Adjuntar</button></form></details>{% endif %}
-</li>{% endfor %}</ol>
+{% endif %}</li>{% endfor %}</ol>
 <div class="mr-aviso ok" data-fin {{ 'hidden' if v.paso != 'FIN' }}>{{ ic('check') }} <div><b>Ruta terminada.</b> Gracias. Regrese a la planta con las devoluciones, si las hay.</div></div>
 </div>
 

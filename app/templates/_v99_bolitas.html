@@ -1,0 +1,6 @@
+{# V99: una bolita por cliente de la ruta, en el orden de la programación. Verde: entregado; azul: el siguiente;
+   rojo: no entregado o rechazado; tachado: cancelado. #}
+{% set _act = puntos_bol|rejectattr('color', 'equalto', 'cancel')|list %}
+<div class="v99-bolitas" role="list" aria-label="Avance de la ruta: {{ _act|selectattr('color', 'equalto', 'ok')|list|length }} de {{ _act|length }} entregados">
+{% for p in puntos_bol %}<span role="listitem" class="v99-b v99-{{ p.color }}" title="{{ p.n }}. {{ p.cliente }}{{ ' · OV ' ~ p.ov if p.ov }} · {{ p.estado }}">{{ p.n }}</span>{% endfor %}
+<span class="small muted v99-cuenta">{{ _act|selectattr('color', 'equalto', 'ok')|list|length }} de {{ _act|length }} entregados{% if _act|length < puntos_bol|length %} · {{ puntos_bol|length - _act|length }} cancelado(s){% endif %}</span></div>

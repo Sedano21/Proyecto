@@ -4148,3 +4148,13 @@ PARAMS += [
      "Rango de referencia del planeamiento por línea: sobre este % de la capacidad se marca en rojo. Lo ajustan el Jefe "
      "y el Asistente de Producción desde el planeamiento.", "DEFINIDO", V97),
 ]
+
+# ---------------------------------------------------------------------------------------------------------------- V99
+V99 = "Observaciones del usuario del 01-dic-2026 (V99)"
+ALERT_TYPES += [
+    ("RUTA_CLIENTE_CANCELADO", "Cliente cancelado de una ruta (o ruta eliminada)", "Distribución", "Distribución", "ALTA",
+     ["COORD_DISTRIBUCION"], "DEFINIDO",
+     f"{V99}: «si algo pasa, cancelar la ruta a algún cliente y que le llegue la alerta y se actualice la ruta del chofer»",
+     "Aviso al chofer, a los auxiliares y, si tiene OV, al vendedor, cuando Distribución cancela la visita a un cliente "
+     "o elimina la ruta.", False),
+]

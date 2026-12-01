@@ -384,6 +384,15 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
                 r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
                                   sin_unidad_ok=formato in ("empresa", "imagen"))
+                if formato in ("empresa", "imagen"):  # V99: el orden de las filas del archivo, con y sin OV
+                    pos = {o.id: p for p, _, o in g["ov"]}
+                    for st in r.stops:
+                        st.orden = pos.get(st.order_id, st.orden)
+                    libre_g = g.get("libre") or []
+                    r.carga_libre = [dict(x, orden=libre_g[i]["orden"], sin_ov=True,
+                                          **({"cita": libre_g[i]["cita"]} if libre_g[i].get("cita") else {}))
+                                     if i < len(libre_g) else x for i, x in enumerate(r.carga_libre or [])]
+                    db().flush()
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
                 if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
@@ -576,9 +585,9 @@ def _agrupar_empresa(bloques, fecha_defecto):
                    and (q in _n(o.customer.nombre) or (_n(o.customer.nombre) in q and len(_n(o.customer.nombre)) >= 4))
                    and (o.fecha_compromiso is None or o.fecha_compromiso == fecha)]
             if ovs and len({o.customer_id for o in ovs}) == 1:
-                for o in ovs:
+                for o in ovs:  # V99: el orden de visita es el de las filas (con OV y sin OV intercaladas)
                     usadas.add(o.id)
-                    g["ov"].append((len(g["ov"]) + 1, len(g["ov"]), o))
+                    g["ov"].append((len(g["ov"]) + len(g["libre"]) + 1, len(g["ov"]), o))
             else:
                 desc = x["cliente"]
                 try:
@@ -587,7 +596,7 @@ def _agrupar_empresa(bloques, fecha_defecto):
                     kg = 0.0
                     desc = f"{desc} ({x['peso']})"
                 g["libre"].append({"descripcion": desc, "destino": x["direccion"], "kg": round(kg, 2) or "",
-                                   "cita": x["cita"], "sin_ov": True})
+                                   "cita": x["cita"], "sin_ov": True, "orden": len(g["ov"]) + len(g["libre"]) + 1})
         # V97: PERSONAL como lo escribe Distribución: el primero es el chofer y los siguientes son los auxiliares
         for k, nom in enumerate(nombres):
             if k == 0 and g["driver"] is None:

@@ -1055,6 +1055,8 @@ class Route(Base):
     cambios: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # [{campo, de, a, motivo, user, ts}]
     # V25: carga sin OV escrita a mano (p. ej. traslado no registrado, materiales) [{descripcion, destino, peso_kg}]
     carga_libre: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # V99: clientes cancelados de la ruta [{tipo: OV/LIBRE, cliente, ov, destino, kg, orden, motivo, user, ts}]
+    cancelados: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # V70: aviso del chofer (unidad lista para cargar) y respuesta de Almacén {lista: {...}, respuesta: {...}}
     aviso_carga: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     # V73: gastos y avisos del trayecto (parqueo sin comprobante, peaje, combustible) [{tipo, monto, lugar, ...}]

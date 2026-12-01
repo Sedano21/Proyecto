@@ -161,9 +161,10 @@ def de_hoy(user=None):
     """Rutas de hoy y mañana con su aviso de carga (para la pantalla de Almacén)."""
     from datetime import date, timedelta
     hoy = date.today()
-    return list(db().execute(select(Route).where(Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1),
+    return [r for r in db().execute(select(Route).where(Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1),
                                                  Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")))
-                             .order_by(Route.fecha, Route.id)).scalars())
+                             .order_by(Route.fecha, Route.id)).scalars()
+                if r.manual or r.estado != "PROPUESTA"]  # V99: la programación cargada, no las propuestas automáticas
 
 
 # ------------------------------------------------------------------ novedades de la carga (faltante / sobrante)
