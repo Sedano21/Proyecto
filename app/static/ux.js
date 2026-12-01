@@ -166,7 +166,14 @@
       if (info) {
         if (env && info.tipo && info.tipo !== 'PT') msgs.push('En envasado se registra producto terminado; ' + info.code + ' es ' + info.tipo + '.');
         if (env && info.presentacion_kg && pres && Math.abs(pres - info.presentacion_kg) > 1e-6) msgs.push('La presentación no corresponde: ' + info.code + ' es de ' + info.presentacion_kg + ' kg (maestro de artículos).');
-        if (ean) { if (info.gtins.indexOf(ean) >= 0) ok.push('EAN coincide con ' + info.code + '.'); else msgs.push(info.gtins.length ? 'El EAN no corresponde a ' + info.code + '.' : 'El EAN no está en la tabla GS1 ↔ SAP.'); }
+        var nuevoBox = f.querySelector('[data-ean-nuevo]'), nuevo = f.querySelector('[name="ean_nuevo"]');
+        var esCand = (info.candidatos || []).some(function (c) { return c.gtin === ean; });
+        if (nuevoBox) nuevoBox.hidden = !(ean && info.gtins.indexOf(ean) < 0);
+        if (ean) {
+          if (info.gtins.indexOf(ean) >= 0) ok.push('EAN coincide con ' + info.code + '.');
+          else if (nuevo && nuevo.checked) ok.push('Se añadirá el EAN ' + ean + ' a ' + info.code + ' en la tabla GS1.');
+          else msgs.push((esCand ? 'El EAN ' + ean + ' está en GS1 sin código SAP' : (info.gtins.length ? 'El EAN no corresponde a ' + info.code : 'El EAN no está en la tabla GS1 ↔ SAP')) + ': marque «Añadir este EAN» si es el correcto.');
+        }
       }
       if (und && (parseFloat(und) <= 0 || parseFloat(und) % 1 !== 0)) msgs.push('Las unidades por paquete deben ser un entero mayor que cero.');
       var sacos = parseFloat(v('sacos')), ps = parseFloat(v('peso_saco_kg')), saldo = parseFloat(v('saldo_mp_kg')) || 0;
@@ -182,9 +189,19 @@
       var code = (v('product_code') || '').split(' ')[0];
       if (!code) { info = null; check(); return; }
       fetch(url + '?code=' + encodeURIComponent(code), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) { info = j && j.code ? j : null; if (info && env()) set('presentacion_kg', info.presentacion_kg); v76(); check(); }).catch(function () {});
+        .then(function (j) { info = j && j.code ? j : null; if (info && env()) set('presentacion_kg', info.presentacion_kg); v101(); v76(); check(); }).catch(function () {});
     }
     function env() { return (f.getAttribute('data-envasado') || '').split(',').indexOf(v('linea')) >= 0; }
+    /* V101: los EAN del producto según la tabla GS1 (y los de GS1 aún sin código SAP que parecen de este producto) */
+    function v101() {
+      var inp = f.querySelector('[name="ean"]'); if (!inp || !info || !info.gtins_det) return;
+      var dl = document.getElementById('eans-' + (f.id || 'f')) || document.createElement('datalist');
+      dl.id = 'eans-' + (f.id || 'f'); if (!dl.parentNode) f.appendChild(dl);
+      dl.innerHTML = '';
+      info.gtins_det.concat(info.candidatos || []).forEach(function (x) { var o = document.createElement('option'); o.value = x.gtin; o.textContent = x.descripcion; dl.appendChild(o); });
+      inp.setAttribute('list', dl.id);
+      if (!inp.value && info.gtins_det.length === 1) inp.value = info.gtins_det[0].gtin;
+    }
     /* V76: el EAN solo para PT; tipo del producto; MP o granel sugerido según la receta */
     function v76() {
       var pt = !info || info.usa_ean !== false;

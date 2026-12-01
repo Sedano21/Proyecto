@@ -27,3 +27,11 @@ Observaciones del usuario del 01-dic-2026. Solo datos ficticios en demo y prueba
 - No tengo acceso a SAP ni a la base de producción: la corrección de presentaciones toma el contenido del nombre del
   artículo. Si en el maestro de SAP la presentación está en otro campo (definido por el usuario), indíquenlo para leerlo de ahí.
 - Para eliminar las rutas de prueba: Programación y rutas → la ruta → «Eliminar ruta» con el motivo.
+
+## V101 · EAN del nuevo parte desde la tabla GS1
+
+| Observación | Qué se hizo | Dónde |
+|---|---|---|
+| «El EAN de nuevo parte de producción debe agarrar de ese Excel (exportación de GS1) y que permita añadir nuevo EAN» | El Excel de GS1 (columnas Estándar, Código, Marca, Descripción, Envase, Contenido, Unidad, Código interno…) se carga en **Configuración → tabla GS1 ↔ SAP** (Comercial o Jefatura de Producción); se probó con el archivo enviado: se leen sus filas y se emparejan con el código SAP por «Código interno» o por marca, grano, variedad y contenido. Al elegir el producto en el nuevo parte, la lista del EAN muestra los EAN de ese producto (si hay uno, se llena solo) y los de GS1 aún sin código SAP que parecen de él. Si el EAN escaneado no está, la casilla **«Añadir este EAN a la tabla GS1 para este producto»** lo registra al iniciar el parte (queda en auditoría). Un EAN que ya es de otro producto no se cambia desde el parte. | `parte.product_info`, `parte.registrar_ean_parte`, `parte.start`, `prod_reports.html`, `ux.js` |
+
+El Excel enviado no se guarda en el repositorio: súbanlo en Configuración (tabla GS1 ↔ SAP) en el servidor.

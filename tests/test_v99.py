@@ -146,3 +146,29 @@ def test_v99_solo_eliminan_rutas_coordinacion_asistencia_jefatura_y_sistemas(app
         assert has_perm(U(u), "distribucion.ruta_eliminar"), u
     for u in ("vendedor1", "conductor1", "jefe.logistica", "aux.despacho"):
         assert not has_perm(U(u), "distribucion.ruta_eliminar"), u
+
+
+def test_v101_ean_del_parte_desde_gs1_y_anadir_nuevo(app, s, U):
+    from app.models import Product, ProductGTIN
+    from app.services import parte
+    p = Product(code="PT-DEMO-EAN", descripcion="FRIJOL DEMO CANARIO * 500 G - MARCA DEMO", tipo="PT", peso_kg=0.5)
+    s.add_all([p, ProductGTIN(gtin="7750000000017", product_code="PT-DEMO-EAN", descripcion="FRIJOL DEMO X 500 GR"),
+               ProductGTIN(gtin="7750000000024", product_code="", descripcion="FRIJOL DEMO OTRO X 500 GR",
+                           contenido="500.00", unidad="GRAMOS"),
+               ProductGTIN(gtin="7750000000031", product_code="PT-901", descripcion="OTRO PRODUCTO DEMO")])
+    s.commit()
+    info = parte.product_info("PT-DEMO-EAN")
+    assert [x["gtin"] for x in info["gtins_det"]] == ["7750000000017"]
+    assert "7750000000024" in [x["gtin"] for x in info["candidatos"]]
+    jp = U("jefe.produccion")
+    parte.registrar_ean_parte(jp, p, "7750000000048")  # EAN nuevo
+    parte.registrar_ean_parte(jp, p, "7750000000024")  # de GS1 sin código SAP
+    s.commit()
+    assert s.get(ProductGTIN, "7750000000048").product_code == "PT-DEMO-EAN"
+    assert s.get(ProductGTIN, "7750000000024").product_code == "PT-DEMO-EAN"
+    with pytest.raises(BusinessError, match="ya corresponde"):
+        parte.registrar_ean_parte(jp, p, "7750000000031")
+    with pytest.raises(BusinessError):
+        parte.registrar_ean_parte(U("vendedor1"), p, "7750000000055")
+    html = _cliente(app, "jefe.produccion").get("/produccion/partes").get_data(as_text=True)
+    assert 'name="ean_nuevo"' in html

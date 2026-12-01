@@ -144,7 +144,19 @@ def product_info(code):
     tipo = (p.tipo or "").upper() or product_kind(p)
     # V76: el EAN es solo del producto terminado
     gt = [g for g in db().execute(select(ProductGTIN.gtin).where(ProductGTIN.product_code == p.code)).scalars()] if tipo == "PT" else []
+    det, cand = [], []
+    if tipo == "PT":  # V101: la lista de EAN sale de la tabla GS1 (Excel de GS1 cargado en Configuración)
+        det = [{"gtin": x.gtin, "descripcion": x.descripcion or x.marca or ""} for x in
+               db().execute(select(ProductGTIN).where(ProductGTIN.product_code == p.code)).scalars()]
+        kg = presentacion_maestra(p)
+        grano = (_norm_txt(p.descripcion).split() or [""])[0]
+        for x in db().execute(select(ProductGTIN).where((ProductGTIN.product_code == "") |
+                                                        ProductGTIN.product_code.is_(None))).scalars():
+            k2 = _kg_contenido(x.contenido, x.unidad)
+            if grano and grano in _norm_txt(x.descripcion) and (k2 is None or kg is None or abs(k2 - kg) < 1e-6):
+                cand.append({"gtin": x.gtin, "descripcion": (x.descripcion or "") + " (GS1, sin asignar)"})
     return {"code": p.code, "descripcion": p.descripcion, "tipo": tipo, "presentacion_kg": presentacion_maestra(p),
+            "gtins_det": det, "candidatos": cand[:30],
             "und_bulto": p.unidades_por_bulto, "gtins": gt, "usa_ean": tipo == "PT", "insumos": insumos_sugeridos(p.code)}
 
 
@@ -326,6 +338,8 @@ def start(user, datos, r=None):
     r.hora_inicio = f"{r.inicio_ts:%H:%M}"
     r.motivo_estado = ""
     db().flush()
+    if r.ean and str(datos.get("ean_nuevo") or "") in ("1", "on", "true") and prod is not None:
+        registrar_ean_parte(user, prod, r.ean)  # V101: añadir el EAN a la tabla GS1 desde el parte
     check_ean(r, user)
     audit(user, "PARTE_INICIADO", "ProductionReport", r.id, {"linea": r.linea, "of": r.of, "ean": r.ean, "ean_ok": r.ean_ok})
     return r
@@ -939,6 +953,32 @@ def productivity(user, desde=None, hasta=None):
 
 
 # ------------------------------------------------------------------ GS1
+def registrar_ean_parte(user, product, ean):
+    """V101: desde el nuevo parte se añade un EAN que aún no está en la tabla GS1 (o uno de GS1 sin código SAP) al
+    producto que se va a producir. No se cambia un EAN que ya es de otro producto."""
+    if not has_perm(user, "produccion.liquidar"):
+        raise BusinessError("Añade el EAN Producción al registrar el parte.")
+    from .stock import product_kind
+    if ((product.tipo or "").upper() or product_kind(product)) != "PT":
+        raise BusinessError("El EAN es solo de producto terminado (PT).")
+    g = str(ean or "").strip()
+    if not g.isdigit() or len(g) not in (8, 12, 13, 14):
+        raise BusinessError("EAN inválido: debe tener 8, 12, 13 o 14 dígitos.")
+    x = db().get(ProductGTIN, g)
+    if x is not None and x.product_code and x.product_code != product.code:
+        raise BusinessError(f"El EAN {g} ya corresponde a {x.product_code} ({x.descripcion}): revise la bobina o la "
+                            "etiqueta; si GS1 lo cambió, lo corrige Comercial en Configuración.")
+    nuevo = x is None
+    if nuevo:
+        x = ProductGTIN(gtin=g, tipo=f"EAN{len(g)}" if len(g) in (13, 14) else f"GTIN{len(g)}",
+                        descripcion=(product.descripcion or "")[:250], marca=(product.marca or "")[:80])
+        db().add(x)
+    x.product_code = product.code
+    db().flush()
+    audit(user, "GS1_AGREGADO_PARTE", "ProductGTIN", g, {"codigo": product.code, "nuevo": nuevo})
+    return x
+
+
 def _gs1_perm(user):
     # V76: también la carga Producción (Configuración de Producción), que es quien valida el EAN en el parte
     produccion = has_perm(user, "produccion.configurar") and user.role is not None and user.role.area == "Producción"
