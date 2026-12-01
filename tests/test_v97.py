@@ -134,3 +134,21 @@ def test_rango_de_capacidad_y_plan_del_dia_como_su_excel(app, s, U):
     assert _cliente(app, "vendedor1").post("/produccion/plan", data={"accion": "rango", "rmin": "1", "rmax": "2"}).status_code in (302, 403)
     clear_cache()
     assert param("plan_capacidad_min_pct") == 70
+
+
+def test_v98_checklist_lista_todas_las_unidades_y_monitor_con_el_plan_de_hoy(app, s, U):
+    from app.models import ProductionPlanRow, Vehicle
+    s.add_all([Vehicle(placa="CBB-001", capacidad_kg=0, propio=True, disponible=False),  # como las cargadas de GEOSAT
+               Vehicle(placa="TER-002", capacidad_kg=1000, propio=False),
+               Vehicle(placa="BAJ-003", capacidad_kg=1000, baja=True)])
+    hoy = date.today()
+    s.add_all([ProductionPlanRow(fecha=hoy, linea="CIMBRIA + IQ", cliente="CLI DEMO", planificado_kg=25000, presentacion=50,
+                                 codigo="PT-901", producto="PRODUCTO DEMO HOY", product_code="PT-901", fila=1, avisos=[]),
+               ProductionPlanRow(fecha=hoy + timedelta(days=1), linea="R3", producto="PRODUCTO DEMO MANANA", fila=2,
+                                 avisos=[])])
+    s.commit()
+    html = _cliente(app, "conductor1").get("/distribucion/checklist-diario").get_data(as_text=True)
+    assert "CBB-001" in html and "TER-002" in html and "BAJ-003" not in html
+    html = _cliente(app, "jefe.produccion").get("/produccion/monitoreo").get_data(as_text=True)
+    assert "según el Excel de Producción" in html and "PRODUCTO DEMO HOY" in html and "PRODUCTO DEMO MANANA" not in html
+    assert "CIMBRIA + IQ" in html and "SIN INICIAR" in html.replace("_", " ")

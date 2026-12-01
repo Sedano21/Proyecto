@@ -422,3 +422,38 @@ def del_dia(dia):
         grupos.setdefault(r.linea or r.line_code or "(sin línea)", []).append(r)
     return [{"linea": k, "filas": v, "kg": sum(x.planificado_kg or 0 for x in v),
              "programadas": sum(1 for x in v if x.programado)} for k, v in grupos.items()]
+
+
+def monitor_dia(user, partes, dia=None):
+    """V98: lo programado HOY en el Excel de Producción frente a los partes del día (monitoreo en tiempo real). Cada día
+    muestra su propia programación: al cambiar la fecha se toma la del nuevo día."""
+    from .parte import lines_for
+    dia = dia or date.today()
+    vis = set(lines_for(user))
+    por_prod = {}
+    for r, l in partes:
+        por_prod.setdefault(r.product_code, []).append((r, l))
+    grupos = []
+    for gr in del_dia(dia):
+        filas_g = []
+        for x in gr["filas"]:
+            if x.line_code and vis and x.line_code not in vis:
+                continue
+            ps = [(r, l) for r, l in por_prod.get(x.product_code or "", [])
+                  if not x.line_code or r.linea == x.line_code] if x.product_code else []
+            kg = sum((l.get("salida_kg") or 0) for _, l in ps)
+            estados = {r.estado for r, _ in ps}
+            if estados & {"EN PROCESO", "PAUSADO"}:
+                estado = "EN PROCESO" if "EN PROCESO" in estados else "PAUSADO"
+            elif ps:
+                estado = "FINALIZADO" if estados <= {"FINALIZADO", "LIQUIDADO", "CERRADO"} else sorted(estados)[0]
+            elif x.ejecutado:
+                estado = x.ejecutado
+            else:
+                estado = "PROGRAMADO" if x.programado else "SIN INICIAR"
+            filas_g.append({"fila": x, "partes": [r for r, _ in ps], "kg_producido": kg, "estado": estado})
+        if filas_g:
+            grupos.append({"linea": gr["linea"], "filas": filas_g,
+                           "kg": sum(f["fila"].planificado_kg or 0 for f in filas_g),
+                           "iniciadas": sum(1 for f in filas_g if f["partes"])})
+    return grupos

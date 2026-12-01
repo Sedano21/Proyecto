@@ -50,7 +50,10 @@ def product_api():
 @perm_required("produccion.partes_ver")
 def monitor():
     """Monitoreo en tiempo real: partes en curso y del día con rendimiento y desmedro (se actualiza cada minuto)."""
-    return render_template("prod_monitor.html", items=ptsvc.monitor(g.user), hoy=date.today())
+    from ..services import plan_semanal
+    items = ptsvc.monitor(g.user)
+    hoy = date.today()  # V98: la programación del Excel del día de hoy; al día siguiente toma la del nuevo día
+    return render_template("prod_monitor.html", items=items, hoy=hoy, plan_hoy=plan_semanal.monitor_dia(g.user, items, hoy))
 
 
 @bp.route("/parte/<int:pid>", methods=["GET", "POST"])

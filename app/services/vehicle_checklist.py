@@ -344,6 +344,12 @@ def daily_status(user, fecha=None):
     for c in hechos:
         por_v.setdefault(c.vehicle_id, {})[c.momento] = c
     filas = [{"vehicle": db().get(Vehicle, vid), "inicio": m.get("INICIO_DIA"), "fin": m.get("FIN_DIA")} for vid, m in por_v.items()]
-    vehiculos = list(db().execute(select(Vehicle).where(Vehicle.propio.is_(True), Vehicle.disponible.is_(True))
-                                  .order_by(Vehicle.placa)).scalars())
+    # V98: todas las unidades de Flota que no están de baja (propias o de terceros, aunque figuren no disponibles o sin
+    # capacidad registrada, p. ej. las cargadas desde GEOSAT); primero las de sus rutas de hoy y la suya habitual
+    from ..models import Route
+    suyas = {r.vehicle_id for r in db().execute(select(Route).where(Route.driver_id == driver.id, Route.fecha == fecha,
+                                                                     Route.vehicle_id.is_not(None))).scalars()}
+    suyas |= {v.id for v in db().execute(select(Vehicle).where(Vehicle.conductor_habitual_id == driver.id)).scalars()}
+    vehiculos = sorted(db().execute(select(Vehicle).where(Vehicle.baja.is_(False))).scalars(),
+                       key=lambda v: (v.id not in suyas, v.placa))
     return {"driver": driver, "filas": filas, "vehiculos": vehiculos}

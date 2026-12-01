@@ -23,3 +23,13 @@ historial).
 ## Verificación
 
 `tests/test_v97.py` (5 pruebas) y la suite completa.
+
+## V98 (01-dic-2026, misma jornada)
+
+| Observación | Qué se hizo | Dónde |
+|---|---|---|
+| «En checklist de inspección vehicular diario no está saliendo CBB-883» | La lista de vehículos solo mostraba unidades **propias y disponibles**. Las unidades cargadas desde el Excel de flota (GEOSAT) sin capacidad quedan «no disponibles», y las de terceros no salían. Ahora salen **todas las unidades de Flota que no están de baja**, primero las de las rutas de hoy del chofer y su unidad habitual, con la marca «tercero» o «no disponible». | `vehicle_checklist.daily_status`, `checklist_diario.html` |
+| «Monitoreo en tiempo real no jala lo cargado del Excel de Planeamiento; debe ser según el día de hoy y actualizarse cuando es otro día» | El monitoreo muestra arriba **«Programación de hoy según el Excel de Producción»**: las filas del Excel de la fecha de hoy, por línea, con su estado (SIN INICIAR / PROGRAMADO / EN PROCESO / FINALIZADO o lo marcado en EJECUTADO), los kg producidos y los partes del día del mismo producto. Usa siempre la fecha del día: al día siguiente muestra la programación de ese día. Se recarga cada minuto. | `plan_semanal.monitor_dia`, `prod.monitor`, `prod_monitor.html` |
+
+Si CBB-883 sigue sin aparecer después de actualizar, es que no está registrada en Flota (o está de baja): regístrela en
+Distribución → Flota.
