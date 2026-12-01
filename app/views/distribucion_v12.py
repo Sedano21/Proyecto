@@ -400,7 +400,8 @@ def daily_checklist():
     clave = (veh.imagen_checklist if veh else "") or _imagen_por_tipo(veh)
     hoy = list(db().execute(select(VehicleChecklist).where(VehicleChecklist.route_id.is_(None), VehicleChecklist.fecha == _d.today())
                             .order_by(VehicleChecklist.id.desc())).scalars()) if "distribucion.checklist_validar" in g.perms \
-        or "checklist.ver" in g.perms else []
+        or "checklist.ver" in g.perms or "distribucion.programar" in g.perms or "distribucion.ruta_editar" in g.perms else []
+    # V97: Coordinación y Asistencia de Distribución también ven lo que registran los choferes
     return render_template("checklist_diario.html", st=st, veh=veh, momento=momento, previo=vc.previo(veh.id) if veh else {}, momentos=vc.MOMENTOS_DIA,
                            zonas=vc.zonas(), items=dict((c, i) for c, _, i, _ in vc.items()), hoy=hoy,
                            imagenes=IMAGENES_CHECKLIST.get(clave, (None, []))[1], partes=PARTES_VEHICULO)

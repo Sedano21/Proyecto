@@ -47,6 +47,8 @@
 {# ---------------- 2. Salir ---------------- #}
 <div class="mr-bloque" data-bloque="SALIDA" {{ 'hidden' if v.paso != 'SALIDA' }}>
 <div class="mr-aviso ok">{{ ic('check') }} <div><b>Carga revisada.</b> Espere el visto bueno de salida (Seguridad y Distribución). Cuando la ruta salga, aquí aparecen sus clientes en orden.</div></div>
+{% if not practica and v.r.estado == 'CONFIRMADA' %}{% set zl = (v.r.fotos or {}).get('zona_limpia') or [] %}<div class="mr-aviso {{ 'ok' if zl else 'warn' }}">{{ ic('check') if zl else ic('alert') }} <div><b>Zona de carga limpia.</b> {{ 'Foto registrada (' ~ zl|length ~ ').' if zl else 'Antes de salir, deje limpia la zona donde cargó y tómele foto.' }}
+<form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="accion" value="zona_limpia"><input type="hidden" name="rid" value="{{ v.r.id }}"><input type="file" name="fotos" accept="image/*" multiple required aria-label="Fotos de la zona de carga limpia"><button class="btn sec">{{ ic('upload') }} Subir foto de la zona limpia</button></form></div></div>{% endif %}
 {% if practica %}<button type="button" class="btn mr-grande" data-ir="ENTREGA">{{ ic('truck') }} Simular la salida de la unidad</button>{% endif %}
 </div>
 

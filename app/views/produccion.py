@@ -7,7 +7,7 @@ from sqlalchemy import select
 from ..db import db
 from ..models import BOMLine, BOMVersion, Liquidation, Product, ProductionLine, ProductionRequest, SalesOrder, Warehouse
 from ..services import production as psvc
-from ..services.core import BusinessError
+from ..services.core import BusinessError, param, set_param
 from .common import act, f_bool, f_date, f_float, paginate, perm_required
 
 bp = Blueprint("prod", __name__, url_prefix="/produccion")
@@ -209,6 +209,29 @@ def plan():
     from ..services.lineas_prod import lineas as _lineas_v88
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     from ..models import ProductionPlan
+    _puede_prod = "produccion.programar" in g.perms or "produccion.liquidar" in g.perms
+    if request.method == "POST" and request.form.get("accion") in ("rango", "marcar_fila"):
+        # V97: rango de referencia de capacidad (Jefe y Asistente de Producción) y PROGRAMADO/EJECUTADO de una fila del
+        # plan con el formato de su Excel
+        if not _puede_prod:
+            abort(403)
+        f = request.form
+        volver = url_for("prod.plan", periodo=f.get("periodo") or "DIA", dia=f.get("dia") or None,
+                         desde=f.get("desde") or None, hasta=f.get("hasta") or None)
+        if f.get("accion") == "marcar_fila":
+            from ..services import plan_semanal as _ps2
+            return act(lambda: _ps2.marcar(g.user, f.get("fila_id"), f.get("programado"), f.get("ejecutado")),
+                       "Fila del plan actualizada.", volver)
+
+        def _rango():
+            from ..services.plan_excel import _num
+            lo, hi = _num(f.get("rmin")), _num(f.get("rmax"))
+            if lo is None or hi is None or lo < 0 or hi <= lo or hi > 1000:
+                raise BusinessError("Indique un rango válido: mínimo menor que máximo (por ejemplo 80 y 100).")
+            set_param("plan_capacidad_min_pct", lo, g.user)
+            set_param("plan_capacidad_max_pct", hi, g.user)
+            return lo, hi
+        return act(_rango, lambda r: f"Rango de referencia actualizado: {r[0]:g} % – {r[1]:g} %.", volver)
     if request.method == "POST" and request.form.get("accion") == "excel":
         # V45: actualizar el planeamiento subiendo el Excel de Producción
         import os
@@ -396,6 +419,9 @@ def plan():
             _recetas[k] = _ps.receta(code, cant)
         return _recetas[k]
     return render_template("prod_plan.html", capa=capa, semana_filas=_ps.filas(_sd, _sh), semana_rango=(_sd, _sh),
+                           rmin=param("plan_capacidad_min_pct", 80), rmax=param("plan_capacidad_max_pct", 100),
+                           puede_prod=_puede_prod, excel_dia=_ps.del_dia(dia_linea) if d["periodo"] == "DIA" else [],
+                           ejecutado_op=_ps.EJECUTADO_OPCIONES,
                            receta=_receta, cols_semana=_ps.COLUMNAS, d=d, por_linea=plan_por_linea(entradas, capa_dia, dia_linea, r_desde, r_hasta), dia_linea=dia_linea,
                            r_desde=r_desde, r_hasta=r_hasta,
                            kg_de=psvc.kg_de, timedelta=_td, graf=graf, products=products, insumos_mp=insumos_mp, rot_p=rot_p, rot_g=rot_g, rot_fuente=rot_fuente, rot_ant=rot_ant, lineas=PRODUCTION_LINES, hoy=date.today(),

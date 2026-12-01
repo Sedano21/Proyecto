@@ -499,7 +499,7 @@ def fleet():
         if f.get("accion") == "eliminar":  # V94: eliminar unidad o conductor (de baja si tiene historial)
             from ..services.fleet import eliminar
             return act(lambda: eliminar(g.user, f.get("tipo"), f.get("id"), f.get("motivo", ""),
-                                        f.get("desactivar_usuario") == "1"),
+                                        f.get("desactivar_usuario") == "1", f.get("desvincular") == "1"),
                        lambda r: f"{'Unidad' if f.get('tipo') == 'vehiculo' else 'Conductor'} "
                                  + ("eliminado de Flota." if r == "eliminado" else
                                     "dado de baja: ya no aparece en Flota ni se puede asignar; su historial se conserva."),
@@ -659,6 +659,20 @@ def my_route():
         f = request.form
         acc = f.get("accion")
         up = current_app.config["UPLOAD_DIR"]
+        if acc == "zona_limpia":  # V97: foto(s) de la zona de carga limpia
+            r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
+            from ..services import despacho as _dsp
+            from ..services.distribution import save_evidences
+
+            def _zl():
+                if not rc.es_de_la_ruta(g.user, r) and "distribucion.programar" not in g.perms:
+                    raise BusinessError("Lo registra el chofer o el auxiliar de la ruta.")
+                archs = save_evidences(request.files.getlist("fotos"), up, f"ruta{r.id}_zona_limpia", videos=False)
+                if not archs:
+                    raise BusinessError("Tome la foto de la zona de carga limpia.")
+                for a in archs:
+                    _dsp.add_photo(r, g.user, "zona_limpia", a, "")
+            return act(_zl, "Foto de la zona de carga limpia registrada.", back + f"#ruta{r.id}")
         if acc in ("checklist", "gasto"):
             r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
             if acc == "checklist":

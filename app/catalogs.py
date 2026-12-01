@@ -4137,3 +4137,14 @@ ALERT_TYPES += [
                  "choferes; primero es lo que cargan en Excel o imagen, eso es lo que prima»",
      "Aviso al chofer y a los auxiliares cuando se les programa una ruta (Excel o imagen).", False),
 ]
+
+# ---------------------------------------------------------------------------------------------------------------- V97
+V97 = "Observaciones del usuario del 01-dic-2026 (V97)"
+PARAMS += [
+    ("plan_capacidad_min_pct", 80, "float", "Producción",
+     "Rango de referencia del planeamiento por línea: bajo este % de la capacidad se marca en rojo. Lo ajustan el Jefe "
+     "y el Asistente de Producción desde el planeamiento.", "DEFINIDO", V97),
+    ("plan_capacidad_max_pct", 100, "float", "Producción",
+     "Rango de referencia del planeamiento por línea: sobre este % de la capacidad se marca en rojo. Lo ajustan el Jefe "
+     "y el Asistente de Producción desde el planeamiento.", "DEFINIDO", V97),
+]

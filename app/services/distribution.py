@@ -85,7 +85,8 @@ def sync_order_route(order, user, listo):
                 route.estado = "ANULADA"
             return None
         peso = order_weight_kg(order)[0]
-        if abs(peso - stop.peso_kg) > 1e-9:
+        editado = any(str(c.get("campo", "")).startswith(f"peso OV {order.numero}") for c in (route.cambios or []))
+        if abs(peso - stop.peso_kg) > 1e-9 and not editado:  # V97: el peso editado a mano en la ruta se respeta
             route.peso_total += peso - stop.peso_kg
             stop.peso_kg = peso
             if route.vehicle and route.peso_total > route.vehicle.capacidad_kg + 1e-9:

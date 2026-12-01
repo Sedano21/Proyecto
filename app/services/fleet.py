@@ -336,7 +336,7 @@ def _ruta_activa(campo, id_):
                                             Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")))).scalars().first()
 
 
-def eliminar(user, tipo, id_, motivo="", desactivar_usuario=False):
+def eliminar(user, tipo, id_, motivo="", desactivar_usuario=False, desvincular=False):
     """Elimina una unidad («vehiculo») o un conductor («conductor») de Flota. Si no tiene historial se borra; si lo tiene
     (rutas, checklists, combustible…) queda «de baja»: no aparece en Flota ni se puede asignar, y su historial se
     conserva. No se elimina lo que está en una ruta activa. Devuelve «eliminado» o «de baja»."""
@@ -351,9 +351,20 @@ def eliminar(user, tipo, id_, motivo="", desactivar_usuario=False):
         raise BusinessError("No existe.")
     nombre = x.placa if tipo == "vehiculo" else x.nombre
     r = _ruta_activa(campo, x.id)
-    if r is not None:
-        raise BusinessError(f"{nombre} está en la ruta #{r.id} ({r.fecha:%d/%m/%Y}, {r.estado.lower()}): quítelo de esa "
-                            "ruta primero (lápiz de la ruta).")
+    if r is not None and not desvincular:
+        raise BusinessError(f"{nombre} está en la ruta #{r.id} ({r.fecha:%d/%m/%Y}, {r.estado.lower()}): marque «quitarlo de "
+                            "sus rutas» o cámbielo en la ruta con el lápiz.")
+    if desvincular:  # V97: las rutas quedan sin ese chofer o unidad, para reasignarlas
+        from ..models import Route
+        from .rutas_manual import _log
+        for ruta in db().execute(select(Route).where(getattr(Route, campo) == x.id,
+                                                     Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")))).scalars():
+            setattr(ruta, campo, None)
+            if tipo == "conductor":
+                ruta.carga_chofer = {}
+            _log(ruta, user, "chofer" if tipo == "conductor" else "vehículo", nombre, "(sin asignar)", f"Eliminado de Flota: {motivo}")
+            ruta.advertencias = list(ruta.advertencias or []) + [
+                f"{'Chofer' if tipo == 'conductor' else 'Unidad'} {nombre} eliminado de Flota: asigne otro con el lápiz."]
     if tipo == "conductor":
         for v in db().execute(select(Vehicle).where(Vehicle.conductor_habitual_id == x.id)).scalars():
             v.conductor_habitual_id = None

@@ -362,6 +362,24 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         raise BusinessError("Indique el motivo del cambio (la ruta ya estaba confirmada).")
     datos = datos if datos is not None else {}
     getv = (lambda k: datos.get(k)) if hasattr(datos, "get") else (lambda k: None)
+    getl = (lambda k: list(datos.getlist(k))) if hasattr(datos, "getlist") else (lambda k: list(datos.get(k) or []))
+    # V97: a una línea «sin OV» (p. ej. de la programación subida) se le asigna después su OV: pasa a ser parada de la ruta
+    libre_datos = None
+    if getv("libre_enviado"):
+        desc, dest, kgs, ovs = getl("libre_desc"), getl("libre_destino"), getl("libre_kg"), getl("libre_ov")
+        libre_datos = {"libre_desc": [], "libre_destino": [], "libre_kg": []}
+        agregar_ov = list(agregar_ov or [])
+        for i in range(max(len(desc), len(dest), len(kgs))):
+            num = (ovs[i] if i < len(ovs) else "").strip().split(" ")[0]
+            if num:
+                o = db().execute(select(SalesOrder).where(SalesOrder.numero == num)).scalars().first()
+                if o is None:
+                    raise BusinessError(f"La OV {num} no existe.")
+                agregar_ov.append(o.id)
+                _log(route, user, "OV asignada a la carga sin OV", desc[i] if i < len(desc) else "", o.numero, motivo)
+                continue
+            for k, lst in (("libre_desc", desc), ("libre_destino", dest), ("libre_kg", kgs)):
+                libre_datos[k].append(lst[i] if i < len(lst) else "")
     nueva_fecha = getv("fecha")
     if nueva_fecha:
         try:
@@ -444,8 +462,8 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         _take_from_proposal(o, user, route)
         route.stops.append(RouteStop(order_id=o.id, orden=len(route.stops) + 1, peso_kg=peso_ov(o)))
         _log(route, user, "OV agregada", "-", o.numero, motivo)
-    if getv("libre_enviado"):  # V93: la carga sin OV se edita completa (agregar, cambiar o quitar líneas)
-        libre = carga_libre(datos)
+    if libre_datos is not None:  # V93: la carga sin OV se edita completa (agregar, cambiar o quitar líneas)
+        libre = carga_libre(libre_datos)
         if libre != list(route.carga_libre or []):
             txt = lambda xs: "; ".join(f"{x['descripcion']} {x.get('peso_kg') or ''}".strip() for x in xs) or "-"  # noqa: E731
             _log(route, user, "carga sin OV", txt(route.carga_libre or []), txt(libre), motivo)
@@ -463,6 +481,19 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
                                user_id=user.id))
         _log(route, user, "traslado agregado", "-", f"#{t.id}", motivo)
     db().flush()
+    for st in route.stops:  # V97: peso de cada OV en la ruta (lo real que se lleva)
+        v = getv(f"peso_{st.id}")
+        if v in (None, ""):
+            continue
+        try:
+            kg = float(str(v).replace(",", "."))
+        except ValueError:
+            raise BusinessError("Peso inválido.") from None
+        if kg < 0:
+            raise BusinessError("El peso no puede ser negativo.")
+        if abs(kg - (st.peso_kg or 0)) > 1e-9:
+            _log(route, user, f"peso OV {st.order.numero}", f"{st.peso_kg or 0:g} kg", f"{kg:g} kg", motivo)
+            st.peso_kg = kg
     # V93: orden de visita de las OV (orden_<stop_id>)
     nuevo_orden = {}
     for st in route.stops:

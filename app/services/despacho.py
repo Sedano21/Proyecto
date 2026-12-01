@@ -26,6 +26,8 @@ ETAPAS_FOTO = {
     # observaciones al demo v0.6: el chofer registra cómo saca y cómo devuelve el vehículo
     "vehiculo_salida": ("Foto del vehículo al salir (chofer)", "distribucion.carga"),
     "vehiculo_retorno": ("Foto del vehículo al retornar (chofer)", "distribucion.carga"),
+    # V97: el chofer deja limpia la zona donde cargó y lo registra con foto
+    "zona_limpia": ("Foto de la zona de carga limpia (chofer)", "distribucion.carga"),
 }
 
 

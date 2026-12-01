@@ -398,3 +398,27 @@ def receta(product_code, cantidad):
         out.append({"componente": bl.componente, "descripcion": bl.componente_desc, "por_unidad": por,
                     "cantidad": round(por * (cantidad or 0), 3), "um": bl.um, "almacen": bl.almacen_comp})
     return out
+
+
+def marcar(user, fila_id, programado, ejecutado, motivo=""):
+    """V97: PROGRAMADO (casilla) y EJECUTADO (lista) de una fila, como los marca Producción en su Excel."""
+    _puede(user)
+    r = db().get(ProductionPlanRow, int(fila_id)) if str(fila_id or "").isdigit() else None
+    if r is None:
+        raise BusinessError("La fila no existe.")
+    ej = str(ejecutado or "").strip().upper()[:30]  # las opciones de la lista o lo que ya traía su Excel
+    antes = {"programado": r.programado, "ejecutado": r.ejecutado}
+    r.programado = str(programado or "").lower() in ("1", "true", "si", "on", "x")
+    r.ejecutado = ej
+    audit(user, "PLAN_SEMANAL_MARCAR", "ProductionPlanRow", r.id,
+          {"antes": antes, "programado": r.programado, "ejecutado": ej, "motivo": motivo})
+    return r
+
+
+def del_dia(dia):
+    """V97: las filas de un día agrupadas por LINEA en el orden en que aparecen en el Excel (como lo llena Producción)."""
+    grupos = {}
+    for r in filas(dia, dia):
+        grupos.setdefault(r.linea or r.line_code or "(sin línea)", []).append(r)
+    return [{"linea": k, "filas": v, "kg": sum(x.planificado_kg or 0 for x in v),
+             "programadas": sum(1 for x in v if x.programado)} for k, v in grupos.items()]

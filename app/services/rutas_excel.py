@@ -580,30 +580,36 @@ def _agrupar_empresa(bloques, fecha_defecto):
                     usadas.add(o.id)
                     g["ov"].append((len(g["ov"]) + 1, len(g["ov"]), o))
             else:
+                desc = x["cliente"]
                 try:
                     kg = float(str(x["peso"]).replace(",", ".")) if x["peso"] not in (None, "") else 0.0
-                except ValueError:
+                except ValueError:  # p. ej. «6 PALLETS»: se conserva en la descripción
                     kg = 0.0
-                g["libre"].append({"descripcion": x["cliente"], "destino": x["direccion"], "kg": round(kg, 2) or "",
-                                   "cita": x["cita"]})
-        for nom in nombres:  # personal: chofer y auxiliares registrados; los demás se avisan
-            d = a = None
-            try:
-                d = _buscar(nom, cho, ("nombre", "documento", "licencia"))
-            except BusinessError:
+                    desc = f"{desc} ({x['peso']})"
+                g["libre"].append({"descripcion": desc, "destino": x["direccion"], "kg": round(kg, 2) or "",
+                                   "cita": x["cita"], "sin_ov": True})
+        # V97: PERSONAL como lo escribe Distribución: el primero es el chofer y los siguientes son los auxiliares
+        for k, nom in enumerate(nombres):
+            if k == 0 and g["driver"] is None:
                 try:
-                    a = _buscar(nom, aux, ("nombre", "username"))
+                    d = _buscar(nom, cho, ("nombre", "documento", "licencia"))
+                    g["driver"], g["chofer"] = d, d.nombre
                 except BusinessError:
-                    pass
-            if d is not None and g["driver"] is None:
-                g["driver"], g["chofer"] = d, d.nombre
-            elif a is not None and a.id not in g["aux_ids"]:
-                g["aux_ids"].append(a.id)
-                g["aux"].append(a.nombre)
-            elif d is None and a is None:
-                g["avisos"].append(f"«{nom}» (PERSONAL) no está registrado como chofer ni auxiliar: asígnelo en la ruta.")
-        if g["driver"] is None:
-            g["avisos"].append("Sin chofer registrado: complételo en la ruta antes de confirmarla.")
+                    g["chofer"] = nom
+                    g["avisos"].append(f"Chofer «{nom}» (primero en PERSONAL) no está registrado como conductor en Flota: "
+                                       "regístrelo o asígnelo en la ruta con el lápiz.")
+                continue
+            if k == 0:
+                continue
+            try:
+                a = _buscar(nom, aux, ("nombre", "username"))
+                if a.id not in g["aux_ids"]:
+                    g["aux_ids"].append(a.id)
+                    g["aux"].append(a.nombre)
+            except BusinessError:
+                g["avisos"].append(f"Auxiliar «{nom}» no está registrado como auxiliar de despacho: asígnelo en la ruta.")
+        if g["driver"] is None and not g["chofer"]:
+            g["avisos"].append("Sin chofer: complételo en la ruta antes de confirmarla.")
     usados_v, usados_d = {}, {}
     for g in grupos.values():
         for obj, usados, txt in ((g["vehicle"], usados_v, "la placa"), (g["driver"], usados_d, "el chofer")):
