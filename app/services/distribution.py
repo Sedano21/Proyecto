@@ -510,6 +510,8 @@ def register_arrival(stop, user):
     stop.llegada_ts = now()
     alerts.emit("DIST_LLEGADA", f"Llegada al punto de entrega: OV {stop.order.numero}", stop.order.customer.nombre, "Route",
                 stop.route_id, creado_por=user)
+    from .ruta_chofer_v73 import avisar_comercial  # V95: también le llega a Comercial
+    avisar_comercial(user, stop, "LLEGADA")
 
 
 def save_upload(file_storage, upload_dir, prefix):

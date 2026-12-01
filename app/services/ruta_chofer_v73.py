@@ -108,8 +108,25 @@ def registrar_checklist(user, route, order_id, lineas, observacion="", mal_palet
 
 
 # ------------------------------------------------------------------ paso a paso en el cliente
+TEXTO_HITO = {"LLEGADA": "llegó al cliente", "ATENCION": "está descargando", "DESCARGA_FIN": "terminó la descarga",
+              "GUIA": "subió la guía firmada por el cliente", "SALIDA": "salió del cliente"}
+
+
+def avisar_comercial(user, stop, hito, detalle=""):
+    """V95: cada paso del chofer en el cliente le llega a Comercial: al vendedor de la OV y a Coordinación/Asistencia
+    Comercial (aviso informativo, una vez por OV y paso)."""
+    o = stop.order
+    try:
+        alerts.emit("ENTREGA_AVANCE_CLIENTE", f"OV {o.numero} · {o.customer.nombre}: el chofer {TEXTO_HITO.get(hito, hito.lower())}",
+                    (f"Ruta #{stop.route_id} · {now():%H:%M}" + (f" · {detalle}" if detalle else "")), "SalesOrder", o.id,
+                    dedup_key=f"AVANCE:{stop.id}:{hito}", extra_users=[o.vendedor_id] if o.vendedor_id else None,
+                    creado_por=user)
+    except Exception:  # noqa: BLE001 — el aviso no debe impedir registrar el paso
+        pass
+
+
 def marcar(user, stop, hito):
-    """ATENCION (me están atendiendo / descargando) o SALIDA (salí del cliente)."""
+    """ATENCION (estoy descargando), DESCARGA_FIN (terminé la descarga) o SALIDA (salí del cliente)."""
     _check_participa(user, stop.route)
     hito = (hito or "").upper()
     h = dict(stop.hitos or {})
@@ -117,7 +134,12 @@ def marcar(user, stop, hito):
         if stop.estado not in ("LLEGADA",):
             raise BusinessError("Primero marque «Llegué».")
         if h.get("atencion"):
-            raise BusinessError("Ya se marcó la atención.")
+            raise BusinessError("Ya se marcó que está descargando.")
+    elif hito == "DESCARGA_FIN":  # V95
+        if not h.get("atencion"):
+            raise BusinessError("Primero marque «Estoy descargando».")
+        if h.get("descarga_fin"):
+            raise BusinessError("Ya se marcó el fin de la descarga.")
     elif hito == "SALIDA":
         if stop.estado not in ("ENTREGADO", "ENTREGA_PARCIAL", "RECHAZADO", "NO_ENTREGADO", "DEVUELTO", "LLEGADA"):
             raise BusinessError("Primero registre la entrega (o la incidencia).")
@@ -125,10 +147,30 @@ def marcar(user, stop, hito):
             raise BusinessError("Ya se marcó la salida.")
     else:
         raise BusinessError("Hito no válido.")
-    h["atencion" if hito == "ATENCION" else "salida"] = {"ts": now().isoformat(timespec="minutes"), "user": user.nombre}
+    h[{"ATENCION": "atencion", "DESCARGA_FIN": "descarga_fin"}.get(hito, "salida")] = {
+        "ts": now().isoformat(timespec="minutes"), "user": user.nombre}
     stop.hitos = h
     audit(user, "PARADA_" + hito, "RouteStop", stop.id, {})
+    avisar_comercial(user, stop, hito)
     return h
+
+
+def subir_guia_firmada(user, stop, archivos):
+    """V95: el chofer sube la(s) foto(s) de la guía firmada por el cliente (también después de la conformidad, p. ej.
+    si el cliente la firma al final). Queda en el expediente de la OV y se avisa a Comercial."""
+    _check_participa(user, stop.route)
+    archivos = [a for a in (archivos or []) if a]
+    if not archivos:
+        raise BusinessError("Tome la foto de la guía firmada.")
+    h = dict(stop.hitos or {})
+    h["guias_firmadas"] = list(h.get("guias_firmadas") or []) + [
+        {"archivo": a, "user": user.nombre, "ts": now().isoformat(timespec="minutes")} for a in archivos]
+    stop.hitos = h
+    if not stop.guia_firmada_path:
+        stop.guia_firmada_path = archivos[0]
+    audit(user, "PARADA_GUIA_FIRMADA", "RouteStop", stop.id, {"fotos": len(archivos)})
+    avisar_comercial(user, stop, "GUIA", f"{len(archivos)} foto(s)")
+    return stop
 
 
 def impedimento(user, stop, nota=""):
@@ -262,6 +304,8 @@ def _siguiente(s):
         return "llegada"
     if s.estado == "LLEGADA" and not h.get("atencion"):
         return "atencion"
+    if s.estado == "LLEGADA" and not h.get("descarga_fin"):  # V95
+        return "descarga_fin"
     if s.estado in ("EN_CAMINO", "LLEGADA"):
         return "conformidad"
     if not h.get("salida"):
@@ -302,6 +346,8 @@ def vista_ruta(r, user):
                         "cita": s.order.hora_cita or "", "kg": s.peso_kg, "estado": s.estado, "stop": s,
                         "llegada": s.llegada_ts.strftime("%H:%M") if s.llegada_ts else "",
                         "atencion": (h.get("atencion") or {}).get("ts", "")[11:16],
+                        "descarga_fin": (h.get("descarga_fin") or {}).get("ts", "")[11:16],
+                        "guias_firmadas": h.get("guias_firmadas") or [],
                         "entrega": s.entrega_ts.strftime("%H:%M") if s.entrega_ts else "",
                         "salida": (h.get("salida") or {}).get("ts", "")[11:16],
                         "correos": h.get("correos_cita") or [], "impedimentos": h.get("impedimentos") or [],
@@ -337,10 +383,10 @@ def vista_practica():
              {"oid": 2, "numero": "PRACTICA-02", "guia": "T999-0002", "cliente": "CLIENTE DE PRÁCTICA DOS", "items": items2, "hecho": None}]
     paradas = [{"id": 1, "orden": 1, "cliente": "CLIENTE DE PRÁCTICA UNO", "ov": "PRACTICA-01", "guia": "T999-0001", "direccion": "AV. EJEMPLO 123 · DISTRITO DEMO",
                 "cita": "08:00-12:00", "kg": 120, "estado": "EN_CAMINO", "stop": None, "llegada": "", "atencion": "",
-                "entrega": "", "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada"},
+                "entrega": "", "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada", "descarga_fin": "", "guias_firmadas": []},
                {"id": 2, "orden": 2, "cliente": "CLIENTE DE PRÁCTICA DOS", "ov": "PRACTICA-02", "guia": "T999-0002", "direccion": "JR. MUESTRA 456 · DISTRITO DEMO",
                 "cita": "", "kg": 40, "estado": "EN_CAMINO", "stop": None, "llegada": "", "atencion": "", "entrega": "",
-                "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada"}]
+                "salida": "", "correos": [], "impedimentos": [], "siguiente": "llegada", "descarga_fin": "", "guias_firmadas": []}]
     return {"r": None, "id": 0, "fecha": hoy, "estado": "CONFIRMADA", "paso": "CARGA", "validadas": 0, "placa": "DEMO-000",
             "chofer": "Chofer de práctica", "auxiliares": [], "peso": 160, "cap": 1000, "excede": False, "pct": 16,
             "guias": guias, "paradas": paradas, "actual": 1, "gastos": [], "es_chofer": True, "practica": True}

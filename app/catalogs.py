@@ -4118,3 +4118,13 @@ for _r in ("COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_OPERACIONES"):
         ROLE_PERMISSIONS[_r].append(("distribucion.ruta_editar", "DEFINIDO",
                                      f"{V93}: «cuando se cargue una ruta se debe poder editar en todos los aspectos con el "
                                      "lápiz desde coordinador de distribución, asistente de distribución y jefe de operaciones»"))
+
+# ---------------------------------------------------------------------------------------------------------------- V95
+V95 = "Observaciones del usuario del 01-dic-2026 (V95)"
+ALERT_TYPES += [
+    ("ENTREGA_AVANCE_CLIENTE", "Avance de la entrega en el cliente (llegó, descargando, terminó la descarga, guía firmada)",
+     "Comercial", "Comercial", "BAJA", ["COORD_VENTAS", "ASIST_VENTAS"], "DEFINIDO",
+     f"{V95}: «cuando lleguen al punto deben poder registrar que llegaron, luego que están descargando, terminó la "
+     "descarga y eso también le llega a Comercial»",
+     "Aviso informativo al vendedor de la OV y a Comercial de cada paso del chofer en el cliente.", False),
+]

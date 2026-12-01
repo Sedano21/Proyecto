@@ -675,8 +675,12 @@ def my_route():
         dest = back + f"#parada{stop.id}"
         if acc == "llegada":
             return act(lambda: dsvc.register_arrival(stop, g.user), "Llegada registrada.", dest)
-        if acc in ("atencion", "salida"):
-            return act(lambda: rc.marcar(g.user, stop, acc), "Registrado.", dest)
+        if acc in ("atencion", "descarga_fin", "salida"):
+            return act(lambda: rc.marcar(g.user, stop, acc), "Registrado: Comercial ya fue avisado.", dest)
+        if acc == "guia_firmada":  # V95: foto(s) de la guía firmada por el cliente
+            from ..services.distribution import save_evidences
+            archs = save_evidences(request.files.getlist("guia_fotos"), up, f"guia_firmada_{stop.order.numero}", videos=False)
+            return act(lambda: rc.subir_guia_firmada(g.user, stop, archs), "Guía firmada guardada en el expediente.", dest)
         if acc == "impedimento":
             return act(lambda: rc.impedimento(g.user, stop, f.get("nota", "")),
                        "Aviso enviado a Comercial y a Distribución para que habiliten el ingreso.", dest)

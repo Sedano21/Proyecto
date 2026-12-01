@@ -56,17 +56,21 @@
 <ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
 <li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if not p.siguiente and v.paso != 'CARGA' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
 <div class="mr-cli-h"><span class="mr-dot">{{ p.orden }}</span><div><b>{{ p.cliente }}</b><small>Guía {{ p.guia }} · {{ p.kg|n }} kg{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
-<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}" data-h="llegada">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.atencion }}" data-h="atencion">Me atienden <b>{{ p.atencion }}</b></li><li class="{{ 'ok' if p.entrega }}" data-h="conformidad">Conformidad <b>{{ p.entrega }}</b></li><li class="{{ 'ok' if p.salida }}" data-h="salida">Salí <b>{{ p.salida }}</b></li></ol>
+<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}" data-h="llegada">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.atencion }}" data-h="atencion">Descargando <b>{{ p.atencion }}</b></li><li class="{{ 'ok' if p.descarga_fin }}" data-h="descarga_fin">Terminé la descarga <b>{{ p.descarga_fin }}</b></li><li class="{{ 'ok' if p.entrega }}" data-h="conformidad">Conformidad y guía firmada <b>{{ p.entrega }}</b></li><li class="{{ 'ok' if p.salida }}" data-h="salida">Salí <b>{{ p.salida }}</b></li></ol>
 {% for cc in p.correos %}<a class="btn sec small" href="{{ url_for('main.evidence', name=cc.archivo) }}" target="_blank" rel="noopener">{{ ic('mail') }} Correo de la cita (para Seguridad del cliente)</a>{% endfor %}
 {% if v.estado == 'EN_RUTA' or practica %}<div class="mr-accion">
 {% if practica %}
   <button type="button" class="btn mr-grande" data-practica-paso>Siguiente paso</button>
 {% elif p.siguiente == 'llegada' and v.es_chofer %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="llegada">{{ ic('flag') }} Llegué al cliente</button></form>
 {% elif p.siguiente == 'llegada' %}<p class="small muted">El chofer marca la llegada.</p>
-{% elif p.siguiente == 'atencion' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="atencion">{{ ic('clipboard') }} Me están atendiendo</button></form>
+{% elif p.siguiente == 'atencion' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="atencion">{{ ic('clipboard') }} Estoy descargando</button></form>
+{% elif p.siguiente == 'descarga_fin' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="descarga_fin">{{ ic('check') }} Terminé la descarga</button></form>
 {% elif p.siguiente == 'conformidad' and v.es_chofer %}<div class="mr-conf">{{ ent.conformidad(p.stop, url_for('dist.my_deliveries')) }}</div>
 {% elif p.siguiente == 'conformidad' %}<p class="small muted">El chofer registra la conformidad del cliente.</p>
 {% elif p.siguiente == 'salida' %}<form method="post">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><button class="btn mr-grande" name="accion" value="salida">{{ ic('truck') }} Salí del cliente</button></form>{% endif %}
+{% if not practica and v.es_chofer and p.siguiente in ['salida', none] and p.estado not in ['EN_CAMINO', 'PENDIENTE'] %}<details class="mr-problema" {{ 'open' if not p.guias_firmadas and p.siguiente == 'salida' }}><summary>{{ ic('file') }} Foto de la guía firmada por el cliente{% if p.guias_firmadas %} ({{ p.guias_firmadas|length }} subida(s)){% endif %}</summary>
+<form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><input type="hidden" name="accion" value="guia_firmada"><input type="file" name="guia_fotos" accept="image/*,.pdf" multiple required aria-label="Fotos de la guía firmada"><button class="btn sec">{{ ic('upload') }} Subir guía firmada</button></form>
+{% for gf in p.guias_firmadas %}<a class="small" href="{{ url_for('main.evidence', name=gf.archivo) }}" target="_blank" rel="noopener">guía firmada {{ loop.index }} ({{ gf.ts[11:16] }})</a> {% endfor %}</details>{% endif %}
 {% if p.siguiente %}<details class="mr-problema"><summary>{{ ic('alert') }} Tengo un problema en este cliente</summary>
 <form method="post" class="pila" {{ 'data-practica-aviso' if practica }}>{{ csrf() }}<input type="hidden" name="stop_id" value="{{ p.id }}"><input type="hidden" name="accion" value="impedimento"><label>No me dejan ingresar</label><input name="nota" placeholder="qué le dicen (opcional)"><button class="btn sec">Avisar a Comercial y a Distribución</button></form>
 {% if not practica %}<a class="btn sec" href="{{ url_for('dist.incidents') }}">{{ ic('alert') }} Registrar una incidencia (mercadería o trayecto)</a>{% endif %}</details>{% endif %}
@@ -128,8 +132,8 @@
     });
   });
   mr.querySelectorAll('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { ir(b.getAttribute('data-ir')); aviso('La unidad salió. Ahora atienda a sus clientes en orden.'); }); });
-  var textos = { llegada: 'Llegué al cliente', atencion: 'Me están atendiendo', conformidad: 'Registrar la conformidad', salida: 'Salí del cliente' };
-  var orden = ['llegada', 'atencion', 'conformidad', 'salida'];
+  var textos = { llegada: 'Llegué al cliente', atencion: 'Estoy descargando', descarga_fin: 'Terminé la descarga', conformidad: 'Registrar la conformidad y la guía firmada', salida: 'Salí del cliente' };
+  var orden = ['llegada', 'atencion', 'descarga_fin', 'conformidad', 'salida'];
   function pintar() {
     var actual = null;
     mr.querySelectorAll('.mr-cli').forEach(function (li) {
@@ -146,7 +150,7 @@
     var hh = (ahora.getHours() < 10 ? '0' : '') + ahora.getHours() + ':' + (ahora.getMinutes() < 10 ? '0' : '') + ahora.getMinutes();
     var h = li.querySelector('[data-h="' + s + '"]'); if (h) { h.classList.add('ok'); h.querySelector('b').textContent = hh; }
     var i = orden.indexOf(s); li.setAttribute('data-sig', orden[i + 1] || '');
-    aviso({ llegada: 'Se guarda la hora de llegada: así se mide cuánto espera en cada cliente.', atencion: 'Se guarda la hora en que lo atienden.', conformidad: 'En la ruta real aquí se registra conforme o con observaciones, con la foto de la guía firmada.', salida: 'Cliente terminado. Siga con el siguiente.' }[s]);
+    aviso({ llegada: 'Se guarda la hora de llegada: así se mide cuánto espera en cada cliente.', atencion: 'Se guarda la hora en que empieza a descargar y Comercial recibe el aviso.', descarga_fin: 'Se guarda la hora en que terminó la descarga y Comercial recibe el aviso.', conformidad: 'En la ruta real aquí se registra conforme o con observaciones, con la foto de la guía firmada.', salida: 'Cliente terminado. Siga con el siguiente.' }[s]);
     pintar();
   });
   mr.querySelectorAll('form[data-practica-aviso]').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); aviso('En la ruta real esto avisa al instante a las áreas que corresponden.'); }); });
