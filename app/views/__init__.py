@@ -1281,6 +1281,26 @@ def backups():
                            ultimo=param("respaldo_ultimo", {}) or {}, archivos=respaldo.listar())
 
 
+@bp.route("/sistemas/inicio-marcha-blanca", methods=["GET", "POST"])
+@perm_required("usuarios.administrar")
+def pilot_cleanup():
+    """V92: eliminar los registros de prueba (tickets, observaciones, movimientos del montacarguista) anteriores al
+    inicio de la marcha blanca, con respaldo previo y confirmación escrita (solo Sistemas)."""
+    from datetime import date as _date
+    from ..services import inicio_marcha_blanca as imb
+    try:
+        corte = _date.fromisoformat(request.values.get("corte") or "") if request.values.get("corte") else imb.INICIO
+    except ValueError:
+        corte = imb.INICIO
+    if request.method == "POST":
+        f = request.form
+        return act(lambda: imb.limpiar(g.user, f.getlist("categoria"), corte, f.get("confirmacion", "")),
+                   lambda r: "Registros de prueba eliminados (se generó un respaldo antes): "
+                             + "; ".join(f"{imb.CATEGORIAS[k][0]}: {n}" for k, n in r.items()) + ".",
+                   url_for("main.pilot_cleanup", corte=corte.isoformat()))
+    return render_template("v92_inicio_marcha_blanca.html", filas=imb.resumen(corte), corte=corte)
+
+
 @bp.route("/sistemas/monitoreo-sap")
 @perm_required("sap.monitoreo", "auditoria.ver")
 def sap_monitor():

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic %}
+{% block title %}Eliminar registros de prueba{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Eliminar registros de prueba</h1><p class="sub">Antes del inicio de la marcha blanca: se eliminan los registros creados <b>antes</b> de la fecha de corte. Lo registrado desde ese día no se toca. Antes de eliminar se genera un respaldo completo de la base (Sistemas → Respaldos).</p></div>
+<div class="acciones noprint"><a class="btn sec" href="{{ url_for('main.backups') }}">{{ ic('folder') }} Respaldos</a></div></div>
+<form method="get" class="card row noprint"><div><label for="imb-c">Fecha de corte (inicio de la marcha blanca)</label><input id="imb-c" type="date" name="corte" value="{{ corte.isoformat() }}"></div><div><button class="sec">Ver cuántos hay</button></div></form>
+<form method="post" class="card" data-confirm="¿Eliminar los registros elegidos creados antes del {{ corte|d }}? Se generará un respaldo antes.">{{ csrf() }}<input type="hidden" name="corte" value="{{ corte.isoformat() }}">
+<h3>Qué eliminar (creados antes del {{ corte|d }})</h3>
+<div class="tw"><table class="small apilable"><tr><th></th><th>Registros</th><th class="r">Cantidad</th><th>Detalle</th></tr>
+{% for x in filas %}<tr><td><input type="checkbox" name="categoria" value="{{ x.clave }}" id="imb-{{ x.clave }}" {{ 'disabled' if not x.n }} {{ 'checked' if x.n }}></td><td data-label="Registros"><label for="imb-{{ x.clave }}">{{ x.texto }}</label></td><td class="r" data-label="Cantidad"><b>{{ x.n }}</b></td><td data-label="Detalle" class="small">{{ x.detalle }}</td></tr>{% endfor %}</table></div>
+<p class="small muted">Las alertas y tareas que apuntaban a esos registros se cierran con el motivo «Registro de prueba eliminado al iniciar la marcha blanca» (quedan en el historial). Las órdenes de trabajo de mantenimiento se conservan. Todo queda en la auditoría.</p>
+<div class="row"><div><label class="req" for="imb-ok">Escriba ELIMINAR para confirmar</label><input id="imb-ok" name="confirmacion" autocomplete="off" required></div><div class="row-end"><button>{{ ic('x') }} Eliminar</button></div></div></form>
+{% endblock %}
