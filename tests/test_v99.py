@@ -138,3 +138,11 @@ def test_v100_presentacion_del_maestro_y_tarjetas_del_monitor(app, s, U):
     html = _cliente(app, "jefe.produccion").get("/produccion/monitoreo").get_data(as_text=True)
     assert "ENVASADO DEMO · MQ-DEMO-1" in html and "Aún sin parte de producción" in html
     assert "Partes del día fuera de la programación" in html
+
+
+def test_v99_solo_eliminan_rutas_coordinacion_asistencia_jefatura_y_sistemas(app, s, U):
+    from app.services.core import has_perm
+    for u in ("coord.distribucion", "asist.distribucion", "jefe.operaciones", "sistemas"):
+        assert has_perm(U(u), "distribucion.ruta_eliminar"), u
+    for u in ("vendedor1", "conductor1", "jefe.logistica", "aux.despacho"):
+        assert not has_perm(U(u), "distribucion.ruta_eliminar"), u

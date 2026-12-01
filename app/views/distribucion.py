@@ -98,7 +98,7 @@ def routes_excel():
 
 
 @bp.route("/ruta/<int:rid>/puntos", methods=["POST"])
-@perm_required("distribucion.programar", "distribucion.ruta_editar")
+@perm_required("distribucion.programar", "distribucion.ruta_editar", "distribucion.ruta_eliminar")
 def route_points(rid):
     """V99: peso de un cliente de la ruta, cancelar la visita a un cliente (alerta al chofer) o eliminar la ruta."""
     from ..services import ruta_puntos as rp

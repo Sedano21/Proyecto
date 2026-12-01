@@ -244,8 +244,9 @@ def eliminar_ruta(user, route, motivo):
     from sqlalchemy import select, update
     from ..models import (FuelLog, Incident, ReturnReceipt, RouteTransfer, ThirdPartyTransport, VehicleChecklist,
                           VehicleDocument)
-    if not puede_programar(user):
-        raise BusinessError("Elimina una ruta Distribución o la Jefatura de Operaciones.")
+    if not has_perm(user, "distribucion.ruta_eliminar"):
+        raise BusinessError("Eliminan rutas solo la Coordinación y la Asistencia de Distribución, la Jefatura de "
+                            "Operaciones y Sistemas.")
     motivo = (motivo or "").strip()
     if not motivo:
         raise BusinessError("Indique el motivo (por ejemplo: ruta de prueba).")

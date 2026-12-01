@@ -4158,3 +4158,12 @@ ALERT_TYPES += [
      "Aviso al chofer, a los auxiliares y, si tiene OV, al vendedor, cuando Distribución cancela la visita a un cliente "
      "o elimina la ruta.", False),
 ]
+PERMISSIONS += [
+    ("distribucion.ruta_eliminar", "Eliminar una ruta de distribución (p. ej. rutas de prueba), con motivo y auditoría",
+     "Distribución", "edicion"),
+]
+for _r in ("COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_OPERACIONES", "SISTEMAS"):
+    if not any(x[0] == "distribucion.ruta_eliminar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("distribucion.ruta_eliminar", "DEFINIDO",
+                                     f"{V99}: «las rutas de distribución solo pueden ser eliminadas por Coordinador de "
+                                     "distribución, asistente, jefe de operaciones y sistemas»"))
