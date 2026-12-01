@@ -110,11 +110,14 @@ def part_detail(pid):
             wids = f.getlist("worker_id") if f.get("con_personas") == "1" else None
             return act(lambda: ptsvc.corregir(g.user, r, datos, f.get("motivo", ""), wids),
                        lambda x: f"Corrección registrada ({len(x['cambios'])} dato(s)).", back + "#correcciones")
-        if acc == "control_calidad":  # V74: Jefatura, Supervisión y Asistente de Calidad, en tiempo real
+        if acc == "control_calidad":  # V74: Jefatura, Supervisión y Asistente de Calidad, en tiempo real (V102: 4 pesos)
             from ..services import calidad_v74 as c74
-            return act(lambda: c74.registrar_control(g.user, r, f.get("parametro", ""), f.get("valor", ""),
-                                                     f.get("conforme") != "0", f.get("observacion", "")),
+            return act(lambda: c74.registrar_desde_form(g.user, r, f),
                        "Control de Calidad registrado.", back + "#controles-calidad" + str(r.id))
+        if acc == "ficha_granos":  # V102: ficha de control de calidad de granos dentro del proceso
+            from ..services import calidad_v74 as c74
+            return act(lambda: c74.registrar_ficha_granos(g.user, r, f),
+                       "Fila de la ficha de control de calidad de granos guardada.", back + "#ficha-granos" + str(r.id))
         if acc == "bloquear":
             return act(lambda: ptsvc.block(g.user, r, f.get("motivo", "")), "Parte bloqueado por Calidad.", back)
         if acc == "liberar":
@@ -130,7 +133,8 @@ def part_detail(pid):
                            gtin=db().get(ProductGTIN, r.ean) if r.ean else None, live=ptsvc.live(r),
                            tol=ptsvc.tolerance_for(r.linea, r.presentacion_kg) or {}, no_editables=ptsvc.NO_EDITABLES,
                            formato_hora=(param("formato_hora", "24H") or "24H").upper(), fmt_hora=ptsvc.fmt_hora,
-                           sugeridos=param("calidad_parametros_proceso", []) or [], corregibles=ptsvc.CAMPOS_CORREGIBLES)
+                           sugeridos=param("calidad_parametros_proceso", []) or [], corregibles=ptsvc.CAMPOS_CORREGIBLES,
+                           c74=__import__("app.services.calidad_v74", fromlist=["x"]))
 
 
 @bp.route("/tablero")

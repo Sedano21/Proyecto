@@ -202,6 +202,133 @@ def registrar_control(user, rep, parametro, valor="", conforme=True, observacion
     return c
 
 
+# ------------------------------------------------------------------ V102: 4 pesos y ficha de control de calidad de granos
+def _num(v):
+    try:
+        return float(str(v).replace(",", ".")) if str(v or "").strip() != "" else None
+    except ValueError:
+        raise BusinessError(f"Número inválido: {v}") from None
+
+
+def unidad_peso_defecto(rep):
+    """Envasado se pesa en gramos; lo demás en kilos."""
+    from .parte import tipo_linea
+    return "g" if tipo_linea(rep.linea) == "ENVASADO" else "kg"
+
+
+def registrar_desde_form(user, rep, f):
+    """Control en el proceso desde la pantalla: parámetro/valor o los 4 pesos (en g o kg) como los registra Calidad.
+    Los pesos también quedan en el registro REG-CAL-003 (control de pesos) del parte."""
+    pesos = [_num(f.get(f"peso{i}")) for i in range(1, 5)]
+    conforme = f.get("conforme") != "0"
+    if not any(x is not None for x in pesos):
+        return registrar_control(user, rep, f.get("parametro", ""), f.get("valor", ""), conforme, f.get("observacion", ""))
+    unidad = (f.get("unidad") or unidad_peso_defecto(rep)).lower()
+    if unidad not in ("g", "kg"):
+        raise BusinessError("Unidad de peso no válida (g o kg).")
+    if any(x is not None and x <= 0 for x in pesos):
+        raise BusinessError("Los pesos deben ser mayores que cero.")
+    vals = [x for x in pesos if x is not None]
+    prom = round(sum(vals) / len(vals), 3)
+    txt = " / ".join(f"{x:g}" for x in vals) + f" {unidad} (promedio {prom:g} {unidad})"
+    c = registrar_control(user, rep, (f.get("parametro") or "").strip() or "Peso", txt, conforme, f.get("observacion", ""))
+    lst = list(rep.controles_calidad or [])
+    lst[-1] = dict(lst[-1], pesos=pesos, unidad=unidad, promedio=prom,
+                   nominal=(rep.presentacion_kg * 1000 if unidad == "g" else rep.presentacion_kg) if rep.presentacion_kg else None)
+    rep.controles_calidad = lst
+    from . import quality
+    from ..models import Product
+    prod = db().get(Product, rep.product_code)
+    a_kg = (lambda x: round(x / 1000, 6) if unidad == "g" else x)
+    datos = {"hora": c["ts"][11:16], "marca": (prod.marca if prod else "") or "", "balanza": f.get("balanza", ""),
+             "maquina": rep.maquina or rep.linea, "operario": rep.maquinista or "", "unidad_registrada": unidad,
+             "rotulado_conforme": None, "sellado_h_conforme": None, "sellado_v_conforme": None}
+    for i, x in enumerate(pesos, 1):
+        datos[f"peso{i}"] = a_kg(x) if x is not None else None
+    quality.register(user, "CONTROL_PESOS", datos, rep.product_code, rep.lote_pt or rep.lote or "",
+                     resultado="CONFORME" if conforme else "NO_CONFORME", observaciones=c["observacion"],
+                     referencia_tipo="PARTE", referencia_id=rep.id, fecha=rep.fecha)
+    return lst[-1]
+
+
+# columnas de la ficha CP-FO-CAL-14 en el orden del formato impreso
+FICHA_GRANOS_COLS = [("humedad", "Humedad (%)"), ("grano_enfermo", "Grano enfermo (%)"),
+                     ("grano_infestado", "Grano infectado (%)"), ("grano_picado", "Grano picado (%)"),
+                     ("grano_partido", "Grano partido (%)"), ("grano_cascara", "Grano con cáscara (%)"),
+                     ("grano_abierto", "Grano abierto (%)"), ("grano_descascarado", "Grano descascarado (%)"),
+                     ("grano_arrugado", "Arrugado y/o chupado (%)"), ("grano_quemado", "Grano quemado (%)"),
+                     ("grano_panza_blanca", "Grano panza blanca (%)"), ("total_danado", "Grano dañado (%)"),
+                     ("materias_extranas", "Materias extrañas (%)"), ("variedad_contrastante", "Grano contrastante (%)"),
+                     ("grano_entero", "Grano entero (%)"), ("grano_germinado", "Grano germinado (%)")]
+PROCESOS_FICHA = ("ÓPTICA TRUER", "ÓPTICA CHROMEX", "SELECCIÓN MANUAL", "ENVASADO AUTOMÁTICO", "ENVASADO MANUAL")
+
+
+def proceso_de(rep):
+    """El proceso de la ficha según la línea del parte (se puede cambiar al registrar)."""
+    from ..models import ProductionLine
+    from .parte import tipo_linea
+    ln = db().get(ProductionLine, rep.linea)
+    t = f"{rep.linea} {ln.nombre if ln else ''} {rep.maquina or ''}".upper()
+    if "TRUER" in t:
+        return "ÓPTICA TRUER"
+    if "CHROMEX" in t:
+        return "ÓPTICA CHROMEX"
+    if "MANUAL" in t and tipo_linea(rep.linea) == "ENVASADO":
+        return "ENVASADO MANUAL"
+    if tipo_linea(rep.linea) == "ENVASADO":
+        return "ENVASADO AUTOMÁTICO"
+    if "MANUAL" in t:
+        return "SELECCIÓN MANUAL"
+    return ""
+
+
+def ficha_granos(rep):
+    """Filas de la ficha de control de calidad de granos del parte (registros REG-CAL-014 ligados al parte)."""
+    from ..models import QualityRecord
+    return list(db().execute(select(QualityRecord).where(QualityRecord.formato == "CONTROL_GRANOS",
+                                                         QualityRecord.referencia_tipo == "PARTE",
+                                                         QualityRecord.referencia_id == rep.id)
+                             .order_by(QualityRecord.id)).scalars())
+
+
+def ficha_prellenada(rep):
+    """Lo que arrastra la ficha: producto/presentación, marca, lote y lugar del parte; la muestra de la fila anterior."""
+    from ..models import Product
+    p = db().get(Product, rep.product_code)
+    filas = ficha_granos(rep)
+    ult = filas[-1].datos if filas else {}
+    return {"hora": f"{now():%H:%M}", "proceso": ult.get("proceso") or proceso_de(rep),
+            "producto": (p.descripcion if p else rep.product_code) or "",
+            "marca_calidad": ult.get("marca_calidad") or " ".join(x for x in ((p.marca if p else ""), (p.calidad if p else ""))
+                                                                     if x),
+            "lote": rep.lote_pt or rep.lote or "", "cantidad_muestra_kg": ult.get("cantidad_muestra_kg") or "",
+            "lugar_muestra": ult.get("lugar_muestra") or (rep.maquina or rep.linea)}
+
+
+def registrar_ficha_granos(user, rep, f):
+    if not has_perm(user, "calidad.registrar"):
+        raise BusinessError("La ficha de control de calidad de granos la registra Calidad.")
+    if rep.estado == "ANULADO":
+        raise BusinessError("El parte está anulado.")
+    datos = {"proceso": (f.get("proceso") or "").strip()[:40], "hora": (f.get("hora") or f"{now():%H:%M}")[:5],
+             "marca_calidad": (f.get("marca_calidad") or "").strip()[:80],
+             "cantidad_muestra_kg": _num(f.get("cantidad_muestra_kg")),
+             "lugar_muestra": (f.get("lugar_muestra") or "").strip()[:80],
+             "producto_presentacion": (f.get("producto") or "").strip()[:200]}
+    for k, _ in FICHA_GRANOS_COLS:
+        v = _num(f.get(k))
+        if v is not None and not (0 <= v <= 100):
+            raise BusinessError(f"{dict(FICHA_GRANOS_COLS)[k]}: debe estar entre 0 y 100.")
+        datos[k] = v
+    if not any(datos[k] is not None for k, _ in FICHA_GRANOS_COLS):
+        raise BusinessError("Registre al menos un resultado (humedad o algún grano).")
+    from . import quality
+    rec = quality.register(user, "CONTROL_GRANOS", datos, rep.product_code, (f.get("lote") or rep.lote_pt or rep.lote or "").strip(),
+                           observaciones=(f.get("observacion") or "").strip(), referencia_tipo="PARTE",
+                           referencia_id=rep.id, fecha=rep.fecha)
+    return rec
+
+
 def partes_en_curso():
     return list(db().execute(select(ProductionReport).where(ProductionReport.estado.in_(("EN PROCESO", "PAUSADO")))
                              .order_by(ProductionReport.linea)).scalars())

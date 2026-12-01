@@ -134,9 +134,13 @@ def line():
         if acc == "control_calidad":  # V74: controles de Calidad en el proceso en tiempo real
             from ..services import calidad_v74 as c74
             rep = db().get(ProductionReport, int(f.get("report_id") or 0)) or abort(404)
-            return act(lambda: c74.registrar_control(g.user, rep, f.get("parametro", ""), f.get("valor", ""),
-                                                     f.get("conforme") != "0", f.get("observacion", "")),
+            return act(lambda: c74.registrar_desde_form(g.user, rep, f),
                        "Control de Calidad registrado.", back + f"#controles-calidad{rep.id}")
+        if acc == "ficha_granos":  # V102: ficha de control de calidad de granos del parte
+            from ..services import calidad_v74 as c74
+            rep = db().get(ProductionReport, int(f.get("report_id") or 0)) or abort(404)
+            return act(lambda: c74.registrar_ficha_granos(g.user, rep, f),
+                       "Fila de la ficha de control de calidad de granos guardada.", back + f"#ficha-granos{rep.id}")
         if acc == "reproceso":
             mv = db().get(MermaValidation, int(f["mid"])) or abort(404)
             return act(lambda: q13.attend_reprocess(g.user, mv, f.get("nota", "")), "Reproceso registrado como atendido.", back)
@@ -146,10 +150,22 @@ def line():
     mvs = list(db().execute(select(MermaValidation).order_by(MermaValidation.estado.notin_(("PENDIENTE", "REPROCESO")),
                                                              MermaValidation.id.desc()).limit(100)).scalars())
     lineas = list(db().execute(select(ProductionLine).where(ProductionLine.activa.is_(True)).order_by(ProductionLine.code)).scalars())
-    partes = list(db().execute(select(ProductionReport).where(ProductionReport.estado.in_(("EN PROCESO", "PAUSADO")))
-                               .order_by(ProductionReport.linea)).scalars())
+    # V102: Calidad ve lo que Producción va registrando: los partes en curso y todos los del día (programados, en proceso,
+    # pausados y terminados), con lo último que se actualizó, y la programación de hoy que aún no tiene parte
+    from datetime import date as _date
+    from ..services import calidad_v74 as c74, plan_semanal
+    from ..services import parte as _pt
+    partes = list(db().execute(select(ProductionReport).where(
+        ProductionReport.estado.in_(("EN PROCESO", "PAUSADO")) |
+        ((ProductionReport.fecha == _date.today()) & (ProductionReport.estado != "ANULADO")))
+        .order_by(ProductionReport.estado.notin_(("EN PROCESO", "PAUSADO")), ProductionReport.linea,
+                  ProductionReport.id.desc())).scalars())
+    try:
+        plan_hoy = plan_semanal.monitor_dia(g.user, [(x, _pt.live(x)) for x in partes])
+    except Exception:  # noqa: BLE001 — sin programación cargada la pantalla se muestra igual
+        plan_hoy = []
     from ..services.core import param as _param
-    return render_template("cal_linea.html", obs=obs, mvs=mvs, lineas=lineas, partes=partes,
+    return render_template("cal_linea.html", obs=obs, mvs=mvs, lineas=lineas, partes=partes, c74=c74, plan_hoy=plan_hoy,
                            sugeridos=_param("calidad_parametros_proceso", []) or [])
 
 
