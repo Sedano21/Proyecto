@@ -147,7 +147,7 @@ def absences():
     area = request.args.get("area") or None
     rows = asv.activas(desde=desde, hasta=hasta, area=area)
     choferes = []
-    for d in db().execute(select(Driver).order_by(Driver.nombre)).scalars():
+    for d in db().execute(select(Driver).where(Driver.baja.is_(False)).order_by(Driver.nombre)).scalars():
         clientes, proximas = rm.driver_clients(d)
         a = asv.ausencia_de("DRIVER", d.id, hoy) or (asv.ausencia_de("USER", d.user_id, hoy) if d.user_id else None)
         choferes.append({"d": d, "clientes": clientes[:6], "proximas": proximas, "ausencia": a})

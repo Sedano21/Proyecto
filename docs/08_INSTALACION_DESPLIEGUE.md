@@ -45,7 +45,7 @@ python -m pytest tests -v
 | `DATABASE_URL` | Base de datos SQLAlchemy (`postgresql+psycopg://usuario:clave@host/bd`, `mssql+pyodbc://…`) | SQLite en `instance/operaciones.db` |
 | `SECRET_KEY` | Firma de sesiones (obligatoria en producción, 32+ bytes aleatorios) | Se genera en `instance/secret_key` |
 | `UPLOAD_DIR` | Carpeta de archivos cargados y evidencias de entrega | `instance/uploads` |
-| `MAX_UPLOAD_MB` | Tamaño máximo de archivo | 40 |
+| `MAX_UPLOAD_MB` | Tamaño máximo de un envío (todas las fotos juntas); V94: sin límite de cantidad de fotos | 300 |
 | `DEMO_MODE` | `1` muestra aviso de demo y lista de usuarios demo en el ingreso; **`0` en producción** | 1 |
 | `SESSION_COOKIE_SECURE` | `1` cuando se publica por HTTPS | 0 |
 | `GEOSAT_API_URL` / `GEOSAT_TOKEN` (o `GEOSAT_USER` / `GEOSAT_PASSWORD`) | Servicio de posiciones de GEOSATELITAL (rastreo de unidades). Sin URL no se conecta | vacío |

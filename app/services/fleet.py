@@ -149,7 +149,7 @@ def check_alerts(hoy=None):
     hoy = hoy or date.today()
     margen = float(param("margen_km_mantenimiento", 500) or 500)
     n = 0
-    for v in db().execute(select(Vehicle)).scalars():
+    for v in db().execute(select(Vehicle).where(Vehicle.baja.is_(False))).scalars():
         st = status(v, hoy)
         for d in st["documentos"].values():
             if not d.vencimiento:
@@ -208,7 +208,7 @@ def check_soat(vehicle, fecha=None):
 
 
 def drivers():
-    return list(db().execute(select(Driver).order_by(Driver.nombre)).scalars())
+    return list(db().execute(select(Driver).where(Driver.baja.is_(False)).order_by(Driver.nombre)).scalars())
 
 
 # ------------------------------------------------------------------ V8: carga de unidades (formato GEOSATELITAL)
@@ -315,3 +315,65 @@ def sync_conductor_users():
     if n:
         s.flush()
     return n
+
+
+# ------------------------------------------------------------------ V94: eliminar unidades y conductores
+def _referencias(tabla, id_):
+    """Cuántos registros de otras tablas apuntan a la fila (rutas, checklists, combustible, documentos…)."""
+    from sqlalchemy import func
+    from ..models import Base
+    n = 0
+    for t in Base.metadata.sorted_tables:
+        for col in t.columns:
+            if any(fk.column.table.name == tabla for fk in col.foreign_keys):
+                n += db().execute(select(func.count()).select_from(t).where(col == id_)).scalar() or 0
+    return n
+
+
+def _ruta_activa(campo, id_):
+    from ..models import Route
+    return db().execute(select(Route).where(getattr(Route, campo) == id_,
+                                            Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")))).scalars().first()
+
+
+def eliminar(user, tipo, id_, motivo="", desactivar_usuario=False):
+    """Elimina una unidad («vehiculo») o un conductor («conductor») de Flota. Si no tiene historial se borra; si lo tiene
+    (rutas, checklists, combustible…) queda «de baja»: no aparece en Flota ni se puede asignar, y su historial se
+    conserva. No se elimina lo que está en una ruta activa. Devuelve «eliminado» o «de baja»."""
+    from ..models import Driver, User, Vehicle
+    if not has_perm(user, "distribucion.flota"):
+        raise BusinessError("La flota la administra Distribución.")
+    if not (motivo or "").strip():
+        raise BusinessError("Indique el motivo (p. ej. unidad de prueba, ya no trabaja con la empresa).")
+    modelo, tabla, campo = (Vehicle, "vehicles", "vehicle_id") if tipo == "vehiculo" else (Driver, "drivers", "driver_id")
+    x = db().get(modelo, int(id_))
+    if x is None:
+        raise BusinessError("No existe.")
+    nombre = x.placa if tipo == "vehiculo" else x.nombre
+    r = _ruta_activa(campo, x.id)
+    if r is not None:
+        raise BusinessError(f"{nombre} está en la ruta #{r.id} ({r.fecha:%d/%m/%Y}, {r.estado.lower()}): quítelo de esa "
+                            "ruta primero (lápiz de la ruta).")
+    if tipo == "conductor":
+        for v in db().execute(select(Vehicle).where(Vehicle.conductor_habitual_id == x.id)).scalars():
+            v.conductor_habitual_id = None
+        if desactivar_usuario and x.user_id:
+            u = db().get(User, x.user_id)
+            if u is not None and u.activo:
+                u.activo = False
+                audit(user, "USUARIO_DESACTIVADO", "User", u.username, {"motivo": f"conductor eliminado: {motivo}"})
+    db().flush()
+    refs = _referencias(tabla, x.id)
+    # un conductor con usuario activo queda de baja (si se borrara, la ficha se volvería a crear desde su usuario)
+    usuario_activo = tipo == "conductor" and x.user_id and getattr(db().get(User, x.user_id), "activo", False)
+    if refs or usuario_activo:
+        x.baja = True
+        x.disponible = False
+        resultado = "de baja"
+    else:
+        db().delete(x)
+        resultado = "eliminado"
+    db().flush()
+    audit(user, "FLOTA_ELIMINAR", modelo.__name__, nombre, {"resultado": resultado, "referencias": refs, "motivo": motivo.strip(),
+                                                           "usuario_desactivado": bool(desactivar_usuario)})
+    return resultado

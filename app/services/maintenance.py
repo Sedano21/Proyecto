@@ -263,7 +263,7 @@ def vehicle_fumigation(vehicle, hoy=None):
 
 def board(hoy=None):
     hoy = hoy or date.today()
-    vehs = list(db().execute(select(Vehicle).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
+    vehs = list(db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
     planes = list(db().execute(select(MaintenancePlan).where(MaintenancePlan.activo.is_(True))
                                .order_by(MaintenancePlan.vehicle_id)).scalars())
     averias = list(db().execute(select(Breakdown).order_by(Breakdown.estado == "CERRADA", Breakdown.ts.desc()).limit(100)).scalars())
@@ -302,7 +302,7 @@ def check_alerts(hoy=None):
                             "SanitationZone", z.id, prioridad="ALTA" if x["estado"] == "VENCIDO" else None,
                             dedup_key=f"SAN:Z{z.id}:{tipo}")
                 n += 1
-    for v in db().execute(select(Vehicle)).scalars():
+    for v in db().execute(select(Vehicle).where(Vehicle.baja.is_(False))).scalars():
         x = vehicle_fumigation(v, hoy)
         if x["estado"] in ("VENCIDO", "PROXIMO") or (x["estado"] == "SIN_REGISTRO" and v.propio
                                                      and param("vigencia_fumigacion_unidad_dias")):

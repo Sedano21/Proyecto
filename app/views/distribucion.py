@@ -143,15 +143,22 @@ def route_detail(rid):
             stop = db().get(RouteStop, int(f["stop_id"]))
             fn = lambda: _conformidad(stop, u)  # noqa: E731
         elif acc == "foto":
-            def fn():
-                arch = dsvc.save_upload(request.files.get("archivo"), current_app.config["UPLOAD_DIR"], f"ruta{r.id}_{f.get('etapa')}")
-                dsp.add_photo(r, u, f.get("etapa"), arch, f.get("nota", ""))
+            def fn():  # V94: todas las fotos que se suban (sin límite)
+                archs = dsvc.save_evidences(request.files.getlist("archivo"), current_app.config["UPLOAD_DIR"],
+                                            f"ruta{r.id}_{f.get('etapa')}", videos=False)
+                if not archs:
+                    raise BusinessError("Adjunte la fotografía.")
+                for arch in archs:
+                    dsp.add_photo(r, u, f.get("etapa"), arch, f.get("nota", ""))
         elif acc == "incidencia_carga":
             def fn():
-                arch = dsvc.save_upload(request.files.get("archivo"), current_app.config["UPLOAD_DIR"], f"ruta{r.id}_incid")
-                if not arch:
+                archs = dsvc.save_evidences(request.files.getlist("archivo"), current_app.config["UPLOAD_DIR"],
+                                            f"ruta{r.id}_incid", videos=False)
+                if not archs:
                     raise BusinessError("Adjunte la foto de la incidencia.")
-                dsp.register_loading_incident(r, u, arch, f.get("motivo", ""), f.get("hora", ""))
+                dsp.register_loading_incident(r, u, archs[0], f.get("motivo", ""), f.get("hora", ""))
+                for extra in archs[1:]:  # V94: las demás fotos de la incidencia, como fotos de la carga
+                    dsp.add_photo(r, u, "incidencia_carga", extra, f.get("motivo", ""))
         elif acc == "chofer_carga":
             ids = [k[4:] for k in f if k.startswith("chq_")]
             lineas = {i: {"cantidad": f.get(f"chq_{i}"), "producto_ok": f.get(f"producto_ok_{i}", "1"),
@@ -183,8 +190,9 @@ def route_detail(rid):
             fn = lambda: dsp.resolve_guide_discrepancy(r, u, f.get("detalle", ""))  # noqa: E731
         elif acc == "retorno":
             def fn():
-                arch = dsvc.save_upload(request.files.get("foto"), current_app.config["UPLOAD_DIR"], f"ruta{r.id}_retorno")
-                if arch:
+                archs = dsvc.save_evidences(request.files.getlist("foto"), current_app.config["UPLOAD_DIR"],
+                                            f"ruta{r.id}_retorno", videos=False)
+                for arch in archs:  # V94: todas las fotos del vehículo al retornar
                     dsp.add_photo(r, u, "vehiculo_retorno", arch, f.get("nota", ""))
                 dsp.register_return(r, u, f_float("km_retorno"))
         elif acc == "costos":
@@ -315,7 +323,7 @@ def my_deliveries():
         return act(lambda: _conformidad(stop, g.user), "Conformidad registrada.", back)
     rutas = dsvc.driver_stops(g.user)
     mios = {r.vehicle for r, *_ in rutas if getattr(r, "vehicle", None)} if rutas and isinstance(rutas[0], tuple) else set()
-    vehiculos = sorted(mios, key=lambda v: v.placa) or list(db().execute(select(Vehicle).order_by(Vehicle.placa)).scalars())
+    vehiculos = sorted(mios, key=lambda v: v.placa) or list(db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.placa)).scalars())
     from ..services.vehicle_checklist import driver_checklists
     return render_template("my_deliveries.html", rutas=rutas, vehiculos=vehiculos, checks=driver_checklists(g.user))
 
@@ -330,7 +338,7 @@ def tracking():
         v = db().get(Vehicle, int(request.form.get("vehicle_id") or 0)) or abort(404)
         return act(lambda: geosat.set_vehicle_link(v, g.user, request.form.get("geosat_link", ""), request.form.get("horas")),
                    f"Enlace de seguimiento de {v.placa} guardado.", url_for("dist.tracking"))
-    vehs = list(db().execute(select(Vehicle).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
+    vehs = list(db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
     en_ruta = {r.vehicle_id: r for r in db().execute(select(Route).where(Route.estado == "EN_RUTA")).scalars()}
     return render_template("tracking.html", t=geosat.tracking_board(vehs), en_ruta=en_ruta, soat=soat_status,
                            link_status=geosat.link_status)
@@ -488,6 +496,15 @@ def fleet():
                        + (" Errores: " + " | ".join(r["errores"][:5]) if r["errores"] else "")
                        + " Registre la capacidad (kg) de las unidades nuevas para asignarlas a rutas.", url_for("dist.fleet"))
 
+        if f.get("accion") == "eliminar":  # V94: eliminar unidad o conductor (de baja si tiene historial)
+            from ..services.fleet import eliminar
+            return act(lambda: eliminar(g.user, f.get("tipo"), f.get("id"), f.get("motivo", ""),
+                                        f.get("desactivar_usuario") == "1"),
+                       lambda r: f"{'Unidad' if f.get('tipo') == 'vehiculo' else 'Conductor'} "
+                                 + ("eliminado de Flota." if r == "eliminado" else
+                                    "dado de baja: ya no aparece en Flota ni se puede asignar; su historial se conserva."),
+                       url_for("dist.fleet"))
+
         def _do():
             if f.get("tipo") == "vehiculo":
                 v = s.get(Vehicle, int(f["id"])) if f.get("id") else None
@@ -531,8 +548,15 @@ def fleet():
     from ..services.fleet import soat_status, sync_conductor_users
     if sync_conductor_users():  # V28: los usuarios con perfil de conductor aparecen solos
         db().commit()
-    return render_template("fleet.html", vehicles=list(s.execute(select(Vehicle).order_by(Vehicle.capacidad_kg)).scalars()),
-                           drivers=list(s.execute(select(Driver).order_by(Driver.nombre)).scalars()), soat=soat_status)
+    ver_baja = request.args.get("baja") == "1"  # V94: los dados de baja solo se ven si se pide
+    vq, dq = select(Vehicle).order_by(Vehicle.capacidad_kg), select(Driver).order_by(Driver.nombre)
+    if not ver_baja:
+        vq, dq = vq.where(Vehicle.baja.is_(False)), dq.where(Driver.baja.is_(False))
+    from sqlalchemy import func as _f
+    n_baja = (s.execute(select(_f.count()).select_from(Vehicle).where(Vehicle.baja.is_(True))).scalar() or 0) + \
+        (s.execute(select(_f.count()).select_from(Driver).where(Driver.baja.is_(True))).scalar() or 0)
+    return render_template("fleet.html", vehicles=list(s.execute(vq).scalars()), drivers=list(s.execute(dq).scalars()),
+                           soat=soat_status, ver_baja=ver_baja, n_baja=n_baja)
 
 
 # ------------------- seguimiento de flota (obs. demo v0.6) -------------------
@@ -540,7 +564,7 @@ def fleet():
 @perm_required("flota.ver", "distribucion.flota")
 def fleet_tracking():
     from ..services import fleet
-    vehs = list(db().execute(select(Vehicle).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
+    vehs = list(db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.propio.desc(), Vehicle.placa)).scalars())
     return render_template("fleet_tracking.html", filas=[(v, fleet.status(v)) for v in vehs], tipos=fleet.TIPOS_DOC)
 
 

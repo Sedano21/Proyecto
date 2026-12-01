@@ -966,6 +966,7 @@ class Vehicle(Base):
     capacidad_kg: Mapped[float] = mapped_column(Float)
     volumen_m3: Mapped[float | None] = mapped_column(Float, nullable=True)
     disponible: Mapped[bool] = mapped_column(Boolean, default=True)
+    baja: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # V94: eliminado (con historial)
     conductor_habitual_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
     observacion: Mapped[str] = mapped_column(String(250), default="")
     km_actual: Mapped[float | None] = mapped_column(Float, nullable=True)  # último kilometraje registrado
@@ -993,6 +994,7 @@ class Driver(Base):
     licencia: Mapped[str] = mapped_column(String(30), default="")
     externo: Mapped[bool] = mapped_column(Boolean, default=False)
     disponible: Mapped[bool] = mapped_column(Boolean, default=True)
+    baja: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # V94: eliminado (con historial)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     documento: Mapped[str] = mapped_column(String(20), default="", server_default="")
     telefono: Mapped[str] = mapped_column(String(30), default="", server_default="")

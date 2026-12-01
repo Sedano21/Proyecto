@@ -29,7 +29,7 @@ def create_app(config=None):
         SECRET_KEY=os.environ.get("SECRET_KEY") or _instance_secret(app.instance_path),
         DATABASE_URL=os.environ.get("DATABASE_URL") or f"sqlite:///{os.path.join(app.instance_path, 'operaciones.db')}",
         UPLOAD_DIR=os.environ.get("UPLOAD_DIR") or os.path.join(app.instance_path, "uploads"),
-        MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "40")) * 1024 * 1024,
+        MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "300")) * 1024 * 1024,  # V94: muchas fotos por envío
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",

@@ -385,8 +385,11 @@ def daily_checklist():
             fa = save_upload(request.files.get("foto_adelante"), up, f"chkdia_{f.get('vehicle_id')}_adelante")
             fb = save_upload(request.files.get("foto_atras"), up, f"chkdia_{f.get('vehicle_id')}_atras")
             valores = {k[2:]: x for k, x in f.items() if k.startswith("i_")}
+            from ..services.distribution import save_evidences  # V94: más fotos del vehículo (costados, llantas, daños…)
+            otras = save_evidences(request.files.getlist("fotos_otras"), up, f"chkdia_{f.get('vehicle_id')}_foto",
+                                   videos=False)
             return vc.register_daily(g.user, v, f.get("momento"), valores, f.get("km"), f.get("observaciones", ""),
-                                     f.get("marcas", ""), fa, fb)
+                                     f.get("marcas", ""), fa, fb, fotos_otras=otras)
         return act(_reg, lambda c: f"Checklist de {vc.MOMENTOS_DIA[c.momento].lower()} de {v.placa} registrado."
                    + (" Puntos NO NEGOCIABLES en mal estado: no movilice el vehículo." if c.nn_fallidos else ""), back)
     from datetime import date as _d

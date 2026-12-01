@@ -61,7 +61,7 @@ def puede(user):
 
 # ------------------------------------------------------------------ catálogos para la plantilla y la lectura
 def _vehiculos():
-    return list(db().execute(select(Vehicle).order_by(Vehicle.placa)).scalars())
+    return list(db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.placa)).scalars())
 
 
 def _choferes():

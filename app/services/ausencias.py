@@ -42,7 +42,7 @@ def _area(tipo, p):
 def personas(user=None):
     """Lista para elegir: choferes, usuarios operativos y colaboradores, con su clave «TIPO:id»."""
     out = []
-    for d in db().execute(select(Driver).order_by(Driver.nombre)).scalars():
+    for d in db().execute(select(Driver).where(Driver.baja.is_(False)).order_by(Driver.nombre)).scalars():
         out.append((f"DRIVER:{d.id}", f"{d.nombre} · chofer{' externo' if d.externo else ''}", "Distribución"))
     for u in db().execute(select(User).where(User.activo.is_(True)).order_by(User.nombre)).scalars():
         if u.role_code in ("CONDUCTOR",):

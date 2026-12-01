@@ -527,10 +527,11 @@ def save_upload(file_storage, upload_dir, prefix):
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".3gp", ".m4v")
 
 
-def save_evidences(files, upload_dir, prefix, videos=True, maximo=10):
-    """V22: varias fotos (y videos si videos=True) de evidencia. Devuelve los nombres guardados."""
+def save_evidences(files, upload_dir, prefix, videos=True, maximo=None):
+    """V22: varias fotos (y videos si videos=True) de evidencia. Devuelve los nombres guardados.
+    V94: sin límite de cantidad (regla general: se suben todas las fotos que se tomen)."""
     out = []
-    for fs in (files or [])[:maximo]:
+    for fs in (files or []) if maximo is None else (files or [])[:maximo]:
         if fs is None or not getattr(fs, "filename", ""):
             continue
         ext = os.path.splitext(fs.filename)[1].lower()

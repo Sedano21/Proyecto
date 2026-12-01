@@ -703,7 +703,7 @@ def vehicle_load_stats(dias=90, hoy=None):
     hoy = hoy or date.today()
     desde = hoy - timedelta(days=dias)
     out = []
-    for v in db().execute(select(Vehicle).order_by(Vehicle.placa)).scalars():
+    for v in db().execute(select(Vehicle).where(Vehicle.baja.is_(False)).order_by(Vehicle.placa)).scalars():
         rs = list(db().execute(select(Route).where(Route.vehicle_id == v.id, Route.fecha >= desde, Route.fecha <= hoy,
                                                    Route.estado.in_(("CONFIRMADA", "EN_RUTA", "CERRADA")))).scalars())
         pesos = [r.peso_real_kg or r.peso_total or 0 for r in rs]

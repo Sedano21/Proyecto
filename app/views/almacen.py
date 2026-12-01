@@ -916,7 +916,7 @@ def loading():
         if acc == "evidencia":
             def _ev():
                 arch = save_evidences(request.files.getlist("archivos"), current_app.config["UPLOAD_DIR"],
-                                      f"carga{r.id}_{f.get('etapa', '')}", videos=True, maximo=10)
+                                      f"carga{r.id}_{f.get('etapa', '')}", videos=True)
                 return cv.subir_evidencia(g.user, r, f.get("etapa"), arch, f.get("nota", ""))
             return act(_ev, "Evidencia de la carga guardada.", back)
         abort(400)

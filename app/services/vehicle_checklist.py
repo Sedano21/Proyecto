@@ -263,7 +263,7 @@ def daily_of(vehicle_id, driver_id, fecha, momento):
 
 
 def register_daily(user, vehicle, momento, valores, km=None, observaciones="", marcas=None, foto_adelante="", foto_atras="",
-                   driver=None, fecha=None):
+                   driver=None, fecha=None, fotos_otras=()):
     """Checklist de inspección vehicular CP-OPE-004 al comienzo y al final del día, por vehículo. Un conductor puede
     manejar varios vehículos el mismo día: hace el de inicio y el de fin de cada uno. Fotos de adelante y de atrás."""
     from ..models import Driver
@@ -307,7 +307,10 @@ def register_daily(user, vehicle, momento, valores, km=None, observaciones="", m
     nn = [item for code, zona, item, es_nn in items() if es_nn and vals[code] == "M"]
     c = VehicleChecklist(vehicle_id=vehicle.id, route_id=None, momento=momento, fecha=fecha, driver_id=driver.id, items=vals,
                          observaciones=(observaciones or "").strip(), km=km, nn_fallidos=nn, registrado_por=user.id,
-                         marcas=parse_marks(marcas), fotos={"adelante": foto_adelante, "atras": foto_atras})
+                         marcas=parse_marks(marcas),
+                         # V94: además de adelante y atrás, todas las fotos que el chofer quiera tomar del vehículo
+                         fotos={"adelante": foto_adelante, "atras": foto_atras,
+                                **{f"foto {i}": x for i, x in enumerate([x for x in fotos_otras if x], start=3)}})
     db().add(c)
     db().flush()
     if c.marcas:

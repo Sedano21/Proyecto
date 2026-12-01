@@ -13,6 +13,7 @@
 <div class="row"><div><label class="req">Kilometraje {{ 'inicial' if momento == 'INICIO_DIA' else 'final' }}</label><input name="km" type="number" step="any" min="0" required value="{{ veh.km_actual or '' }}" style="width:130px"></div>
 <div><label class="req">Foto de adelante</label><input type="file" name="foto_adelante" accept="image/*" capture="environment" required></div>
 <div><label class="req">Foto de atrás</label><input type="file" name="foto_atras" accept="image/*" capture="environment" required></div>
+<div class="grow"><label for="chk-otras">Más fotos del vehículo (costados, llantas, cabina, daños…)</label><input id="chk-otras" type="file" name="fotos_otras" accept="image/*" multiple><p class="small muted">Puede elegir o tomar todas las fotos que necesite. En el celular, toque varias veces para ir agregando.</p></div>
 <div class="grow"><label>Observaciones de choques o raspaduras</label><input name="observaciones"></div></div>
 {% if imagenes %}<fieldset class="ind-group"><legend>Toque en la imagen la parte dañada (opcional)</legend>{{ fotos_vehiculo(imagenes, [], True, 'veh-nuevo', partes) }}</fieldset>
 {% else %}<fieldset class="ind-group"><legend>Marque en el dibujo dónde está cada defecto (opcional)</legend>{{ dibujo([], True, 'veh-nuevo') }}</fieldset>{% endif %}
@@ -25,7 +26,7 @@
 <p><button>{{ ic('check') }} Registrar checklist</button></p></form>{% endif %}
 {% if hoy %}<div class="section-title">Checklists diarios de hoy (todos los conductores)</div>
 {% for c in hoy %}<div class="card"><div class="card-head"><h3>{{ c.vehicle.placa }} · {{ momentos.get(c.momento, c.momento) }} · {{ c.registrado_ts.strftime('%H:%M') }}</h3>{{ b(c.estado) }}</div>
-<p class="small">Km declarado {{ c.km|n }}{% if c.km_seguridad is not none %} · Seguridad <b>{{ c.km_seguridad|n }}</b>{% endif %}{% if c.fotos %} · <a href="{{ url_for('main.evidence', name=c.fotos.adelante) }}" target="_blank">foto adelante</a> · <a href="{{ url_for('main.evidence', name=c.fotos.atras) }}" target="_blank">foto atrás</a>{% endif %}</p>
+<p class="small">Km declarado {{ c.km|n }}{% if c.km_seguridad is not none %} · Seguridad <b>{{ c.km_seguridad|n }}</b>{% endif %}{% if c.fotos %}{% for k, x in c.fotos.items() if x %} · <a href="{{ url_for('main.evidence', name=x) }}" target="_blank">{{ 'foto adelante' if k == 'adelante' else ('foto atrás' if k == 'atras' else k) }}</a>{% endfor %}{% endif %}</p>
 {% if c.nn_fallidos %}<p class="err small"><b>NN en mal estado:</b> {{ c.nn_fallidos|join(', ') }}</p>{% endif %}
 {% set malos = c.items.items()|selectattr(1, 'equalto', 'M')|list %}{% if malos %}<p class="small"><b>En mal estado:</b> {% for k, v in malos %}{{ items.get(k, k) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 {% if c.observaciones %}<p class="small">Observaciones: {{ c.observaciones }}</p>{% endif %}
