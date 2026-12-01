@@ -4106,3 +4106,15 @@ V89 = "Observaciones del usuario del 01-dic-2026 (V89)"
 PARAMS_AGREGAR += [
     ("sap_autoconfirmar", ["OV"], f"{V89}: las OV de SAP deben verse en la lista de OV como en OV vs guías"),
 ]
+
+# ---------------------------------------------------------------------------------------------------------------- V93
+V93 = "Observaciones del usuario del 01-dic-2026 (V93)"
+PERMISSIONS += [
+    ("distribucion.ruta_editar", "Editar una ruta ya cargada en todos sus aspectos (fecha, hora, unidad, chofer, "
+                                 "auxiliares, transporte, OV y su orden, traslados, carga sin OV)", "Distribución", "edicion"),
+]
+for _r in ("COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_OPERACIONES"):
+    if not any(x[0] == "distribucion.ruta_editar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("distribucion.ruta_editar", "DEFINIDO",
+                                     f"{V93}: «cuando se cargue una ruta se debe poder editar en todos los aspectos con el "
+                                     "lápiz desde coordinador de distribución, asistente de distribución y jefe de operaciones»"))

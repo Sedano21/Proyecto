@@ -28,6 +28,12 @@ def _req(user):
         raise BusinessError("Las rutas las registra y modifica Distribución.")
 
 
+def puede_editar(user):
+    """V93: editan una ruta cargada Distribución (programar) y quien tenga «distribucion.ruta_editar» (Coordinador y
+    Asistente de Distribución, Jefe de Operaciones)."""
+    return has_perm(user, "distribucion.programar") or has_perm(user, "distribucion.ruta_editar")
+
+
 def _log(route, user, campo, de, a, motivo=""):
     route.cambios = list(route.cambios or []) + [{"campo": campo, "de": de, "a": a, "motivo": (motivo or "").strip(),
                                                   "user": user.nombre, "ts": now().isoformat(timespec="minutes")}]
@@ -345,13 +351,51 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
 
 def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_traslado=(), quitar_traslado=(),
            vehicle_id=None, driver_id=None, auxiliar_ids=None, datos=None):
-    """Cambios a una ruta programada (propuesta o confirmada) con motivo; quedan en el rastro de la ruta."""
-    _req(user)
+    """Cambios a una ruta programada (propuesta o confirmada) con motivo; quedan en el rastro de la ruta.
+    V93: también fecha, hora de salida, zona, quitar la unidad, orden de las OV y la carga sin OV (datos)."""
+    if not puede_editar(user):
+        raise BusinessError("Las rutas las modifica Distribución o la Jefatura de Operaciones.")
     if route.estado not in EDITABLES:
         raise BusinessError("Solo se modifican rutas que aún no salen.")
     motivo = (motivo or "").strip()
     if route.estado == "CONFIRMADA" and not motivo:
         raise BusinessError("Indique el motivo del cambio (la ruta ya estaba confirmada).")
+    datos = datos if datos is not None else {}
+    getv = (lambda k: datos.get(k)) if hasattr(datos, "get") else (lambda k: None)
+    nueva_fecha = getv("fecha")
+    if nueva_fecha:
+        try:
+            nf = nueva_fecha if isinstance(nueva_fecha, date) else date.fromisoformat(str(nueva_fecha)[:10])
+        except ValueError:
+            raise BusinessError("Fecha de la ruta inválida.") from None
+        if nf != route.fecha:
+            if nf < date.today():
+                raise BusinessError("No se programan rutas en fechas pasadas.")
+            from .dias_no_laborables import es_no_laborable
+            if es_no_laborable("Distribución", nf):
+                raise BusinessError(f"Distribución no labora el {nf:%d/%m/%Y}: elija otra fecha.")
+            if route.vehicle is not None:
+                _vehicle_free(route.vehicle, nf, route)
+            if route.driver is not None:
+                _driver_free(route.driver, nf, route)
+            _log(route, user, "fecha", f"{route.fecha:%d/%m/%Y}", f"{nf:%d/%m/%Y}", motivo)
+            route.fecha = nf
+    if getv("hora_enviada"):
+        h = _hora(getv("hora_salida"))
+        if h != route.hora_salida_prog:
+            _log(route, user, "hora de salida", route.hora_salida_prog or "-", h or "-", motivo)
+            route.hora_salida_prog = h
+    if getv("zona") is not None and getv("zona_enviada"):
+        z = (getv("zona") or "").strip()[:120]
+        if z and z != (route.zona or ""):
+            _log(route, user, "zona", route.zona or "-", z, motivo)
+            route.zona = z
+    if str(vehicle_id or "") == "0":  # V93: quitar la unidad (se asignará después)
+        if route.vehicle_id:
+            _log(route, user, "vehículo", route.vehicle.placa if route.vehicle else "-", "(sin unidad)", motivo)
+            route.vehicle_id = None
+            route.requiere_externo = False
+        vehicle_id = None
     if vehicle_id and int(vehicle_id) != (route.vehicle_id or 0):
         v = db().get(Vehicle, int(vehicle_id)) or None
         if v is None:
@@ -400,6 +444,12 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         _take_from_proposal(o, user, route)
         route.stops.append(RouteStop(order_id=o.id, orden=len(route.stops) + 1, peso_kg=peso_ov(o)))
         _log(route, user, "OV agregada", "-", o.numero, motivo)
+    if getv("libre_enviado"):  # V93: la carga sin OV se edita completa (agregar, cambiar o quitar líneas)
+        libre = carga_libre(datos)
+        if libre != list(route.carga_libre or []):
+            txt = lambda xs: "; ".join(f"{x['descripcion']} {x.get('peso_kg') or ''}".strip() for x in xs) or "-"  # noqa: E731
+            _log(route, user, "carga sin OV", txt(route.carga_libre or []), txt(libre), motivo)
+            route.carga_libre = libre
     for rid in quitar_traslado:
         rt = db().get(RouteTransfer, int(rid))
         if rt is not None and rt.route_id == route.id:
@@ -413,9 +463,25 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
                                user_id=user.id))
         _log(route, user, "traslado agregado", "-", f"#{t.id}", motivo)
     db().flush()
-    for i, st in enumerate(sorted(route.stops, key=lambda s: s.orden), 1):
+    # V93: orden de visita de las OV (orden_<stop_id>)
+    nuevo_orden = {}
+    for st in route.stops:
+        v = getv(f"orden_{st.id}")
+        try:
+            nuevo_orden[st.id] = float(v) if v not in (None, "") else None
+        except ValueError:
+            raise BusinessError("Orden de visita inválido.") from None
+    if any(v is not None for v in nuevo_orden.values()):
+        antes = [st.order.numero for st in sorted(route.stops, key=lambda s: s.orden)]
+        for st in route.stops:
+            if nuevo_orden.get(st.id) is not None:
+                st.orden = nuevo_orden[st.id]
+        despues = [st.order.numero for st in sorted(route.stops, key=lambda s: (s.orden, s.id))]
+        if despues != antes:
+            _log(route, user, "orden de visita", " → ".join(antes), " → ".join(despues), motivo)
+    for i, st in enumerate(sorted(route.stops, key=lambda s: (s.orden, s.id)), 1):
         st.orden = i
-    if not route.stops and not route_transfers(route):
+    if not route.stops and not route_transfers(route) and not (route.carga_libre or []):
         raise BusinessError("La ruta quedaría vacía: anúlela en lugar de quitar todo.")
     _recalc(route, user)
     audit(user, "RUTA_MODIFICADA", "Route", route.id, {"motivo": motivo, "cambios": (route.cambios or [])[-5:]})

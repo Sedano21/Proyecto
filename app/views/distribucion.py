@@ -92,7 +92,7 @@ def routes_excel():
 
 
 @bp.route("/ruta/<int:rid>", methods=["GET", "POST"])
-@perm_required("distribucion.ver", "distribucion.carga", "distribucion.visto_bueno_calidad")
+@perm_required("distribucion.ver", "distribucion.carga", "distribucion.visto_bueno_calidad", "distribucion.ruta_editar")
 def route_detail(rid):
     r = db().get(Route, rid) or abort(404)
     back = url_for("dist.route_detail", rid=rid)
@@ -261,7 +261,7 @@ def _v22_ctx(r, auxiliares):
     ctx = {"traslados": rm.route_transfers(r), "sobrecarga": rm.overload(r), "permitido": rm.capacidad(r.vehicle)[0],
            "real": rm.capacidad(r.vehicle)[1], "auxs": [a for a in auxiliares if a.id in (r.auxiliares or [])] or
            ([r.auxiliar] if r.auxiliar else []), "ausentes": unavailable_driver_ids(r.fecha)}
-    if r.estado in rm.EDITABLES and "distribucion.programar" in g.perms:
+    if r.estado in rm.EDITABLES and ("distribucion.programar" in g.perms or "distribucion.ruta_editar" in g.perms):
         usados = dsvc.orders_in_active_route()
         ctx["pend"] = [(o, rm.peso_ov(o)) for o in dsvc.dispatchable_orders(r.fecha, require_prepared=False)
                        if o.id not in usados or rm.automatic_proposal(o, r) is not None]

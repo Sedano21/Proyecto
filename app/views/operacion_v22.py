@@ -72,7 +72,8 @@ def board():
 
 
 @bp.route("/ruta/<int:rid>", methods=["POST"])
-@perm_required("distribucion.programar", "distribucion.seguridad", "distribucion.carga", "distribucion.conformidad")
+@perm_required("distribucion.programar", "distribucion.ruta_editar", "distribucion.seguridad", "distribucion.carga",
+               "distribucion.conformidad")
 def route_action(rid):
     r = db().get(Route, rid) or abort(404)
     back = request.form.get("volver") or url_for("dist.route_detail", rid=rid)
