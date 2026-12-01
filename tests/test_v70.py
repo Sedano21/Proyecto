@@ -57,8 +57,11 @@ def test_cambio_de_estado_parcial_con_cantidad_y_ubicacion(s, U):
 def test_regla_de_calidad_solo_para_o_bloqueado_para_clientes(s, U, cust):
     from app.services import lotes_v70
     from app.services.stock import lot_usable
-    lot = _lote_libre(s, 1)
     a, b = cust("20000000001"), cust("20000000002")
+    from app.services.stock import free_qty
+    # un lote que, sin la regla de Calidad, sí sirve a ambos clientes (vida útil, almacén habilitado…)
+    lot = next(l for l in s.query(StockLot).filter(StockLot.estado == "DISPONIBLE", StockLot.cantidad >= 1).all()
+               if free_qty(l) >= 1 and lot_usable(l, customer=a)[0] and lot_usable(l, customer=b)[0])
     with pytest.raises(BusinessError):
         lotes_v70.restringir_clientes(U("aux.almacen"), lot, "SOLO", [a.id], "x")
     lotes_v70.restringir_clientes(U("jefe.calidad"), lot, "SOLO", [a.id], "exigencia del cliente")
