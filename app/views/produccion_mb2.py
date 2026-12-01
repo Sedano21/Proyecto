@@ -118,6 +118,13 @@ def part_detail(pid):
             from ..services import calidad_v74 as c74
             return act(lambda: c74.registrar_ficha_granos(g.user, r, f),
                        "Fila de la ficha de control de calidad de granos guardada.", back + "#ficha-granos" + str(r.id))
+        if acc == "eliminar_parte":  # V103: partes de prueba
+            return act(lambda: ptsvc.eliminar(g.user, r, f.get("motivo", "")), f"Parte #{r.id} eliminado.",
+                       url_for("prod.reports"))
+        if acc == "editar_control":  # V103: Jefatura y Supervisión de Calidad corrigen lo registrado
+            from ..services import calidad_v74 as c74
+            return act(lambda: c74.editar_control(g.user, r, f.get("n"), f), "Control corregido.",
+                       back + "#controles-calidad" + str(r.id))
         if acc == "bloquear":
             return act(lambda: ptsvc.block(g.user, r, f.get("motivo", "")), "Parte bloqueado por Calidad.", back)
         if acc == "liberar":
@@ -195,6 +202,12 @@ def attendance():
         if f.get("accion") == "colaborador":
             w = db().get(Worker, int(f["id"])) if f.get("id") else None
             return act(lambda: asvc.save_worker(g.user, f, w), "Colaborador guardado.", back)
+        if f.get("accion") == "eliminar_colaborador":  # V103
+            w = db().get(Worker, int(f.get("id") or 0)) or abort(404)
+            return act(lambda: asvc.eliminar_worker(g.user, w, f.get("motivo", "")),
+                       lambda r: f"{w.nombre}: " + ("eliminado de la lista." if r == "eliminado"
+                                                    else "queda inactivo (tiene historial de asistencia, que se conserva)."),
+                       back)
         if f.get("accion") == "importar":  # V18: alta de colaboradores desde Excel
             from flask import current_app
             from ..services.finance import save_document
@@ -333,16 +346,20 @@ def prod_config():
                        + (f" Errores: {' | '.join(r[1][:5])}" if r[1] else ""), back + "#gs1")
         if f.get("accion") == "gtin_asignar":
             return act(lambda: ptsvc.asignar_gtin(g.user, f.get("gtin"), f.get("product_code")), "Código SAP asignado.", back + "#gs1")
+        if f.get("accion") == "gtin_reemparejar":  # V103: cruzar de nuevo con SAP por la descripción
+            return act(lambda: ptsvc.reemparejar_gtins(g.user),
+                       lambda r: f"{r[0]} EAN emparejado(s) con su producto SAP; {r[1]} siguen sin código.", back + "#gs1")
         key = f.get("key")
         if key not in PARAMS_PRODUCCION:
             abort(400)
         p = db().get(Param, key) or abort(404)
         return act(lambda: set_param(key, coerce_param(p.tipo, f.get("valor", "")), g.user), "Parámetro guardado.", back + f"#{key}")
     params = [db().get(Param, k) for k in PARAMS_PRODUCCION]
+    sugerir_gtin = ptsvc.sugerencias_gtin  # V103: los PT más parecidos a cada EAN sin código
     from ..services.lineas_prod import lineas as _lineas_v88
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     vel, seleccion = _speed_rows()
-    return render_template("prod_config.html", params=[p for p in params if p], json=json, velocidades=vel, seleccion=seleccion,
+    return render_template("prod_config.html", sugerir_gtin=sugerir_gtin, params=[p for p in params if p], json=json, velocidades=vel, seleccion=seleccion,
                            tolerancias=param("tolerancia_rendimiento", []) or [], lineas=PRODUCTION_LINES,
                            pv=db().get(Param, "velocidad_nominal"), pt=db().get(Param, "tolerancia_rendimiento"),
                            gtins=list(db().execute(select(ProductGTIN).order_by(ProductGTIN.product_code != "", ProductGTIN.product_code)

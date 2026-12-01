@@ -117,6 +117,7 @@
       {{ nl(url_for('prod.liquidations'), 'file', 'Liquidaciones') }}
       {{ nl(url_for('v29.mass_balance'), 'scale', 'Balance de peso de OF (SAP)') }}
       {% if ve('produccion.liquidacion_proceso') %}{{ nl(url_for('prod.process_liqs'), 'clipboard', 'Liquidación de proceso (CP-OPE-004)') }}{% endif %}
+      {% if ve('traslados.solicitar') and ve('produccion.partes_ver') %}{{ nl(url_for('v22.transfer_request_new'), 'swap', 'Solicitud de traslado') }}{% endif %}
       {% if ve('produccion.partes_ver') %}{{ nl(url_for('prod.reports'), 'gauge', 'Partes de producción') }}
       {{ nl(url_for('prod.monitor'), 'trend', 'Monitoreo en tiempo real') }}
       {{ nl(url_for('prod.control'), 'chart', 'Control de producción') }}
@@ -172,6 +173,7 @@
       {% if can('guias.sunat_cargar') or can('guias.regularizar_inventario') %}{{ nl(url_for('v22.sunat_guides'), 'file', 'Guías SUNAT (regularización)') }}{% endif %}
       {% if can('guias.sunat_cargar') or can('guias.regularizar_inventario') or can('distribucion.ver') %}{{ nl(url_for('v22.guides_detail'), 'list', 'Guías con detalle') }}{% endif %}
       {% if can('distribucion.ver') or can('distribucion.programar') or can('guias.sunat_cargar') %}{{ nl(url_for('v22.transfer_requests'), 'swap', 'Solicitudes de traslado SAP') }}{% endif %}
+      {% if ve('traslados.solicitar') %}{{ nl(url_for('v22.transfer_request_new'), 'swap', 'Nueva solicitud de traslado') }}{% endif %}
       {% if can('stock.ingreso_sap') or can('guias.regularizar_inventario') %}{{ nl(url_for('v22.goods_receipts'), 'box', 'Ingreso de mercadería a SAP') }}{% endif %}
       {% if ve('personal.ausencias') %}{{ nl(url_for('v22.absences'), 'calendar', 'Disponibilidad del personal') }}{% endif %}
       {% if ve('checklist.ver') %}{{ nl(url_for('dist.checklists'), 'check', 'Checklists vehiculares') }}{% endif %}

@@ -3309,3 +3309,24 @@ class SapDocExtra(Base):
     comentarios: Mapped[str] = mapped_column(Text, default="")
     campos: Mapped[list] = mapped_column(JSON, default=list)  # [{campo, descripcion, valor}]
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ModuleTransferRequest(Base):
+    """V103: solicitud de traslado registrada en el módulo (como en SAP: socio, artículo, almacén origen y destino,
+    cantidad, tipo de operación y vendedor = quien hace el movimiento) y enviada a SAP como InventoryTransferRequest."""
+    __tablename__ = "solicitudes_traslado_modulo"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, default=date.today)
+    cardcode: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    cardname: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    origen: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    destino: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    lineas: Mapped[list] = mapped_column(JSON, default=list)  # [{codigo, descripcion, cantidad, um, origen, destino}]
+    tipo_operacion: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    vendedor: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    comentarios: Mapped[str] = mapped_column(Text, default="", server_default="")
+    estado: Mapped[str] = mapped_column(String(12), default="REGISTRADA", server_default="REGISTRADA")  # REGISTRADA / EN_SAP / ERROR
+    sap: Mapped[dict] = mapped_column(JSON, default=dict)  # {docentry, docnum, ts} o {error, ts}
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    user = relationship("User")

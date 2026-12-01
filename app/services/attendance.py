@@ -174,9 +174,7 @@ def can_register(user):
         return True
     if not has_perm(user, "produccion.asistencia"):
         return False
-    if user.role_code == "ASIST_PRODUCCION":
-        sc = user_scope(user)
-        return bool(sc.get("asistencia") or sc.get("permisos_de") == "JEFE_PRODUCCION")
+    # V103: el Jefe y el Asistente de Producción registran la asistencia y el personal (se apoyan entre ellos)
     return True
 
 
@@ -345,3 +343,26 @@ def import_workers(user, path):
             act += 1
         save_worker(user, datos, w)
     return nuevos, act
+
+
+def eliminar_worker(user, w, motivo=""):
+    """V103: el Jefe y el Asistente de cada área quitan a un colaborador de su lista. Si tiene historial (asistencia,
+    tickets, limpieza…) queda inactivo y se conserva; si no, se borra. Devuelve «eliminado» o «inactivo»."""
+    from ..models import Attendance, CleaningAssignment, MaintenanceDailyReport, Ticket, WorkOrder
+    _require(user)
+    area = area_of(user) or "Producción"
+    if (w.area or "Producción") != area and visible_areas(user) is not None:
+        raise BusinessError(f"{w.nombre} es de {w.area or 'Producción'}: lo quita esa área.")
+    usado = any(db().execute(select(m).where(getattr(m, c) == w.id).limit(1)).first() for m, c in (
+        (Attendance, "worker_id"), (CleaningAssignment, "worker_id"), (MaintenanceDailyReport, "worker_id"),
+        (Ticket, "asignado_worker_id"), (WorkOrder, "asignado_worker_id")))
+    datos = {"nombre": w.nombre, "area": w.area, "motivo": (motivo or "").strip()[:200]}
+    if usado:
+        w.activo = False
+        audit(user, "COLABORADOR_INACTIVO", "Worker", w.id, datos)
+        return "inactivo"
+    wid = w.id
+    db().delete(w)
+    db().flush()
+    audit(user, "COLABORADOR_ELIMINADO", "Worker", wid, datos)
+    return "eliminado"

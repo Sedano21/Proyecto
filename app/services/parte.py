@@ -36,6 +36,9 @@ def lines_for(user):
     from .lineas_prod import lineas as _lineas_v88
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     todas = [c for c, _, _ in PRODUCTION_LINES]
+    # V103: el Jefe y el Asistente de Producción registran en todas las líneas (se apoyan entre ellos)
+    if user is not None and user.role_code in ("JEFE_PRODUCCION", "ASIST_PRODUCCION"):
+        return todas
     propias = user_scope(user).get("lineas")
     return [l for l in todas if l in propias] if propias else todas
 
@@ -1050,7 +1053,7 @@ def emparejar_gtin(marca, descripcion, contenido="", unidad="", nombre_generico=
         d = _norm_txt(f"{p.descripcion} {p.marca}")
         if marca_n and marca_n not in d:
             continue
-        if kg is not None and p.peso_kg and abs(p.peso_kg - kg) > 1e-6:
+        if kg is not None and p.peso_kg and abs(p.peso_kg - kg) > 1e-6 and not _multiplo(kg, p.peso_kg):
             continue
         if not claves or not all(c in d for c in claves):
             continue
@@ -1061,7 +1064,82 @@ def emparejar_gtin(marca, descripcion, contenido="", unidad="", nombre_generico=
             mejores, top = [p.code], score
         elif score == top:
             mejores.append(p.code)
-    return mejores[0] if len(mejores) == 1 else None
+    if len(mejores) == 1:
+        return mejores[0]
+    # V103: si no hay una coincidencia exacta, la descripción más parecida (GS1 registra por unidad y SAP puede tener el
+    # paquete, o al revés): solo si es clara (bastante parecida y sin empate)
+    sug = sugerencias_gtin(marca, descripcion, contenido, unidad, productos, limite=2)
+    if sug and sug[0][1] >= 0.6 and (len(sug) == 1 or sug[0][1] - sug[1][1] >= 0.15):
+        return sug[0][0]
+    return None
+
+
+def _multiplo(a, b):
+    """True si un peso es múltiplo entero del otro (unidad ↔ paquete: 6 × 450 g = 2.7 kg)."""
+    if not a or not b:
+        return False
+    r = max(a, b) / min(a, b)
+    return abs(r - round(r)) < 1e-6 and round(r) >= 2
+
+
+_RUIDO = {"BOLSA", "PLASTICA", "PLASTICO", "X", "GR", "GRS", "G", "KG", "K", "KILO", "KILOS", "GRAMOS", "UND", "UNID",
+          "UNIDADES", "PAQUETE", "PQT", "SACO", "CAJA", "DE", "EL", "LA", "Y", "CON", "EN", "POR"}
+
+
+def _tokens(t):
+    import re as _re
+    return {w for w in _norm_txt(t).split() if w not in _RUIDO and not _re.fullmatch(r"[\d.,]+", w) and len(w) > 1}
+
+
+def sugerencias_gtin(marca, descripcion, contenido="", unidad="", productos=None, limite=3):
+    """V103: [(código, parecido 0-1, descripción)] de los PT más parecidos a la fila de GS1, por las palabras de la
+    descripción y la marca; el contenido suma si coincide (o si uno es múltiplo del otro: unidad ↔ paquete)."""
+    from .stock import product_kind
+    if productos is None:
+        productos = [p for p in db().execute(select(Product)).scalars() if ((p.tipo or "").upper() or product_kind(p)) == "PT"]
+    q = _tokens(f"{descripcion} {marca}")
+    if not q:
+        return []
+    kg = _kg_contenido(contenido, unidad)
+    out = []
+    for p in productos:
+        d = _tokens(f"{p.descripcion} {p.marca}")
+        if not d:
+            continue
+        inter = len(q & d)
+        if not inter:
+            continue
+        score = inter / len(q | d)
+        score = 0.7 * score + 0.3 * (inter / len(q))
+        pk = presentacion_maestra(p)
+        if kg is not None and pk:
+            if abs(pk - kg) < 1e-6:
+                score += 0.15
+            elif _multiplo(kg, pk):
+                score += 0.08
+            else:
+                score -= 0.2
+        out.append((p.code, round(min(score, 1.0), 3), p.descripcion))
+    out.sort(key=lambda x: -x[1])
+    return out[:limite]
+
+
+def reemparejar_gtins(user):
+    """V103: vuelve a emparejar con SAP los EAN de GS1 que quedaron sin código. Devuelve (asignados, siguen_sin)."""
+    _gs1_perm(user)
+    from .stock import product_kind
+    pts = [p for p in db().execute(select(Product)).scalars() if ((p.tipo or "").upper() or product_kind(p)) == "PT"]
+    asig = sigue = 0
+    for x in db().execute(select(ProductGTIN).where((ProductGTIN.product_code == "") | ProductGTIN.product_code.is_(None))).scalars():
+        code = emparejar_gtin(x.marca, x.descripcion, x.contenido, x.unidad, "", "", pts)
+        if code:
+            x.product_code = code
+            asig += 1
+        else:
+            sigue += 1
+    db().flush()
+    audit(user, "GS1_REEMPAREJADO", "ProductGTIN", "", {"asignados": asig, "sin_codigo": sigue})
+    return asig, sigue
 
 
 def import_gtins(user, path):
@@ -1326,3 +1404,28 @@ def control_excel(d):
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+# ------------------------------------------------------------------ V103: eliminar partes de prueba
+def eliminar(user, r, motivo):
+    """Elimina un parte (p. ej. uno de prueba, programado o registrado) con motivo. El parte no mueve stock; lo que lo
+    menciona (observaciones de línea, registros de Calidad) se conserva sin el enlace. Queda en auditoría con su detalle."""
+    from sqlalchemy import update
+    from ..models import LineObservation, MermaValidation, QualityRecord
+    if not has_perm(user, "produccion.parte_eliminar"):
+        raise BusinessError("Elimina partes la Jefatura de Producción o Sistemas.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise BusinessError("Indique el motivo (por ejemplo: parte de prueba).")
+    detalle = {"linea": r.linea, "producto": r.product_code, "fecha": r.fecha.isoformat() if r.fecha else "",
+               "estado": r.estado, "of": r.of, "lote": r.lote_pt or r.lote, "kg_mp": r.peso_entrada_kg, "motivo": motivo[:300]}
+    rid = r.id
+    db().execute(update(LineObservation).where(LineObservation.report_id == rid).values(report_id=None))
+    for mv in db().execute(select(MermaValidation).where(MermaValidation.report_id == rid)).scalars():
+        db().delete(mv)
+    db().execute(update(QualityRecord).where(QualityRecord.referencia_tipo == "PARTE", QualityRecord.referencia_id == rid)
+                 .values(referencia_tipo="PARTE_ELIMINADO"))
+    db().delete(r)
+    db().flush()
+    audit(user, "PARTE_ELIMINADO", "ProductionReport", rid, detalle)
+    return detalle

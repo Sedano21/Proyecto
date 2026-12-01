@@ -4167,3 +4167,55 @@ for _r in ("COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "JEFE_OPERACIONES", "SIST
         ROLE_PERMISSIONS[_r].append(("distribucion.ruta_eliminar", "DEFINIDO",
                                      f"{V99}: «las rutas de distribución solo pueden ser eliminadas por Coordinador de "
                                      "distribución, asistente, jefe de operaciones y sistemas»"))
+
+# ---------------------------------------------------------------------------------------------------------------- V103
+V103 = "Observaciones del usuario del 01-dic-2026 (V103)"
+PERMISSIONS += [
+    ("produccion.parte_eliminar", "Eliminar un parte de producción (p. ej. de prueba), con motivo y auditoría", "Producción",
+     "edicion"),
+    ("calidad.editar_registros", "Editar lo que registra el Asistente de Calidad (registros, controles del proceso y ficha de "
+                                 "granos), con historial", "Calidad", "edicion"),
+]
+for _r, _code, _txt in (
+        ("JEFE_PRODUCCION", "produccion.parte_eliminar", "eliminar lo que se cargó de prueba (marcha blanca)"),
+        ("SISTEMAS", "produccion.parte_eliminar", "eliminar lo que se cargó de prueba (marcha blanca)"),
+        ("JEFE_CALIDAD", "calidad.editar_registros", "«supervisora de calidad y jefatura de calidad pueden editar lo que registra "
+                                                     "el asistente de calidad»"),
+        ("SUPERV_CALIDAD", "calidad.editar_registros", "«supervisora de calidad y jefatura de calidad pueden editar lo que "
+                                                       "registra el asistente de calidad»")):
+    if not any(x[0] == _code for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append((_code, "DEFINIDO", f"{V103}: {_txt}"))
+# V103: «asistente de producción y jefe de producción deben poder eliminar personal, agregar personal para la asistencia,
+# editar (así con las demás áreas)»: el jefe/coordinador y el asistente de cada área registran a su propio personal
+for _r in ("JEFE_CALIDAD", "ASIST_CALIDAD", "COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "COORD_ALMACEN", "ASIST_ALMACEN",
+           "COORD_LOGISTICA"):
+    if not any(x[0] == "asistencia.area" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("asistencia.area", "DEFINIDO", f"{V103}: el jefe y el asistente de cada área agregan, "
+                                                                   "editan y quitan a su personal y registran su asistencia"))
+for _r in ("COORD_VENTAS", "ASIST_VENTAS"):
+    if not any(x[0] == "personal.comercial" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("personal.comercial", "DEFINIDO", f"{V103}: Comercial agrega, edita y quita a sus "
+                                                                       "vendedores (asistencia)"))
+PERMISSIONS += [
+    ("traslados.solicitar", "Registrar solicitudes de traslado en el módulo y enviarlas a SAP (InventoryTransferRequests)",
+     "Logística", "edicion"),
+]
+for _r in ("JEFE_PRODUCCION", "ASIST_PRODUCCION", "JEFE_OPERACIONES", "COORD_DISTRIBUCION", "ASIST_DISTRIBUCION"):
+    if not any(x[0] == "traslados.solicitar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("traslados.solicitar", "DEFINIDO",
+                                     f"{V103}: «desde el sistema deberíamos poder manejar los traslados (solicitud de traslado "
+                                     "de Producción)»"))
+PARAMS += [
+    ("sap_escritura_traslados", False, "bool", "SAP",
+     "Enviar a SAP las solicitudes de traslado registradas en el módulo (además, la base debe estar en "
+     "«sap_escritura_empresas»).", "DEFINIDO", V103),
+    ("traslado_cardcode", "", "str", "SAP",
+     "Código del socio de negocio que va en la solicitud de traslado (el «Código / RUC» que Producción pone en SAP).",
+     "DEFINIDO", V103),
+    ("traslado_cardname", "", "str", "SAP", "Nombre del socio de negocio de la solicitud de traslado.", "DEFINIDO", V103),
+    ("traslado_tipo_operacion", "11", "str", "SAP",
+     "Tipo de operación por defecto de la solicitud de traslado (como en SAP: 11).", "DEFINIDO", V103),
+    ("traslado_campo_tipo_operacion", "", "str", "SAP",
+     "Nombre del campo de usuario de SAP donde va el tipo de operación en la solicitud de traslado (p. ej. U_…); vacío "
+     "= no se envía.", "DEFINIDO", V103),
+]

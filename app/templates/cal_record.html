@@ -8,4 +8,11 @@
 {% if r.adjuntos %}<tr><td>Fotos / adjuntos</td><td>{{ galeria(r.adjuntos) }}</td></tr>{% endif %}
 <tr><td>Resultado</td><td><b>{{ r.resultado or '-' }}</b></td></tr><tr><td>Observaciones y/o acciones correctivas</td><td>{{ r.observaciones }}</td></tr><tr><td>Registrado por</td><td>{{ r.user.nombre if r.user }}</td></tr></table>
 {% set h = r.datos.get('_evaluacion_automatica', {}).get('hallazgos', []) %}{% if h %}<h3>Evaluación automática</h3>{{ errs(h, 'warn-list') }}{% endif %}
-{{ pie() }}</div>{% endblock %}
+{% if r.datos.get('_ediciones') %}<h3>Correcciones</h3><ul class="small">{% for e in r.datos._ediciones %}<li>{{ e.ts|replace('T', ' ') }} · {{ e.user }}: {{ e.motivo }} ({% for k, v in e.cambios.items() %}{{ k }}: {{ v[0] }} → {{ v[1] }}{{ '; ' if not loop.last }}{% endfor %})</li>{% endfor %}</ul>{% endif %}
+{{ pie() }}</div>
+{% if can('calidad.editar_registros') and fdef[2] %}<details class="card noprint" id="corregir"><summary><b>Corregir este registro</b> <span class="small muted">(Jefatura y Supervisión de Calidad; queda en el historial)</span></summary>
+<form method="post" action="{{ url_for('cal.record_edit', rid=r.id) }}" class="pila">{{ csrf() }}
+{% for key, label, tipo in fdef[2] %}{% set v = r.datos.get(key) %}<label for="ed-{{ key }}">{{ label }}</label>{% if tipo == 'bool' %}<select id="ed-{{ key }}" name="{{ key }}" data-no-search><option value="" {{ 'selected' if v is none }}>—</option><option value="1" {{ 'selected' if v is sameas true }}>Sí / conforme</option><option value="0" {{ 'selected' if v is sameas false }}>No</option></select>{% elif tipo == 'textarea' %}<textarea id="ed-{{ key }}" name="{{ key }}">{{ v or '' }}</textarea>{% elif tipo in ('number', 'date') %}<input id="ed-{{ key }}" name="{{ key }}" type="{{ tipo }}" {{ 'step=any' if tipo == 'number' }} value="{{ v if v is not none else '' }}">{% else %}<input id="ed-{{ key }}" name="{{ key }}" value="{{ v if v is not none else '' }}">{% endif %}{% endfor %}
+<label for="ed-res">Resultado</label><select id="ed-res" name="resultado" data-no-search>{% for x in ['CONFORME', 'NO_CONFORME', 'APROBADO', 'DESAPROBADO'] %}<option {{ 'selected' if r.resultado == x }}>{{ x }}</option>{% endfor %}</select>
+<label for="ed-obs">Observaciones y/o acciones correctivas</label><textarea id="ed-obs" name="observaciones">{{ r.observaciones }}</textarea>
+<label class="req" for="ed-mot">Motivo de la corrección</label><input id="ed-mot" name="motivo" required><p><button class="btn">Guardar corrección</button></p></form></details>{% endif %}{% endblock %}

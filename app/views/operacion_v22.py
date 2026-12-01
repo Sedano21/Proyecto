@@ -427,6 +427,38 @@ def transfer_requests():
                            externos=", ".join(st._externos()))
 
 
+@bp.route("/solicitud-traslado", methods=["GET", "POST"])
+@perm_required("traslados.solicitar")
+def transfer_request_new():
+    """V103: solicitud de traslado registrada en el módulo (como la llena Producción en SAP) y enviada a SAP."""
+    from ..models import ModuleTransferRequest, Product, Warehouse
+    from ..services import traslado_modulo as tm
+    from ..services.core import param as _param
+    back = url_for("v22.transfer_request_new")
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "enviar":
+            s = db().get(ModuleTransferRequest, int(f.get("id") or 0)) or abort(404)
+            return act(lambda: tm.enviar(g.user, s),
+                       lambda x: (f"Solicitud #{x.id} creada en SAP (N° {x.sap.get('docnum')})." if x.estado == "EN_SAP"
+                                  else f"SAP no aceptó la solicitud #{x.id}: {x.sap.get('error')}"), back)
+
+        def _reg():
+            s = tm.registrar(g.user, f)
+            if f.get("enviar") == "1":
+                tm.enviar(g.user, s)
+            return s
+        return act(_reg, lambda s: f"Solicitud de traslado #{s.id} registrada"
+                   + ({"EN_SAP": f" y creada en SAP (N° {s.sap.get('docnum')}).",
+                       "ERROR": f"; SAP no la aceptó: {s.sap.get('error')}"}.get(s.estado, ".")), back)
+    prods = list(db().execute(select(Product).order_by(Product.code)).scalars())
+    almacenes = sorted({w.code for w in db().execute(select(Warehouse)).scalars()})
+    return render_template("v103_solicitud_traslado.html", filas=tm.listar(), prods=prods, almacenes=almacenes,
+                           cardcode=_param("traslado_cardcode", "") or "", cardname=_param("traslado_cardname", "") or "",
+                           tipo_op=_param("traslado_tipo_operacion", "11") or "", hoy=date.today(),
+                           vendedores=list(g.user.vendedores_sap or []) or [g.user.nombre])
+
+
 @bp.route("/ingresos-mercaderia", methods=["GET", "POST"])
 @perm_required("stock.ingreso_sap", "guias.regularizar_inventario")
 def goods_receipts():

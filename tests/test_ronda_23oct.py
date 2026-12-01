@@ -269,8 +269,9 @@ def test_parte_en_linea_ean_pausas_y_desviacion(s, U):
         parte.pause(U("asist.produccion"), r, "CAUSA INVENTADA")
     parte.pause(U("asist.produccion"), r, "CAMBIO DE BOBINA")
     parte.resume(U("asist.produccion"), r)
-    with pytest.raises(BusinessError, match="alcance"):
-        parte.pause(U("asist.produccion2"), r, "CAMBIO DE BOBINA")
+    # V103: el Jefe y los asistentes de Producción registran en todas las líneas (se apoyan entre ellos)
+    parte.pause(U("asist.produccion2"), r, "CAMBIO DE BOBINA")
+    parte.resume(U("asist.produccion2"), r)
     parte.finish(U("asist.produccion"), r, {"operarios": 3, "pallets": [{"destino": "DESPACHO", "cantidad": 19}],
                                             "unidades_sueltas": 0, "defectos": {"BAJO PESO": 5}})
     s.commit()
@@ -314,7 +315,9 @@ def test_alcance_de_asistentes_cambios_de_programa_y_receta(s, U, today):
     from app.services import parte
     from app.services import production as prod
     from app.services.core import has_perm
-    assert parte.lines_for(U("asist.produccion2")) == ["TRUER", "CIMBRIA", "SEL_MANUAL"]
+    from app.services.lineas_prod import lineas as _lineas
+    # V103: el alcance ya no limita a los asistentes de Producción: ven y registran todas las líneas
+    assert parte.lines_for(U("asist.produccion2")) == [c for c, _, _ in _lineas()]
     assert has_perm(U("asist.produccion"), "produccion.plan_validar")  # aprueba como el Jefe
     assert not has_perm(U("asist.produccion2"), "produccion.plan_validar")
     pl = prod.add_plan(U("asist.produccion2"), "DIA", today, "PT-901", 100, "TRUER")
@@ -324,11 +327,10 @@ def test_alcance_de_asistentes_cambios_de_programa_y_receta(s, U, today):
     assert pl.cantidad == 100 and pl.cambio_pendiente["cantidad"] == 80 and alerts_of(s, "PROGRAMA_CAMBIO_POR_VALIDAR")
     prod.validate_plan_change(U("asist.produccion"), pl, True)
     assert pl.cantidad == 80 and not pl.cambio_pendiente
-    # asistencia: el asistente 1 registra; el 2 no
+    # asistencia: V103: los asistentes de Producción registran la asistencia y el personal (se apoyan entre ellos)
     w = asv.save_worker(U("asist.produccion"), {"nombre": "Colaborador Demo", "linea": "SEL_MANUAL"})
     assert asv.register_day(U("asist.produccion"), today, {str(w.id): "ASISTENCIA"}) == 1
-    with pytest.raises(BusinessError):
-        asv.register_day(U("asist.produccion2"), today, {str(w.id): "FALTA"})
+    assert asv.register_day(U("asist.produccion2"), today, {str(w.id): "ASISTENCIA"}) == 1
 
 
 def test_control_de_produccion_diario(s, U, today):

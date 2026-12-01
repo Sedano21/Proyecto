@@ -355,3 +355,80 @@ def picking_de_certificado(c):
         db().execute(select(PickingTask.id).where(PickingTask.order_id == c.order_id)).scalars() if c.order_id else set()))
     tareas = [db().get(PickingTask, i) for i in ids]
     return {"registros": regs, "tareas": [t for t in tareas if t is not None], "lote": lote}
+
+
+# ------------------------------------------------------------------ V103: Jefatura y Supervisión de Calidad corrigen
+def _puede_editar(user):
+    if not has_perm(user, "calidad.editar_registros"):
+        raise BusinessError("Corrigen lo registrado la Jefatura y la Supervisión de Calidad.")
+
+
+def editar_registro(user, rec, f):
+    """Corrige un registro de Calidad (p. ej. lo que registró el Asistente): datos del formato, resultado y observaciones.
+    Guarda lo anterior en el historial del registro y en auditoría."""
+    from . import quality
+    _puede_editar(user)
+    motivo = (f.get("motivo") or "").strip()
+    if not motivo:
+        raise BusinessError("Indique el motivo de la corrección.")
+    if rec.formato not in quality.FORMATOS:
+        raise BusinessError("Este registro no se corrige desde aquí.")
+    nuevos = quality.parse_form(rec.formato, f)
+    antes, cambios = dict(rec.datos or {}), {}
+    for k, v in nuevos.items():
+        if k == "lineas" or k not in f:
+            continue
+        if antes.get(k) != v:
+            cambios[k] = [antes.get(k), v]
+    datos = dict(antes, **{k: v[1] for k, v in cambios.items()})
+    res = (f.get("resultado") or "").strip().upper()
+    if res and res != rec.resultado:
+        cambios["resultado"] = [rec.resultado, res]
+        rec.resultado = res
+    obs = f.get("observaciones")
+    if obs is not None and obs.strip() != (rec.observaciones or ""):
+        cambios["observaciones"] = [rec.observaciones, obs.strip()]
+        rec.observaciones = obs.strip()
+    if not cambios:
+        raise BusinessError("No hay cambios.")
+    datos["_ediciones"] = list(antes.get("_ediciones") or []) + [
+        {"user": user.nombre, "ts": now().isoformat(timespec="minutes"), "motivo": motivo[:300],
+         "cambios": {k: [str(a), str(b)] for k, (a, b) in cambios.items()}}]
+    rec.datos = datos
+    audit(user, "CALIDAD_REGISTRO_EDITADO", "QualityRecord", rec.id, {"motivo": motivo, "cambios": list(cambios)})
+    return cambios
+
+
+def editar_control(user, rep, n, f):
+    """Corrige un control de Calidad en el proceso del parte (parámetro, valor, pesos, resultado u observación)."""
+    _puede_editar(user)
+    motivo = (f.get("motivo") or "").strip()
+    if not motivo:
+        raise BusinessError("Indique el motivo de la corrección.")
+    lst = [dict(x) for x in (rep.controles_calidad or [])]
+    c = next((x for x in lst if str(x.get("n")) == str(n)), None)
+    if c is None:
+        raise BusinessError("Control no encontrado.")
+    antes = {k: c.get(k) for k in ("parametro", "valor", "conforme", "observacion", "pesos", "unidad")}
+    pesos = [_num(f.get(f"peso{i}")) for i in range(1, 5)]
+    if any(x is not None for x in pesos):
+        unidad = (f.get("unidad") or c.get("unidad") or unidad_peso_defecto(rep)).lower()
+        vals = [x for x in pesos if x is not None]
+        prom = round(sum(vals) / len(vals), 3)
+        c.update(pesos=pesos, unidad=unidad, promedio=prom,
+                 valor=" / ".join(f"{x:g}" for x in vals) + f" {unidad} (promedio {prom:g} {unidad})")
+    elif f.get("valor") is not None:
+        c["valor"] = f.get("valor", "").strip()[:60]
+    if (f.get("parametro") or "").strip():
+        c["parametro"] = f["parametro"].strip()[:80]
+    if f.get("conforme") in ("0", "1"):
+        c["conforme"] = f.get("conforme") == "1"
+    if f.get("observacion") is not None:
+        c["observacion"] = f.get("observacion", "").strip()[:300]
+    if not c["conforme"] and not c["observacion"]:
+        raise BusinessError("Indique qué está fuera de lo esperado (no conforme).")
+    c["ediciones"] = list(c.get("ediciones") or []) + [{"user": user.nombre, "ts": now().isoformat(timespec="minutes"),
+                                                         "motivo": motivo[:300], "antes": antes}]
+    rep.controles_calidad = lst
+    audit(user, "CALIDAD_CONTROL_EDITADO", "ProductionReport", rep.id, {"n": n, "motivo": motivo, "antes": antes})
+    return c

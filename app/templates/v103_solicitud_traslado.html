@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
+{% block content %}<div class="page-head"><div><h1>Solicitud de traslado</h1>
+<p class="sub">Como en SAP (Inventario › Solicitud de traslado): socio de negocio, artículo (la descripción sale sola), almacén de origen y de destino, cantidad, tipo de operación y vendedor (quien hace el movimiento). Se envía a SAP como solicitud de traslado; la transferencia de stock y su guía se hacen en SAP con «Copiar a», como hoy.</p></div>
+<a class="btn sec" href="{{ url_for('v22.transfer_requests') if can('distribucion.ver') or can('distribucion.programar') else '#' }}">Solicitudes de SAP</a></div>
+<form method="post" class="card pila" id="nueva">{{ csrf() }}
+<div class="row"><div><label class="req" for="st-cc">Código / RUC</label><input id="st-cc" name="cardcode" value="{{ cardcode }}" required size="14"></div>
+<div class="grow"><label for="st-cn">Nombre</label><input id="st-cn" name="cardname" value="{{ cardname }}"></div>
+<div><label for="st-f">Fecha</label><input id="st-f" type="date" name="fecha" value="{{ hoy.isoformat() }}"></div></div>
+<div class="row"><div><label class="req" for="st-o">Almacén origen</label><input id="st-o" name="origen" list="st-alm" required size="10" autocomplete="off"></div>
+<div><label class="req" for="st-d">Almacén destino</label><input id="st-d" name="destino" list="st-alm" required size="10" autocomplete="off"></div>
+<div><label for="st-t">Tipo de operación</label><input id="st-t" name="tipo_operacion" value="{{ tipo_op }}" size="4"></div>
+<div class="grow"><label for="st-v">Vendedor (quien hace el movimiento)</label><input id="st-v" name="vendedor" list="st-vend" value="{{ vendedores[0] }}"></div></div>
+<datalist id="st-alm">{% for a in almacenes %}<option value="{{ a }}"></option>{% endfor %}</datalist>
+<datalist id="st-vend">{% for v in vendedores %}<option value="{{ v }}"></option>{% endfor %}</datalist>
+<datalist id="st-art">{% for p in prods %}<option value="{{ p.code }} · {{ p.descripcion }}"></option>{% endfor %}</datalist>
+<div class="tw"><table class="small no-apilar" id="st-lineas"><thead><tr><th>Artículo</th><th>Descripción</th><th>Almacén origen</th><th>Almacén destino</th><th class="r">Cantidad</th></tr></thead><tbody>
+{% for i in range(5) %}<tr><td><input name="codigo" list="st-art" autocomplete="off" placeholder="código o nombre" data-st-art aria-label="Artículo {{ i + 1 }}"></td><td class="muted" data-st-desc></td>
+<td><input name="linea_origen" list="st-alm" size="9" placeholder="= cabecera" aria-label="Origen línea {{ i + 1 }}"></td><td><input name="linea_destino" list="st-alm" size="9" placeholder="= cabecera" aria-label="Destino línea {{ i + 1 }}"></td>
+<td><input name="cantidad" type="number" step="any" min="0" inputmode="decimal" style="width:7em" aria-label="Cantidad línea {{ i + 1 }}"></td></tr>{% endfor %}</tbody></table></div>
+<label for="st-com">Comentarios</label><input id="st-com" name="comentarios" maxlength="250">
+<div class="row"><button class="btn" name="enviar" value="1">{{ ic('upload') }} Registrar y enviar a SAP</button><button class="btn sec" name="enviar" value="0">Solo registrar</button></div></form>
+<script>document.querySelectorAll('[data-st-art]').forEach(function (i) { i.addEventListener('change', function () { var d = i.closest('tr').querySelector('[data-st-desc]'); var p = i.value.split(' · '); d.textContent = p.slice(1).join(' · '); i.value = p[0]; }); });</script>
+<div class="section-title">Solicitudes registradas en el módulo</div>
+{% if filas %}<div class="tw"><table class="small"><thead><tr><th>#</th><th>Fecha</th><th>Socio</th><th>Origen → destino</th><th>Artículos</th><th>Tipo op.</th><th>Vendedor</th><th>SAP</th><th></th></tr></thead><tbody>
+{% for s in filas %}<tr class="{{ 'row-warn' if s.estado == 'ERROR' }}"><td>{{ s.id }}</td><td>{{ s.fecha|d }}</td><td>{{ s.cardcode }} {{ s.cardname }}</td><td>{{ s.origen }} → {{ s.destino }}</td>
+<td>{% for x in s.lineas %}<div>{{ x.codigo }} · {{ x.descripcion }} · {{ x.cantidad|n }} {{ x.um }}{{ ' (' ~ x.origen ~ ' → ' ~ x.destino ~ ')' if x.origen != s.origen or x.destino != s.destino }}</div>{% endfor %}</td>
+<td>{{ s.tipo_operacion }}</td><td>{{ s.vendedor }}</td><td>{% if s.estado == 'EN_SAP' %}{{ b('EN_SAP') }} N° {{ s.sap.docnum }}{% elif s.estado == 'ERROR' %}<span class="err">{{ s.sap.error }}</span>{% else %}{{ b(s.estado) }}{% endif %}</td>
+<td>{% if s.estado != 'EN_SAP' %}<form method="post">{{ csrf() }}<input type="hidden" name="accion" value="enviar"><input type="hidden" name="id" value="{{ s.id }}"><button class="small">Enviar a SAP</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ empty('Aún no hay solicitudes registradas en el módulo.', 'truck') }}{% endif %}
+{% endblock %}

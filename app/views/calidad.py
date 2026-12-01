@@ -152,6 +152,16 @@ def new_record(formato):
                            lot_id=request.args.get("lot_id", ""))
 
 
+@bp.route("/registro/<int:rid>/corregir", methods=["POST"])
+@perm_required("calidad.editar_registros")
+def record_edit(rid):
+    """V103: la Jefatura y la Supervisión de Calidad corrigen lo que registró el Asistente (con historial)."""
+    from ..services import calidad_v74 as c74
+    r = db().get(QualityRecord, rid) or abort(404)
+    return act(lambda: c74.editar_registro(g.user, r, request.form),
+               lambda c: f"Registro corregido ({len(c)} dato(s)).", url_for("cal.record_detail", rid=rid))
+
+
 @bp.route("/registro/<int:rid>")
 @perm_required("calidad.ver", "distribucion.seguridad")
 def record_detail(rid):
