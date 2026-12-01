@@ -98,7 +98,7 @@ def test_otif_con_ov_vs_guias_de_sap(app, s, U):
     assert d["otif_n"] == (1, 4) and d["on_time_n"] == (2, 4) and d["in_full_n"] == (2, 4)
     assert d["fill_rate"] == pytest.approx(round(100 * 21 / 25, 1))
     assert d["otif_fecha_n"] == (1, 3)  # la 8004 aún está en plazo
-    html = _cliente(app, "jefe.logistica").get(f"/seguimiento/servicio?mes={hoy}").get_data(as_text=True)
+    html = _cliente(app, "jefe.logistica").get(f"/seguimiento/servicio?desde={hoy - timedelta(days=5)}&hasta={hoy + timedelta(days=5)}").get_data(as_text=True)
     assert "Calculado con SAP" in html and "8002" in html and "T001-1" in html
     m = seguimiento.service_month(desde=hoy - timedelta(days=5), hasta=hoy + timedelta(days=5), fuente="MODULO")
     assert m["fuente"] == "MODULO"
