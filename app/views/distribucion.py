@@ -58,18 +58,24 @@ def routes_excel():
             if accion == "aplicar":
                 archivo = os.path.basename(request.form.get("archivo", ""))
                 nombre = request.form.get("nombre", "")[:120]
-                if not _re.fullmatch(r"rutas_excel_[0-9a-f]{8}\.(xlsx|csv)", archivo) or not os.path.exists(os.path.join(up, archivo)):
+                if not _re.fullmatch(r"rutas_excel_[0-9a-f]{8}\.(xlsx|csv|png|jpg|jpeg|webp|gif)", archivo) or \
+                        not os.path.exists(os.path.join(up, archivo)):
                     raise BusinessError("Vuelva a subir el archivo.")
                 res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=True, nombre_archivo=nombre)
                 db().commit()
-                os.remove(os.path.join(up, archivo))
+                for x in (archivo, archivo + ".json"):  # V91: también lo leído de la imagen
+                    if os.path.exists(os.path.join(up, x)):
+                        os.remove(os.path.join(up, x))
                 archivo = ""
             else:
                 fs = request.files.get("archivo")
-                if not fs or not fs.filename.lower().endswith((".xlsx", ".xlsm", ".csv")):
-                    raise BusinessError("Suba su programación en Excel (.xlsx) o CSV.")
+                from ..services import rutas_imagen
+                nom = (fs.filename or "").lower() if fs else ""
+                if not fs or not nom.endswith((".xlsx", ".xlsm", ".csv") + tuple(rutas_imagen.TIPOS)):
+                    raise BusinessError("Suba su programación en Excel (.xlsx), CSV o una imagen (foto o captura: JPG, PNG).")
                 os.makedirs(up, exist_ok=True)
-                ext = ".csv" if fs.filename.lower().endswith(".csv") else ".xlsx"
+                ext = ".csv" if nom.endswith(".csv") else (os.path.splitext(nom)[1] if rutas_imagen.es_imagen(nom)
+                                                            else ".xlsx")
                 archivo, nombre = f"rutas_excel_{os.urandom(4).hex()}{ext}", fs.filename[:120]
                 fs.save(os.path.join(up, archivo))
                 res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=False)
@@ -79,7 +85,9 @@ def routes_excel():
             from flask import flash
             flash(str(e), "error")
             archivo = ""
+    from ..services import rutas_imagen as _ri
     return render_template("v80_rutas_excel.html", fecha=fecha, res=res, archivo=archivo, nombre=nombre,
+                           imagen_ok=_ri.configurado(),
                            aplicado=request.form.get("accion") == "aplicar" and res is not None)
 
 

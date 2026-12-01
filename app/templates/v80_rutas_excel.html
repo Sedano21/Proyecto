@@ -13,14 +13,16 @@
 
 <section class="card"><h3><span class="rx-n">2</span> Suba su programación</h3>
 <p class="small">Se acepta la plantilla del módulo o <b>su formato de programación de siempre</b>: TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL, con un bloque por día (fecha arriba). En su formato no se exige placa ni OV: cada unidad de cada día es una ruta; si el cliente tiene una OV por despachar ese día se agrega, si no, va como carga sin OV. Primero se revisa: nada se guarda hasta que confirme.</p>
+<p class="small">{% if imagen_ok %}También puede subir una <b>foto o captura</b> de su programación (JPG o PNG, hasta 5 MB): se lee la imagen y se revisa igual que el Excel.{% else %}<span class="muted">Subir la programación como imagen requiere activar la lectura de imágenes en el servidor (Sistemas: clave de la API).</span>{% endif %}</p>
 <form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="revisar"><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}">
-<div class="grow"><label>Archivo Excel (.xlsx) o CSV</label><input type="file" name="archivo" accept=".xlsx,.xlsm,.csv" required></div>
+<div class="grow"><label>Archivo Excel (.xlsx), CSV{{ ' o imagen (foto o captura)' if imagen_ok }}</label><input type="file" name="archivo" accept=".xlsx,.xlsm,.csv{{ ',.png,.jpg,.jpeg,.webp,image/*' if imagen_ok }}" required></div>
 <div><label>&nbsp;</label><button>{{ ic('upload') }} Revisar archivo</button></div></form></section>
 </div>
 
 {% if res %}
 <section class="card"><div class="card-head"><h3>{{ ic('check') if aplicado else ic('eye') }} {{ 'Rutas creadas' if aplicado else 'Revisión de ' ~ nombre }}</h3>
 <span>{{ b(res.ok ~ ' ' ~ ('creada(s)' if aplicado else 'lista(s)'), 'ok') }} {% if res.con_error %}{{ b(res.con_error ~ ' con problemas', 'ALTA') }}{% endif %}</span></div>
+{% if res.formato == 'imagen' %}<p class="small">Leído de la <b>imagen</b> en el formato de programación de Distribución. Revise cada ruta: si algo se leyó mal, corríjalo en la ruta después de crearla o suba el Excel.</p>{% endif %}
 {% if res.formato == 'empresa' %}<p class="small">Formato reconocido: <b>programación de Distribución</b> (TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL).</p>{% endif %}
 {% if res.omitidos %}<p class="small muted">No se cargan {{ res.omitidos|length }} unidad(es) de días anteriores a hoy ({{ res.omitidos|map(attribute='fecha')|unique|map('d')|join(', ') }}): las rutas no se registran en fechas pasadas.</p>{% endif %}
 {% if res.errores %}<div class="rx-err"><b>Filas que no se pudieron leer</b><ul>{% for e in res.errores %}<li>Fila {{ e.fila }}: {{ e.texto }}</li>{% endfor %}</ul></div>{% endif %}

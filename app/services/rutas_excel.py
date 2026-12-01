@@ -344,9 +344,16 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
         raise BusinessError("La programación de rutas la sube Distribución.")
     from .rutas_manual import create_manual
     omitidos = []
+    from . import rutas_imagen
+    if rutas_imagen.es_imagen(path):  # V91: foto o captura de la programación (formato de la empresa)
+        grupos, errores, omitidos = _agrupar_empresa(rutas_imagen.leer(path), fecha_defecto)
+        formato = "imagen"
+    else:
+        grupos = None
     try:
-        grupos, errores = _agrupar(leer(path), fecha_defecto)
-        formato = "plantilla"
+        if grupos is None:
+            grupos, errores = _agrupar(leer(path), fecha_defecto)
+            formato = "plantilla"
     except BusinessError as e:
         if "No se encontraron las columnas" not in str(e):
             raise
@@ -367,7 +374,7 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
             try:
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
                 r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
-                                  sin_unidad_ok=formato == "empresa")
+                                  sin_unidad_ok=formato in ("empresa", "imagen"))
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
                 if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:

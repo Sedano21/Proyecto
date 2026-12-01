@@ -84,3 +84,42 @@ def test_programacion_en_el_formato_de_la_empresa(app, s, U, new_order, tmp_path
                                                          "archivo": (fh, "programacion.xlsx")},
                       content_type="multipart/form-data").get_data(as_text=True)
     assert "programación de Distribución" in html
+
+
+def test_programacion_desde_una_imagen(app, s, U, new_order, tmp_path, monkeypatch):
+    """V91: la foto o captura de la programación se lee (API de Claude, aquí simulada) y pasa por la misma revisión."""
+    from app.models import Route
+    from app.services import rutas_excel as rx
+    from app.services import rutas_imagen as ri
+    from app.services.core import BusinessError
+    import pytest
+    man = date.today() + timedelta(days=1)
+    while man.weekday() == 6:
+        man += timedelta(days=1)
+    img = tmp_path / "programacion.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 100)  # imagen ficticia (la lectura está simulada)
+    monkeypatch.setattr(ri, "configurado", lambda: False)
+    with pytest.raises(BusinessError, match="no está activada"):
+        rx.procesar(U("coord.distribucion"), str(img), aplicar=False)
+    llamadas = []
+
+    def falso(path):
+        llamadas.append(path)
+        return {"dias": [{"fecha": man.isoformat(), "unidades": [
+            {"transporte": "HINO DEM-4T5", "filas": [
+                {"cliente": "CLIENTE IMAGEN DEMO", "peso": "140", "direccion": "MIRAFLORES", "hr_cita": "",
+                 "hr_salida": "6:00:00", "personal": "Chofer 1"},
+                {"cliente": "UT DISPONIBLE", "peso": "", "direccion": "", "hr_cita": "", "hr_salida": "", "personal": ""}]}]}]}
+    monkeypatch.setattr(ri, "configurado", lambda: True)
+    monkeypatch.setattr(ri, "_llamar", falso)
+    res = rx.procesar(U("coord.distribucion"), str(img), aplicar=False)
+    s.rollback()
+    assert res["formato"] == "imagen" and res["ok"] == 1 and not res["errores"]
+    r = res["rutas"][0]
+    assert r["placa"] == "DEM-4T5" and r["chofer"] == "Chofer 1" and r["hora"] == "06:00"
+    assert any("CLIENTE IMAGEN DEMO" in x for x in r["libre"])
+    antes = s.query(Route).count()
+    res = rx.procesar(U("coord.distribucion"), str(img), aplicar=True, nombre_archivo="programacion.png")
+    s.commit()
+    assert len(llamadas) == 1  # confirmar usa lo leído en la revisión: la imagen no se vuelve a leer
+    assert s.query(Route).count() == antes + 1

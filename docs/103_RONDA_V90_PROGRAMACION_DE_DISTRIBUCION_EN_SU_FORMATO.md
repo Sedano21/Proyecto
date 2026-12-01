@@ -47,3 +47,30 @@ de Distribución.
   cuando el archivo no es la plantilla.
 - `rutas_manual.create_manual(..., sin_unidad_ok=True)`: la ruta se crea sin unidad ni chofer, con aviso.
 - Pruebas: `tests/test_v90.py`, con un archivo ficticio en ese formato.
+
+## V91: subir la programación como imagen (foto o captura)
+
+**Observación:** «también permite que pueda subir en imagen, por favor».
+
+**Qué se hizo.** En la misma pantalla se puede subir una **foto o captura** de la programación, en JPG, PNG o WEBP de
+hasta 5 MB.
+- La imagen se lee con la API de Claude (visión). La respuesta es un JSON con un esquema fijo: días, unidades y filas
+  con CLIENTE, PESO, DIRECCIÓN, HR CITA, HR SALIDA y PERSONAL. Se transcribe lo que se ve, sin completar datos.
+- Lo leído pasa por **la misma revisión** que el Excel: placa y personal reconocidos, OV del cliente si la hay, carga sin
+  OV si no, días pasados omitidos. Nada se guarda hasta confirmar.
+- Lo leído se guarda junto al archivo. Al confirmar no se vuelve a leer la imagen, y por eso no hay un segundo cobro de
+  la API.
+- Si algo se leyó mal, se corrige en la ruta después de crearla, o se sube el Excel.
+
+**Para activarlo en el servidor (Sistemas)**
+1. Instalar las dependencias actualizadas (`pip install -r requirements.txt`, que ahora incluye `anthropic`).
+2. Definir la variable de entorno `ANTHROPIC_API_KEY` con la clave de la API de Anthropic.
+3. Opcional: definir `RUTAS_IMAGEN_MODELO` para elegir el modelo. Por defecto es `claude-opus-5-5`.
+
+**Sin la clave**, la pantalla dice que la lectura de imágenes no está activada y se sigue usando el Excel.
+
+**Importante:** la imagen se envía a la API de Anthropic para leerla. Contiene nombres de clientes, direcciones y
+personal. Activarla es decisión de la empresa. Cada lectura tiene costo según el uso de la API.
+
+Pruebas: `tests/test_v90.py::test_programacion_desde_una_imagen`. La lectura de la imagen está simulada: no se llama a
+la API.
