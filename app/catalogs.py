@@ -4128,3 +4128,12 @@ ALERT_TYPES += [
      "descarga y eso también le llega a Comercial»",
      "Aviso informativo al vendedor de la OV y a Comercial de cada paso del chofer en el cliente.", False),
 ]
+
+# ---------------------------------------------------------------------------------------------------------------- V96
+V96 = "Observaciones del usuario del 01-dic-2026 (V96)"
+ALERT_TYPES += [
+    ("RUTA_ASIGNADA_PERSONAL", "Ruta asignada al chofer y a los auxiliares", "Distribución", "Distribución", "MEDIA", [],
+     "DEFINIDO", f"{V96}: «del Excel de la programación de distribución eso considera como rutas y que le llegue a los "
+                 "choferes; primero es lo que cargan en Excel o imagen, eso es lo que prima»",
+     "Aviso al chofer y a los auxiliares cuando se les programa una ruta (Excel o imagen).", False),
+]

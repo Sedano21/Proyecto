@@ -101,8 +101,11 @@ def ov_por_programar(fecha):
     from .distribution import orders_in_active_route, priority_key
     from .rutas_manual import automatic_proposal
     usados = orders_in_active_route()
+    # V96: lo subido prima: también las OV que están en rutas aún no confirmadas (se pasan a la ruta subida)
+    en_propuesta = {st.order_id for st in db().execute(select(RouteStop).join(Route).where(Route.estado == "PROPUESTA")).scalars()}
     out = [o for o in db().execute(select(SalesOrder).where(SalesOrder.estado.in_(ESTADOS_PROGRAMABLES))).scalars()
-           if (o.id not in usados or automatic_proposal(o) is not None) and o.modalidad_entrega != "RECOJO"
+           if (o.id not in usados or o.id in en_propuesta or automatic_proposal(o) is not None)
+           and o.modalidad_entrega != "RECOJO"
            and (o.fecha_compromiso is None or o.fecha_compromiso <= fecha)]
     return sorted(out, key=priority_key)
 
@@ -372,6 +375,12 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
         if not res["errores"]:
             sp = db().begin_nested()
             try:
+                # V96: lo que se sube en Excel o imagen prima: reemplaza las rutas aún no confirmadas de ese día que
+                # proponía el sistema (o que venían de una carga anterior) con la misma unidad o el mismo chofer
+                reemplazadas = _reemplazar(user, g, {x.id for x in creadas})
+                if reemplazadas:
+                    res["avisos"].append("Reemplaza la(s) ruta(s) " + ", ".join(f"#{i}" for i in reemplazadas)
+                                         + " que aún no estaban confirmadas (lo subido prima).")
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
                 r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
                                   sin_unidad_ok=formato in ("empresa", "imagen"))
@@ -380,7 +389,8 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                 if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
                     res["avisos"].append(f"Sobrecarga: {r.peso_total:,.0f} kg en {r.vehicle.placa} ({r.vehicle.capacidad_kg:,.0f} kg).")
                 if aplicar:
-                    r.advertencias = list(r.advertencias or []) + [f"Programada desde el Excel {nombre_archivo or ''}".strip()]
+                    r.advertencias = list(r.advertencias or []) + [(f"Programada desde la imagen {nombre_archivo or ''}" if formato == "imagen"
+                                                                        else f"Programada desde el Excel {nombre_archivo or ''}").strip()]
                     sp.commit()
                     res["id"] = r.id
                     creadas.append(r)
@@ -398,6 +408,8 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                         "; ".join(f"Ruta #{r.id} {r.vehicle.placa if r.vehicle else '-'} "
                                   f"{r.driver.nombre if r.driver else ''} ({len(r.stops)} OV, {r.peso_total or 0:,.0f} kg)"
                                   for r in rs), "Route", rs[0].id, creado_por=user)
+        for r in creadas:  # V96: a cada chofer y auxiliar le llega su ruta
+            avisar_personal(user, r)
         audit(user, "RUTAS_EXCEL", "Route", nombre_archivo or "excel",
               {"rutas": [r.id for r in creadas], "errores": errores[:50]})
     return {"rutas": rutas, "errores": errores, "creadas": [r.id for r in creadas], "formato": formato,
@@ -603,3 +615,53 @@ def _agrupar_empresa(bloques, fecha_defecto):
                                     f"({usados[k]} y {g['ruta']})")
             usados[k] = g["ruta"]
     return grupos, errores, omitidos
+
+
+
+# ------------------------------------------------------------------ V96: lo subido prima y le llega al personal
+def _reemplazar(user, g, nuevas_ids):
+    """Anula las rutas PROPUESTA (no confirmadas) del mismo día que usan la misma unidad o el mismo chofer, o que venían
+    de una carga anterior de Excel o imagen. Sus OV quedan libres para la ruta nueva. Devuelve los ids anulados."""
+    from .rutas_manual import _log
+    q = select(Route).where(Route.fecha == g["fecha"], Route.estado == "PROPUESTA")
+    out = []
+    for r in db().execute(q).scalars():
+        if r.id in nuevas_ids:
+            continue
+        de_carga = any("desde el Excel" in str(a) or "desde la imagen" in str(a) for a in (r.advertencias or []))
+        misma = (g.get("vehicle") is not None and r.vehicle_id == g["vehicle"].id) or \
+                (g.get("driver") is not None and r.driver_id == g["driver"].id)
+        if not (de_carga or misma):
+            # las OV de la carga que estén en esta ruta no confirmada pasan a la ruta subida
+            ids = {o.id for _, _, o in g["ov"]}
+            quitar = [st for st in r.stops if st.order_id in ids]
+            for st in quitar:
+                _log(r, user, "OV pasada a la programación subida", st.order.numero, "-", "Lo subido prima")
+                r.stops.remove(st)
+                db().delete(st)
+            if quitar and not r.stops and not (r.carga_libre or []):
+                de_carga = True  # quedó vacía: se anula
+            elif quitar:
+                db().flush()
+                continue
+        if de_carga or misma:
+            r.estado = "ANULADA"
+            r.advertencias = list(r.advertencias or []) + ["Anulada: la reemplazó la programación subida (Excel o imagen)."]
+            _log(r, user, "ruta anulada", "PROPUESTA", "ANULADA", "Reemplazada por la programación subida")
+            out.append(r.id)
+    if out:
+        db().flush()
+    return out
+
+
+def avisar_personal(user, r):
+    """Aviso al chofer y a los auxiliares de la ruta: fecha, unidad, hora de salida y clientes (lo ven en «Mi ruta»)."""
+    ids = [i for i in ([r.driver.user_id] if r.driver is not None and r.driver.user_id else []) + list(r.auxiliares or []) if i]
+    if not ids:
+        return
+    clientes = [st.order.customer.nombre for st in sorted(r.stops, key=lambda x: x.orden or 0) if st.order and st.order.customer]
+    clientes += [x.get("descripcion", "") for x in (r.carga_libre or [])]
+    alerts.emit("RUTA_ASIGNADA_PERSONAL", f"Tiene ruta el {r.fecha:%d/%m/%Y}: #{r.id}"
+                + (f" · {r.vehicle.placa}" if r.vehicle else "") + (f" · sale {r.hora_salida_prog}" if r.hora_salida_prog else ""),
+                "Clientes: " + "; ".join(c for c in clientes if c)[:900] + ". Véala en «Mi ruta».", "Route", r.id,
+                extra_users=ids, dedup_key=f"RUTA_PERSONAL:{r.id}", creado_por=user)

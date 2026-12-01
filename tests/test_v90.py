@@ -123,3 +123,35 @@ def test_programacion_desde_una_imagen(app, s, U, new_order, tmp_path, monkeypat
     s.commit()
     assert len(llamadas) == 1  # confirmar usa lo leído en la revisión: la imagen no se vuelve a leer
     assert s.query(Route).count() == antes + 1
+
+
+def test_lo_subido_prima_y_le_llega_al_chofer(app, s, U, new_order, tmp_path):
+    """V96: la ruta del Excel reemplaza la propuesta no confirmada con la misma unidad y el aviso le llega al chofer."""
+    from app.models import Alert, Driver, Route, Vehicle
+    from app.services import rutas_excel as rx
+    from app.services import rutas_manual as rm
+    man = date.today() + timedelta(days=1)
+    while man.weekday() == 6:
+        man += timedelta(days=1)
+    o1 = new_order([("PT-901", 5)], ruc="20000000001")
+    o1.fecha_compromiso = man
+    s.commit()
+    v = s.query(Vehicle).filter_by(placa="DEM-4T5").one()
+    d = s.query(Driver).filter_by(nombre="Chofer 1").first()
+    vieja = rm.create_manual(U("coord.distribucion"), man, {"vehicle_id": v.id, "driver_id": d.id}, [o1.id])
+    s.commit()
+    p = _formato_empresa(tmp_path / "prog.xlsx", [man], [
+        ("HINO DEM-4T5", {man: [(o1.customer.nombre, 140, "MIRAFLORES", None, None, "Chofer 1")]})])
+    res = rx.procesar(U("coord.distribucion"), p, aplicar=True, nombre_archivo="prog.xlsx")
+    s.commit()
+    assert res["ok"] == 1 and not res["errores"], res["rutas"]
+    assert s.get(Route, vieja.id).estado == "ANULADA"
+    nueva = s.get(Route, res["creadas"][0])
+    assert [st.order.numero for st in nueva.stops] == [o1.numero]
+    aviso = s.query(Alert).filter_by(type_code="RUTA_ASIGNADA_PERSONAL", entidad_id=str(nueva.id)).one()
+    assert d.user_id in (aviso.usuarios or [])
+    # se vuelve a subir: reemplaza la ruta de la carga anterior (no duplica)
+    res2 = rx.procesar(U("coord.distribucion"), p, aplicar=True, nombre_archivo="prog.xlsx")
+    s.commit()
+    assert res2["ok"] == 1 and s.get(Route, nueva.id).estado == "ANULADA"
+    assert "Mi ruta" in aviso.mensaje

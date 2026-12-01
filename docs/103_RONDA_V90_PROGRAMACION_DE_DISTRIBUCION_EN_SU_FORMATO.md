@@ -74,3 +74,24 @@ personal. Activarla es decisión de la empresa. Cada lectura tiene costo según 
 
 Pruebas: `tests/test_v90.py::test_programacion_desde_una_imagen`. La lectura de la imagen está simulada: no se llama a
 la API.
+
+## V96: lo que se sube (Excel o imagen) son las rutas, prima, y le llega a los choferes
+
+**Observación:** «Del Excel de la programación de distribución, eso considera como rutas y que le llegue a los choferes;
+primero es lo que cargan en Excel o imagen, eso es lo que prima».
+
+**Qué se hizo**
+
+- Lo subido en **Excel o imagen** crea las **rutas del día**. Con ellas siguen la carga, la salida y la entrega.
+- **Lo subido prima** sobre lo que no está confirmado:
+  - Se anulan las rutas aún no confirmadas de ese día que usan la misma unidad o el mismo chofer, sean propuestas del
+    sistema o de una carga anterior.
+  - Se anulan las rutas que venían de una carga anterior de Excel o imagen del mismo día. Volver a subir el archivo
+    corregido reemplaza la programación anterior, sin duplicar.
+  - Las OV que estaban en otra ruta no confirmada pasan a la ruta subida.
+  - En la revisión se ve qué rutas reemplaza cada una.
+- Las rutas **ya confirmadas** (o en ruta) no se tocan. Esas se cambian con el lápiz de la ruta.
+- Al confirmar la carga, **a cada chofer y auxiliar le llega un aviso**: «Tiene ruta el dd/mm: #ruta · unidad · hora de
+  salida», con sus clientes. La ruta aparece en su «Mi ruta».
+
+Pruebas: `tests/test_v90.py::test_lo_subido_prima_y_le_llega_al_chofer` y `tests/test_v80.py`.

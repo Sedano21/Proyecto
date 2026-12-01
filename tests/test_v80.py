@@ -67,9 +67,11 @@ def test_revisar_no_guarda_y_aplicar_crea_las_rutas_del_dia_siguiente(s, U, new_
     assert r.fecha == man and r.manual and r.vehicle.placa == "DEM-4T5" and r.hora_salida_prog == "07:30"
     assert r.auxiliares == [U("aux.despacho").id, U("aux.despacho2").id] and len(r.stops) == 2
     assert any("Excel" in a for a in r.advertencias)
-    # subirlo de nuevo no duplica: las OV ya están en una ruta
+    # V96: subirlo de nuevo no duplica: lo subido prima y reemplaza la ruta de la carga anterior (aún no confirmada)
     res = rx.procesar(U("coord.distribucion"), p, aplicar=True)
-    assert res["con_error"] == 1 and "ya está en otra ruta" in res["rutas"][0]["errores"][0]
+    s.commit()
+    assert res["ok"] == 1 and s.get(Route, r.id).estado == "ANULADA"
+    assert s.query(Route).filter(Route.estado == "PROPUESTA", Route.id == res["creadas"][0]).count() == 1
 
 
 def test_errores_por_fila_y_entre_rutas(s, U, new_order, tmp_path):
