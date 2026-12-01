@@ -217,7 +217,7 @@ def plan():
             abort(403)
         f = request.form
         volver = url_for("prod.plan", periodo=f.get("periodo") or "DIA", dia=f.get("dia") or None,
-                         desde=f.get("desde") or None, hasta=f.get("hasta") or None)
+                         r_desde=f.get("r_desde") or None, r_hasta=f.get("r_hasta") or None)
         if f.get("accion") == "marcar_fila":
             from ..services import plan_semanal as _ps2
             return act(lambda: _ps2.marcar(g.user, f.get("fila_id"), f.get("programado"), f.get("ejecutado")),
