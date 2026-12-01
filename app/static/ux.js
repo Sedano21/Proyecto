@@ -165,7 +165,7 @@
       var linea = v('linea'), env = (f.getAttribute('data-envasado') || '').split(',').indexOf(linea) >= 0;
       if (info) {
         if (env && info.tipo && info.tipo !== 'PT') msgs.push('En envasado se registra producto terminado; ' + info.code + ' es ' + info.tipo + '.');
-        if (env && info.presentacion_kg && pres && Math.abs(pres - info.presentacion_kg) > 1e-6) msgs.push('La presentación no corresponde: ' + info.code + ' es de ' + info.presentacion_kg + ' kg.');
+        if (env && info.presentacion_kg && pres && Math.abs(pres - info.presentacion_kg) > 1e-6) msgs.push('La presentación no corresponde: ' + info.code + ' es de ' + info.presentacion_kg + ' kg (maestro de artículos).');
         if (ean) { if (info.gtins.indexOf(ean) >= 0) ok.push('EAN coincide con ' + info.code + '.'); else msgs.push(info.gtins.length ? 'El EAN no corresponde a ' + info.code + '.' : 'El EAN no está en la tabla GS1 ↔ SAP.'); }
       }
       if (und && (parseFloat(und) <= 0 || parseFloat(und) % 1 !== 0)) msgs.push('Las unidades por paquete deben ser un entero mayor que cero.');

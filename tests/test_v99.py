@@ -120,3 +120,21 @@ def test_programacion_y_carga_muestran_lo_cargado_y_eliminar_ruta(app, s, U, new
     assert s.get(Route, rid) is None and o.id not in dsvc.orders_in_active_route()
     with pytest.raises(BusinessError):
         rp.eliminar_ruta(U("vendedor1"), s.query(Route).first() or Route(estado="PROPUESTA"), "x")
+
+
+def test_v100_presentacion_del_maestro_y_tarjetas_del_monitor(app, s, U):
+    from app.models import Product, ProductionPlanRow
+    from app.services import parte
+    p = Product(code="MQ-DEMO-1", descripcion="QUINUA DEMO * 400 G - MARCA DEMO", tipo="PT", peso_kg=0.5)
+    s.add(p)
+    hoy = date.today()
+    s.add(ProductionPlanRow(fecha=hoy, linea="ENVASADO DEMO", codigo="MQ-DEMO-1", product_code="MQ-DEMO-1",
+                            producto="QUINUA DEMO * 400 G", planificado_kg=200, presentacion=0.4, fila=1, avisos=[]))
+    s.commit()
+    assert parte.product_info("MQ-DEMO-1")["presentacion_kg"] == 0.4
+    assert parte.check_product_for_line("R1", p, 0.4) == 0.4 and p.peso_kg == 0.4  # se corrige con el maestro
+    with pytest.raises(BusinessError, match="maestro"):
+        parte.check_product_for_line("R1", p, 0.5)
+    html = _cliente(app, "jefe.produccion").get("/produccion/monitoreo").get_data(as_text=True)
+    assert "ENVASADO DEMO · MQ-DEMO-1" in html and "Aún sin parte de producción" in html
+    assert "Partes del día fuera de la programación" in html

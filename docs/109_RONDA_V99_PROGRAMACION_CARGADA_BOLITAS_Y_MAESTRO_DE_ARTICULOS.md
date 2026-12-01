@@ -1,0 +1,29 @@
+# Ronda V99 – V100 (01-dic-2026): la programación cargada manda, bolitas de avance, cancelar/eliminar y maestro de artículos
+
+Observaciones del usuario del 01-dic-2026. Solo datos ficticios en demo y pruebas (`tests/test_v99.py`).
+
+## V99 · Distribución
+
+| Observación | Qué se hizo | Dónde |
+|---|---|---|
+| «Carga de unidades debe tener la misma vista que la ruta de práctica» | Cada ruta de Carga de unidades se muestra como en «Mi ruta»/ruta de práctica: unidad, chofer, auxiliares, barra de peso, pasos Cargar → Salir → Entregar → Terminar, bolitas y clientes en orden. Debajo siguen el aviso de unidad lista, la respuesta de Almacén, novedades y evidencias. | `v70_carga.html`, `_v99_ruta_mr.html`, `alm.loading` |
+| «El recorrido debe verse con la programación cargada en Excel o a mano, para que el chofer se guíe» | El recorrido de los vehículos lista los clientes de la programación (con y sin OV) en el orden de las filas del Excel, con su bolita. No muestra las propuestas automáticas sin confirmar. | `recorrido.del_dia`, `v70_recorridos.html` |
+| «En el Excel está qué chofer usa qué vehículo y a dónde va: debe figurar en el panel de cada chofer» | «Mi ruta» del chofer muestra su ruta con todos los clientes del Excel en orden (también los que no tienen OV). Los clientes sin OV se marcan **Llegué → Entregado** (con foto opcional). | `ruta_chofer_v73.vista_ruta`, `ruta_puntos.marcar_libre`, `v79_mi_ruta.html` |
+| «A medida que se registra la entrega, cada bolita en verde» | Una bolita por cliente: **verde** entregado, contorno resaltado el siguiente, rojo no entregado, tachada cancelada. Se ve en Mi ruta, Carga de unidades, Programación y rutas, la ruta y el recorrido. | `_v99_bolitas.html`, `ruta_puntos.puntos` |
+| «En Programación y rutas debe verse la información del Excel, no las otras» | Arriba, las rutas cargadas (Excel, imagen o a mano) como tarjetas con sus clientes en orden. Las propuestas automáticas del sistema y los pedidos por programar quedan plegados aparte. | `dist.routes`, `routes.html` |
+| «Recuerda el orden» | Las filas con OV y sin OV comparten un solo orden (el del archivo); editar con el lápiz lo conserva, y una OV asignada a una línea sin OV toma su lugar. | `rutas_excel.procesar`, `rutas_manual.modify`, `ruta_puntos.renumerar` |
+| «El peso debe poder modificarse en la ruta» | En cada cliente (con o sin OV) «Peso o cancelar» → peso en kg (además del lápiz). Queda en el historial de la ruta. | `ruta_puntos.cambiar_peso`, `_v99_puntos.html` |
+| «Cancelar la ruta a algún cliente, que le llegue la alerta y se actualice la ruta del chofer» | «Cancelar este cliente» con motivo (antes de que el chofer llegue). La OV queda libre para reprogramarla; el chofer, los auxiliares y el vendedor reciben la alerta **RUTA_CLIENTE_CANCELADO**; en «Mi ruta» el cliente aparece cancelado con el motivo. | `ruta_puntos.cancelar`, migración 0077 (`routes.cancelados`) |
+| «Opción de eliminar ruta (se subieron rutas de prueba)» | «Eliminar ruta» con motivo en Programación y rutas y en el detalle de la ruta (Distribución y Jefatura de Operaciones). Sus OV quedan libres; lo relacionado (checklists, incidencias…) se conserva sin la ruta; queda en auditoría con el detalle. No se elimina una ruta cerrada (cumplida). | `ruta_puntos.eliminar_ruta`, `dist.route_points` |
+
+## V100 · Producción
+
+| Observación | Qué se hizo | Dónde |
+|---|---|---|
+| «La presentación no corresponde: MQ-031 es de 0.5 kg» (el artículo es «QUINUA * 400 G») «debes jalarlo de datos maestros de artículo» | La presentación sale del **dato maestro del artículo** (su nombre en SAP, p. ej. «* 400 G» → 0.4 kg); si el nombre no la indica, del peso del maestro (SalesUnitWeight). La sincronización de artículos de SAP lo aplica, el parte corrige el artículo al registrarse y la migración 0078 corrige los artículos ya cargados cuyo peso no coincidía con su nombre. | `parte.presentacion_maestra`, `uploads._c_prod`, migración 0078 |
+| «Partes en curso y del día debe reflejar la programación de hoy (línea, ítem…) y actualizarse según lo cargado» | Las tarjetas del monitoreo son ahora **lo programado hoy** en el Excel de Producción: una por ítem, agrupadas por línea, con estado, kg programados, presentación y, si ya hay parte, rendimiento y avance frente a lo programado. Cambia sola cada día. Los partes que no están en la programación van aparte. | `plan_semanal.monitor_dia`, `prod.monitor`, `prod_monitor.html` |
+
+## Pendiente de confirmar en el servidor
+- No tengo acceso a SAP ni a la base de producción: la corrección de presentaciones toma el contenido del nombre del
+  artículo. Si en el maestro de SAP la presentación está en otro campo (definido por el usuario), indíquenlo para leerlo de ahí.
+- Para eliminar las rutas de prueba: Programación y rutas → la ruta → «Eliminar ruta» con el motivo.

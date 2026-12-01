@@ -451,7 +451,8 @@ def monitor_dia(user, partes, dia=None):
                 estado = x.ejecutado
             else:
                 estado = "PROGRAMADO" if x.programado else "SIN INICIAR"
-            filas_g.append({"fila": x, "partes": [r for r, _ in ps], "kg_producido": kg, "estado": estado})
+            filas_g.append({"fila": x, "partes": [r for r, _ in ps], "pares": ps, "kg_producido": kg, "estado": estado,
+                            "avance": round(100 * kg / x.planificado_kg, 1) if x.planificado_kg and ps else None})
         if filas_g:
             grupos.append({"linea": gr["linea"], "filas": filas_g,
                            "kg": sum(f["fila"].planificado_kg or 0 for f in filas_g),

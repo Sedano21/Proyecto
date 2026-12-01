@@ -1644,7 +1644,9 @@ def _c_prod(b, user, opciones):
         else:
             n_upd += 1
         p.descripcion = _txt(d["descripcion"])
-        p.peso_kg = _num(d.get("ppb")) if _num(d.get("ppb")) is not None else (p.peso_kg or kg)
+        # V100: la presentación del nombre del artículo (dato maestro de SAP, p. ej. «* 400 G») manda; si el nombre no la
+        # indica, el peso del maestro (PPB / SalesUnitWeight)
+        p.peso_kg = kg if kg else (_num(d.get("ppb")) if _num(d.get("ppb")) is not None else p.peso_kg)
         p.maquina = _txt(d.get("maq")) or p.maquina
         p.tipo = _txt(d.get("tipo")) or p.tipo
         p.calidad = _txt(d.get("calidad")) or p.calidad

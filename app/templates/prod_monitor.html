@@ -1,16 +1,32 @@
 {% extends "base.html" %}{% from "_m.html" import b, empty, ic %}
 {% block content %}<h1>Monitoreo de producción en tiempo real</h1>
 <p class="seg small"><a href="{{ url_for('prod.reports') }}">Partes</a><a class="on" href="{{ url_for('prod.monitor') }}">Monitoreo en tiempo real</a><a href="{{ url_for('prod.plan') }}">Planeamiento</a><a href="{{ url_for('prod.liquidations') }}">Liquidaciones</a></p>
-<p class="small muted">Partes en curso y del día ({{ hoy|d }}). Se actualiza cada minuto. En curso, el rendimiento es parcial: lo producido (pallets registrados) sobre los kg de MP del parte.</p>
+<p class="small muted">Lo programado hoy ({{ hoy|d }}) en el Excel de Producción, con el avance de sus partes; cambia solo cada día y se actualiza cada minuto. En curso, el rendimiento es parcial: lo producido (pallets registrados) sobre los kg de MP del parte.</p>
 <div id="mon" data-refresh="60">
-<section class="card"><div class="card-head"><h3>Programación de hoy ({{ hoy|d }}) según el Excel de Producción</h3></div>
+<div class="section-title">Programación de hoy ({{ hoy|d }}) · lo cargado en Planeamiento</div>
+{% if plan_hoy %}{% for gr in plan_hoy %}<h3 class="small">{{ gr.linea }} <span class="muted">· {{ gr.filas|length }} producto(s) · {{ gr.kg|n }} kg MP · {{ gr.iniciadas }} con parte</span></h3>
+<div class="cards">{% for f in gr.filas %}{% set x = f.fila %}{% set par = f.pares[0] if f.pares else none %}
+<article class="xcard st-{{ f.estado|replace(' ','_')|replace('.','') }} {{ 'alerta' if par and par[1].alerta }}"><div class="xcard-head"><b>{% if par %}<a href="{{ url_for('prod.part_detail', pid=par[0].id) }}">{{ x.linea }} · {{ x.codigo or x.product_code }}</a>{% else %}{{ x.linea }} · {{ x.codigo or x.product_code }}{% endif %}</b>{{ b(f.estado|replace(' ','_')) }}</div>
+<div class="small"><b>{{ x.producto }}</b>{{ ' · ' ~ x.cliente if x.cliente }}{{ ' · OP ' ~ x.op if x.op }}</div>
+<div class="meta"><span>Programado <b>{{ x.planificado_kg|n if x.planificado_kg is not none else '—' }} kg MP</b></span>{% if x.presentacion is not none %}<span>Presentación {{ '%g'|format(x.presentacion) }}{{ ' ' ~ x.um if x.um }}</span>{% endif %}{% if x.cantidad %}<span>{{ x.cantidad|n }} und/sacos</span>{% endif %}</div>
+{% if par %}{% set r, l = par %}<div class="meta"><span>OF {{ r.of or '-' }}</span><span>{{ r.peso_entrada_kg|n }} kg MP en el parte</span>{% if not l.final %}<span>{{ ic('history') }} {{ l.minutos }} min</span>{% endif %}</div>
+<div class="meta"><span>Rendimiento{{ ' parcial' if not l.final }}</span><span class="big">{{ l.rend if l.rend is not none else '—' }} %</span></div>
+<div class="meter {{ 'bad' if l.alerta }}"><i style="width:{{ [f.avance or 0, 100]|min }}%"></i></div>
+<div class="meta"><span>Avance vs programado <b>{{ f.avance if f.avance is not none else '—' }} %</b></span><span>{{ f.kg_producido|n }} kg producidos</span></div>
+{% if f.partes|length > 1 %}<div class="small">{{ f.partes|length }} partes: {% for r2 in f.partes %}<a href="{{ url_for('prod.part_detail', pid=r2.id) }}">#{{ r2.id }}</a> {% endfor %}</div>{% endif %}
+{% else %}<div class="meter"><i style="width:0%"></i></div><div class="small muted">Aún sin parte de producción{{ ' · ' ~ x.observacion if x.observacion }}.</div>{% endif %}
+</article>{% endfor %}</div>{% endfor %}
+<details class="small"><summary>Ver como tabla</summary>
+<div><div class="card-head"><h3>Programación de hoy ({{ hoy|d }}) según el Excel de Producción</h3></div>
 {% if plan_hoy %}<p class="small muted">Lo cargado en Planeamiento para hoy, por línea, con el avance de los partes del día. Mañana se muestra la programación de mañana.</p>
 <div class="tw"><table class="small no-apilar plan-semanal"><thead><tr><th>LINEA</th><th># OP</th><th>CLIENTE</th><th>CODIGO</th><th>PRODUCTO</th><th class="r">PLANIFICADO MP- KG</th><th class="r">PRESEN</th><th>Estado</th><th class="r">kg producidos</th><th>Partes</th></tr></thead><tbody>
 {% for gr in plan_hoy %}<tr class="grupo"><td colspan="10"><b>{{ gr.linea }}</b> <span class="muted">· {{ gr.filas|length }} producto(s) · {{ gr.kg|n }} kg MP · {{ gr.iniciadas }} con parte</span></td></tr>
 {% for f in gr.filas %}{% set x = f.fila %}<tr><td>{{ x.linea }}</td><td>{{ x.op or '' }}</td><td>{{ x.cliente or '' }}</td><td>{{ x.codigo or '' }}</td><td>{{ x.producto or '' }}</td><td class="r">{{ x.planificado_kg|n if x.planificado_kg is not none }}</td><td class="r">{{ '%g'|format(x.presentacion) if x.presentacion is not none }}</td>
 <td>{{ b(f.estado|replace(' ','_')) }}</td><td class="r">{{ f.kg_producido|n if f.partes }}</td><td>{% for r in f.partes %}<a href="{{ url_for('prod.part_detail', pid=r.id) }}">#{{ r.id }}</a> {% endfor %}</td></tr>{% endfor %}{% endfor %}
-</tbody></table></div>{% else %}<p class="small muted">No hay programación cargada para hoy. Súbala en <a href="{{ url_for('prod.plan') }}">Planeamiento</a> (Excel de Producción).</p>{% endif %}</section>
-<div class="section-title">Partes en curso y del día</div>{% if items %}<div class="cards">{% for r, l in items %}
+</tbody></table></div>{% else %}<p class="small muted">No hay programación cargada para hoy. Súbala en <a href="{{ url_for('prod.plan') }}">Planeamiento</a> (Excel de Producción).</p>{% endif %}</div>
+</details>
+{% else %}<p class="small muted">No hay programación cargada para hoy. Súbala en <a href="{{ url_for('prod.plan') }}">Planeamiento</a> (Excel de Producción).</p>{% endif %}
+<div class="section-title">Partes del día fuera de la programación</div>{% if items %}<div class="cards">{% for r, l in items %}
 <article class="xcard st-{{ r.estado|replace(' ','_')|replace('.','') }} {{ 'alerta' if l.alerta }}"><div class="xcard-head"><b><a href="{{ url_for('prod.part_detail', pid=r.id) }}">{{ r.linea }} · {{ r.product_code }}</a></b>{{ b(r.estado|replace(' ','_')) }}</div>
 <div class="meta"><span>OF {{ r.of or '-' }}</span><span>{{ r.peso_entrada_kg|n }} kg MP</span>{% if not l.final %}<span>{{ ic('history') }} {{ l.minutos }} min</span>{% endif %}</div>
 <div class="meta"><span>Rendimiento{{ ' parcial' if not l.final }}</span><span class="big">{{ l.rend if l.rend is not none else '—' }} %</span></div>
@@ -20,4 +36,4 @@
 {% if l.alerta %}<div class="chk bad">Avance muy por debajo del mínimo esperado ({{ l.min_pct }} %).</div>{% endif %}
 {% set cc = r.controles_calidad or [] %}{% if cc %}{% set u = cc[-1] %}<div class="small {{ '' if u.conforme else 'err' }}">{{ ic('shield') }} Calidad {{ u.ts[11:16] }}: {{ u.parametro }} {{ u.valor }} · {{ 'conforme' if u.conforme else 'no conforme' }} ({{ cc|length }} control{{ 'es' if cc|length > 1 }})</div>{% endif %}
 {% if can('calidad.registrar') and r.estado in ('EN PROCESO', 'PAUSADO') %}<a class="btn small sec" href="{{ url_for('prod.part_detail', pid=r.id) }}#controles-calidad{{ r.id }}">{{ ic('shield') }} Registrar control de Calidad</a>{% endif %}</article>{% endfor %}</div>
-{% else %}{{ empty('No hay partes en curso ni del día.', 'factory') }}{% endif %}</div>{% endblock %}
+{% else %}{{ empty('No hay partes fuera de la programación.', 'factory') }}{% endif %}</div>{% endblock %}

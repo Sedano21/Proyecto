@@ -107,16 +107,27 @@ def fmt_hora(hhmm):
 
 
 # ------------------------------------------------------------------ validaciones por producto y paquete
+def presentacion_maestra(product):
+    """V100: la presentación sale del dato maestro del artículo (su nombre en SAP, p. ej. «QUINUA * 400 G» → 0.4 kg); si
+    el nombre no la indica, el peso registrado del artículo."""
+    from .uploads import parse_presentation
+    _, kg = parse_presentation(product.descripcion or "")
+    return round(kg, 6) if kg else product.peso_kg
+
+
 def check_product_for_line(linea, product, presentacion_kg=None, und_paquete=None):
     """Envasado: el producto es PT, la presentación coincide con la del artículo y las unidades por paquete son un entero
     positivo. Devuelve la presentación a usar."""
     if tipo_linea(linea) == "ENVASADO":
         if product.tipo and product.tipo != "PT":
             raise BusinessError(f"En envasado se registra producto terminado; {product.code} es {product.tipo}.")
-        if product.peso_kg and presentacion_kg and abs(float(presentacion_kg) - float(product.peso_kg)) > 1e-6:
+        pm = presentacion_maestra(product)
+        if pm and (product.peso_kg is None or abs(float(product.peso_kg) - float(pm)) > 1e-6):
+            product.peso_kg = pm  # V100: se corrige con el dato maestro del artículo
+        if pm and presentacion_kg and abs(float(presentacion_kg) - float(pm)) > 1e-6:
             raise BusinessError(f"La presentación {float(presentacion_kg):g} kg no corresponde a {product.code} "
-                                f"({product.peso_kg:g} kg).")
-        presentacion_kg = presentacion_kg or product.peso_kg
+                                f"({pm:g} kg según el maestro de artículos).")
+        presentacion_kg = presentacion_kg or pm
     if und_paquete not in (None, ""):
         u = float(und_paquete)
         if u <= 0 or u != int(u):
@@ -133,7 +144,7 @@ def product_info(code):
     tipo = (p.tipo or "").upper() or product_kind(p)
     # V76: el EAN es solo del producto terminado
     gt = [g for g in db().execute(select(ProductGTIN.gtin).where(ProductGTIN.product_code == p.code)).scalars()] if tipo == "PT" else []
-    return {"code": p.code, "descripcion": p.descripcion, "tipo": tipo, "presentacion_kg": p.peso_kg,
+    return {"code": p.code, "descripcion": p.descripcion, "tipo": tipo, "presentacion_kg": presentacion_maestra(p),
             "und_bulto": p.unidades_por_bulto, "gtins": gt, "usa_ean": tipo == "PT", "insumos": insumos_sugeridos(p.code)}
 
 

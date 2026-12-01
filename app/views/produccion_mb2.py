@@ -53,7 +53,11 @@ def monitor():
     from ..services import plan_semanal
     items = ptsvc.monitor(g.user)
     hoy = date.today()  # V98: la programación del Excel del día de hoy; al día siguiente toma la del nuevo día
-    return render_template("prod_monitor.html", items=items, hoy=hoy, plan_hoy=plan_semanal.monitor_dia(g.user, items, hoy))
+    plan_hoy = plan_semanal.monitor_dia(g.user, items, hoy)
+    en_plan = {r.id for gr in plan_hoy for f in gr["filas"] for r in f["partes"]}
+    # V100: las tarjetas son lo programado hoy; los partes que no están en la programación van aparte
+    return render_template("prod_monitor.html", items=[(r, l) for r, l in items if r.id not in en_plan], hoy=hoy,
+                           plan_hoy=plan_hoy)
 
 
 @bp.route("/parte/<int:pid>", methods=["GET", "POST"])
