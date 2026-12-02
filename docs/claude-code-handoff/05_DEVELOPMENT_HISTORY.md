@@ -42,6 +42,7 @@ documentos y se marcan como tales.
 | V101 | EAN del parte desde la tabla GS1 y alta de EAN nuevo | — | 109 |
 | V102 | Calidad en proceso con 4 pesos (g/kg) + REG-CAL-003; ficha de granos en el parte; Calidad ve los partes del día | — | 109 |
 | V103 | Calidad corrige lo del Asistente; GS1 emparejado por descripción (unidad/paquete); Producción en todas las líneas; eliminar partes; personal por área; solicitud de traslado a SAP | 0079 | 109 |
+| V104 | (segunda cuenta) Reempaque: «Producto destino» con texto libre ya no da fallo de clave foránea | — | 110 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -20,6 +20,18 @@ def _segment(lot, estado):
 TIPOS = ("ACTUALIZACION_FECHA", "CAMBIO_PRESENTACION", "CONVERSION_CALIDAD")
 
 
+def _codigo_producto(texto):
+    """V104: código de artículo existente a partir de lo escrito: el texto completo o su primera palabra (las listas
+    muestran «código · descripción»). None si no corresponde a ningún artículo del maestro."""
+    t = str(texto or "").strip().upper()
+    if not t:
+        return None
+    for cand in (t, t.replace("·", " ").split()[0]):
+        if cand and db().get(Product, cand) is not None:
+            return cand
+    return None
+
+
 def request(user, tipo, lot_id, cantidad, producto_destino=None, cantidad_destino=None, order=None, motivo="",
             presolicitud=False):
     """presolicitud=True: la genera el sistema (user=None) y queda PRE_SOLICITUD hasta que el Supervisor de Almacén
@@ -36,9 +48,16 @@ def request(user, tipo, lot_id, cantidad, producto_destino=None, cantidad_destin
     libre = free_qty(lot) if lot.estado == "DISPONIBLE" else lot.cantidad
     if cantidad <= 0 or cantidad > libre + 1e-9:
         raise BusinessError(f"Cantidad inválida (libre en el lote: {libre:g}).")
+    # V104: el campo acepta texto libre (código, «código descripción» o cualquier cosa): se toma el código si existe en el
+    # maestro. Antes, un texto que no era código llegaba a la base y la clave foránea lo rechazaba (fallo del sistema).
+    texto_destino = producto_destino
+    producto_destino = _codigo_producto(producto_destino)
     if tipo in ("CAMBIO_PRESENTACION", "CONVERSION_CALIDAD"):
-        if not producto_destino or db().get(Product, producto_destino) is None:
-            raise BusinessError("Indique el producto destino (SKU resultante).")
+        if not producto_destino:
+            raise BusinessError("Indique el producto destino (SKU resultante)." if not (texto_destino or "").strip() else
+                                f"El producto destino «{str(texto_destino).strip()[:60]}» no existe en el maestro de "
+                                "artículos: elíjalo de la lista (código del SKU resultante).")
+    # ACTUALIZACION_FECHA: sin destino válido conserva el producto del lote (más abajo, «or lot.product_code»)
     if not presolicitud:
         check_warehouse_scope(user, lot.warehouse_code)
     r = RepackRequest(tipo=tipo, lot_id=lot.id, cantidad=cantidad, producto_destino=producto_destino or lot.product_code,
