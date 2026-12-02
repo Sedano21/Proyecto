@@ -1,0 +1,72 @@
+# 05 · Historial de desarrollo
+
+Fuentes: (1) **Git** — la copia local es **superficial** (`git rev-parse --is-shallow-repository` = true): solo hay
+**202 commits, del 26-oct-2026 (V7) al 01-dic-2026 (V103)**, todos con autor «Claude», en la rama
+`claude/automatizacion-corporativa-app-1cu2g5`; (2) **documentos del repositorio** (`docs/01`–`docs/109`), que cubren
+también lo anterior a V7; (3) **conversaciones** de la cuenta original (solo para V88–V103 y reglas de trabajo, que son
+lo que consta en el contexto disponible). No se inventan fechas: las anteriores al 26-oct salen de los títulos de los
+documentos y se marcan como tales.
+
+## 1. Etapa previa a la historia de Git disponible (según documentos; **[No verificado en Git]**)
+- **9-oct-2026:** *Informe Funcional del Módulo de Operaciones v1.0* (fuente principal; `docs/01`, `docs/02`).
+- **12–16-oct:** decisiones del usuario (`docs/11`–`14`), prototipo v0.5–v0.6 (`docs/16`), rediseño del frontend
+  (`docs/17`), observaciones de la demo v0.7 (`docs/18`), marcha blanca planificada (`docs/19`).
+- **23–24-oct:** rondas «23-oct» y «UX 24-oct» (`docs/20`, `docs/21`): alcance por usuario, trazabilidad general,
+  verificaciones automáticas cada minuto. Migraciones 0001–0018 corresponden a esta etapa.
+
+## 2. Historia en Git (26-oct → 01-dic-2026), por rondas
+| Periodo | Rondas | Hitos principales |
+|---|---|---|
+| 26–31 oct | V7–V14 | Flota GEOSATELITAL, OV desde exportaciones SAP, despliegue en la nube (Oracle/Caddy/M365/Tailscale), V10 OV del módulo creadas/actualizadas/canceladas en SAP, corte de las 12:00, rediseño de informes, V12 Producción y Distribución, V13 Calidad, liquidación de proceso, **actualización automática desde GitHub**, comando `esquema` y `SCHEMA_AUTO_CREATE=0`, correcciones para PostgreSQL |
+| 2–5 nov | V16–V21 | Perfiles (sin Gerencia de Operaciones → Gerente General Adjunto, supervisores 1560/1524), numeración, asistencia, listas por páginas, **hora de Perú**, fallos con código, límites contra abusos, **notificaciones push**, lotes con puntos asignados por el sistema, autorización de cargas, VPN |
+| 6–10 nov | V22–V25 | Rutas manuales, personal, devoluciones, mantenimiento/limpieza, tickets, OTIF y demanda, compras/importaciones/costos, **simulación integral y auditoría** (`docs/41`, `docs/42`), migración a **AWS Lightsail** (`docs/43`, `docs/44`), túnel/VPN a SAP, capacitación y configuración de marcha blanca (`docs/47`, `docs/48`) |
+| 11–20 nov | V26–V63 | OV vs guías SAP, facturas, guías SUNAT y su envío a SAP (V34–V41: líneas por OV, préstamo por inventario negativo, ingreso de mercadería, tipo de operación y folio de localización), indicadores con SAP (V42), producción con SAP y Excel (V45–V51), facturación y pre-facturas (V52–V58), abastecimiento (V59–V60), **vigilante de SAP como servicio aparte** (V32, V62–V63) |
+| 20–30 nov | V64–V87 | Marcha blanca comercial (V64) y de almacén (V66–V67), V70 semáforo/carga de unidades/recorridos, V71 expediente, V72 reempaque, V73 choferes, V74 Calidad, V75 Gerencia, V76 Producción/UX, V77 menú plegable, V79 Seguridad y Mi ruta, V80 programación de rutas en Excel, V81–V87 importaciones, desembalaje, entregas a producción, capacitación gerencias, observaciones múltiples |
+| 30 nov–1 dic | V88–V103 | Ver §3 (contexto completo en la conversación original) |
+
+## 3. Detalle de las últimas rondas (V88–V103) [Verificado en código + Conversación]
+| Ronda | Cambio | Migración | Doc |
+|---|---|---|---|
+| V88 | Plan semanal con el formato de la hoja PROGRAMACIÓN (`ProductionPlanRow`), líneas editables, escaneo RF de prueba, datos internos de documentos SAP (`SapDocExtra`) | 0075 | 101 |
+| V89 | OV abiertas de SAP entran solas (líneas de texto fuera; una OV con error no frena las demás); facturas enlazadas por OC | — | 102 |
+| V90–V91 | Programación de distribución en el formato de la empresa y como imagen (API de Claude) | — | 103 |
+| V92 | Limpieza de registros de prueba para la marcha blanca (`main.pilot_cleanup`) | — | 104 |
+| V93 | Editar ruta con el lápiz en todos sus aspectos (`distribucion.ruta_editar`) | — | 105 |
+| V94 | Eliminar/dar de baja unidades y conductores; fotos sin límite | 0076 | 106 |
+| V95 | Pasos del chofer en el cliente con aviso a Comercial; guía firmada | — | 107 |
+| V96 | Lo subido (Excel/imagen) prima y avisa al personal | — | 103 |
+| V97 | Desvincular chofer al eliminar; peso editable; OV para carga sin OV; PERSONAL (primero el chofer); foto zona limpia; checklists visibles a Coordinación; rango de capacidad configurable; plan del día como el Excel | — | 108 |
+| V98 | Checklist con todas las unidades no dadas de baja; monitoreo con la programación de hoy | — | 108 |
+| V99 | Programación cargada en todas las vistas, orden del Excel, bolitas verdes, entregas sin OV, cancelar cliente con alerta, eliminar ruta (solo 4 perfiles) | 0077 | 109 |
+| V100 | Presentación desde el nombre del artículo (maestro) + corrección de datos; monitoreo por tarjetas de lo programado | 0078 | 109 |
+| V101 | EAN del parte desde la tabla GS1 y alta de EAN nuevo | — | 109 |
+| V102 | Calidad en proceso con 4 pesos (g/kg) + REG-CAL-003; ficha de granos en el parte; Calidad ve los partes del día | — | 109 |
+| V103 | Calidad corrige lo del Asistente; GS1 emparejado por descripción (unidad/paquete); Producción en todas las líneas; eliminar partes; personal por área; solicitud de traslado a SAP | 0079 | 109 |
+
+## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
+| Error | Solución | Fuente |
+|---|---|---|
+| Entrega parcial dejaba líneas completas en «entregado 0» | `distribution._return_lines` | docs/41 §1.5 |
+| Cambio de unidad/conductor no actualizaba la relación (km al vehículo equivocado) | `distribution.update_route` asigna la relación | docs/41 |
+| Textos largos rechazados por PostgreSQL (SQLite no controla largo) | `db._recorta_textos` (V16) | código |
+| Migración con `nullable` distinto al modelo (p. ej. `ts` en 0075, `label_specs.ts`, 0064) | igualar migración y modelo; `tests/test_migraciones.py` lo detecta | Git |
+| Guía SUNAT a SAP: «Invalid value BaseLine» | una línea por línea de OV con los lotes dentro (V34) | Git |
+| SAP «Switch company error -5027» | reintento y reutilización de sesión (V62, V65) | Git |
+| Prueba de OTIF fallaba el día 1 de cada mes (miraba solo el mes en curso) | usar el rango de fechas de los datos | Git (01-dic) |
+| Bloque de fecha del formato de la empresa tomaba la fecha del bloque anterior | buscar primero en las columnas del propio bloque | Conversación (V90) |
+| OV en ruta PROPUESTA manual excluida del Excel | `ov_por_programar` incluye OV en PROPUESTA y `_reemplazar` las mueve | Conversación (V96) |
+| Plan semanal emparejaba granel en filas en UNIDADES | solo el nombre del producto para filas no-KG | Conversación (V88) |
+| Presentación «0,5 kg» en un artículo «* 400 G» | `parte.presentacion_maestra` + migración 0078 | Conversación (V100) |
+| Prueba de lotes (test_v70) dependía del lote elegido | elegir un lote válido para ambos clientes | Git (01-dic) |
+| Formulario de rango con campo `dia` en vista mensual; redirect con nombres de parámetro equivocados | campos por periodo y `r_desde/r_hasta` | Conversación (V97) |
+| Suite completa ejecutada mientras se editaban archivos dio decenas de fallos falsos | no correr la suite durante ediciones | Conversación (V102/V103) |
+
+## 5. Decisiones descartadas o reemplazadas (las que constan)
+- **Gerencia de Operaciones** como perfil: se eliminó; sus funciones pasan al Gerente General Adjunto (V16).
+- **Corte de las 12:00** para todo: quedó solo para producto terminado con despacho al día siguiente (28-oct).
+- **Bloqueo de OV por anticipación/falta de opción**: en producción la OV solo se bloquea por precio (V44); el resto
+  sigue probado con `bloquear_ov_sin_opcion=True` en `conftest`.
+- **Túnel SSH** a SAP: reemplazado por VPN WireGuard (V21) con túnel de respaldo (docs/46).
+- **Despliegue gratuito en Oracle**: se migró a **AWS Lightsail** (docs/43–44).
+- **Alcance de líneas para el Asistente de Producción**: reemplazado en V103 (todas las líneas).
+- **Propuestas automáticas de rutas como vista principal**: desde V99 la programación cargada manda.
