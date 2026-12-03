@@ -2,5 +2,5 @@
    rojo: no entregado o rechazado; tachado: cancelado. #}
 {% set _act = puntos_bol|rejectattr('color', 'equalto', 'cancel')|list %}
 <div class="v99-bolitas" role="list" aria-label="Avance de la ruta: {{ _act|selectattr('color', 'equalto', 'ok')|list|length }} de {{ _act|length }} entregados">
-{% for p in puntos_bol %}<span role="listitem" class="v99-b v99-{{ p.color }}" title="{{ p.n }}. {{ p.cliente }}{{ ' · OV ' ~ p.ov if p.ov }} · {{ p.estado }}">{{ p.n }}</span>{% endfor %}
+{% for p in puntos_bol %}{% if p.nuevo_viaje %}<span class="v109-tag" title="{{ 'Vuelve a la base · ' if not loop.first }}{{ p.texto_viaje }}">{{ p.texto_viaje }}</span>{% endif %}<span role="listitem" class="v99-b v99-{{ p.color }}" title="{{ p.n }}. {{ p.cliente }}{{ ' · OV ' ~ p.ov if p.ov }} · {{ p.estado }}">{{ p.n }}</span>{% endfor %}
 <span class="small muted v99-cuenta">{{ _act|selectattr('color', 'equalto', 'ok')|list|length }} de {{ _act|length }} entregados{% if _act|length < puntos_bol|length %} · {{ puntos_bol|length - _act|length }} cancelado(s){% endif %}</span></div>

@@ -1,7 +1,7 @@
 {# V99: los clientes de la ruta tal como se programaron (Excel, imagen o a mano), en su orden, con su estado.
    Distribución corrige el peso y cancela la visita a un cliente (le llega la alerta al chofer). Variables: r, puntos_bol. #}
 {% set _edita = (can('distribucion.programar') or can('distribucion.ruta_editar')) and r.estado in ['PROPUESTA', 'CONFIRMADA', 'EN_RUTA'] %}
-<ol class="v99-puntos">{% for p in puntos_bol %}<li class="v99-{{ p.color }}"><span class="v99-b v99-{{ p.color }}">{{ p.n }}</span>
+<ol class="v99-puntos">{% for p in puntos_bol %}{% if p.nuevo_viaje %}<li class="v109-corte">{% if not loop.first %}Vuelve a la base y sale con el {% endif %}<b>{{ p.texto_viaje }}</b></li>{% endif %}<li class="v99-{{ p.color }}"><span class="v99-b v99-{{ p.color }}">{{ p.n }}</span>
 <div class="v99-info"><b>{{ p.cliente }}</b><small>{{ 'OV ' ~ p.ov if p.ov else 'sin OV' }}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }} · <b>{{ p.estado }}</b></small>{% if p.destino %}<small>{{ p.destino }}</small>{% endif %}
 {% if p.color == 'cancel' %}<small class="err">Cancelado por {{ p.cancelado.user }} ({{ p.cancelado.ts|replace('T', ' ') }}): {{ p.cancelado.motivo }}</small>{% endif %}
 {% if _edita and p.ref is not none and not p.hecho %}<details><summary class="small">Peso o cancelar</summary>

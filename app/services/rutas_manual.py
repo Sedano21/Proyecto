@@ -95,18 +95,41 @@ def capacidad(vehicle):
     return vehicle.capacidad_kg, vehicle.capacidad_real_kg or vehicle.capacidad_kg
 
 
+def pesos_por_viaje(route):
+    """V109: kg de cada viaje de la unidad {1: kg, 2: kg…} (entre viajes vuelve a la base y carga de nuevo). Los
+    traslados van en el 1er viaje."""
+    from .ruta_puntos import num_viaje
+    out = {}
+    for st in route.stops:
+        n = num_viaje(st.viaje)
+        out[n] = out.get(n, 0.0) + float(st.peso_kg or 0)
+    for x in route.carga_libre or []:
+        n = num_viaje(x.get("viaje"))
+        out[n] = out.get(n, 0.0) + float(x.get("peso_kg") or 0)
+    tr = sum(rt.peso_kg or 0 for rt in route_transfers(route)) if route.id else 0
+    if tr:
+        out[1] = out.get(1, 0.0) + tr
+    return {k: round(v, 2) for k, v in sorted(out.items())}
+
+
 def overload(route):
-    """Texto de la sobrecarga de la ruta o None. Usa el peso real pesado si se registró."""
+    """Texto de la sobrecarga de la ruta o None. Usa el peso real pesado si se registró. V109: con varios viajes se
+    compara la capacidad con el viaje más cargado (la unidad vuelve a la base entre viajes)."""
     v = route.vehicle if route.vehicle_id else None
     if v is None:
         return None
-    peso = route.peso_real_kg or route.peso_total or 0
+    por_viaje = pesos_por_viaje(route)
     perm, real = capacidad(v)
     tol = float(param("sobrecarga_tolerancia_pct", 0) or 0)
+    if len(por_viaje) > 1:
+        n, peso = max(por_viaje.items(), key=lambda kv: kv[1])
+        de = f" en el {n}.º viaje"
+    else:
+        peso, de = route.peso_real_kg or route.peso_total or 0, ""
     if real and peso > real + 1e-9:
-        return f"{peso:,.0f} kg supera la capacidad real de {v.placa} ({real:,.0f} kg)"
+        return f"{peso:,.0f} kg{de} supera la capacidad real de {v.placa} ({real:,.0f} kg)"
     if perm and peso > perm * (1 + tol / 100) + 1e-9:
-        return f"{peso:,.0f} kg supera el peso permitido de {v.placa} ({perm:,.0f} kg)"
+        return f"{peso:,.0f} kg{de} supera el peso permitido de {v.placa} ({perm:,.0f} kg)"
     return None
 
 
@@ -285,7 +308,18 @@ def _transportista(datos):
 
 
 # ------------------------------------------------------------------ ruta manual
-def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_ids=(), sin_unidad_ok=False):
+def _num_viaje_form(v):
+    """V109: viaje escrito en el formulario de la ruta (1, 2, 3…); vacío o inválido → None."""
+    try:
+        n = int(str(v).strip()) if v not in (None, "") else None
+    except ValueError:
+        raise BusinessError("Viaje inválido: escriba 1, 2, 3…") from None
+    if n is not None and not 1 <= n <= 9:
+        raise BusinessError("Viaje inválido: escriba 1, 2, 3…")
+    return n
+
+
+def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_ids=(), sin_unidad_ok=False, viajes=None):
     """Ruta registrada a mano por Distribución para el día. V90: con sin_unidad_ok (programación subida en el formato
     de la empresa) la ruta se crea aunque falten la unidad o el chofer: queda con el aviso para completarlos."""
     _req(user)
@@ -333,6 +367,11 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
         r.stops.append(RouteStop(order_id=o.id, orden=i, peso_kg=peso_ov(o)))
     for i, t in enumerate(traslados, 1):
         db().add(RouteTransfer(route_id=r.id, transfer_id=t.id, orden=i, peso_kg=transfer_weight(t), user_id=user.id))
+    if viajes:  # V109: viaje de cada cliente (programación subida): la capacidad se mide por viaje
+        for st in r.stops:
+            st.viaje = (viajes.get("ov") or {}).get(st.order_id) or 1
+        nl = viajes.get("libre") or []
+        r.carga_libre = [dict(x, viaje=nl[i] if i < len(nl) and nl[i] else 1) for i, x in enumerate(r.carga_libre or [])]
     db().flush()
     if not r.zona:
         r.zona = (", ".join(sorted({(o.distrito or o.customer.distrito or "").upper() for o in ordenes} - {""}))[:120]
@@ -375,9 +414,10 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
     getl = (lambda k: list(datos.getlist(k))) if hasattr(datos, "getlist") else (lambda k: list(datos.get(k) or []))
     # V97: a una línea «sin OV» (p. ej. de la programación subida) se le asigna después su OV: pasa a ser parada de la ruta
     libre_datos = None
-    orden_ov = {}
+    orden_ov, viaje_ov, viaje_libre = {}, {}, []
     if getv("libre_enviado"):
         desc, dest, kgs, ovs = getl("libre_desc"), getl("libre_destino"), getl("libre_kg"), getl("libre_ov")
+        vjs = getl("libre_viaje")  # V109: viaje de cada línea sin OV
         libre_datos = {"libre_desc": [], "libre_destino": [], "libre_kg": []}
         agregar_ov = list(agregar_ov or [])
         for i in range(max(len(desc), len(dest), len(kgs))):
@@ -390,10 +430,13 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
                 viejo_l = (route.carga_libre or [])[i] if i < len(route.carga_libre or []) else {}
                 if viejo_l.get("orden") is not None:  # V99: la OV toma el lugar de esa línea en el orden de visita
                     orden_ov[o.id] = viejo_l["orden"]
+                viaje_ov[o.id] = _num_viaje_form(vjs[i] if i < len(vjs) else "") or viejo_l.get("viaje")
                 _log(route, user, "OV asignada a la carga sin OV", desc[i] if i < len(desc) else "", o.numero, motivo)
                 continue
             for k, lst in (("libre_desc", desc), ("libre_destino", dest), ("libre_kg", kgs)):
                 libre_datos[k].append(lst[i] if i < len(lst) else "")
+            if any((lst[i] if i < len(lst) else "").strip() for lst in (desc, dest, kgs)):
+                viaje_libre.append(_num_viaje_form(vjs[i] if i < len(vjs) else ""))
     nueva_fecha = getv("fecha")
     if nueva_fecha:
         try:
@@ -474,13 +517,17 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         if any(st.order_id == o.id for st in route.stops):
             continue
         _take_from_proposal(o, user, route)
-        route.stops.append(RouteStop(order_id=o.id, orden=orden_ov.get(o.id, len(route.stops) + 1000), peso_kg=peso_ov(o)))
+        route.stops.append(RouteStop(order_id=o.id, orden=orden_ov.get(o.id, len(route.stops) + 1000), peso_kg=peso_ov(o),
+                                     viaje=viaje_ov.get(o.id)))
         _log(route, user, "OV agregada", "-", o.numero, motivo)
     if libre_datos is not None:  # V93: la carga sin OV se edita completa (agregar, cambiar o quitar líneas)
         from .ruta_puntos import conservar
         libre = conservar(carga_libre(libre_datos), route.carga_libre or [])
-        if [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg")} for x in libre] != \
-                [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg")} for x in (route.carga_libre or [])]:
+        for i, x in enumerate(libre):  # V109: el viaje elegido en el formulario (si no, el que tenía)
+            if i < len(viaje_libre) and viaje_libre[i]:
+                x["viaje"] = viaje_libre[i]
+        if [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg", "viaje")} for x in libre] != \
+                [{k: x.get(k) for k in ("descripcion", "destino", "peso_kg", "viaje")} for x in (route.carga_libre or [])]:
             txt = lambda xs: "; ".join(f"{x['descripcion']} {x.get('peso_kg') or ''}".strip() for x in xs) or "-"  # noqa: E731
             _log(route, user, "carga sin OV", txt(route.carga_libre or []), txt(libre), motivo)
             route.carga_libre = libre
@@ -510,6 +557,11 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         if abs(kg - (st.peso_kg or 0)) > 1e-9:
             _log(route, user, f"peso OV {st.order.numero}", f"{st.peso_kg or 0:g} kg", f"{kg:g} kg", motivo)
             st.peso_kg = kg
+    for st in route.stops:  # V109: viaje de cada OV (viaje_<stop_id>): entre viajes la unidad vuelve a la base
+        vj = _num_viaje_form(getv(f"viaje_{st.id}"))
+        if vj and vj != (st.viaje or 1):
+            _log(route, user, f"viaje OV {st.order.numero}", f"{st.viaje or 1}", f"{vj}", motivo)
+            st.viaje = vj
     # V93: orden de visita de las OV (orden_<stop_id>)
     nuevo_orden = {}
     for st in route.stops:
@@ -831,12 +883,17 @@ def cuadro_empresa(fecha):
         else:
             clave = "POR ASIGNAR"
         g = grupos.setdefault(clave, {"transporte": clave, "viajes": [], "filas": [], "peso": 0.0, "valor": 0.0})
-        n = len(g["viajes"]) + 1
-        g["viajes"].append(r.id)
+        base = len(g["viajes"])
+        n = base + 1
         viaje = ORDINAL_VIAJE.get(n, f"{n}° VIAJE")
+        # V109: una ruta puede traer varios viajes de la unidad (vuelve a la base entre ellos)
+        nv = max([st.viaje or 1 for st in r.stops] + [1])
+        g["viajes"].extend([r.id] * nv)
         for cli, items in f["clientes"].items():
             for it in items:
                 o = it["stop"].order
+                k = base + (it["stop"].viaje or 1)
+                viaje = ORDINAL_VIAJE.get(k, f"{k}° VIAJE")
                 direc = (o.lugar_entrega or o.direccion or "").strip()
                 dist = (it["distrito"] or "").upper()
                 texto = f"{dist}{' – ' + direc if direc and dist not in direc.upper() else ''}".strip(" –") or "POR DEFINIR"
@@ -845,6 +902,7 @@ def cuadro_empresa(fecha):
                                    "ov": it["ov"], "valor": it["valor"], "ruta": r.id, "viaje": viaje, "estado": it["estado"]})
                 g["peso"] += it["peso"] or 0
                 g["valor"] += it["valor"] or 0
+        viaje = ORDINAL_VIAJE.get(n, f"{n}° VIAJE")  # los traslados van en el 1er viaje de la ruta
         for tr in f["traslados"]:
             peso = tr.peso_kg or 0
             dest = tr.transfer.destino_code if getattr(tr, "transfer", None) is not None else ""

@@ -237,6 +237,10 @@ def exceso_peso(route):
     """kg de la ruta frente a la capacidad del vehículo: (peso, capacidad, excede)."""
     cap = route.vehicle.capacidad_kg if route.vehicle else None
     peso = route.peso_total or sum(s.peso_kg or 0 for s in route.stops)
+    from .rutas_manual import pesos_por_viaje
+    por_viaje = pesos_por_viaje(route)
+    if len(por_viaje) > 1:  # V109: entre viajes la unidad vuelve a la base: se compara el viaje más cargado
+        peso = max(por_viaje.values())
     return peso, cap, bool(cap and peso > cap + 1e-6)
 
 
@@ -379,9 +383,23 @@ def vista_ruta(r, user):
                             "kg": p["kg"], "estado": "CANCELADO", "stop": None, "llegada": "", "entrega": "",
                             "atencion": "", "descarga_fin": "", "salida": "", "guias_firmadas": [], "correos": [],
                             "impedimentos": [], "siguiente": None, "motivo": c.get("motivo", ""), "cuando": c.get("ts", "")})
-    paradas.sort(key=lambda x: (x["orden_g"], x["tipo"] != "OV"))
+    # V109: el viaje de cada parada (entre viajes la unidad vuelve a la base)
+    viaje_de = {}
+    for p in pts:
+        k = p["ref"] if p["tipo"] == "OV" and p["color"] != "cancel" else (
+            f"L{p['ref']}" if p["tipo"] == "LIBRE" and p["color"] != "cancel" else f"C{p['n']}")
+        viaje_de[k] = p["viaje"]
+    for pa in paradas:
+        pa["viaje"] = viaje_de.get(pa["id"], 1)
+    paradas.sort(key=lambda x: (x["viaje"], x["orden_g"], x["tipo"] != "OV"))
+    from .ruta_puntos import texto_viaje, viajes as _viajes
+    hay_viajes = len({pa["viaje"] for pa in paradas}) > 1
+    previo = None
     for n, pa in enumerate(paradas, 1):
         pa["orden"] = n
+        pa["nuevo_viaje"] = hay_viajes and pa["viaje"] != previo
+        pa["texto_viaje"] = texto_viaje(pa["viaje"]) if hay_viajes else ""
+        previo = pa["viaje"]
     validadas = sum(1 for x in guias if x["hecho"])
     if r.estado in ("PROPUESTA", "CONFIRMADA"):
         paso = "CARGA" if validadas < len(guias) else "SALIDA"
@@ -398,6 +416,7 @@ def vista_ruta(r, user):
             "guias": guias, "paradas": paradas, "actual": actual["id"] if actual else None, "gastos": r.gastos or [],
             "es_chofer": bool(r.driver and r.driver.user_id == user.id), "practica": False,
             "puntos": pts, "entregados": sum(1 for p in pts if p["color"] == "ok"),
+            "viajes": _viajes(r, pts) if hay_viajes else [],
             "activos": sum(1 for p in pts if p["color"] != "cancel")}
 
 

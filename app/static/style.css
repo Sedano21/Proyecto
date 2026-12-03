@@ -1286,3 +1286,9 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .v99-puntos .v99-info{flex:1;min-width:0}.v99-puntos .v99-info small{display:block;color:var(--muted)}
 .v99-puntos details{margin-top:4px}.v99-puntos form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
 .v99-puntos form input{max-width:9em}
+
+/* V109: viajes de la unidad (entre viajes vuelve a la base) */
+.v109-corte{display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--muted);font-size:.9em}
+.v99-puntos li.v109-corte{background:transparent;border-style:dashed}
+.v109-tag{font-size:.75em;font-weight:600;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:1px 6px}
+.v109-viajes{margin:4px 0;padding-left:0;list-style:none;display:grid;gap:4px}

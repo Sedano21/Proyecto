@@ -1073,6 +1073,8 @@ class RouteStop(Base):
     route_id: Mapped[int] = mapped_column(ForeignKey("routes.id"))
     order_id: Mapped[int] = mapped_column(ForeignKey("sales_orders.id"))
     orden: Mapped[int] = mapped_column(Integer, default=1)
+    # V109: número de viaje de la unidad (1er, 2do, 3er…; entre viajes vuelve a la base). Vacío = 1er viaje
+    viaje: Mapped[int | None] = mapped_column(Integer, nullable=True)
     peso_kg: Mapped[float] = mapped_column(Float, default=0)
     estado: Mapped[str] = mapped_column(String(20), default="PENDIENTE")
     # PENDIENTE / EN_CAMINO / LLEGADA / ENTREGADO / ENTREGA_PARCIAL / RECHAZADO / DEVUELTO / NO_ENTREGADO

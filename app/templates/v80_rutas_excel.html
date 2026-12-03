@@ -34,8 +34,13 @@
   <div class="rx-datos"><span>{{ ic('truck') }} {{ r.placa or '—' }}</span><span>{{ ic('user') }} {{ r.chofer or '—' }}</span>
     <span>{{ ic('users') }} {{ r.auxiliares|join(', ') or 'sin auxiliar' }}</span>{% if r.hora %}<span>Sale {{ r.hora }}</span>{% endif %}
     {% if r.peso %}<span>{{ r.peso|n }} kg</span>{% endif %}</div>
+  {% if r.viajes %}{# V109: cada viaje por separado; entre viajes la unidad vuelve a la base #}
+  <ol class="v109-viajes small">{% for v in r.viajes %}{% if not loop.first %}<li class="v109-corte">{{ ic('truck') }} Vuelve a la base y sale con el {{ v.texto }}</li>{% endif %}
+  <li><b>{{ v.texto|capitalize }}</b> ({{ v.kg|n }} kg{{ ' · excede la capacidad' if v.excede }}): {{ v.clientes|join(' → ') }}</li>{% endfor %}</ol>
+  {% if r.traslados %}<div class="small">Traslados {{ r.traslados|join(', ') }}</div>{% endif %}
+  {% else %}
   <div class="small">OV en orden: {{ r.ov|join(' → ') or '—' }}{% if r.traslados %} · traslados {{ r.traslados|join(', ') }}{% endif %}</div>
-  {% if r.libre %}<div class="small">Sin OV: {{ r.libre|join(' · ') }}</div>{% endif %}
+  {% if r.libre %}<div class="small">Sin OV: {{ r.libre|join(' · ') }}</div>{% endif %}{% endif %}
   {% for e in r.errores %}<p class="rx-msg mal">{{ ic('alert') }} {{ e }}</p>{% endfor %}
   {% for a in r.avisos %}<p class="rx-msg">{{ ic('info') }} {{ a }}</p>{% endfor %}
 </div>{% endfor %}</div>

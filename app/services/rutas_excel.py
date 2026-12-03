@@ -48,6 +48,8 @@ _ALIAS = {
     "cliente": ("CLIENTE (REFERENCIA)", "CLIENTE", "RAZON SOCIAL"),
     "peso": ("PESO KG (REFERENCIA)", "PESO KG", "PESO", "KG"),
     "destino": ("DISTRITO (REFERENCIA)", "DISTRITO", "DIRECCION", "DESTINO"),
+    # V109: viaje de la unidad (1er, 2do…): entre viajes vuelve a la base
+    "viaje": ("VIAJE", "N° VIAJE", "NRO VIAJE", "VUELTA"),
 }
 
 
@@ -190,13 +192,25 @@ def plantilla(fecha):
 
 # ------------------------------------------------------------------ lectura
 # V105: «1ER VIAJE», «2DO VIAJE», «3er viaje», «VIAJE 2»: es el viaje (vuelta) de la unidad, no un número de ruta
-_VIAJE = re.compile(r"^(\d+)\s*(?:ER|ERO|DO|RO|TO|VO|MO|NO|°|º|\.)?\s*VIAJE$|^VIAJE\s*(\d+)$")
+_VIAJE = re.compile(r"^(\d+)\s*(?:ER|ERO|DO|RO|TO|VO|MO|NO|O|°|º|\.)?\s*VIAJE$|^VIAJE\s*(\d+)$")
+
+
+# V109: también en palabras («SEGUNDO VIAJE», «TERCER VIAJE», «VIAJE CUARTO»)
+_ORDINALES = {"PRIMER": 1, "PRIMERO": 1, "SEGUNDO": 2, "TERCER": 3, "TERCERO": 3, "CUARTO": 4, "QUINTO": 5,
+              "SEXTO": 6, "SEPTIMO": 7, "SETIMO": 7, "OCTAVO": 8}
+_VIAJE_PAL = re.compile(r"^(" + "|".join(_ORDINALES) + r")\s+VIAJE$|^VIAJE\s+(" + "|".join(_ORDINALES) + r")$")
 
 
 def _viaje(v):
-    """Número de viaje («1ER VIAJE» → 1) o None si el texto no es un viaje."""
-    m = _VIAJE.match(_n(v))
-    return int(m.group(1) or m.group(2)) if m else None
+    """Número de viaje («1ER VIAJE», «2° VIAJE», «SEGUNDO VIAJE» → 1, 2, 2) o None si el texto no es un viaje."""
+    t = " ".join(_n(v).replace("°", "").replace("º", "").split()) if v is not None else ""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v if v > 0 else None
+    m = _VIAJE.match(t) or _VIAJE.match(_n(v))
+    if m:
+        return int(m.group(1) or m.group(2))
+    m = _VIAJE_PAL.match(t)
+    return _ORDINALES[m.group(1) or m.group(2)] if m else None
 
 
 def _con_combinadas(ws, max_row=None):
@@ -300,14 +314,20 @@ def _agrupar(filas, fecha_defecto):
             viaje = _viaje(ruta_txt)
             if viaje is not None and placa:  # V105: «1ER VIAJE» es la vuelta de la unidad, no una ruta entre unidades
                 ruta_txt = ""
+            if viaje is None:
+                viaje = _viaje(r.get("viaje"))
             clave = (fecha, _n(ruta_txt) or f"PLACA {placa}" if placa or ruta_txt else None)
             if clave[1] is None:
                 raise BusinessError("indique la ruta o la placa")
             g = grupos.setdefault(clave, {"fecha": fecha, "ruta": ruta_txt or placa, "filas": [], "ov": [],
                                           "traslados": [], "orden": [], "placa": "", "chofer": "", "aux": [], "hora": "",
                                           "zona": "", "transporte": "", "costo": "", "proveedor": "", "errores": [],
-                                          "avisos": [], "viajes": [], "libre": []})
-            if viaje is not None and viaje not in g["viajes"]:
+                                          "avisos": [], "viajes": [], "libre": [], "viaje_de": {}, "seq": 0,
+                                          "pos_de": {}, "viaje_actual": 1})
+            # V109: las filas sin viaje escrito siguen en el viaje anterior de la misma unidad (el 1ro al empezar)
+            viaje = viaje or g["viaje_actual"]
+            g["viaje_actual"] = viaje
+            if viaje not in g["viajes"]:
                 g["viajes"].append(viaje)
             g["filas"].append(r["fila"])
             for k, campo in (("placa", "placa"), ("chofer", "chofer"), ("hora", "hora"), ("zona", "zona"),
@@ -335,8 +355,9 @@ def _agrupar(filas, fecha_defecto):
                 except ValueError:
                     kg = 0.0
                 desc = " · ".join(x for x in ((f"OV {ovn}" if ovn else ""), cli) if x) or "Entrega sin OV"
+                g["seq"] += 1
                 g["libre"].append({"descripcion": desc, "destino": _txt(r.get("destino")), "kg": round(kg, 2) or "",
-                                   "sin_ov": True})
+                                   "sin_ov": True, "viaje": viaje, "pos": g["seq"]})
                 if ovn:
                     g["avisos"].append(f"Fila {r['fila']}: «{ovn}» no es una OV del módulo: va como entrega sin OV "
                                        "(asígnele la OV después en la ruta).")
@@ -349,6 +370,8 @@ def _agrupar(filas, fecha_defecto):
                 except ValueError:
                     kg = 0.0
                 _saldo(g, ovn, o, _txt(r.get("cliente")), round(kg, 2), _txt(r.get("destino")), r["fila"])
+                g["seq"] += 1
+                g["libre"][-1].update(viaje=viaje, pos=g["seq"])
                 continue
             if o is not None:
                 if o.id in vistos_ov:
@@ -356,6 +379,8 @@ def _agrupar(filas, fecha_defecto):
                         continue  # V107: otra fila (otro producto) de la misma OV en la misma unidad: una sola parada
                     raise BusinessError(f"la OV {ovn} está en dos rutas del archivo (también en la fila {vistos_ov[o.id][0]})")
                 vistos_ov[o.id] = (r["fila"], clave)
+                g["seq"] += 1
+                g["viaje_de"][o.id], g["pos_de"][o.id] = viaje, g["seq"]
                 try:
                     orden = float(_txt(r.get("orden")) or 0)
                 except ValueError:
@@ -397,8 +422,8 @@ def _agrupar(filas, fecha_defecto):
                     g["avisos"].append(f"Auxiliar «{a}» no está registrado como auxiliar de despacho: asígnelo después en la ruta.")
             g["aux"] = encontrados
             if len(g.get("viajes") or []) > 1:
-                g["avisos"].append("La unidad tiene " + ", ".join(f"{v}.º" for v in sorted(g["viajes"])) +
-                                   " viaje: van en una sola ruta, en el orden del archivo.")
+                g["avisos"].append(f"La unidad hace {len(g['viajes'])} viajes: al terminar cada viaje vuelve a la base "
+                                   "y sale con el siguiente (se ven separados en la ruta y en «Mi ruta» del chofer).")
             if g["vehicle"] is not None:
                 k = (g["fecha"], g["vehicle"].id)
                 if k in usados_v:
@@ -454,7 +479,7 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                "chofer": g["driver"].nombre if g.get("driver") else g["chofer"], "auxiliares": g["aux"],
                "ov": [o.numero for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))],
                "traslados": [t.id for t in g["traslados"]], "hora": g["hora"], "errores": list(g["errores"]), "id": None,
-               "peso": 0.0, "avisos": list(g.get("avisos") or []),
+               "peso": 0.0, "avisos": list(g.get("avisos") or []), "viajes": [],
                "libre": [f"{x['descripcion']}" + (f" ({x['destino']})" if x.get("destino") else "")
                          + (f" · {x['kg']} kg" if x.get("kg") else "") + (f" · cita {x['cita']}" if x.get("cita") else "")
                          for x in g.get("libre") or []]}
@@ -469,8 +494,12 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                                          + " que aún no estaban confirmadas (lo subido prima).")
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
                 # V107: lo subido se carga aunque falte la unidad o el chofer (se completan en la ruta)
+                from .ruta_puntos import num_viaje
+                vde = {k: num_viaje(v) for k, v in (g.get("viaje_de") or {}).items()}
+                vlib = [num_viaje(x.get("viaje")) for x in g.get("libre") or []]
+                con_viajes = len(set(vde.values()) | set(vlib)) > 1
                 r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
-                                  sin_unidad_ok=True)
+                                  sin_unidad_ok=True, viajes={"ov": vde, "libre": vlib} if con_viajes else None)
                 if formato in ("empresa", "imagen"):  # V99: el orden de las filas del archivo, con y sin OV
                     pos = {o.id: p for p, _, o in g["ov"]}
                     for st in r.stops:
@@ -480,6 +509,19 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                                           **({"cita": libre_g[i]["cita"]} if libre_g[i].get("cita") else {}))
                                      if i < len(libre_g) else x for i, x in enumerate(r.carga_libre or [])]
                     db().flush()
+                if con_viajes:  # V109: primero el 1er viaje, luego el 2do… (vuelve a la base entre viajes)
+                    from .ruta_puntos import renumerar, viajes as _viajes_ruta
+                    if formato == "plantilla":
+                        pos_de, libre_g = g.get("pos_de") or {}, g.get("libre") or []
+                        for st in r.stops:
+                            st.orden = pos_de.get(st.order_id, st.orden)
+                        r.carga_libre = [dict(x, orden=libre_g[i].get("pos", 1000 + i)) if i < len(libre_g) else x
+                                         for i, x in enumerate(r.carga_libre or [])]
+                    renumerar(r)
+                    db().flush()
+                    res["viajes"] = [{"texto": v["texto"], "kg": v["kg"], "excede": v["excede"],
+                                      "clientes": [("OV " + p["ov"]) if p["ov"] else p["cliente"] for p in v["puntos"]]}
+                                     for v in _viajes_ruta(r)]
                 if r.vehicle is not None:  # V107: el SOAT no bloquea, pero se pide registrarlo
                     from .fleet import soat_status
                     ok_soat, txt_soat = soat_status(r.vehicle, r.fecha)
@@ -489,7 +531,12 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                             res["avisos"].append(aviso_soat)
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
-                if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
+                if con_viajes:  # V109: con varios viajes la capacidad se compara con cada viaje
+                    for v in res.get("viajes") or []:
+                        if v["excede"]:
+                            res["avisos"].append(f"Sobrecarga en el {v['texto']}: {v['kg']:,.0f} kg en {r.vehicle.placa} "
+                                                 f"({r.vehicle.capacidad_kg:,.0f} kg).")
+                elif r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
                     res["avisos"].append(f"Sobrecarga: {r.peso_total:,.0f} kg en {r.vehicle.placa} ({r.vehicle.capacidad_kg:,.0f} kg).")
                 if aplicar:
                     r.advertencias = list(r.advertencias or []) + [(f"Programada desde la imagen {nombre_archivo or ''}" if formato == "imagen"
@@ -739,7 +786,8 @@ def _agrupar_empresa(bloques, fecha_defecto):
                         except ValueError:
                             kg = 0.0
                         _saldo(g, ovn, o, x["cliente"], round(kg, 2), x["direccion"])
-                        g["libre"][-1].update(orden=len(g["ov"]) + len(g["libre"]), cita=x["cita"])
+                        g["libre"][-1].update(orden=len(g["ov"]) + len(g["libre"]), cita=x["cita"],
+                                              **({"viaje": x["viaje"]} if x.get("viaje") else {}))
                     continue
                 if o is not None and o.id not in usadas and any(p.id == o.id for p in por_fecha[fecha]):
                     usadas.add(o.id)
@@ -781,9 +829,11 @@ def _agrupar_empresa(bloques, fecha_defecto):
         for x in filas:
             if x.get("viaje") and x["viaje"] not in viajes:
                 viajes.append(x["viaje"])
-        if len(viajes) > 1:  # V105: los viajes de la unidad van en su ruta, en el orden del archivo
-            g["avisos"].append(f"{b['transporte']}: {len(viajes)} viajes ({', '.join(viajes)}) en una sola ruta, en el "
-                               "orden del archivo.")
+        from .ruta_puntos import num_viaje
+        nums = sorted({num_viaje(x.get("viaje")) for x in filas})  # V109: las filas antes del «2DO VIAJE» son el 1ro
+        if len(nums) > 1:  # V105: los viajes de la unidad van en su ruta, en el orden del archivo
+            g["avisos"].append(f"{b['transporte']}: {len(nums)} viajes ({', '.join(viajes)}); al terminar cada viaje "
+                               "vuelve a la base y sale con el siguiente. Van en una sola ruta, en el orden del archivo.")
         # V97: PERSONAL como lo escribe Distribución: el primero es el chofer y los siguientes son los auxiliares
         for k, nom in enumerate(nombres):
             if k == 0 and g["driver"] is None:

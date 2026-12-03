@@ -47,6 +47,7 @@ documentos y se marcan como tales.
 | V106 | Calidad: zonas que no se fumigan (parámetro) y fumigaciones pasadas registradas desde Stock (histórico, sin cambiar el lote) | — | 112 |
 | V107 | Programación Excel sin bloqueos (placa con marca, OV repetidas, entregas sin OV), SOAT no bloqueante con alerta que se cierra al registrarlo, panel de alertas solo con las abiertas (historial aparte) | — | 113 |
 | V108 | Programación subida: OV ya despachada como saldo pendiente (entrega sin OV + alerta, sin bloquear) y unidad «EXTERNO» como ruta externa por regularizar | — | 114 |
+| V109 | Viajes de la unidad: viaje por cliente (route_stops.viaje), corte «vuelve a la base» en revisión, ruta y «Mi ruta», capacidad por viaje, viaje editable con el lápiz | 0080 | 115 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

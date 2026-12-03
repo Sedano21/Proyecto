@@ -9,7 +9,7 @@ Proyecto/
 ├── run.py                    # arranque de desarrollo (create_app, HOST/PORT)
 ├── requirements.txt          # dependencias de ejecución (gunicorn se instala aparte en el servidor)
 ├── requirements-dev.txt      # pytest
-├── alembic.ini, migrations/  # Alembic: env.py + versions/0001…0079 (revisiones con id «NNNN» secuencial)
+├── alembic.ini, migrations/  # Alembic: env.py + versions/0001…0080 (revisiones con id «NNNN» secuencial)
 ├── app/
 │   ├── __init__.py           # create_app(): configuración por variables de entorno, zona horaria, motor BD,
 │   │                         #   blueprints, push, trazabilidad, hilo de verificaciones

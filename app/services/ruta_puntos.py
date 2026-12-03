@@ -25,6 +25,40 @@ def _orden_libre(x, i):
         return 1000 + i
 
 
+def num_viaje(v):
+    """V109: número de viaje guardado (entero o texto como «2DO VIAJE»); vacío o no reconocido = 1er viaje."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v if v > 0 else 1
+    if v in (None, ""):
+        return 1
+    from .rutas_excel import _viaje
+    return _viaje(v) or (int(v) if str(v).strip().isdigit() and int(v) > 0 else 1)
+
+
+ORDINAL = {1: "1er", 2: "2do", 3: "3er", 4: "4to", 5: "5to", 6: "6to", 7: "7mo", 8: "8vo"}
+
+
+def texto_viaje(n):
+    return f"{ORDINAL.get(n, str(n) + '°')} viaje"
+
+
+def viajes(route, pts=None):
+    """V109: los viajes de la ruta en orden: [{n, texto, puntos, kg, excede}]. Entre viajes la unidad vuelve a la base,
+    así que la capacidad se compara con lo que lleva cada viaje."""
+    pts = pts if pts is not None else puntos(route)
+    cap = route.vehicle.capacidad_kg if route.vehicle is not None else None
+    out = {}
+    for p in pts:
+        v = out.setdefault(p["viaje"], {"n": p["viaje"], "texto": texto_viaje(p["viaje"]), "puntos": [], "kg": 0.0})
+        v["puntos"].append(p)
+        if p["color"] != "cancel":
+            v["kg"] += float(p["kg"] or 0)
+    for v in out.values():
+        v["kg"] = round(v["kg"], 1)
+        v["excede"] = bool(cap and v["kg"] > cap + 1e-6)
+    return [out[k] for k in sorted(out)]
+
+
 def puntos(route):
     """Todos los puntos de la ruta en su orden: [{tipo, ref, orden, cliente, ov, destino, kg, cita, color, estado…}].
     color: ok (entregado, verde), mal (no entregado), cancel (cancelado), actual (el siguiente) o pend."""
@@ -43,7 +77,7 @@ def puntos(route):
         out.append({"tipo": "OV", "ref": st.id, "orden": float(st.orden or 0), "cliente": o.customer.nombre if o.customer else "",
                     "ov": o.numero, "destino": " · ".join(x for x in (o.direccion, o.distrito) if x), "kg": st.peso_kg,
                     "cita": o.hora_cita or "", "color": color, "estado": est, "hecho": color in ("ok", "mal"),
-                    "stop": st})
+                    "stop": st, "viaje": num_viaje(st.viaje)})
     for i, x in enumerate(route.carga_libre or []):
         h = x.get("hitos") or {}
         if x.get("estado") == "ENTREGADO":
@@ -55,17 +89,26 @@ def puntos(route):
         out.append({"tipo": "LIBRE", "ref": i, "orden": _orden_libre(x, i), "cliente": x.get("descripcion", ""), "ov": "",
                     "destino": x.get("destino", ""), "kg": x.get("peso_kg"), "cita": x.get("cita", ""), "color": color,
                     "estado": est, "hecho": color == "ok", "llegada": (h.get("llegada") or {}).get("ts", "")[11:16],
-                    "entrega": (h.get("entrega") or {}).get("ts", "")[11:16], "fotos": h.get("fotos") or []})
+                    "entrega": (h.get("entrega") or {}).get("ts", "")[11:16], "fotos": h.get("fotos") or [],
+                    "viaje": num_viaje(x.get("viaje"))})
     for j, c in enumerate(route.cancelados or []):
         out.append({"tipo": c.get("tipo", "OV"), "ref": None, "orden": float(c.get("orden") or 2000 + j),
                     "cliente": c.get("cliente", ""), "ov": c.get("ov", ""), "destino": c.get("destino", ""), "kg": c.get("kg"),
-                    "cita": "", "color": "cancel", "estado": "Cancelado", "hecho": True, "cancelado": c})
-    out.sort(key=lambda p: (p["orden"], p["tipo"] != "OV", str(p["ref"])))
+                    "cita": "", "color": "cancel", "estado": "Cancelado", "hecho": True, "cancelado": c,
+                    "viaje": num_viaje(c.get("viaje"))})
+    # V109: primero el 1er viaje, luego el 2do (la unidad vuelve a la base entre viajes)…
+    out.sort(key=lambda p: (p["viaje"], p["orden"], p["tipo"] != "OV", str(p["ref"])))
     sig = next((p for p in out if not p["hecho"]), None)
     if sig is not None and route.estado == "EN_RUTA":
         sig["color"] = "actual"
+    previo = None
+    hay_viajes = len({p["viaje"] for p in out}) > 1
     for n, p in enumerate(out, 1):
         p["n"] = n
+        # V109: al empezar otro viaje se marca el corte «vuelve a la base · 2do viaje»
+        p["nuevo_viaje"] = hay_viajes and p["viaje"] != previo
+        p["texto_viaje"] = texto_viaje(p["viaje"]) if hay_viajes else ""
+        previo = p["viaje"]
     return out
 
 
@@ -73,16 +116,16 @@ def resumen(route):
     ps = puntos(route)
     activos = [p for p in ps if p["color"] != "cancel"]
     return {"puntos": ps, "total": len(activos), "entregados": sum(1 for p in activos if p["color"] == "ok"),
-            "cancelados": len(ps) - len(activos)}
+            "cancelados": len(ps) - len(activos), "viajes": viajes(route, ps)}
 
 
 def renumerar(route):
     """Deja paradas con OV y líneas sin OV en una sola secuencia 1..N respetando el orden actual."""
-    items = [(float(st.orden or 0), 0, k, "OV", st) for k, st in enumerate(route.stops)]
+    items = [(num_viaje(st.viaje), float(st.orden or 0), 0, k, "OV", st) for k, st in enumerate(route.stops)]
     libre = [dict(x) for x in (route.carga_libre or [])]
-    items += [(_orden_libre(x, i), 1, i, "LIBRE", x) for i, x in enumerate(libre)]
-    items.sort(key=lambda t: (t[0], t[1], t[2]))
-    for n, (_, _, _, tipo, obj) in enumerate(items, 1):
+    items += [(num_viaje(x.get("viaje")), _orden_libre(x, i), 1, i, "LIBRE", x) for i, x in enumerate(libre)]
+    items.sort(key=lambda t: (t[0], t[1], t[2], t[3]))  # V109: por viaje y, dentro del viaje, por orden
+    for n, (_, _, _, _, tipo, obj) in enumerate(items, 1):
         if tipo == "OV":
             obj.orden = n
         else:
@@ -97,7 +140,7 @@ def conservar(nuevo, viejo):
         for i, v in enumerate(viejo or []):
             if i not in usados and v.get("descripcion") == x.get("descripcion"):
                 usados.add(i)
-                for k in ("orden", "cita", "sin_ov", "estado", "hitos"):
+                for k in ("orden", "cita", "sin_ov", "estado", "hitos", "viaje"):
                     if k in v and k not in x:
                         x[k] = v[k]
                 break
@@ -173,6 +216,7 @@ def cancelar(user, route, tipo, ref, motivo, desc=None):
             raise BusinessError("El chofer ya llegó a ese cliente: registre la entrega o el rechazo en la parada.")
         o = st.order
         reg.update(cliente=o.customer.nombre if o.customer else "", ov=o.numero, kg=st.peso_kg, orden=st.orden,
+                   viaje=num_viaje(st.viaje),
                    destino=" · ".join(x for x in (o.direccion, o.distrito) if x))
         route.stops.remove(st)
         db().delete(st)
@@ -181,6 +225,7 @@ def cancelar(user, route, tipo, ref, motivo, desc=None):
         if x.get("estado") == "ENTREGADO":
             raise BusinessError("Ese cliente ya fue entregado.")
         reg.update(cliente=x.get("descripcion", ""), ov="", kg=x.get("peso_kg"), orden=_orden_libre(x, i),
+                   viaje=num_viaje(x.get("viaje")),
                    destino=x.get("destino", ""))
         libre = [dict(v) for v in route.carga_libre]
         libre.pop(i)
