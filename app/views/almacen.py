@@ -1115,7 +1115,59 @@ def picking_scan(tid):
         validos = sorted({x["lot"].lote for x in pk.lot_options(t, l, todos=True) if x.get("ok")}) if hasattr(pk, "lot_options") else []
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                        "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos})
-    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas)
+    from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
+    gt = et.gtins_de({x["sku"] for x in lineas})
+    for x in lineas:
+        x["gtins"] = gt.get(x["sku"], [])
+    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas, foto_ok=et.configurado(),
+                           formatos=et.FORMATOS)
+
+
+def _lineas_escaneo(t):
+    from ..services import etiquetas_rf as et
+    from ..services import picking as pk
+    lineas = []
+    for l in t.order.lines:
+        if not l.activa:
+            continue
+        lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
+                       "reservados": sorted({r.lot.lote for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None}),
+                       "validos": sorted({x["lot"].lote for x in pk.lot_options(t, l, todos=True) if x.get("ok")})})
+    gt = et.gtins_de({x["sku"] for x in lineas})
+    for x in lineas:
+        x["gtins"] = gt.get(x["sku"], [])
+    return lineas
+
+
+@bp.route("/picking/<int:tid>/leer-etiqueta", methods=["POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+def picking_read_label(tid):
+    """V116: lee con una foto la etiqueta (PT unidad, PT paquete o GR/MP) y devuelve lo leído emparejado con la OV, para
+    que la persona lo valide antes de registrar (no registra nada)."""
+    from flask import jsonify
+    from ..models import PickingTask
+    from ..services import etiquetas_rf as et
+    t = db().get(PickingTask, tid) or abort(404)
+    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
+        abort(403)
+    arch = request.files.get("foto")
+    if arch is None or not arch.filename:
+        return jsonify({"ok": False, "error": "Tome la foto de la etiqueta."}), 400
+    ext = os.path.splitext(arch.filename)[1].lower() or ".jpg"
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix=ext if ext in et.TIPOS else ".jpg")
+    os.close(fd)
+    try:
+        arch.save(path)
+        r = et.leer(path, request.form.get("formato", ""), _lineas_escaneo(t))
+        return jsonify({"ok": True, **r})
+    except BusinessError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 # ------------------------------------------------------------------ V88: probar el escaneo (celular o pistola RF)

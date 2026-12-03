@@ -1292,3 +1292,11 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .v99-puntos li.v109-corte{background:transparent;border-style:dashed}
 .v109-tag{font-size:.75em;font-weight:600;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:1px 6px}
 .v109-viajes{margin:4px 0;padding-left:0;list-style:none;display:grid;gap:4px}
+
+/* V116: picking con el celular como RF (formatos de etiqueta con foto) */
+.esc-modo{margin:8px 0}
+.esc-formatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+.esc-fmt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-radius:12px;border:1px solid var(--line);background:var(--okbg);cursor:pointer;text-align:center}
+.esc-fmt .ic{width:28px;height:28px}
+.esc-fmt:focus-within,.esc-fmt:hover{outline:2px solid var(--ok)}
+.esc-res.warn{background:var(--warnbg,#fff4d6);color:var(--warn,#8a5a00)}

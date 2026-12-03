@@ -54,6 +54,7 @@ documentos y se marcan como tales.
 | V113 | Velocidad de la máquina en el parte (OEE), RAUMAK 1 y 2 (un parte por línea, sin merma), parte LIQUIDADO al llegar la liquidación de SAP, carga de la programación con distribucion.ruta_editar | 0082 | 119 |
 | V114 | Encabezados «Nª VIAJE», «AUXILIAR(ES)», «HR SALIDA PROG» (y por palabra clave) en la programación; recorrido de vehículos por viaje | — | 120 |
 | V115 | Picking: asignar por cliente desde la lista, adelantar picking, «Picking asignado» en Mis tareas (TAREAS_PERSONALES); Calidad: fumigación automática y «-» (no aplica) en campos numéricos | — | 121 |
+| V116 | Picking RF: etiquetas_rf (lectura de etiqueta con foto vía API de Claude, emparejamiento por EAN/nombre y lote, validación obligatoria), EAN por cámara, pestañas ESCANEADO/MANUAL | — | 122 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
