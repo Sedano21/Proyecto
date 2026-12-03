@@ -4275,3 +4275,11 @@ PARAMS += [
      "Líneas que no botan merma, solo dejan remanente de MP: su parte no abre la validación de merma de Calidad y el "
      "destino a definir es solo el remanente.", "DEFINIDO", f"{V113}: «RAUMAK 1 y 2 no bota merma, solo deja remanente»"),
 ]
+
+
+# --- V119 (03-dic-2026): todo Almacén registra su personal y su asistencia
+V119 = "Observaciones del usuario del 03-dic-2026 (V119)"
+for _r in ("SUPERV_ALMACEN", "COORD_ALMACEN_MP", "LIDER_ALMACEN"):
+    if not any(x[0] == "asistencia.area" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("asistencia.area", "DEFINIDO",
+                                     f"{V119}: «todas almacén también debería poder registrar su personal y asistencia»"))

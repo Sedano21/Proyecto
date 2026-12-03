@@ -1027,7 +1027,19 @@ def _c_stock(b, user, opciones):
         disp = next((l for l in lots if l.estado == "DISPONIBLE"), None)
         objetivo = total - otros
         if objetivo < -1e-9:
-            advertencias.append(f"{k}: SAP {total:g} < segmentos en otros estados {otros:g}")
+            # V119: «el stock no está actualizado»: SAP tiene menos de lo que el módulo guarda en otros estados (en
+            # fumigación, pendiente de revisión, observado…). Antes esas partes quedaban como estaban y el módulo
+            # mostraba más que SAP; ahora se ajustan a lo que dice SAP (conservan su estado) y queda registrado.
+            queda = max(total, 0.0)
+            for l in sorted((x for x in lots if x.estado != "DISPONIBLE"), key=lambda x: x.id):
+                nueva = min(l.cantidad, queda)
+                if abs(nueva - l.cantidad) > 1e-9:
+                    advertencias.append(f"{k}: {l.estado} {l.cantidad:g} → {nueva:g} (SAP {total:g})")
+                    audit(user, "STOCK_SEGMENTO_AJUSTADO_SAP", "StockLot", l.id,
+                          {"lote": k[1], "almacen": k[2], "estado": l.estado, "antes": l.cantidad, "despues": nueva,
+                           "sap": total, "carga": b.id})
+                    l.cantidad = nueva
+                queda -= nueva
             objetivo = 0
         d = meta.get(k, {})
         if disp is None and not lots and total > 0:
