@@ -87,13 +87,15 @@ def test_errores_por_fila_y_entre_rutas(s, U, new_order, tmp_path):
         {"Fecha despacho": man, "Ruta": "E", "OV": o2.numero, "Placa": "ZZZ999", "Chofer": "Nadie Ficticio"},
     ])
     res = rx.procesar(U("coord.distribucion"), p)
-    textos = " ".join(e["texto"] for e in res["errores"])
-    # V107: una OV que no está en el módulo ya no es error: la fila va como entrega sin OV, con aviso en su ruta;
-    # la misma OV en dos rutas sigue siendo error (antes «dos veces»)
-    assert "OV-NO-EXISTE no existe" not in textos and "dos rutas del archivo" in textos
+    # V107: una OV que no está en el módulo ya no es error: la fila va como entrega sin OV, con aviso en su ruta.
+    # V112: «permite subir la ruta y solo alerta los errores»: la misma OV o la misma placa en dos rutas, una placa que
+    # no está en Flota o un chofer no registrado tampoco detienen la carga: son avisos y todas las rutas se crean
+    assert not res["errores"] and res["con_error"] == 0 and res["ok"] == 5, res
     por = {r["ruta"]: r for r in res["rutas"]}
     assert any("OV-NO-EXISTE" in a for a in por["C"]["avisos"]) and any("OV-NO-EXISTE" in x for x in por["C"]["libre"])
-    assert "dos rutas del archivo" in " ".join(por["B"]["errores"])
+    assert any("dos rutas del archivo" in a for a in por["B"]["avisos"])  # placa DEM-4T5 repetida: B sin unidad
+    assert any("dos rutas del archivo" in a for a in por["D"]["avisos"]) and any(o1.numero in x for x in por["D"]["libre"])
+    assert any("ZZZ999 no está en Flota" in a for a in por["E"]["avisos"]) and por["E"]["placa"] == "ZZZ999"
     with pytest.raises(BusinessError, match="Distribución"):
         rx.procesar(U("vendedor1"), p)
 

@@ -337,7 +337,11 @@ def _agrupar(filas, fecha_defecto):
                 if not v:
                     continue
                 if g[k] and _n(g[k]) != _n(v) and (k != "placa" or _placa(g[k]) != _placa(v)):
-                    raise BusinessError(f"la ruta «{g['ruta']}» tiene dos valores de {k}: «{g[k]}» y «{v}»")
+                    # V112: no se detiene la carga: se usa el primero y se avisa
+                    aviso = f"Fila {r['fila']}: la ruta «{g['ruta']}» tiene dos valores de {k} («{g[k]}» y «{v}»): se usa «{g[k]}»."
+                    if aviso not in g["avisos"]:
+                        g["avisos"].append(aviso)
+                    continue
                 g[k] = v
             for k in ("aux1", "aux2"):
                 for nom in [x.strip() for x in _txt(r.get(k)).replace(";", ",").replace("/", ",").split(",") if x.strip()]:
@@ -392,7 +396,14 @@ def _agrupar(filas, fecha_defecto):
                             g["avisos"].append(f"Fila {r['fila']}: la OV {ovn} también va en otro viaje de la unidad: esta "
                                                "parte se lleva como entrega sin OV (regularícela en la ruta).")
                         continue
-                    raise BusinessError(f"la OV {ovn} está en dos rutas del archivo (también en la fila {vistos_ov[o.id][0]})")
+                    # V112: la misma OV en otra unidad: aquí va como entrega sin OV, con aviso (no detiene la carga)
+                    g["seq"] += 1
+                    g["libre"].append({"descripcion": f"OV {ovn} · {_txt(r.get('cliente')) or (o.customer.nombre if o.customer else '')}".strip(" ·"),
+                                       "destino": _txt(r.get("destino")), "kg": "", "sin_ov": True, "viaje": viaje,
+                                       "pos": g["seq"]})
+                    g["avisos"].append(f"Fila {r['fila']}: la OV {ovn} está en dos rutas del archivo (también en la fila "
+                                       f"{vistos_ov[o.id][0]}): aquí va como entrega sin OV.")
+                    continue
                 vistos_ov[o.id] = (r["fila"], clave + (viaje,))
                 g["seq"] += 1
                 g["viaje_de"][o.id], g["pos_de"][o.id] = viaje, g["seq"]
@@ -404,9 +415,10 @@ def _agrupar(filas, fecha_defecto):
             trn = _txt(r.get("traslado")).lstrip("#")
             if trn:
                 t = db().get(Transfer, int(trn)) if trn.isdigit() else None
-                if t is None:
-                    raise BusinessError(f"el traslado {trn} no existe")
-                g["traslados"].append(t)
+                if t is None:  # V112: aviso, no detiene la carga
+                    g["avisos"].append(f"Fila {r['fila']}: el traslado {trn} no existe: queda fuera de la ruta.")
+                else:
+                    g["traslados"].append(t)
         except BusinessError as e:
             errores.append({"fila": r["fila"], "texto": str(e)})
     _viajes_por_unidad(grupos)
@@ -419,8 +431,9 @@ def _agrupar(filas, fecha_defecto):
             if g["vehicle"] is None and (es_externo(g["placa"]) or es_externo(g["transporte"])):
                 g["externo"] = True  # V108: transporte externo: la placa y el chofer se regularizan después
                 g["avisos"].append("Transporte externo: registre la placa, el chofer y el costo cuando se los den.")
-            elif g["placa"] and g["vehicle"] is None:
-                raise BusinessError(f"la placa {g['placa']} no está en Flota: regístrela primero")
+            elif g["placa"] and g["vehicle"] is None:  # V112: aviso; la ruta se carga sin unidad
+                g["avisos"].append(f"La placa {g['placa']} no está en Flota: la ruta se carga sin unidad (regístrela y "
+                                   "asígnela en la ruta).")
             try:
                 g["driver"] = _buscar(g["chofer"], cho, ("nombre", "documento", "licencia")) if g["chofer"] else None
             except BusinessError:  # V107: el chofer se completa después en la ruta
@@ -439,14 +452,20 @@ def _agrupar(filas, fecha_defecto):
             g["aux"] = encontrados
             if g["vehicle"] is not None:
                 k = (g["fecha"], g["vehicle"].id, g.get("viaje") or 1)
-                if k in usados_v:
-                    raise BusinessError(f"la placa {g['vehicle'].placa} está en dos rutas del archivo ({usados_v[k]} y {g['ruta']})")
-                usados_v[k] = g["ruta"]
+                if k in usados_v:  # V112: la segunda queda sin unidad, con aviso
+                    g["avisos"].append(f"La placa {g['vehicle'].placa} está en dos rutas del archivo ({usados_v[k]} y "
+                                       f"{g['ruta']}): esta se carga sin unidad (asígnela o indique el n.° de viaje).")
+                    g["vehicle"] = None
+                else:
+                    usados_v[k] = g["ruta"]
             if g["driver"] is not None:
                 k = (g["fecha"], g["driver"].id, g.get("viaje") or 1)
-                if k in usados_d:
-                    raise BusinessError(f"{g['driver'].nombre} está en dos rutas del archivo ({usados_d[k]} y {g['ruta']})")
-                usados_d[k] = g["ruta"]
+                if k in usados_d:  # V112: la segunda queda sin chofer, con aviso
+                    g["avisos"].append(f"{g['driver'].nombre} está en dos rutas del archivo ({usados_d[k]} y {g['ruta']}): "
+                                       "esta se carga sin chofer.")
+                    g["driver"] = None
+                else:
+                    usados_d[k] = g["ruta"]
         except BusinessError as e:
             g["errores"].append(str(e))
     return grupos, errores
@@ -474,6 +493,65 @@ def _viajes_por_unidad(grupos):
             g["ruta"] = f"{base['ruta']} · {texto_viaje(g.get('viaje') or 1)}"
             g["avisos"].insert(0, f"{texto_viaje(g.get('viaje') or 1).capitalize()} de {len(gs)} de la unidad: es una ruta "
                                   "propia, con su revisión de carga y su salida (al terminar vuelve a la base).")
+
+
+def _sin_bloqueos(g, res, formato):
+    """V112: «permite subir la ruta y solo alerta los errores, no bloquees la carga». Antes de crear la ruta se revisa
+    cada parte por separado y lo que no se puede usar se deja de lado con un aviso (la ruta se crea igual):
+    - OV que no se puede programar (ya está en otra ruta activa, en borrador, bloqueada…) → entrega sin OV;
+    - unidad o chofer que ya tienen otra ruta ese día (mismo viaje) → la ruta queda sin unidad o sin chofer;
+    - auxiliar no disponible ese día → sin ese auxiliar; traslado que no se puede llevar → fuera de la ruta."""
+    from .rutas_manual import _auxiliares as _aux_ok, _driver_free, _orders_ok, _transfers_ok, _vehicle_free, peso_ov
+    fecha, viaje = g["fecha"], (g.get("viaje") or 1) if (g.get("n_viajes") or 1) > 1 else None
+
+    def _aviso(t):
+        if t not in res["avisos"]:
+            res["avisos"].append(t)
+    quedan = []
+    for t in sorted(g["ov"], key=lambda x: (x[0], x[1])):
+        o = t[2]
+        try:
+            _orders_ok([o.id])
+            quedan.append(t)
+        except BusinessError as e:
+            cli = o.customer.nombre if o.customer else ""
+            kg = round(peso_ov(o) or 0, 2)
+            item = {"descripcion": f"OV {o.numero} · {cli}".strip(" ·"), "destino": o.distrito or "", "kg": kg or "",
+                    "sin_ov": True, "orden": t[0], "pos": (g.get("pos_de") or {}).get(o.id, t[0]),
+                    "viaje": (g.get("viaje_de") or {}).get(o.id) or g.get("viaje")}
+            g["libre"].append(item)
+            res["libre"].append(f"{item['descripcion']}" + (f" · {kg} kg" if kg else ""))
+            _aviso(f"{str(e).rstrip('.')}: va como entrega sin OV (regularícela en la ruta).")
+    if len(quedan) != len(g["ov"]):
+        g["ov"] = quedan
+        res["ov"] = [o.numero for _, _, o in quedan]
+    if g.get("vehicle") is not None:
+        try:
+            _vehicle_free(g["vehicle"], fecha, viaje=viaje)
+        except BusinessError as e:
+            _aviso(f"{str(e).rstrip('.')}. La ruta se carga sin unidad: asígnela en la ruta (o indique el n.° de viaje).")
+            g["vehicle"] = None
+    if g.get("driver") is not None:
+        try:
+            _driver_free(g["driver"], fecha, viaje=viaje)
+        except BusinessError as e:
+            _aviso(f"{str(e).rstrip('.')}. La ruta se carga sin chofer: asígnelo en la ruta.")
+            g["driver"] = None
+    ok_aux = []
+    for a in g.get("aux_ids") or []:
+        try:
+            ok_aux += _aux_ok([a], fecha)
+        except BusinessError as e:
+            _aviso(f"{str(e).rstrip('.')}: la ruta se carga sin ese auxiliar.")
+    g["aux_ids"] = ok_aux
+    ok_tr = []
+    for t in g.get("traslados") or []:
+        try:
+            _transfers_ok([t.id])
+            ok_tr.append(t)
+        except BusinessError as e:
+            _aviso(f"{str(e).rstrip('.')}: queda fuera de la ruta.")
+    g["traslados"] = ok_tr
 
 
 def _datos(g):
@@ -529,7 +607,8 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                 reemplazadas = _reemplazar(user, g, {x.id for x in creadas})
                 if reemplazadas:
                     res["avisos"].append("Reemplaza la(s) ruta(s) " + ", ".join(f"#{i}" for i in reemplazadas)
-                                         + " que aún no estaban confirmadas (lo subido prima).")
+                                         + " programada(s) antes (lo subido prima; las que ya salieron no se tocan).")
+                _sin_bloqueos(g, res, formato)  # V112: lo que impedía crear la ruta pasa a ser un aviso
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
                 # V107: lo subido se carga aunque falte la unidad o el chofer (se completan en la ruta)
                 from .ruta_puntos import num_viaje
@@ -926,45 +1005,57 @@ def _agrupar_empresa(bloques, fecha_defecto):
             if obj is None:
                 continue
             k = (g["fecha"], obj.id, g.get("viaje") or 1)  # V111: viajes distintos de la misma unidad sí
-            if k in usados:
-                g["errores"].append(f"{txt} {getattr(obj, 'placa', None) or obj.nombre} está en dos rutas del archivo "
-                                    f"({usados[k]} y {g['ruta']})")
-            usados[k] = g["ruta"]
+            if k in usados:  # V112: la segunda queda sin esa unidad o chofer, con aviso (no detiene la carga)
+                g["vehicle" if txt == "la placa" else "driver"] = None
+                g["avisos"].append(f"{txt} {getattr(obj, 'placa', None) or obj.nombre} está en dos rutas del archivo "
+                                   f"({usados[k]} y {g['ruta']}): esta se carga sin {'unidad' if txt == 'la placa' else 'chofer'}.")
+            else:
+                usados[k] = g["ruta"]
     return grupos, errores, omitidos
 
 
 
 # ------------------------------------------------------------------ V96: lo subido prima y le llega al personal
 def _reemplazar(user, g, nuevas_ids):
-    """Anula las rutas PROPUESTA (no confirmadas) del mismo día que usan la misma unidad o el mismo chofer, o que venían
-    de una carga anterior de Excel o imagen. Sus OV quedan libres para la ruta nueva. Devuelve los ids anulados."""
+    """Lo subido prima (V96). V112: «el Excel reemplaza cualquier ruta anterior programada»:
+    - se anulan las rutas aún no salidas (PROPUESTA o CONFIRMADA) del mismo día con la misma unidad o el mismo chofer
+      (mismo viaje) o que venían de una carga anterior de Excel o imagen;
+    - las OV de la carga que estén en otra ruta aún no salida (de cualquier día) pasan a la ruta subida; si esa ruta
+      queda vacía, se anula.
+    Una ruta que ya salió (en ruta) no se toca. Devuelve los ids anulados."""
     from .rutas_manual import _log
-    q = select(Route).where(Route.fecha == g["fecha"], Route.estado == "PROPUESTA")
+    no_salidas = ("PROPUESTA", "CONFIRMADA")
+    ids = {o.id for _, _, o in g["ov"]}
+    viaje = (g.get("viaje") or 1) if (g.get("n_viajes") or 1) > 1 else None
     out = []
-    for r in db().execute(q).scalars():
+
+    def _anular(r):
+        antes = r.estado
+        r.estado = "ANULADA"
+        r.advertencias = list(r.advertencias or []) + ["Anulada: la reemplazó la programación subida (Excel o imagen)."]
+        _log(r, user, "ruta anulada", antes, "ANULADA", "Reemplazada por la programación subida")
+        out.append(r.id)
+    for r in db().execute(select(Route).where(Route.fecha == g["fecha"], Route.estado.in_(no_salidas))).scalars():
         if r.id in nuevas_ids:
             continue
         de_carga = any("desde el Excel" in str(a) or "desde la imagen" in str(a) for a in (r.advertencias or []))
-        misma = (g.get("vehicle") is not None and r.vehicle_id == g["vehicle"].id) or \
-                (g.get("driver") is not None and r.driver_id == g["driver"].id)
-        if not (de_carga or misma):
-            # las OV de la carga que estén en esta ruta no confirmada pasan a la ruta subida
-            ids = {o.id for _, _, o in g["ov"]}
-            quitar = [st for st in r.stops if st.order_id in ids]
-            for st in quitar:
-                _log(r, user, "OV pasada a la programación subida", st.order.numero, "-", "Lo subido prima")
-                r.stops.remove(st)
-                db().delete(st)
-            if quitar and not r.stops and not (r.carga_libre or []):
-                de_carga = True  # quedó vacía: se anula
-            elif quitar:
-                db().flush()
-                continue
+        mismo_viaje = viaje is None or (r.viaje or 1) == viaje or de_carga
+        misma = mismo_viaje and ((g.get("vehicle") is not None and r.vehicle_id == g["vehicle"].id) or
+                                 (g.get("driver") is not None and r.driver_id == g["driver"].id))
         if de_carga or misma:
-            r.estado = "ANULADA"
-            r.advertencias = list(r.advertencias or []) + ["Anulada: la reemplazó la programación subida (Excel o imagen)."]
-            _log(r, user, "ruta anulada", "PROPUESTA", "ANULADA", "Reemplazada por la programación subida")
-            out.append(r.id)
+            _anular(r)
+    if ids:  # las OV de la carga que sigan en otra ruta aún no salida (de cualquier día) pasan a la ruta subida
+        for st in list(db().execute(select(RouteStop).join(Route).where(RouteStop.order_id.in_(ids),
+                                                                         Route.estado.in_(no_salidas))).scalars()):
+            r = st.route
+            if r.id in nuevas_ids or r.id in out:
+                continue
+            _log(r, user, "OV pasada a la programación subida", st.order.numero, "-", "Lo subido prima")
+            r.stops.remove(st)
+            db().delete(st)
+            db().flush()
+            if not r.stops and not (r.carga_libre or []):
+                _anular(r)  # quedó vacía
     if out:
         db().flush()
     return out
