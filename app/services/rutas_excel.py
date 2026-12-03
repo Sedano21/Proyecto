@@ -14,6 +14,7 @@ veces se programa un día antes del despacho.
 """
 import io
 import os
+import re
 import unicodedata
 from collections import OrderedDict
 from datetime import date, datetime
@@ -184,6 +185,30 @@ def plantilla(fecha):
 
 
 # ------------------------------------------------------------------ lectura
+# V105: «1ER VIAJE», «2DO VIAJE», «3er viaje», «VIAJE 2»: es el viaje (vuelta) de la unidad, no un número de ruta
+_VIAJE = re.compile(r"^(\d+)\s*(?:ER|ERO|DO|RO|TO|VO|MO|NO|°|º|\.)?\s*VIAJE$|^VIAJE\s*(\d+)$")
+
+
+def _viaje(v):
+    """Número de viaje («1ER VIAJE» → 1) o None si el texto no es un viaje."""
+    m = _VIAJE.match(_n(v))
+    return int(m.group(1) or m.group(2)) if m else None
+
+
+def _con_combinadas(ws, max_row=None):
+    """Filas de la hoja con el valor de cada celda combinada repetido en todas sus celdas (p. ej. la unidad que abarca
+    todas las filas de sus viajes). Solo se completan las celdas vacías."""
+    filas = [list(r) for r in ws.iter_rows(values_only=True, max_row=max_row)]
+    for rng in ws.merged_cells.ranges:
+        v = ws.cell(rng.min_row, rng.min_col).value
+        for rr in range(rng.min_row, min(rng.max_row, len(filas)) + 1):
+            fila = filas[rr - 1]
+            for cc in range(rng.min_col, rng.max_col + 1):
+                if cc - 1 < len(fila) and fila[cc - 1] is None:
+                    fila[cc - 1] = v
+    return filas
+
+
 def _fecha(v, defecto=None):
     if v in (None, ""):
         if defecto is None:
@@ -223,15 +248,18 @@ def leer(path):
     else:
         from openpyxl import load_workbook
         try:
-            wb = load_workbook(path, data_only=True, read_only=True)
+            wb = load_workbook(path, data_only=True)
         except Exception:  # noqa: BLE001 - archivo dañado o de otro tipo
             raise BusinessError("No se pudo leer el archivo: use la plantilla en Excel (.xlsx) o CSV.") from None
         ws = wb["Programacion"] if "Programacion" in wb.sheetnames else wb.worksheets[0]
-        filas = [list(r) for r in ws.iter_rows(values_only=True)]
+        filas = _con_combinadas(ws)
+        wb.close()
     # la cabecera puede no estar en la primera fila (títulos arriba): se busca en las primeras 10
     cab_i, idx = None, {}
     for i, r in enumerate(filas[:10]):
         cab = [_n(h) for h in r]
+        if "CLIENTE" in cab and "PERSONAL" in cab:
+            break  # V105: es el formato de programación de la empresa (aunque traiga OV y UNIDAD/PLACA): se lee aparte
         m = {}
         for clave, nombres in _ALIAS.items():
             for nom in nombres:
@@ -264,12 +292,19 @@ def _agrupar(filas, fecha_defecto):
         try:
             fecha = _fecha(r.get("fecha"), fecha_defecto)
             placa = _placa(r.get("placa"))
-            clave = (fecha, _n(_txt(r.get("ruta"))) or f"PLACA {placa}" if placa or _txt(r.get("ruta")) else None)
+            ruta_txt = _txt(r.get("ruta"))
+            viaje = _viaje(ruta_txt)
+            if viaje is not None and placa:  # V105: «1ER VIAJE» es la vuelta de la unidad, no una ruta entre unidades
+                ruta_txt = ""
+            clave = (fecha, _n(ruta_txt) or f"PLACA {placa}" if placa or ruta_txt else None)
             if clave[1] is None:
                 raise BusinessError("indique la ruta o la placa")
-            g = grupos.setdefault(clave, {"fecha": fecha, "ruta": _txt(r.get("ruta")) or placa, "filas": [], "ov": [],
+            g = grupos.setdefault(clave, {"fecha": fecha, "ruta": ruta_txt or placa, "filas": [], "ov": [],
                                           "traslados": [], "orden": [], "placa": "", "chofer": "", "aux": [], "hora": "",
-                                          "zona": "", "transporte": "", "costo": "", "proveedor": "", "errores": []})
+                                          "zona": "", "transporte": "", "costo": "", "proveedor": "", "errores": [],
+                                          "avisos": [], "viajes": []})
+            if viaje is not None and viaje not in g["viajes"]:
+                g["viajes"].append(viaje)
             g["filas"].append(r["fila"])
             for k, campo in (("placa", "placa"), ("chofer", "chofer"), ("hora", "hora"), ("zona", "zona"),
                              ("transporte", "transporte"), ("costo", "costo"), ("proveedor", "proveedor")):
@@ -312,7 +347,20 @@ def _agrupar(filas, fecha_defecto):
             if g["placa"] and g["vehicle"] is None:
                 raise BusinessError(f"la placa {g['placa']} no está en Flota: regístrela primero")
             g["driver"] = _buscar(g["chofer"], cho, ("nombre", "documento", "licencia")) if g["chofer"] else None
-            g["aux_ids"] = [_buscar(a, aux, ("nombre", "username")).id for a in g["aux"]]
+            # V105: el auxiliar puede completarse después: si no está registrado, se avisa y la ruta se carga igual
+            g["aux_ids"], encontrados = [], []
+            for a in g["aux"]:
+                try:
+                    x = _buscar(a, aux, ("nombre", "username"))
+                    if x.id not in g["aux_ids"]:
+                        g["aux_ids"].append(x.id)
+                        encontrados.append(x.nombre)
+                except BusinessError:
+                    g["avisos"].append(f"Auxiliar «{a}» no está registrado como auxiliar de despacho: asígnelo después en la ruta.")
+            g["aux"] = encontrados
+            if len(g.get("viajes") or []) > 1:
+                g["avisos"].append("La unidad tiene " + ", ".join(f"{v}.º" for v in sorted(g["viajes"])) +
+                                   " viaje: van en una sola ruta, en el orden del archivo.")
             if g["vehicle"] is not None:
                 k = (g["fecha"], g["vehicle"].id)
                 if k in usados_v:
@@ -444,7 +492,10 @@ CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA PROGRAMADA · PERSONAL. Ca
 _EMP = {"cliente": ("CLIENTE",), "peso": ("PESO", "PESO KG", "KG"), "direccion": ("DIRECCION", "DIRECCIÓN", "DESTINO"),
         "cita": ("HR CITA", "HORA CITA", "CITA"), "salida": ("HR SALIDA PROGRAMADA", "HORA SALIDA PROGRAMADA", "HR SALIDA",
                                                               "HORA SALIDA"),
-        "personal": ("PERSONAL", "CHOFER Y AUXILIARES")}
+        "personal": ("PERSONAL", "CHOFER Y AUXILIARES"),
+        # V105: columnas opcionales del mismo formato: la OV de cada fila y el viaje (1er, 2do, 3er…) de la unidad
+        "ov": ("OV", "N° OV", "NRO OV", "ORDEN DE VENTA", "PEDIDO"), "viaje": ("VIAJE", "N° VIAJE", "VUELTA")}
+_UNIDAD = ("TRANSPORTE", "UNIDAD", "PLACA", "VEHICULO", "VEHÍCULO")
 
 
 def _es_fecha_celda(v):
@@ -474,15 +525,8 @@ def leer_empresa(path):
         raise BusinessError("No se pudo leer el archivo: use Excel (.xlsx).") from None
     bloques = []
     for ws in wb.worksheets:
-        filas = [list(r) for r in ws.iter_rows(values_only=True, max_row=3000)]
-        # valores de las celdas combinadas en todas sus celdas (la unidad abarca varias filas)
-        for rng in ws.merged_cells.ranges:
-            v = ws.cell(rng.min_row, rng.min_col).value
-            for rr in range(rng.min_row, min(rng.max_row, len(filas)) + 1):
-                fila = filas[rr - 1]
-                for cc in range(rng.min_col, rng.max_col + 1):
-                    if cc - 1 < len(fila) and fila[cc - 1] is None:
-                        fila[cc - 1] = v
+        # valores de las celdas combinadas en todas sus celdas (la unidad abarca varias filas y viajes)
+        filas = _con_combinadas(ws, max_row=3000)
         cab_i = None
         for i, r in enumerate(filas[:30]):
             cab = [_n(h) for h in r]
@@ -492,11 +536,16 @@ def leer_empresa(path):
         if cab_i is None:
             continue
         cab = [_n(h) for h in filas[cab_i]]
-        col_t = next((j for i in range(0, cab_i + 1) for j, h in enumerate(filas[i]) if "TRANSPORTE" in _n(h)), 0)
+        col_t = next((j for i in range(0, cab_i + 1) for j, h in enumerate(filas[i]) if "TRANSPORTE" in _n(h)), None)
+        if col_t is None:  # V105: la columna de la unidad también puede llamarse UNIDAD, PLACA o VEHÍCULO
+            col_t = next((j for j, h in enumerate(cab) if h in [_n(x) for x in _UNIDAD]), 0)
         inicios = [j for j, h in enumerate(cab) if h == "CLIENTE"]
         for k, c0 in enumerate(inicios):
             c1 = inicios[k + 1] if k + 1 < len(inicios) else len(cab)
             cols = {}
+            # V105: la columna OV suele ir justo antes de CLIENTE (fuera del rango del bloque)
+            if c0 > 0 and c0 - 1 != col_t and cab[c0 - 1] in [_n(x) for x in _EMP["ov"]]:
+                cols["ov"] = c0 - 1
             for j in range(c0, c1):
                 for clave, noms in _EMP.items():
                     if clave not in cols and cab[j] in [_n(x) for x in noms]:
@@ -514,6 +563,7 @@ def leer_empresa(path):
                 if fecha:
                     break
             actual = None
+            viaje_actual = ""
             for n, r in enumerate(filas[cab_i + 1:], start=cab_i + 2):
                 def v(clave):
                     j = cols.get(clave)
@@ -522,11 +572,18 @@ def leer_empresa(path):
                 if t and (actual is None or t != actual["transporte"]):
                     actual = {"fecha": fecha, "transporte": t, "filas": [], "hoja": ws.title}
                     bloques.append(actual)
+                    viaje_actual = ""
+                # V105: el viaje se escribe en algunas filas; las vacías siguen en el viaje anterior de la misma unidad
+                vj = _txt(v("viaje"))
+                if vj:
+                    viaje_actual = vj
                 cli = _txt(v("cliente"))
-                if not cli or actual is None:
+                ovn = _txt(v("ov"))
+                if not (cli or ovn) or actual is None:
                     continue
                 actual["filas"].append({"fila": n, "cliente": cli, "peso": v("peso"), "direccion": _txt(v("direccion")),
-                                        "cita": _txt(v("cita")), "salida": _txt(v("salida")), "personal": _txt(v("personal"))})
+                                        "cita": _txt(v("cita")), "salida": _txt(v("salida")), "personal": _txt(v("personal")),
+                                        "ov": ovn, "viaje": viaje_actual})
     wb.close()
     bloques = [b for b in bloques if b["filas"]]
     if not bloques:
@@ -534,6 +591,15 @@ def leer_empresa(path):
                             "programación de la empresa (TRANSPORTE · CLIENTE · PESO · DIRECCIÓN · HR CITA · HR SALIDA "
                             "PROGRAMADA · PERSONAL).")
     return bloques
+
+
+def _ov_por_numero(numero):
+    """V105: OV por su número del módulo o por el número que le dio SAP (la programación usa el de SAP)."""
+    t = _txt(numero)
+    if not t:
+        return None
+    o = db().execute(select(SalesOrder).where(SalesOrder.numero == t)).scalars().first()
+    return o or db().execute(select(SalesOrder).where(SalesOrder.sap_docnum == t)).scalars().first()
 
 
 def _vehiculo_de(texto, veh):
@@ -579,9 +645,32 @@ def _agrupar_empresa(bloques, fecha_defecto):
             for nom in [p.strip() for p in x["personal"].replace(";", ",").replace("/", ",").split(",") if p.strip()]:
                 if _n(nom) not in [_n(p) for p in nombres]:
                     nombres.append(nom)
+            # V105: la fila trae el número de OV: se usa esa OV (las varias filas de una OV, una por producto, son una
+            # sola parada); si la OV no se puede programar ese día, la fila va como carga sin OV con un aviso
+            ovn = _txt(x.get("ov"))
+            if ovn:
+                o = _ov_por_numero(ovn)
+                if o is not None and any(oo.id == o.id for _, _, oo in g["ov"]):
+                    g.setdefault("viaje_de", {}).setdefault(o.id, x.get("viaje") or "")
+                    continue  # otra fila (otro producto) de la misma OV
+                if o is not None and o.id not in usadas and any(p.id == o.id for p in por_fecha[fecha]):
+                    usadas.add(o.id)
+                    g["ov"].append((len(g["ov"]) + len(g["libre"]) + 1, len(g["ov"]), o))
+                    g.setdefault("viaje_de", {})[o.id] = x.get("viaje") or ""
+                    continue
+                motivo = ("no está en el módulo (aún no se trajo de SAP)" if o is None else
+                          "ya está en otra ruta de este archivo" if o.id in usadas else
+                          f"no se puede programar para el {fecha:%d/%m/%Y} (estado {o.estado}"
+                          + (f", entrega {o.fecha_compromiso:%d/%m/%Y}" if o.fecha_compromiso else "") + ")")
+                aviso = f"OV {ovn} {motivo}: va como entrega sin OV."
+                if aviso not in g["avisos"]:
+                    g["avisos"].append(aviso)
             # el cliente con OV por despachar ese día: se agrega la OV; si no, va como carga sin OV
             q = _n(x["cliente"])
-            ovs = [o for o in por_fecha[fecha] if o.id not in usadas and o.customer is not None
+            if not ovn and q and any(o.customer is not None and (q in _n(o.customer.nombre) or (
+                    _n(o.customer.nombre) in q and len(_n(o.customer.nombre)) >= 4)) for _, _, o in g["ov"]):
+                continue  # V105: otra fila (otro producto) de un cliente cuya OV ya está en la ruta: no se duplica
+            ovs = [o for o in por_fecha[fecha] if o.id not in usadas and o.customer is not None and not ovn
                    and (q in _n(o.customer.nombre) or (_n(o.customer.nombre) in q and len(_n(o.customer.nombre)) >= 4))
                    and (o.fecha_compromiso is None or o.fecha_compromiso == fecha)]
             if ovs and len({o.customer_id for o in ovs}) == 1:
@@ -595,8 +684,18 @@ def _agrupar_empresa(bloques, fecha_defecto):
                 except ValueError:  # p. ej. «6 PALLETS»: se conserva en la descripción
                     kg = 0.0
                     desc = f"{desc} ({x['peso']})"
+                if ovn:
+                    desc = f"OV {ovn} · {desc}" if desc else f"OV {ovn}"
                 g["libre"].append({"descripcion": desc, "destino": x["direccion"], "kg": round(kg, 2) or "",
-                                   "cita": x["cita"], "sin_ov": True, "orden": len(g["ov"]) + len(g["libre"]) + 1})
+                                   "cita": x["cita"], "sin_ov": True, "orden": len(g["ov"]) + len(g["libre"]) + 1,
+                                   **({"viaje": x["viaje"]} if x.get("viaje") else {})})
+        viajes = []
+        for x in filas:
+            if x.get("viaje") and x["viaje"] not in viajes:
+                viajes.append(x["viaje"])
+        if len(viajes) > 1:  # V105: los viajes de la unidad van en su ruta, en el orden del archivo
+            g["avisos"].append(f"{b['transporte']}: {len(viajes)} viajes ({', '.join(viajes)}) en una sola ruta, en el "
+                               "orden del archivo.")
         # V97: PERSONAL como lo escribe Distribución: el primero es el chofer y los siguientes son los auxiliares
         for k, nom in enumerate(nombres):
             if k == 0 and g["driver"] is None:
