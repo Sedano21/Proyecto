@@ -341,6 +341,15 @@ def _agrupar(filas, fecha_defecto):
                     g["avisos"].append(f"Fila {r['fila']}: «{ovn}» no es una OV del módulo: va como entrega sin OV "
                                        "(asígnele la OV después en la ruta).")
                 continue
+            if o is not None and o.estado in YA_DESPACHADA and not _txt(r.get("traslado")):
+                if any(x.get("saldo_de") == o.id for x in g["libre"]):
+                    continue  # otra fila (otro producto) del mismo saldo
+                try:
+                    kg = float(str(r.get("peso")).replace(",", ".")) if r.get("peso") not in (None, "") else 0.0
+                except ValueError:
+                    kg = 0.0
+                _saldo(g, ovn, o, _txt(r.get("cliente")), round(kg, 2), _txt(r.get("destino")), r["fila"])
+                continue
             if o is not None:
                 if o.id in vistos_ov:
                     if vistos_ov[o.id][1] == clave:
@@ -366,7 +375,10 @@ def _agrupar(filas, fecha_defecto):
         try:
             # V107: la placa puede venir con la marca («MITSUBISHI AWT 415» → AWT-415)
             g["vehicle"] = (veh.get(_placa(g["placa"])) or _vehiculo_de(g["placa"], veh)) if g["placa"] else None
-            if g["placa"] and g["vehicle"] is None:
+            if g["vehicle"] is None and (es_externo(g["placa"]) or es_externo(g["transporte"])):
+                g["externo"] = True  # V108: transporte externo: la placa y el chofer se regularizan después
+                g["avisos"].append("Transporte externo: registre la placa, el chofer y el costo cuando se los den.")
+            elif g["placa"] and g["vehicle"] is None:
                 raise BusinessError(f"la placa {g['placa']} no está en Flota: regístrela primero")
             try:
                 g["driver"] = _buscar(g["chofer"], cho, ("nombre", "documento", "licencia")) if g["chofer"] else None
@@ -408,7 +420,7 @@ def _datos(g):
     libre = g.get("libre") or []
     return {"vehicle_id": g["vehicle"].id if g.get("vehicle") else "", "driver_id": g["driver"].id if g.get("driver") else "",
             "tipo_transportista": tipo, "costo_tercero": g["costo"], "proveedor_tercero": g["proveedor"],
-            "hora_salida": g["hora"], "zona": g["zona"],
+            "hora_salida": g["hora"], "zona": g["zona"], "externo_pendiente": bool(g.get("externo")),
             # V90: clientes del formato de la empresa sin OV: carga sin OV (qué se lleva, a dónde y kg)
             "libre_desc": [(x["descripcion"] + (f" · cita {x['cita']}" if x.get("cita") else ""))[:200] for x in libre],
             "libre_destino": [x.get("destino", "")[:200] for x in libre],
@@ -482,6 +494,12 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                 if aplicar:
                     r.advertencias = list(r.advertencias or []) + [(f"Programada desde la imagen {nombre_archivo or ''}" if formato == "imagen"
                                                                         else f"Programada desde el Excel {nombre_archivo or ''}").strip()]
+                    for o in g.get("saldos") or []:  # V108: saldo de una OV ya despachada: se avisa para regularizarla
+                        alerts.emit("DIST_PROGRAMACION", f"OV {o.numero} ({o.estado.lower().replace('_', ' ')}) programada otra vez: saldo pendiente",
+                                    f"La ruta #{r.id} del {r.fecha:%d/%m/%Y} lleva un saldo de la OV {o.numero}"
+                                    + (f" ({o.customer.nombre})" if o.customer else "") + " como entrega sin OV. "
+                                    "Verifique el despacho parcial y regularice la OV (o su nueva OV) en la ruta.",
+                                    "Route", r.id, dedup_key=f"SALDO_OV:{o.id}:{r.fecha.isoformat()}", creado_por=user)
                     sp.commit()
                     res["id"] = r.id
                     creadas.append(r)
@@ -636,6 +654,29 @@ def _ov_por_numero(numero):
     return o or db().execute(select(SalesOrder).where(SalesOrder.sap_docnum == t)).scalars().first()
 
 
+# V108: estados en que la OV ya salió: si se vuelve a programar es el saldo (parcial) pendiente: aviso y alerta, sin bloquear
+YA_DESPACHADA = ("DESPACHADA", "EN_RUTA", "ENTREGA_PARCIAL", "ENTREGADA")
+NO_PROGRAMABLE = YA_DESPACHADA + ("CANCELADA", "BORRADOR", "BLOQUEADA", "CERRADA", "REGULARIZADA_CERRADA")
+
+
+def es_externo(texto):
+    """V108: «EXTERNO» (o «TERCERO», «EXTERNO - …») en la unidad: transporte externo cuya placa y chofer se dan después."""
+    t = _n(texto)
+    return t.startswith("EXTERNO") or t.startswith("TERCERO") or t.startswith("TRANSPORTE EXTERNO")
+
+
+def _saldo(g, ovn, o, cli, kg, destino, fila=None):
+    """V108: OV ya despachada en la programación: es un saldo (parcial) pendiente. Va como entrega sin OV con aviso y,
+    al crear la ruta, alerta a Distribución para regularizarla."""
+    g["libre"].append({"descripcion": f"OV {ovn} (saldo pendiente) · {cli or (o.customer.nombre if o.customer else '')}".strip(" ·"),
+                       "destino": destino or "", "kg": kg or "", "sin_ov": True, "saldo_de": o.id})
+    g.setdefault("saldos", []).append(o)
+    aviso = (f"{'Fila ' + str(fila) + ': ' if fila else ''}La OV {ovn} ya está {o.estado.lower().replace('_', ' ')}: se programa "
+             "como saldo pendiente (entrega sin OV) y se alerta a Distribución para regularizarla.")
+    if aviso not in g["avisos"]:
+        g["avisos"].append(aviso)
+
+
 def _vehiculo_de(texto, veh):
     t = _placa(texto)
     hallados = [v for k, v in veh.items() if k and k in t]
@@ -668,7 +709,11 @@ def _agrupar_empresa(bloques, fecha_defecto):
                                       "aux_ids": [], "vehicle": None, "driver": None})
         g["vehicle"] = g["vehicle"] or _vehiculo_de(b["transporte"], veh)
         g["placa"] = g["vehicle"].placa if g["vehicle"] else ""
-        if g["vehicle"] is None:
+        if g["vehicle"] is None and es_externo(b["transporte"]):
+            if not g.get("externo"):
+                g["externo"] = True  # V108
+                g["avisos"].append("Transporte externo: registre la placa, el chofer y el costo cuando se los den.")
+        elif g["vehicle"] is None:
             g["avisos"].append(f"«{b['transporte']}» no coincide con una placa de Flota: la ruta queda sin unidad.")
         if fecha not in por_fecha:
             por_fecha[fecha] = ov_por_programar(fecha)
@@ -687,6 +732,15 @@ def _agrupar_empresa(bloques, fecha_defecto):
                 if o is not None and any(oo.id == o.id for _, _, oo in g["ov"]):
                     g.setdefault("viaje_de", {}).setdefault(o.id, x.get("viaje") or "")
                     continue  # otra fila (otro producto) de la misma OV
+                if o is not None and o.estado in YA_DESPACHADA:  # V108: saldo pendiente de una OV ya despachada
+                    if not any(xx.get("saldo_de") == o.id for xx in g["libre"]):
+                        try:
+                            kg = float(str(x["peso"]).replace(",", ".")) if x["peso"] not in (None, "") else 0.0
+                        except ValueError:
+                            kg = 0.0
+                        _saldo(g, ovn, o, x["cliente"], round(kg, 2), x["direccion"])
+                        g["libre"][-1].update(orden=len(g["ov"]) + len(g["libre"]), cita=x["cita"])
+                    continue
                 if o is not None and o.id not in usadas and any(p.id == o.id for p in por_fecha[fecha]):
                     usadas.add(o.id)
                     g["ov"].append((len(g["ov"]) + len(g["libre"]) + 1, len(g["ov"]), o))

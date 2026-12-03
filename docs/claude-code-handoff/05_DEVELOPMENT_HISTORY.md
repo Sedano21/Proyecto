@@ -46,6 +46,7 @@ documentos y se marcan como tales.
 | V105 | Programación de Distribución en Excel: unidad combinada con viajes, columna OV, auxiliar pendiente como aviso | — | 111 |
 | V106 | Calidad: zonas que no se fumigan (parámetro) y fumigaciones pasadas registradas desde Stock (histórico, sin cambiar el lote) | — | 112 |
 | V107 | Programación Excel sin bloqueos (placa con marca, OV repetidas, entregas sin OV), SOAT no bloqueante con alerta que se cierra al registrarlo, panel de alertas solo con las abiertas (historial aparte) | — | 113 |
+| V108 | Programación subida: OV ya despachada como saldo pendiente (entrega sin OV + alerta, sin bloquear) y unidad «EXTERNO» como ruta externa por regularizar | — | 114 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

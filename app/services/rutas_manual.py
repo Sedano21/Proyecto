@@ -301,7 +301,10 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
     libre = carga_libre(datos)
     if not ordenes and not traslados and not libre:
         raise BusinessError("Agregue a la ruta al menos una OV, un traslado o escriba la carga que lleva (sin OV).")
-    trans = _transportista(datos)
+    externo = bool(datos.get("externo_pendiente")) and sin_unidad_ok
+    # V108: «EXTERNO» en la programación subida: la placa, el chofer y el costo se los dan a último momento
+    trans = ({"tipo": "TERCERO", "costo": None, "proveedor": (datos.get("proveedor_tercero") or "").strip()[:120],
+              "pendiente": True} if externo else _transportista(datos))
     vehicle = driver = None
     if trans["tipo"] != "TRABAJADOR":
         if datos.get("vehicle_id"):
@@ -314,11 +317,11 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
             _driver_free(driver, fecha)
         if trans["tipo"] == "CHOFER" and (vehicle is None or driver is None) and not sin_unidad_ok:
             raise BusinessError("Elija el vehículo y el chofer de la ruta.")
-        if trans["tipo"] == "TERCERO" and vehicle is None:
+        if trans["tipo"] == "TERCERO" and vehicle is None and not externo:
             raise BusinessError("Elija la unidad del transporte tercero (regístrela en Flota si no existe).")
     auxs = _auxiliares(auxiliar_ids, fecha)
     r = Route(fecha=fecha, vehicle_id=vehicle.id if vehicle else None, driver_id=driver.id if driver else None,
-              requiere_externo=bool(vehicle is not None and not vehicle.propio), zona=(datos.get("zona") or "").strip()[:120],
+              requiere_externo=externo or bool(vehicle is not None and not vehicle.propio), zona=(datos.get("zona") or "").strip()[:120],
               estado="PROPUESTA", manual=True, auxiliares=auxs, auxiliar_id=auxs[0] if auxs else None, transportista=trans,
               hora_salida_prog=_hora(datos.get("hora_salida")), creado_por=user.id, advertencias=[],
               carga_libre=libre)
@@ -344,6 +347,13 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
         r.advertencias = list(r.advertencias or []) + [
             "Falta asignar " + " y ".join(x for x, falta in (("la unidad", vehicle is None), ("el chofer", driver is None))
                                           if falta) + " (programación subida por Excel): complételo antes de confirmar."]
+    if externo:
+        r.advertencias = list(r.advertencias or []) + [
+            "Transporte externo (programación subida): registre la placa, el chofer y el costo cuando se los den; "
+            "se valida antes de confirmar."]
+        alerts.emit("RUTA_EXTERNO_VALIDAR", f"Ruta #{r.id}: transporte externo por regularizar",
+                    f"{r.fecha:%d/%m/%Y} · {r.zona or ''} · {r.peso_total or 0:,.0f} kg: falta la placa, el chofer y el costo.",
+                    "Route", r.id, dedup_key=f"EXTERNO:{r.id}", creado_por=user)
     audit(user, "RUTA_MANUAL", "Route", r.id, {"ov": [o.numero for o in ordenes], "traslados": [t.id for t in traslados],
                                                 "carga_libre": libre, "transportista": trans, "auxiliares": auxs})
     return r
