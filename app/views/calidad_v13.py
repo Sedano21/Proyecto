@@ -13,7 +13,7 @@ from sqlalchemy import select
 from ..catalogs import CHECKLIST_CALIDAD, OBS_CATEGORIAS
 from ..db import db
 from ..models import (ExternalVisit, Inspection, LineObservation, MermaValidation, ProductionLine, ProductionReport,
-                      ReviewRequest, SanitationZone, StockLot)
+                      ReviewRequest, StockLot)
 from ..services import quality_mgmt as qm
 from ..services import quality_v13 as q13
 from ..services.core import BusinessError
@@ -34,7 +34,8 @@ def _back(default):
 
 
 def _zonas():
-    z = [x.nombre for x in db().execute(select(SanitationZone).order_by(SanitationZone.nombre)).scalars()]
+    from ..services.quality import zonas_fumigacion
+    z = zonas_fumigacion(solo_activas=False)  # V106: sin las zonas que no se fumigan (servicios higiénicos)
     return z, qm.external_warehouses()
 
 

@@ -316,6 +316,21 @@ def parse_form(formato, form):
     return datos
 
 
+def zonas_fumigacion(solo_activas=True):
+    """V106: zonas de saneamiento que se ofrecen como lugar de fumigación. Se excluyen las de
+    «fumigacion_zonas_excluidas» (p. ej. los servicios higiénicos: no se fumigan, pero siguen existiendo para limpieza)."""
+    import unicodedata
+    from ..models import SanitationZone
+
+    def _n(t):
+        return " ".join(unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper().split())
+    excl = [_n(x) for x in (param("fumigacion_zonas_excluidas", []) or []) if _n(x)]
+    q = select(SanitationZone).order_by(SanitationZone.nombre)
+    if solo_activas:
+        q = q.where(SanitationZone.activo.is_(True))
+    return [z.nombre for z in db().execute(q).scalars() if not any(e in _n(z.nombre) for e in excl)]
+
+
 def fumigation_lines(form):
     """Líneas de la fumigación: [{lot_id, product_code, lote, cantidad}] (lote de stock o escrito)."""
     getl = (lambda k: form.getlist(k)) if hasattr(form, "getlist") else (lambda k: form.get(k) or [])
@@ -382,7 +397,7 @@ def register(user, formato, datos, product_code=None, lote="", lot_id=None, resu
                     f"Chofer {datos.get('chofer') or '-'}. {datos.get('detalle') or ''}", "QualityRecord", rec.id, creado_por=user)
     if formato == "LOTE_PRODUCIDO" and lote:
         _contrastar_lote(rec, user)
-    if formato == "FUMIGACION":
+    if formato == "FUMIGACION" and not datos.get("registro_historico"):  # V106: lo histórico no cambia el lote
         ids = [x["lot_id"] for x in (datos.get("lineas") or []) if x.get("lot_id")]
         for lid in dict.fromkeys(([rec.lot_id] if rec.lot_id else []) + ids):
             _apply_fumigation(rec, user, lid)
@@ -404,6 +419,88 @@ def register(user, formato, datos, product_code=None, lote="", lot_id=None, resu
                             f"Ficha de muestreo #{rec.id}. {observaciones or ''}".strip())
     audit(user, "CALIDAD_REGISTRO", "QualityRecord", rec.id, {"formato": formato, "resultado": rec.resultado})
     return rec
+
+
+# ------------------------------------------------------------------ V106: fumigaciones pasadas desde Almacén › Stock
+def registrar_fumigacion_historica(user, lot, alcance, cantidad, inicio, fin, zona="", observaciones=""):
+    """Calidad registra una fumigación ya realizada de un lote (total o parcial, con su inicio y fin) para la
+    trazabilidad interna: cuándo y cuántas veces se fumigó y cuántos días duró. Es un registro de fumigación
+    (REG-BPM-CAL-005) marcado como histórico: no cambia el estado del lote ni inicia el control de producto fumigado
+    almacenado (eso lo hace la fumigación registrada en curso desde Calidad)."""
+    from datetime import date as _date
+    if not has_perm(user, "calidad.registrar"):
+        raise BusinessError("La fumigación la registra Calidad.")
+    if lot is None:
+        raise BusinessError("Lote no encontrado.")
+    alcance = (alcance or "").upper()
+    if alcance not in ("TOTAL", "PARCIAL"):
+        raise BusinessError("Indique si se fumigó todo el lote o una parte.")
+
+    def _f(v, nombre):
+        try:
+            return v if isinstance(v, _date) else _date.fromisoformat(str(v or "").strip()[:10])
+        except ValueError:
+            raise BusinessError(f"Indique la fecha de {nombre} de la fumigación.") from None
+    ini, fi = _f(inicio, "inicio"), _f(fin, "fin")
+    if fi < ini:
+        raise BusinessError("La fecha de fin no puede ser anterior a la de inicio.")
+    if fi > _date.today():
+        raise BusinessError("Aquí se registran fumigaciones ya realizadas. Una fumigación en curso o programada se "
+                            "registra en Calidad › Liberación y registros (formato de fumigación).")
+    if alcance == "PARCIAL":
+        try:
+            q = float(str(cantidad or "").replace(",", "."))
+        except ValueError:
+            raise BusinessError("Indique la cantidad fumigada (fumigación parcial).") from None
+        if q <= 0:
+            raise BusinessError("La cantidad fumigada debe ser mayor que cero.")
+    else:
+        q = float(lot.cantidad or 0)
+    datos = {"inicio_fecha": ini.isoformat(), "fin_fecha": fi.isoformat(), "zona": (zona or "").strip()[:120],
+             "alcance": alcance, "dias": (fi - ini).days, "registro_historico": True,
+             "lineas": [{"lot_id": lot.id, "product_code": lot.product_code, "lote": lot.lote, "cantidad": q}]}
+    return register(user, "FUMIGACION", datos, lot_id=lot.id, observaciones=(observaciones or "").strip(), fecha=fi)
+
+
+def _nombre_usuario(uid):
+    from ..models import User
+    u = db().get(User, uid) if uid else None
+    return u.nombre if u is not None else ""
+
+
+def fumigaciones_de_lotes(lots):
+    """V106: {lot_id: [fumigaciones]} de los lotes (registros de fumigación del lote, por id o por producto y lote),
+    del más reciente al más antiguo, con inicio, fin, días, alcance, cantidad y si fue un registro histórico."""
+    lots = [l for l in lots if l is not None]
+    if not lots:
+        return {}
+    por_id = {l.id: l for l in lots}
+    por_lote = {(l.product_code, l.lote): l.id for l in lots}
+    out = {}
+    for rec in db().execute(select(QualityRecord).where(QualityRecord.formato == "FUMIGACION")
+                            .order_by(QualityRecord.fecha.desc(), QualityRecord.id.desc())).scalars():
+        d = rec.datos or {}
+        lineas = d.get("lineas") or [{"lot_id": rec.lot_id, "product_code": rec.product_code, "lote": rec.lote,
+                                      "cantidad": None}]
+        vistos = set()
+        for x in lineas:
+            lid = x.get("lot_id") if x.get("lot_id") in por_id else por_lote.get((x.get("product_code"), x.get("lote")))
+            if lid is None or lid in vistos:
+                continue
+            vistos.add(lid)
+            ini, fin = d.get("inicio_fecha"), d.get("fin_fecha")
+            dias = d.get("dias")
+            if dias is None and ini and fin:
+                try:
+                    from datetime import date as _date
+                    dias = (_date.fromisoformat(str(fin)[:10]) - _date.fromisoformat(str(ini)[:10])).days
+                except ValueError:
+                    dias = None
+            out.setdefault(lid, []).append({"id": rec.id, "inicio": ini, "fin": fin, "dias": dias,
+                                            "alcance": d.get("alcance") or "", "cantidad": x.get("cantidad"),
+                                            "zona": d.get("zona") or "", "historico": bool(d.get("registro_historico")),
+                                            "user": _nombre_usuario(rec.user_id)})
+    return out
 
 
 def _contrastar_lote(rec, user):

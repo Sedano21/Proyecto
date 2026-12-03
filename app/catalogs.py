@@ -4219,3 +4219,13 @@ PARAMS += [
      "Nombre del campo de usuario de SAP donde va el tipo de operación en la solicitud de traslado (p. ej. U_…); vacío "
      "= no se envía.", "DEFINIDO", V103),
 ]
+
+
+# --- V106 (03-dic-2026): Calidad — zonas que no se fumigan y registro de fumigaciones pasadas desde Stock
+V106 = "Observaciones de la marcha blanca del 03-dic-2026 (V106)"
+PARAMS += [
+    ("fumigacion_zonas_excluidas", ["SERVICIOS HIGIENICOS", "SS.HH", "SSHH", "BAÑO"], "list", "Calidad",
+     "Zonas que no se fumigan: no aparecen en la lista de lugar de fumigación de Calidad (la zona sigue existiendo para "
+     "limpieza). Basta parte del nombre, sin importar tildes ni mayúsculas.", "DEFINIDO",
+     f"{V106}: «borra el tema de los baños, no fumigamos los baños»"),
+]

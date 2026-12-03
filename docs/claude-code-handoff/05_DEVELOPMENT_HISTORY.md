@@ -44,6 +44,7 @@ documentos y se marcan como tales.
 | V103 | Calidad corrige lo del Asistente; GS1 emparejado por descripción (unidad/paquete); Producción en todas las líneas; eliminar partes; personal por área; solicitud de traslado a SAP | 0079 | 109 |
 | V104 | (segunda cuenta) Reempaque: «Producto destino» con texto libre ya no da fallo de clave foránea | — | 110 |
 | V105 | Programación de Distribución en Excel: unidad combinada con viajes, columna OV, auxiliar pendiente como aviso | — | 111 |
+| V106 | Calidad: zonas que no se fumigan (parámetro) y fumigaciones pasadas registradas desde Stock (histórico, sin cambiar el lote) | — | 112 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

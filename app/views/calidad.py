@@ -127,7 +127,6 @@ def new_record(formato):
             return redirect(url_for("cal.record_detail", rid=holder["r"].id))
         return resp
     lots = list(db().execute(select(StockLot).where(StockLot.cantidad > 0).order_by(StockLot.product_code)).scalars())
-    from ..models import SanitationZone
     from ..services.quality_mgmt import external_warehouses
     pre = {}  # V14: datos que el sistema ya conoce (p. ej. fechas de la fumigación puestas al bloquear el lote)
     lid = request.args.get("lot_id")
@@ -143,8 +142,7 @@ def new_record(formato):
                    "proveedor": imp.proveedor, "procedencia": imp.pais_origen,
                    "fecha_ingreso": (imp.retiro_fecha or imp.fecha_llegada or date.today()).isoformat(),
                    "revision_documentaria": "; ".join(d.get("nombre", "") for d in (imp.documentos or [])) or ""}
-    zonas = [z.nombre for z in db().execute(select(SanitationZone).where(SanitationZone.activo.is_(True))
-                                            .order_by(SanitationZone.nombre)).scalars()]
+    zonas = qsvc.zonas_fumigacion()  # V106: sin las zonas que no se fumigan (servicios higiénicos)
     return render_template("cal_form.html", formato=formato, fdef=qsvc.FORMATOS[formato], lots=lots, pcc1=PCC1_HUMEDAD,
                            zonas=zonas, externos=external_warehouses(), pre=pre, ref_tipo=request.args.get("referencia_tipo", ""),
                            ref_id=request.args.get("referencia_id", ""), prod_ini=request.args.get("product_code", ""),

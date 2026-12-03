@@ -84,12 +84,27 @@ def stock():
     whs = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.prioridad, Warehouse.code)).scalars())
     productos = list(db().execute(select(Product).where(Product.code.in_(select(StockLot.product_code).where(StockLot.cantidad > 0)))
                                   .order_by(Product.code)).scalars())
+    from ..services.quality import fumigaciones_de_lotes, zonas_fumigacion
+    fumig = fumigaciones_de_lotes(list(lots))  # V106: cuándo y cuántas veces se fumigó cada lote
     return render_template("stock.html", lots=lots, resumen=resumen, q=q, wh=wh, est=est, whs=whs, estados=ESTADOS_FISICOS,
+                           fumig=fumig, zonas_fum=zonas_fumigacion() if "calidad.registrar" in g.perms else [],
                            labels=ESTADOS_LABEL, reserved=reserved_qty, free=free_qty, base=base_qty, productos=productos,
                            blocked=BLOQUEADOS, ubicaciones=__import__("app.services.v30", fromlist=["x"]).ubicaciones_usadas(),
                            clientes=(list(db().execute(select(Customer).where(Customer.es_prospecto.is_(False))
                                                        .order_by(Customer.nombre)).scalars())
                                      if "lote.reglas_clientes" in g.perms else []))
+
+
+@bp.route("/lote/<int:lid>/fumigacion-historica", methods=["POST"])
+@perm_required("calidad.registrar")
+def lot_fumigation_history(lid):
+    """V106: Calidad registra una fumigación ya realizada del lote (total o parcial, inicio y fin) desde Stock."""
+    from ..services.quality import registrar_fumigacion_historica
+    lot = db().get(StockLot, lid) or abort(404)
+    f = request.form
+    return act(lambda: registrar_fumigacion_historica(g.user, lot, f.get("alcance"), f.get("cantidad"), f.get("inicio"),
+                                                      f.get("fin"), f.get("zona", ""), f.get("observaciones", "")),
+               f"Fumigación del lote {lot.lote} registrada.", (request.referrer or url_for("alm.stock")).split("#")[0] + f"#lote{lid}")
 
 
 @bp.route("/lote/<int:lid>/estado", methods=["POST"])
