@@ -30,11 +30,16 @@ def del_dia(fecha=None):
     nombres = {u.id: u.nombre for u in db().execute(select(User)).scalars()}
     out = []
     for (placa, cap), rs in por.items():
-        rs.sort(key=lambda r: (r.salida_ts.strftime("%H:%M") if r.salida_ts else (r.hora_salida_prog or "99:99"), r.id))
+        # V114: primero el 1er viaje, luego el 2do… (cada viaje sale de la central, hace su ruta y vuelve)
+        rs.sort(key=lambda r: (r.viaje or 1, r.salida_ts.strftime("%H:%M") if r.salida_ts else (r.hora_salida_prog or "99:99"), r.id))
         pasos = []
         for i, r in enumerate(rs, start=1):
             auxs = list(r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))
-            pasos.append({"tipo": "CARGA", "texto": "Central / planta: carga" + (" (nueva carga)" if i > 1 else ""),
+            from .ruta_puntos import texto_viaje
+            tv = texto_viaje(r.viaje or i) if len(rs) > 1 else ""
+            pasos.append({"tipo": "CARGA", "texto": (f"{tv.capitalize()}: sale de la central / planta con su carga"
+                                                     if tv else "Central / planta: carga") + (" (nueva carga)" if i > 1 else ""),
+                          "viaje_txt": tv,
                           "ruta": r, "vuelta": i, "estado": "hecho" if r.salida_ts else
                           ("en carga" if (r.aviso_carga or {}).get("respuesta") else "por cargar"),
                           "hora": r.salida_ts.strftime("%H:%M") if r.salida_ts else r.hora_salida_prog,
@@ -53,7 +58,8 @@ def del_dia(fecha=None):
                               "ruta": r, "vuelta": i, "estado": estado, "hecho": p["color"] == "ok", "color": p["color"],
                               "hora": hora, "kg": p["kg"], "destino": p["destino"], "n": p["n"],
                               "motivo": (p.get("cancelado") or {}).get("motivo", "")})
-            pasos.append({"tipo": "RETORNO", "texto": "Retorno a la central", "ruta": r, "vuelta": i,
+            pasos.append({"tipo": "RETORNO", "texto": "Retorno a la central" + (f" (fin del {tv})" if tv else "")
+                          + (" · carga el siguiente viaje" if tv and i < len(rs) else ""), "ruta": r, "vuelta": i,
                           "estado": "hecho" if r.retorno_ts else ("pendiente" if r.salida_ts else ""),
                           "hora": r.retorno_ts.strftime("%H:%M") if r.retorno_ts else ""})
         entregas = [p for p in pasos if p["tipo"] == "ENTREGA" and p.get("color") != "cancel"]

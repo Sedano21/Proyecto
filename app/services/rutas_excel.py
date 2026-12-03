@@ -37,9 +37,10 @@ _ALIAS = {
     "traslado": ("TRASLADO", "N° TRASLADO"),
     "placa": ("PLACA", "UNIDAD", "VEHICULO", "VEHÍCULO"),
     "chofer": ("CHOFER", "CONDUCTOR"),
-    "aux1": ("AUXILIAR 1", "AUXILIAR", "AUXILIARES", "AYUDANTE"),
+    "aux1": ("AUXILIAR 1", "AUXILIAR", "AUXILIARES", "AUXILIAR(ES)", "AYUDANTE"),
     "aux2": ("AUXILIAR 2", "AYUDANTE 2"),
-    "hora": ("HORA SALIDA", "HORA DE SALIDA", "SALIDA"),
+    "hora": ("HORA SALIDA", "HORA DE SALIDA", "SALIDA", "HR SALIDA PROG", "HR SALIDA", "HORA SALIDA PROGRAMADA",
+             "HR SALIDA PROGRAMADA"),
     "zona": ("ZONA",),
     "transporte": ("TRANSPORTE", "TIPO TRANSPORTE"),
     "costo": ("COSTO TERCERO S/", "COSTO TERCERO", "COSTO"),
@@ -49,7 +50,7 @@ _ALIAS = {
     "peso": ("PESO KG (REFERENCIA)", "PESO KG", "PESO", "KG"),
     "destino": ("DISTRITO (REFERENCIA)", "DISTRITO", "DIRECCION", "DESTINO"),
     # V109: viaje de la unidad (1er, 2do…): entre viajes vuelve a la base
-    "viaje": ("VIAJE", "N° VIAJE", "NRO VIAJE", "VUELTA"),
+    "viaje": ("VIAJE", "N° VIAJE", "Nº VIAJE", "Nª VIAJE", "NRO VIAJE", "NRO. VIAJE", "N. VIAJE", "VUELTA"),
 }
 
 
@@ -285,6 +286,14 @@ def leer(path):
                 if _n(nom) in cab:
                     m[clave] = cab.index(_n(nom))
                     break
+        # V114: variantes de encabezado («Nª VIAJE», «AUXILIAR(ES)», «HR SALIDA PROG»): se reconocen por la palabra clave
+        usadas = set(m.values())
+        for clave, palabra in (("viaje", "VIAJE"), ("aux1", "AUXILIAR"), ("hora", "SALIDA")):
+            if clave not in m:
+                j = next((j for j, h in enumerate(cab) if palabra in h and j not in usadas), None)
+                if j is not None:
+                    m[clave] = j
+                    usadas.add(j)
         if "placa" in m and ("ov" in m or "traslado" in m):
             cab_i, idx = i, m
             break
@@ -484,6 +493,7 @@ def _viajes_por_unidad(grupos):
             continue
         gs.sort(key=lambda x: x.get("viaje") or 1)
         base = gs[0]
+        nombre = base["ruta"]
         for g in gs:
             g["n_viajes"] = len(gs)
             for k in ("placa", "chofer", "transporte", "proveedor"):
@@ -491,7 +501,7 @@ def _viajes_por_unidad(grupos):
                     g[k] = base[k]
             if not g.get("aux") and base.get("aux"):
                 g["aux"] = list(base["aux"])
-            g["ruta"] = f"{base['ruta']} · {texto_viaje(g.get('viaje') or 1)}"
+            g["ruta"] = f"{nombre} · {texto_viaje(g.get('viaje') or 1)}"
             g["avisos"].insert(0, f"{texto_viaje(g.get('viaje') or 1).capitalize()} de {len(gs)} de la unidad: es una ruta "
                                   "propia, con su revisión de carga y su salida (al terminar vuelve a la base).")
 
