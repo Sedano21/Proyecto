@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}{% from "_vehiculo.html" import dibujo, fotos_vehiculo %}
-{% block content %}<div class="page-head"><div><h1>Checklist vehicular · ruta #{{ r.id }}</h1><p class="sub">CP-OPE-004 · {{ r.vehicle.placa if r.vehicle else 'sin vehículo' }} · {{ r.driver.nombre if r.driver else 'sin chofer' }} · {{ r.fecha|d }}</p></div>
+{% block content %}<div class="page-head"><div><h1>Checklist vehicular · ruta #{{ r.id }}{{ ' · ' ~ r.texto_viaje if r and r.texto_viaje }}</h1><p class="sub">CP-OPE-004 · {{ r.vehicle.placa if r.vehicle else 'sin vehículo' }} · {{ r.driver.nombre if r.driver else 'sin chofer' }} · {{ r.fecha|d }}</p></div>
 <a class="btn sec btn-volver" href="{{ url_for('dist.route_detail', rid=r.id) }}"><span aria-hidden="true">‹</span> Volver a la ruta</a></div>
 <div class="note {{ 'warn' if puede_salir else '' }}">{% if puede_salir %}<b>No puede salir:</b> {{ puede_salir }}{% else %}Checklist de salida validado por Seguridad: el vehículo puede salir.{% endif %}
 Los puntos <b>NN (no negociables)</b> en mal estado impiden la salida hasta corregirlos.</div>

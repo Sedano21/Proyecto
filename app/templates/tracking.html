@@ -11,7 +11,7 @@
 <div id="trk" data-refresh="60"><p class="small muted">Actualizado {{ t.consulta.strftime('%H:%M') }} · se actualiza cada minuto.</p>
 <div class="cards">{% for x in t.filas %}{% set v, p = x.v, x.pos %}{% set ok, txt = soat(v) %}{% set r = en_ruta.get(v.id) %}
 <article class="xcard {{ 'st-EN_PROCESO' if p and p.en_movimiento else '' }} {{ '' if ok else 'alerta' }}"><div class="xcard-head"><b class="mono">{{ v.placa }}</b>{% if p %}{{ b('EN_MOVIMIENTO') if p.en_movimiento else b('DETENIDA', 'MEDIA') }}{% elif r %}{{ b('EN_RUTA') }}{% endif %}</div>
-<div class="meta"><span>{{ v.descripcion }}</span>{% if r %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }} · {{ r.driver.nombre if r.driver else '' }}</a>{% endif %}</div>
+<div class="meta"><span>{{ v.descripcion }}</span>{% if r %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }}{{ ' · ' ~ r.texto_viaje if r and r.texto_viaje }} · {{ r.driver.nombre if r.driver else '' }}</a>{% endif %}</div>
 {% if p %}<div class="meta"><span class="big">{{ p.velocidad|n if p.velocidad is not none else '—' }} km/h</span><span>{{ p.fecha }}</span></div>
 <div class="meta"><span>{{ p.direccion }}</span><a href="https://www.openstreetmap.org/?mlat={{ p.lat }}&mlon={{ p.lng }}#map=15/{{ p.lat }}/{{ p.lng }}" target="_blank" rel="noopener">Ver en mapa {{ ic('route') }}</a></div>
 {% elif t.api %}<div class="small muted">Sin posición informada por el proveedor.</div>{% endif %}

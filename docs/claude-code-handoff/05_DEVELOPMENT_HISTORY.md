@@ -56,6 +56,7 @@ documentos y se marcan como tales.
 | V115 | Picking: asignar por cliente desde la lista, adelantar picking, «Picking asignado» en Mis tareas (TAREAS_PERSONALES); Calidad: fumigación automática y «-» (no aplica) en campos numéricos | — | 121 |
 | V116 | Picking RF: etiquetas_rf (lectura de etiqueta con foto vía API de Claude, emparejamiento por EAN/nombre y lote, validación obligatoria), EAN por cámara, pestañas ESCANEADO/MANUAL | — | 122 |
 | V117 | Programación (plantilla): orden de visita de cada ruta según las filas del Excel, con y sin OV | — | 123 |
+| V118 | Viaje visible junto a la ruta en todas las pantallas de rutas; daily_loads por viaje (sin sobrecarga falsa); prueba por perfil | — | 124 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

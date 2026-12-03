@@ -90,7 +90,7 @@
 <section id="unidades" class="sg-sec"><h2>{{ ic('truck') }} Unidades programadas por Distribución</h2>
 {% for x in p.rutas %}{% set r = x.r %}
 <div class="card sg-card"><div class="sg-top"><div><b class="sg-placa">{{ r.vehicle.placa if r.vehicle else 'Sin vehículo' }}</b>
-  <span class="small">Ruta #{{ r.id }} · {{ r.driver.nombre if r.driver else 'sin chofer' }}{{ ' · aux. ' ~ r.auxiliar.nombre if r.auxiliar }} · {{ r.stops|length }} cliente(s){{ ' · guía ' ~ r.guia_numero if r.guia_numero }}</span></div>
+  <span class="small">Ruta #{{ r.id }}{{ ' · ' ~ r.texto_viaje if r and r.texto_viaje }} · {{ r.driver.nombre if r.driver else 'sin chofer' }}{{ ' · aux. ' ~ r.auxiliar.nombre if r.auxiliar }} · {{ r.stops|length }} cliente(s){{ ' · guía ' ~ r.guia_numero if r.guia_numero }}</span></div>
   {{ b(r.estado) }}</div>
   {% for c in x.checks %}{{ resultado(c) }}{% endfor %}
   {% if x.validable and puede(user, 'distribucion.seguridad') %}{{ validar('RUTA', r.id, x.lineas, r.vehicle.placa if r.vehicle else '', r.driver.nombre if r.driver else '', 'unidades') }}

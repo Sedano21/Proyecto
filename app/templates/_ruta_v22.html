@@ -20,7 +20,7 @@
 <div class="dlg-body"><label class="req">Foto(s)</label><input type="file" name="fotos" accept="image/*" multiple required capture="environment"><label>Nota</label><input name="nota" style="width:100%" placeholder="p. ej. 12 sacos para entregar mañana a primera hora"></div>
 <div class="dlg-foot"><button type="button" class="sec" data-close>Cancelar</button> <button>Registrar</button></div></form></dialog>
 {% if puede_ed %}<dialog class="modal wide" id="dlg-mod-{{ r.id }}"><form method="post" action="{{ url_for('v22.route_action', rid=r.id) }}">{{ csrf() }}<input type="hidden" name="accion" value="modificar"><input type="hidden" name="aux_enviado" value="1">
-<div class="dlg-head"><h3>{{ ic('edit') }} Editar ruta #{{ r.id }}</h3><button class="ibtn" type="button" data-close aria-label="Cerrar">{{ ic('x') }}</button></div><div class="dlg-body">
+<div class="dlg-head"><h3>{{ ic('edit') }} Editar ruta #{{ r.id }}{{ ' · ' ~ r.texto_viaje if r and r.texto_viaje }}</h3><button class="ibtn" type="button" data-close aria-label="Cerrar">{{ ic('x') }}</button></div><div class="dlg-body">
 <input type="hidden" name="hora_enviada" value="1"><input type="hidden" name="zona_enviada" value="1"><input type="hidden" name="libre_enviado" value="1">
 <div class="row"><div><label for="er-f-{{ r.id }}">Fecha de la ruta</label><input id="er-f-{{ r.id }}" type="date" name="fecha" value="{{ r.fecha.isoformat() }}"></div>
 <div><label for="er-h-{{ r.id }}">Hora de salida</label><input id="er-h-{{ r.id }}" name="hora_salida" value="{{ r.hora_salida_prog or '' }}" placeholder="07:30" inputmode="numeric" style="width:90px"></div>

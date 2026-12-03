@@ -2,7 +2,7 @@
 {% block content %}<h1>Mi ruta</h1>
 <p class="small muted">Paso a paso: 1) valide la carga guía por guía, 2) salga a ruta, 3) en cada cliente: «Llegué», «Me están atendiendo», la conformidad y «Salí». Si algo pasa, use los botones de abajo de cada parada.</p>
 {% for r in rutas %}{% set peso, cap, excede = rc.exceso_peso(r) %}
-<section class="card ruta-chofer" id="ruta{{ r.id }}"><div class="card-head"><h2 style="margin:0">Ruta #{{ r.id }} · {{ r.fecha|d }}</h2>{{ b(r.estado) }}</div>
+<section class="card ruta-chofer" id="ruta{{ r.id }}"><div class="card-head"><h2 style="margin:0">Ruta #{{ r.id }}{{ ' · ' ~ r.texto_viaje if r and r.texto_viaje }} · {{ r.fecha|d }}</h2>{{ b(r.estado) }}</div>
 <p class="small">{{ r.vehicle.placa if r.vehicle else (r.transportista or {}).get('placa', '') }} · chofer {{ r.driver.nombre if r.driver else (r.transportista or {}).get('nombre', '—') }} · auxiliar: <b>{{ (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))|map('usuario_nombre')|join(', ') or 'sin auxiliar' }}</b></p>
 <p class="peso {{ 'err' if excede }}"><b>{{ peso|n }} kg</b>{% if cap %} de {{ cap|n }} kg de capacidad{% endif %}{% if excede %} · <b>EXCEDE la capacidad de la unidad</b>: avise a Distribución antes de salir.{% endif %}</p>
 {% include "_docs_ruta.html" %}

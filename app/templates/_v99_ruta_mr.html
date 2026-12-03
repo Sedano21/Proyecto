@@ -4,7 +4,7 @@
 <header class="mr-head">
   <div class="mr-placa"><span class="mr-placa-n">{{ v.placa or '—' }}</span><span class="small">{{ v.fecha|d }}{{ ' · sale ' ~ v.r.hora_salida_prog if v.r and v.r.hora_salida_prog }}</span></div>
   <div class="mr-quien"><div>{{ ic('user') }} {{ v.chofer }}</div><div class="small muted">Auxiliar: {{ v.auxiliares|map('usuario_nombre')|join(', ') if v.auxiliares else 'sin auxiliar' }}</div>
-  <div class="small"><a href="{{ url_for('dist.route_detail', rid=v.id) }}">Ruta #{{ v.id }}</a> · {{ b(v.estado) }}</div></div>
+  <div class="small"><a href="{{ url_for('dist.route_detail', rid=v.id) }}">Ruta #{{ v.id }}{{ ' · ' ~ v.r.texto_viaje if v.r and v.r.texto_viaje }}</a> · {{ b(v.estado) }}</div></div>
   {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg</div><div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad.</b></div>{% endif %}</div>{% endif %}
 </header>
 <ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ 'hecho' if _orden.index(v.paso) > _orden.index(k) else ('actual' if v.paso == k else '') }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>

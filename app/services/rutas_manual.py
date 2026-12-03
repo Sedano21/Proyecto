@@ -855,11 +855,16 @@ def daily_loads(fecha):
         por_v[r.vehicle_id].append(r)
     for vid, rs in por_v.items():
         v = db().get(Vehicle, vid) if vid else None
+        rs.sort(key=lambda r: (r.viaje or 1, r.id))  # V118: en orden de viaje
         kg = sum(r.peso_real_kg or r.peso_total or 0 for r in rs)
         perm = (v.capacidad_kg if v else 0) or 0
+        # V118: con varios viajes la unidad vuelve a la base y carga de nuevo: la capacidad se compara con el viaje más
+        # cargado, no con la suma del día (si no, salía una sobrecarga que no existe)
+        kg_max = max((r.peso_real_kg or r.peso_total or 0 for r in rs), default=0) if vid and len(rs) > 1 else kg
         auxs = {i for r in rs for i in (r.auxiliares or ([r.auxiliar_id] if r.auxiliar_id else []))}
-        out.append({"v": v, "rutas": rs, "kg": round(kg, 1), "permitido": perm,
-                    "uso_pct": round(100 * kg / perm, 1) if perm else None, "sobrecarga": bool(perm and kg > perm + 1e-9),
+        out.append({"v": v, "rutas": rs, "kg": round(kg, 1), "permitido": perm, "viajes": len(rs) if vid else 1,
+                    "kg_viaje_max": round(kg_max, 1),
+                    "uso_pct": round(100 * kg_max / perm, 1) if perm else None, "sobrecarga": bool(perm and kg_max > perm + 1e-9),
                     "clientes": sorted({st.order.customer.nombre for r in rs for st in r.stops if st.order and st.order.customer}),
                     "paradas": sum(len(r.stops) for r in rs),
                     "choferes": sorted({r.driver.nombre for r in rs if r.driver}),
