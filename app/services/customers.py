@@ -95,6 +95,10 @@ def save_customer(user, c, datos):
             raise BusinessError("El canal de precios del cliente lo asigna el Jefe Comercial o Sistemas.")
         audit(user, "CLIENTE_CANAL", "Customer", c.ruc, {"antes": c.canal_precio, "despues": datos["canal_precio"]})
         c.canal_precio = (datos["canal_precio"] or "").strip()
+        if c.id:  # V110: las OV del cliente que esperaban canal para validar el precio se validan ya
+            db().flush()
+            from .alertas_vigencia import revalidar_precios
+            revalidar_precios(user)
     if "requiere_cita" in datos:
         c.requiere_cita = str(datos["requiere_cita"]) in ("1", "true", "True", "on")
     if "requiere_auxiliar" in datos:  # V8 (D01): el cliente pide auxiliar acompañante en la entrega

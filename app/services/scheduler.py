@@ -68,6 +68,8 @@ def _pasos(user, today):
         ("sap_service_layer", lambda: sap_sl.scheduled_sync()),
         ("fases_importacion", lambda: check_phases(today)),
         ("ov_retrasadas", lambda: _ov_retrasadas(today)),
+        # V110: las alertas cuya condición ya se resolvió se cierran solas (salen del panel)
+        ("alertas_resueltas", lambda: __import__("app.services.alertas_vigencia", fromlist=["x"]).revalidar(today)),
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),

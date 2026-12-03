@@ -81,6 +81,9 @@ def replace_list(lista, items, user, origen):
         retirados += 1
     audit(user, "LISTA_PRECIOS_CARGADA", "PriceItem", lista, {"origen": origen, "nuevos": nuevos, "modificados": cambios,
                                                               "retirados": retirados})
+    s.flush()
+    from .alertas_vigencia import revalidar_precios  # V110: las OV que esperaban precio se validan ya
+    revalidar_precios(user)
     return {"nuevos": nuevos, "modificados": cambios, "retirados": retirados}
 
 
@@ -109,6 +112,8 @@ def edit_item(item, user, motivo="", **valores):
     db().flush()
     audit(user, "PRECIO_MODIFICADO", "PriceItem", f"{item.lista}:{item.product_code}:{item.canal}",
           {"antes": {k: getattr(item, k) for k in campos}, "despues": campos, "motivo": motivo})
+    from .alertas_vigencia import revalidar_precios  # V110
+    revalidar_precios(user)
     return nuevo
 
 
@@ -399,6 +404,8 @@ def add_item(user, lista, product_code, descripcion="", canal="", precio=None, p
     s.add(it)
     s.flush()
     audit(user, "PRECIO_AGREGADO", "PriceItem", f"{lista}:{code}:{canal}", {"precio": precio, "precio_saco": precio_saco})
+    from .alertas_vigencia import revalidar_precios  # V110: las OV que esperaban este precio se validan ya
+    revalidar_precios(user)
     return it
 
 

@@ -67,9 +67,12 @@
     if (!dl) return;
     if (inp.getAttribute('list')) { inp.setAttribute('data-list', id); inp.removeAttribute('list'); }
     var t = norm(inp.value), ops = [].slice.call(dl.options), out = [];
-    for (var i = 0; i < ops.length && out.length < 40; i++) {
-      var v = ops[i].value, extra = ops[i].textContent || '';
-      if (!t || norm(v + ' ' + extra).indexOf(t) >= 0) out.push([v, extra]);
+    // V110: por nombre se buscan todas las palabras escritas, en cualquier orden («arroz 50» encuentra
+    // «ARROZ EXTRA X 50 KG»); antes solo el texto seguido (por código sí funcionaba)
+    var pals = t.split(/\s+/).filter(function (x) { return x && x !== '·'; });
+    for (var i = 0; i < ops.length && out.length < 60; i++) {
+      var v = ops[i].value, extra = ops[i].textContent || '', h = norm(v + ' ' + extra);
+      if (!t || h.indexOf(t) >= 0 || (pals.length > 1 && pals.every(function (w) { return h.indexOf(w) >= 0; }))) out.push([v, extra]);
     }
     cerrar();
     if (!out.length || (out.length === 1 && out[0][0] === inp.value)) return;

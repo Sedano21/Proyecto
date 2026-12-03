@@ -1,0 +1,99 @@
+"""V110 (03-dic-2026): las alertas cuya condición ya se resolvió se cierran solas y salen del panel.
+
+«Las alertas no se están actualizando en el sistema: deben actualizarse cuando se resuelve… ya no deberían aparecer si
+está resuelto. Revisa que todos los cambios en el sistema se reflejen a tiempo a los demás roles.»
+
+Cada alerta de condición (no las tareas que una persona debe atender) se vuelve a revisar contra el estado actual de su
+documento: si la condición desapareció, se cierra con `alerts.close_by_system` (queda en el historial con el motivo).
+Se ejecuta en las verificaciones periódicas y, para los precios, en el momento en que se carga o edita la lista o se
+asigna el canal de un cliente. No borra alertas ni toca las que tienen una incidencia abierta.
+"""
+from datetime import date
+
+from sqlalchemy import select
+
+from ..db import db
+from ..models import Alert, Route, SalesOrder, StockLot
+from . import alerts
+
+# OV en estos estados ya no está «por despachar» (salió, se entregó o se cerró)
+YA_SALIO = ("EN_RUTA", "DESPACHADA", "ENTREGADA", "ENTREGA_PARCIAL", "CERRADA", "REGULARIZADA_CERRADA", "RECHAZADA",
+            "DEVUELTA")
+TERMINADA = ("CANCELADA", "ENTREGADA", "CERRADA", "REGULARIZADA_CERRADA", "RECHAZADA", "DEVUELTA")
+
+
+def _abiertas(prefijo):
+    q = select(Alert).where(Alert.dedup_key.like(prefijo + "%"), Alert.estado.notin_(alerts.CERRADOS))
+    return list(db().execute(q).scalars())
+
+
+def _id(a, pos=1):
+    try:
+        return int(str(a.dedup_key).split(":")[pos])
+    except (IndexError, ValueError):
+        return None
+
+
+def _orden(a):
+    oid = _id(a)
+    return db().get(SalesOrder, oid) if oid else None
+
+
+def revalidar_precios(user=None):
+    """«Falta precio mínimo»: con la lista cargada o el canal asignado se vuelve a validar la OV (se cierra sola si ya
+    tiene mínimo; si queda bajo el mínimo, se avisa como siempre). En OV ya despachadas o cerradas deja de aplicar."""
+    from .prices import check_order_prices
+    n = 0
+    for a in _abiertas("PRECIO_FALTA:"):
+        o = _orden(a)
+        if o is None or o.estado in YA_SALIO or o.estado == "CANCELADA":
+            alerts.close_by_system(a.dedup_key, "La OV ya no está por despachar")
+            n += 1
+            continue
+        _, faltantes = check_order_prices(o, user)
+        n += 0 if faltantes else 1
+    return n
+
+
+def revalidar(today=None):
+    """Revisión periódica (verificaciones). Devuelve cuántas alertas se cerraron por condición resuelta."""
+    today = today or date.today()
+    n = revalidar_precios()
+    for prefijo in ("OV_RETRASO:", "OV_RETRASO_EJ:"):
+        for a in _abiertas(prefijo):
+            o = _orden(a)
+            if o is None or o.estado in YA_SALIO or o.estado == "CANCELADA" or (o.fecha_compromiso and o.fecha_compromiso >= today):
+                alerts.close_by_system(a.dedup_key, "La OV ya se despachó, se cerró o se reprogramó")
+                n += 1
+    for a in _abiertas("OV_RIESGO:"):
+        o = _orden(a)
+        if o is None or o.estado in YA_SALIO or o.estado == "CANCELADA":
+            alerts.close_by_system(a.dedup_key, "La OV ya se despachó o se cerró")
+            n += 1
+    for prefijo in ("PRECIO:", "PRECIO_LIM:", "COSTO:"):  # precios de una OV cancelada o cerrada
+        for a in _abiertas(prefijo):
+            o = _orden(a)
+            if o is None or o.estado in TERMINADA:
+                alerts.close_by_system(a.dedup_key, "La OV se canceló o se cerró")
+                n += 1
+    for prefijo, motivo in (("VENC:", "El lote ya no tiene saldo"), ("TMAX:", "El lote ya no está disponible")):
+        for a in _abiertas(prefijo):
+            lot = db().get(StockLot, _id(a)) if _id(a) else None
+            if lot is None or (lot.cantidad or 0) <= 0 or (prefijo == "TMAX:" and lot.estado != "DISPONIBLE"):
+                alerts.close_by_system(a.dedup_key, motivo)
+                n += 1
+    from .rutas_manual import overload
+    for a in _abiertas("SOBRECARGA:"):
+        r = db().get(Route, _id(a)) if _id(a) else None
+        if r is None or r.estado in ("ANULADA", "FINALIZADA", "CERRADA") or overload(r) is None:
+            alerts.close_by_system(a.dedup_key, "La ruta ya no tiene sobrecarga")
+            n += 1
+    from .fleet import soat_status
+    from ..models import Vehicle
+    for prefijo in ("SOAT_REGISTRAR:", "SOAT_BLOQUEO:"):
+        for a in _abiertas(prefijo):
+            v = db().get(Vehicle, _id(a)) if _id(a) else None
+            if v is None or soat_status(v)[0]:
+                alerts.close_by_system(a.dedup_key, "SOAT vigente registrado")
+                n += 1
+    return n
