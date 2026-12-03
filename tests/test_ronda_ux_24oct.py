@@ -180,6 +180,9 @@ def test_soat_vigente_para_asignar(s, U):
     r = Route(fecha=date.today(), estado="PROPUESTA", peso_total=10)
     s.add(r)
     s.flush()
+    # V107: por defecto el SOAT ya no bloquea (exigir_soat_vigente = No); el bloqueo sigue con el parámetro en Sí
+    from app.services.core import set_param
+    set_param("exigir_soat_vigente", True)
     with pytest.raises(BusinessError, match="SOAT"):
         dist.update_route(r, U("coord.distribucion"), v.id)
     from app.services.fleet import soat_status

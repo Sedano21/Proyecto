@@ -413,7 +413,13 @@ def alerts():
     dias = int(request.args.get("dias") or 30)
     if desde:
         dias = max(dias, (date.today() - desde).days + 1)
-    rows = alert_svc.inbox(g.user, dias_cerradas=dias, **f)
+    # V107: «las alertas atendidas y resueltas deben salir del panel»: por defecto solo las abiertas; las cerradas
+    # (completadas, desaprobadas, reconocidas) siguen guardadas y se consultan con «Ver historial» o filtrando su estado
+    historial = request.args.get("historial") == "1"
+    if historial or f["estado"]:
+        rows = alert_svc.inbox(g.user, dias_cerradas=dias, **f)
+    else:
+        rows = alert_svc.inbox(g.user, solo_abiertas=True, **f)
     if desde or hasta:
         rows = [a for a in rows if (not desde or a.creado_ts.date() >= desde) and (not hasta or a.creado_ts.date() <= hasta)]
     naturaleza = request.args.get("naturaleza") or ""
@@ -437,7 +443,7 @@ def alerts():
     if proceso:
         rows = [a for a in rows if alert_svc.proceso_de(a.type) == proceso]
     filtros_activos = any(request.args.get(k) for k in ("estado", "area", "prioridad", "grupo", "type_code", "naturaleza",
-                                                        "agrupar", "buscar", "desde", "hasta", "vista", "proceso"))
+                                                        "agrupar", "buscar", "desde", "hasta", "vista", "proceso", "historial"))
     tarjetas = []
     if not filtros_activos:
         por_area = {}
@@ -452,7 +458,8 @@ def alerts():
         tarjetas = sorted(por_area.values(), key=lambda t: (-t["alta"], -t["tareas"], -t["abiertas"], t["area"]))
     return render_template("alerts.html", desde=desde, hasta=hasta, tarjetas=tarjetas, proceso=proceso, rows=rows if agrupar else paginate(rows), f=f, tipos=tipos, agrupar=agrupar, grupos=grupos,
                            areas=sorted({t.area for t in tipos}), grupos_tipo=sorted({t.grupo for t in tipos}),
-                           estados=alert_svc.ESTADOS, estado_txt=alert_svc.ESTADO_TXT, naturaleza=naturaleza)
+                           estados=alert_svc.ESTADOS, estado_txt=alert_svc.ESTADO_TXT, naturaleza=naturaleza,
+                           historial=historial)
 
 
 @bp.route("/alertas/gerencia")

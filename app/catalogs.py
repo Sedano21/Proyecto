@@ -4229,3 +4229,13 @@ PARAMS += [
      "limpieza). Basta parte del nombre, sin importar tildes ni mayúsculas.", "DEFINIDO",
      f"{V106}: «borra el tema de los baños, no fumigamos los baños»"),
 ]
+
+
+# --- V107 (03-dic-2026): el SOAT no bloquea (se pide registrar), programación en Excel sin bloqueos y alertas resueltas
+V107 = "Observaciones de la marcha blanca del 03-dic-2026 (V107)"
+PARAMS_CAMBIO.append(("exigir_soat_vigente", True, False,
+                      f"{V107}: «lo del SOAT no lo bloquees porque todos están al día, pero sí pide registrar la información»"))
+_DESC_SOAT = ("Si está en Sí, no se asigna a rutas una unidad sin SOAT vigente. En No (V107), la unidad se asigna y se "
+              "pide registrar su SOAT con una alerta a Distribución.")
+PARAMS = [((k, False, t, g, _DESC_SOAT, e, f"{fu}; {V107}") if k == "exigir_soat_vigente" else (k, v, t, g, d, e, fu))
+          for k, v, t, g, d, e, fu in PARAMS]

@@ -58,6 +58,9 @@ def add_document(user, vehicle, tipo, numero="", fecha=None, vencimiento=None, m
             d.driver_id = rutas[0]["route"].driver_id
     db().add(d)
     db().flush()
+    if tipo == "SOAT" and soat_status(vehicle)[0]:  # V107: la alerta resuelta se cierra sola y sale del panel
+        for k in (f"SOAT_REGISTRAR:{vehicle.id}", f"SOAT_BLOQUEO:{vehicle.id}"):
+            alerts.close_by_system(k, f"SOAT de {vehicle.placa} registrado")
     audit(user, "FLOTA_DOCUMENTO", "Vehicle", vehicle.placa, {"tipo": tipo, "numero": d.numero, "vencimiento": str(vencimiento)})
     return d
 
@@ -196,10 +199,16 @@ def soat_status(vehicle, fecha=None):
 
 
 def check_soat(vehicle, fecha=None):
-    """Impide asignar una unidad sin SOAT vigente (parámetro exigir_soat_vigente)."""
-    if not param("exigir_soat_vigente", True):
-        return
+    """Impide asignar una unidad sin SOAT vigente (parámetro exigir_soat_vigente). V107: con el parámetro en No, la
+    unidad se asigna igual y se pide registrar su SOAT (alerta a Distribución); devuelve el aviso o ""."""
     ok, txt = soat_status(vehicle, fecha)
+    if not param("exigir_soat_vigente", True):
+        if ok:
+            return ""
+        alerts.emit("FLOTA_DOCUMENTO", f"Registre el SOAT de la unidad {vehicle.placa}",
+                    f"{txt[0].upper() + txt[1:]}. La unidad se asigna a rutas igual; registre su SOAT en Flota → "
+                    f"{vehicle.placa} › Documentos.", "Vehicle", vehicle.id, dedup_key=f"SOAT_REGISTRAR:{vehicle.id}")
+        return f"Registre el SOAT de {vehicle.placa} en Flota ({txt})."
     if not ok:
         alerts.emit("FLOTA_DOCUMENTO", f"Unidad {vehicle.placa} sin SOAT vigente: no se asigna a rutas",
                     f"{txt[0].upper() + txt[1:]}. Registre el SOAT en Flota → {vehicle.placa}.", "Vehicle", vehicle.id,

@@ -88,8 +88,11 @@ def test_errores_por_fila_y_entre_rutas(s, U, new_order, tmp_path):
     ])
     res = rx.procesar(U("coord.distribucion"), p)
     textos = " ".join(e["texto"] for e in res["errores"])
-    assert "OV-NO-EXISTE no existe" in textos and "dos veces" in textos
+    # V107: una OV que no está en el módulo ya no es error: la fila va como entrega sin OV, con aviso en su ruta;
+    # la misma OV en dos rutas sigue siendo error (antes «dos veces»)
+    assert "OV-NO-EXISTE no existe" not in textos and "dos rutas del archivo" in textos
     por = {r["ruta"]: r for r in res["rutas"]}
+    assert any("OV-NO-EXISTE" in a for a in por["C"]["avisos"]) and any("OV-NO-EXISTE" in x for x in por["C"]["libre"])
     assert "dos rutas del archivo" in " ".join(por["B"]["errores"])
     with pytest.raises(BusinessError, match="Distribución"):
         rx.procesar(U("vendedor1"), p)

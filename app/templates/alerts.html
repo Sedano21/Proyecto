@@ -13,8 +13,10 @@
   <div><label for="fa_desde">Desde</label><input id="fa_desde" type="date" name="desde" value="{{ desde.isoformat() if desde }}"></div>
   <div><label for="fa_hasta">Hasta</label><input id="fa_hasta" type="date" name="hasta" value="{{ hasta.isoformat() if hasta }}"></div>
   <div class="grow"><label for="fa_buscar">Buscar</label><input id="fa_buscar" type="search" name="buscar" value="{{ request.args.get('buscar', '') }}" placeholder="título, número, OV, lote…"></div>
+  <div><label class="chk"><input type="checkbox" name="historial" value="1" {{ 'checked' if historial }}> Ver historial (incluye las cerradas)</label></div>
   <div><button>Aplicar</button> <a class="btn sec" href="{{ url_for('main.alerts') }}">Limpiar</a></div>
 </form>
+<p class="small muted">{% if historial or f.estado %}Incluye las alertas ya atendidas y cerradas. <a href="{{ url_for('main.alerts') }}">Ver solo las abiertas</a>{% else %}Se muestran solo las alertas abiertas: las atendidas y resueltas salen del panel y quedan en el <a href="{{ url_for('main.alerts', historial=1) }}">historial</a>.{% endif %}</p>
 {% if tarjetas %}<h2 class="sec-title">Por proceso</h2><p class="small muted">Toque un proceso (compras, stock y movimientos, pedidos…) para ver su lista de alertas y tareas. En rojo, los que tienen alertas urgentes abiertas; en amarillo, los que tienen tareas por atender.</p>
 <div class="area-cards">{% for t in tarjetas %}<a class="area-card {{ 'err' if t.alta else ('warn' if t.tareas else 'ok') }}" href="{{ url_for('main.alerts', proceso=t.area) }}"><b>{{ t.area }}</b><span class="n">{{ t.abiertas }}</span><small>{{ t.alta }} urgente(s) · {{ t.tareas }} tarea(s) · {{ t.total }} en total</small></a>{% endfor %}</div>
 <p><a class="btn sec small" href="{{ url_for('main.alerts', vista='lista') }}">Ver todas en una sola lista</a></p>

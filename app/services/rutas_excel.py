@@ -44,6 +44,10 @@ _ALIAS = {
     "transporte": ("TRANSPORTE", "TIPO TRANSPORTE"),
     "costo": ("COSTO TERCERO S/", "COSTO TERCERO", "COSTO"),
     "proveedor": ("PROVEEDOR TERCERO", "PROVEEDOR", "TRANSPORTISTA"),
+    # V107: datos de referencia que sirven para las entregas sin OV (p. ej. «MUCHAS» en la columna OV)
+    "cliente": ("CLIENTE (REFERENCIA)", "CLIENTE", "RAZON SOCIAL"),
+    "peso": ("PESO KG (REFERENCIA)", "PESO KG", "PESO", "KG"),
+    "destino": ("DISTRITO (REFERENCIA)", "DISTRITO", "DIRECCION", "DESTINO"),
 }
 
 
@@ -274,7 +278,7 @@ def leer(path):
     out = []
     for n, r in enumerate(filas[cab_i + 1:], start=cab_i + 2):
         d = {k: (r[i] if i < len(r) else None) for k, i in idx.items()}
-        if not _txt(d.get("ov")) and not _txt(d.get("traslado")):
+        if not _txt(d.get("ov")) and not _txt(d.get("traslado")) and not _txt(d.get("cliente")):
             continue
         out.append({"fila": n, **d})
     if not out:
@@ -302,7 +306,7 @@ def _agrupar(filas, fecha_defecto):
             g = grupos.setdefault(clave, {"fecha": fecha, "ruta": ruta_txt or placa, "filas": [], "ov": [],
                                           "traslados": [], "orden": [], "placa": "", "chofer": "", "aux": [], "hora": "",
                                           "zona": "", "transporte": "", "costo": "", "proveedor": "", "errores": [],
-                                          "avisos": [], "viajes": []})
+                                          "avisos": [], "viajes": [], "libre": []})
             if viaje is not None and viaje not in g["viajes"]:
                 g["viajes"].append(viaje)
             g["filas"].append(r["fila"])
@@ -319,13 +323,30 @@ def _agrupar(filas, fecha_defecto):
                     if _n(nom) not in [_n(a) for a in g["aux"]]:
                         g["aux"].append(nom)
             ovn = _txt(r.get("ov"))
-            if ovn:
-                o = db().execute(select(SalesOrder).where(SalesOrder.numero == ovn)).scalars().first()
-                if o is None:
-                    raise BusinessError(f"la OV {ovn} no existe")
+            o = _ov_por_numero(ovn) if ovn else None  # V107: también por el número de SAP
+            if not _txt(r.get("traslado")) and ((ovn and o is None) or (not ovn and _txt(r.get("cliente")))):
+                # V107: OV que no está en el módulo (p. ej. «MUCHAS») o fila sin OV: entrega sin OV; la OV se asigna después
+                cli = _txt(r.get("cliente"))
+                if not ovn and any(oo.customer is not None and _n(cli) and _n(cli) in _n(oo.customer.nombre)
+                                   for _, _, oo in g["ov"]):
+                    continue  # otra fila (otro producto) de un cliente cuya OV ya está en la ruta
+                try:
+                    kg = float(str(r.get("peso")).replace(",", ".")) if r.get("peso") not in (None, "") else 0.0
+                except ValueError:
+                    kg = 0.0
+                desc = " · ".join(x for x in ((f"OV {ovn}" if ovn else ""), cli) if x) or "Entrega sin OV"
+                g["libre"].append({"descripcion": desc, "destino": _txt(r.get("destino")), "kg": round(kg, 2) or "",
+                                   "sin_ov": True})
+                if ovn:
+                    g["avisos"].append(f"Fila {r['fila']}: «{ovn}» no es una OV del módulo: va como entrega sin OV "
+                                       "(asígnele la OV después en la ruta).")
+                continue
+            if o is not None:
                 if o.id in vistos_ov:
-                    raise BusinessError(f"la OV {ovn} está dos veces (también en la fila {vistos_ov[o.id]})")
-                vistos_ov[o.id] = r["fila"]
+                    if vistos_ov[o.id][1] == clave:
+                        continue  # V107: otra fila (otro producto) de la misma OV en la misma unidad: una sola parada
+                    raise BusinessError(f"la OV {ovn} está en dos rutas del archivo (también en la fila {vistos_ov[o.id][0]})")
+                vistos_ov[o.id] = (r["fila"], clave)
                 try:
                     orden = float(_txt(r.get("orden")) or 0)
                 except ValueError:
@@ -343,10 +364,15 @@ def _agrupar(filas, fecha_defecto):
     usados_v, usados_d = {}, {}
     for g in grupos.values():
         try:
-            g["vehicle"] = veh.get(_placa(g["placa"])) if g["placa"] else None
+            # V107: la placa puede venir con la marca («MITSUBISHI AWT 415» → AWT-415)
+            g["vehicle"] = (veh.get(_placa(g["placa"])) or _vehiculo_de(g["placa"], veh)) if g["placa"] else None
             if g["placa"] and g["vehicle"] is None:
                 raise BusinessError(f"la placa {g['placa']} no está en Flota: regístrela primero")
-            g["driver"] = _buscar(g["chofer"], cho, ("nombre", "documento", "licencia")) if g["chofer"] else None
+            try:
+                g["driver"] = _buscar(g["chofer"], cho, ("nombre", "documento", "licencia")) if g["chofer"] else None
+            except BusinessError:  # V107: el chofer se completa después en la ruta
+                g["driver"] = None
+                g["avisos"].append(f"Chofer «{g['chofer']}» no está registrado como conductor en Flota: asígnelo en la ruta.")
             # V105: el auxiliar puede completarse después: si no está registrado, se avisa y la ruta se carga igual
             g["aux_ids"], encontrados = [], []
             for a in g["aux"]:
@@ -430,8 +456,9 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                     res["avisos"].append("Reemplaza la(s) ruta(s) " + ", ".join(f"#{i}" for i in reemplazadas)
                                          + " que aún no estaban confirmadas (lo subido prima).")
                 ords = [o.id for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))]
+                # V107: lo subido se carga aunque falte la unidad o el chofer (se completan en la ruta)
                 r = create_manual(user, g["fecha"], _datos(g), ords, [t.id for t in g["traslados"]], g["aux_ids"],
-                                  sin_unidad_ok=formato in ("empresa", "imagen"))
+                                  sin_unidad_ok=True)
                 if formato in ("empresa", "imagen"):  # V99: el orden de las filas del archivo, con y sin OV
                     pos = {o.id: p for p, _, o in g["ov"]}
                     for st in r.stops:
@@ -441,6 +468,13 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                                           **({"cita": libre_g[i]["cita"]} if libre_g[i].get("cita") else {}))
                                      if i < len(libre_g) else x for i, x in enumerate(r.carga_libre or [])]
                     db().flush()
+                if r.vehicle is not None:  # V107: el SOAT no bloquea, pero se pide registrarlo
+                    from .fleet import soat_status
+                    ok_soat, txt_soat = soat_status(r.vehicle, r.fecha)
+                    if not ok_soat:
+                        aviso_soat = f"Registre el SOAT de {r.vehicle.placa} en Flota ({txt_soat})."
+                        if aviso_soat not in res["avisos"]:
+                            res["avisos"].append(aviso_soat)
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
                 if r.vehicle and r.vehicle.capacidad_kg and (r.peso_total or 0) > r.vehicle.capacidad_kg + 1e-9:
