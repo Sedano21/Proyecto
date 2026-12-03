@@ -28,7 +28,7 @@ producción lo hacen los usuarios con herramientas del propio sistema.
 ## 2. Arquitectura en una página [Verificado]
 
 Monolito **Flask 3 + SQLAlchemy 2 + Jinja2** (render del lado del servidor, JS ligero sin framework), base **SQLite**
-en desarrollo/pruebas y **PostgreSQL** en el servidor, migraciones **Alembic** (`migrations/versions/0001…0081`).
+en desarrollo/pruebas y **PostgreSQL** en el servidor, migraciones **Alembic** (`migrations/versions/0001…0082`).
 Capas: `app/views/*` (blueprints Flask, 307 reglas de URL) → `app/services/*` (170 módulos de lógica de negocio) →
 `app/models.py` (147 tablas) vía `app/db.py`. Catálogos de negocio (roles, permisos, tipos de alerta, parámetros) en
 `app/catalogs.py`, sembrados en la base por `app/seed.py`. Integraciones: SAP B1 Service Layer (`services/sap_sl.py`,
@@ -92,7 +92,7 @@ gunicorn, Caddy, PostgreSQL (16 según docs), systemd.
 4. **Permisos por rol** (catálogo + tabla `role_permissions`), doble control (vista con `perm_required` y servicio con `has_perm`).
 5. **Toda acción de negocio** pasa por un servicio que valida, audita (`core.audit`) y lanza `BusinessError` con mensaje
    en español para el usuario; las vistas usan `common.act()` (commit/rollback + flash).
-6. **Migraciones Alembic secuenciales** (`0001`…`0081`) y prueba `tests/test_migraciones.py` que exige coincidencia modelo↔migraciones.
+6. **Migraciones Alembic secuenciales** (`0001`…`0082`) y prueba `tests/test_migraciones.py` que exige coincidencia modelo↔migraciones.
 7. **Hora de Perú** (`APP_TZ`, por defecto America/Lima) para toda fecha/hora.
 
 ## 7. Restricciones e instrucciones vigentes del usuario [Conversación]
@@ -134,7 +134,7 @@ gunicorn, Caddy, PostgreSQL (16 según docs), systemd.
 | `00_MASTER_CONTEXT.md` | este documento |
 | `01_PROJECT_ARCHITECTURE.md` | estructura, capas, componentes, autenticación/autorización, flujos (Mermaid) |
 | `02_BUSINESS_LOGIC.md` | lógica de negocio por módulo |
-| `03_DATABASE_AND_DATA_MODEL.md` | modelo de datos: 147 tablas con PK/FK, 285 claves foráneas, unicidad y cascadas, tablas críticas, relaciones frágiles, precauciones y cadena de migraciones 0001→0081 con dependencias |
+| `03_DATABASE_AND_DATA_MODEL.md` | modelo de datos: 147 tablas con PK/FK, 285 claves foráneas, unicidad y cascadas, tablas críticas, relaciones frágiles, precauciones y cadena de migraciones 0001→0082 con dependencias |
 | `04_API_AND_INTEGRATIONS.md` | 307 rutas HTTP con método, funcionalidad, acceso/permisos, parámetros, respuesta y errores; autenticación y validaciones; SAP (lecturas, escrituras con candados, parámetros, dependencias); funciones no verificadas contra servicios reales |
 | `05_DEVELOPMENT_HISTORY.md` | historial reconstruido (Git desde 26-oct-2026 + conversaciones) |
 | `06_AUDIT_AND_SECURITY.md` | auditorías previas, controles, hallazgos H1–H7 con ficha (ubicación, evidencia, riesgo, estado, recomendación, validación en servidor), permisos por rol (tabla generada) |

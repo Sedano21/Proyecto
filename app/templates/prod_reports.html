@@ -10,16 +10,19 @@
 <div class="dlg-head"><h3 id="dlg-parte-t">Nuevo parte de producción</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
 <div class="dlg-body"><ol class="steps"><li>1. Línea y producto a generar</li><li>2. Materia prima o granel que ingresa</li><li>3. Registrar o programar</li></ol>
 <section class="wz-step">
-<label class="req">Línea</label><select name="linea" required>{% for c, n, _ in lineas %}<option value="{{ c }}">{{ n }}</option>{% endfor %}</select>
+<label class="req">Línea</label><select name="linea" required id="np-linea">{% for c, n, _ in lineas %}<option value="{{ c }}">{{ n }}</option>{% endfor %}{% if lineas|selectattr(0, 'equalto', 'R1')|list and lineas|selectattr(0, 'equalto', 'R2')|list %}<option value="{{ combinada }}">RAUMAK 1 y 2 (se registra un parte por cada línea)</option>{% endif %}</select>
 <label class="req">Producto que se va a generar (PT o MP)</label><input name="product_code" required list="pp2" autocomplete="off" placeholder="escriba el código o el nombre y elija"><datalist id="pp2">{% for p in products %}<option value="{{ p.code }} · {{ p.descripcion }}{{ ' · ' ~ p.presentacion if p.presentacion }}">{{ p.tipo }}</option>{% endfor %}</datalist>
 <div class="small muted" data-tipo-producto></div>
 <div class="row"><div><label>Turno</label><select name="turno">{% for x in turnos %}<option>{{ x }}</option>{% endfor %}</select></div><div><label>OF</label><input name="of" size="10"></div><div><label>Máquina</label><input name="maquina" size="12" placeholder="= línea"></div></div>
 <div class="row"><div data-solo-pt><label>EAN escaneado (solo PT)</label><input name="ean" inputmode="numeric" size="16" list="eans" autocomplete="off" placeholder="escanee, escriba o elija"><label class="chk small" data-ean-nuevo hidden><input type="checkbox" name="ean_nuevo" value="1"> Añadir este EAN a la tabla GS1 para este producto</label></div><div><label>Presentación (kg)</label><input type="number" step="any" min="0" name="presentacion_kg" style="width:90px"></div><div><label>Und. por paquete</label><input type="number" step="1" min="1" name="und_paquete" style="width:80px"></div></div>
+<div class="row"><div><label for="np-vel">Velocidad de la máquina <span data-vel-um>(und/min)</span></label><input id="np-vel" type="number" step="any" min="0" name="velocidad_maquina" inputmode="decimal" style="width:110px" data-velocidades='{{ velocidades|tojson }}'><small class="muted" data-vel-nota>Varía según la máquina y la presentación: se usa para el OEE.</small></div>
+<div data-solo-combinada hidden><label for="np-vel2">Velocidad de RAUMAK 2 <span>(und/min)</span></label><input id="np-vel2" type="number" step="any" min="0" name="velocidad_maquina_r2" inputmode="decimal" style="width:110px"></div></div>
 <div class="live-check" aria-live="polite"></div>
 <div class="wz-nav"><span></span><button class="btn" data-next>Siguiente</button></div></section>
 <section class="wz-step" hidden>
 <div class="row"><div><label>Peso por saco (kg)</label><input type="number" step="any" min="0" name="peso_saco_kg" style="width:90px"></div><div><label># sacos</label><input type="number" step="1" min="0" name="sacos" style="width:80px"></div><div><label>Saldo (kg)</label><input type="number" step="any" min="0" name="saldo_mp_kg" style="width:80px"></div></div>
 <label>o total de MP (kg)</label><input type="number" step="any" min="0" name="peso_entrada_kg" style="width:120px">
+<fieldset data-solo-combinada hidden><legend>MP que ingresa a RAUMAK 2 (los campos de arriba son de RAUMAK 1)</legend><div class="row"><div><label># sacos R2</label><input type="number" step="1" min="0" name="sacos_r2" style="width:80px"></div><div><label>Saldo R2 (kg)</label><input type="number" step="any" min="0" name="saldo_mp_kg_r2" style="width:80px"></div><div><label>o total de MP R2 (kg)</label><input type="number" step="any" min="0" name="peso_entrada_kg_r2" style="width:110px"></div></div></fieldset>
 <label>Materia prima o granel que ingresa</label><div class="sug-insumos small" data-insumos></div>
 <div class="row"><div class="grow"><label>MP / granel (código)</label><input name="mp_codigo" list="pp-entrada" autocomplete="off" placeholder="escriba y elija; se sugiere según la receta"><datalist id="pp-entrada">{% for p in entradas %}<option value="{{ p.code }} · {{ p.descripcion }}">{{ p.tipo }}</option>{% endfor %}</datalist></div><div><label>Lote MP</label><input name="lote" size="12"></div><div><label>F.V. MP</label><input type="date" name="fv_mp"></div></div>
 <div class="row"><div><label>Lote PT (solo el número)</label><input name="lote_pt" size="12" placeholder="p. ej. 000863FA" title="Escriba el número del lote sin puntos: si es otra producción del mismo lote, el sistema le pone el punto que corresponde para SAP"></div><div><label>F.V. PT</label><input type="date" name="fv_pt"></div><div><label>Cliente</label><input name="cliente" size="14"></div></div>
@@ -42,7 +45,8 @@
 
 <dialog class="modal" id="dlg-iniciar" aria-labelledby="dlg-iniciar-t"><form method="post" action="{{ url_for('prod.part_new') }}">{{ csrf() }}<input type="hidden" name="parte_id"><input type="hidden" name="accion" value="registrar">
 <div class="dlg-head"><h3 id="dlg-iniciar-t">Iniciar · <span data-show="titulo"></span></h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
-<div class="dlg-body"><div class="row"><div><label>EAN escaneado</label><input name="ean" inputmode="numeric" size="16" list="eans" autocomplete="off" placeholder="escanee, escriba o elija"></div><div><label>Lote MP</label><input name="lote" size="12"></div></div></div>
+<div class="dlg-body"><div class="row"><div><label>EAN escaneado</label><input name="ean" inputmode="numeric" size="16" list="eans" autocomplete="off" placeholder="escanee, escriba o elija"></div><div><label>Lote MP</label><input name="lote" size="12"></div>
+<div><label>Velocidad de la máquina</label><input name="velocidad_maquina" type="number" step="any" min="0" inputmode="decimal" style="width:110px" placeholder="und/min o kg/h" title="Varía: se usa para el OEE (si la deja vacía se usa la configurada)"></div></div></div>
 <div class="dlg-foot"><button class="btn sec" data-close>Cancelar</button><button class="btn">Iniciar ahora</button></div></form></dialog>
 {% endif %}
 
@@ -68,4 +72,17 @@
 {% else %}{{ empty('Sin partes en el periodo y filtros elegidos.') }}{% endif %}</div>
 <p class="small"><a href="{{ url_for('prod.control') }}">Control de producción</a> · <a href="{{ url_for('prod.oee_dashboard') }}">Tablero OEE</a> · <a href="{{ url_for('prod.productivity') }}">Productividad por persona</a> · <a href="{{ url_for('prod.attendance') }}">Asistencia</a> · <a href="{{ url_for('rep.show', nombre='produccion') }}">Informe de producción</a></p>
 <datalist id="eans">{% for x in gtins %}<option value="{{ x.gtin }}">{{ x.product_code }} · {{ x.descripcion or x.marca }}</option>{% endfor %}</datalist>
+
+<script>(function(){ /* V113: velocidad de la máquina (se propone la configurada) y opción «RAUMAK 1 y 2» */
+var l=document.getElementById('np-linea'),v=document.getElementById('np-vel');if(!l||!v)return;var f=l.form,tabla={};
+try{tabla=JSON.parse(v.dataset.velocidades||'{}')}catch(e){}
+var env=(f.dataset.envasado||'').split(',');
+function nominal(lin){var p=parseFloat((f.querySelector('[name=presentacion_kg]')||{}).value||'');var k=[];if(p){k.push(lin+'|'+p)}k.push(lin);for(var i=0;i<k.length;i++){if(tabla[k[i]]!=null)return tabla[k[i]]}return null}
+function upd(){var c=l.value==='{{ combinada }}',lin=c?'R1':l.value,es=c||env.indexOf(lin)>=0;
+f.querySelectorAll('[data-solo-combinada]').forEach(function(x){x.hidden=!c});
+var um=es?'(und/min)':'(kg/h)';f.querySelectorAll('[data-vel-um]').forEach(function(x){x.textContent=um});
+var n=nominal(lin);if(!v.dataset.touched){v.value=n!=null?n:''}var v2=document.getElementById('np-vel2');if(c&&v2&&!v2.dataset.touched){var n2=nominal('R2');v2.value=n2!=null?n2:''}
+v.required=(n==null);}
+v.addEventListener('input',function(){v.dataset.touched='1'});var v2=document.getElementById('np-vel2');if(v2)v2.addEventListener('input',function(){v2.dataset.touched='1'});
+l.addEventListener('change',upd);var pr=f.querySelector('[name=presentacion_kg]');if(pr)pr.addEventListener('change',upd);upd();})();</script>
 {% endblock %}

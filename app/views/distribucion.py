@@ -43,7 +43,7 @@ def routes():
 
 
 @bp.route("/programacion-excel", methods=["GET", "POST"])
-@perm_required("distribucion.programar")
+@perm_required("distribucion.programar", "distribucion.ruta_editar")  # V113: también quien edita rutas cargadas
 def routes_excel():
     """V80: el Coordinador de Distribución sube su programación de rutas en Excel (con chofer y auxiliares)."""
     import os

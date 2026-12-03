@@ -1497,6 +1497,9 @@ class ProductionReport(Base):
     mp_kg: Mapped[float] = mapped_column(Float, default=0)
     cal3_kg: Mapped[float] = mapped_column(Float, default=0)
     desmedro_kg: Mapped[float] = mapped_column(Float, default=0)
+    # V113: velocidad real de la máquina que registra Producción al iniciar el parte (und/min en envasado, kg/h en
+    # selección); varía, así que el OEE usa esta y no la nominal configurada
+    velocidad_maquina: Mapped[float | None] = mapped_column(Float, nullable=True)
     presentacion_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     unidades: Mapped[float | None] = mapped_column(Float, nullable=True)
     sobrante_kg: Mapped[float] = mapped_column(Float, default=0)

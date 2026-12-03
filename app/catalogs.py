@@ -4262,3 +4262,16 @@ ALERT_TYPES += [
      "La ruta salió con el visto bueno del chofer y del almacén (y del auxiliar si va) sin que Seguridad terminara su "
      "revisión o con discrepancias registradas por Seguridad: queda registrado, no detuvo la salida.", False),
 ]
+
+
+# --- V113 (03-dic-2026): respuestas de Producción — velocidad de la máquina, RAUMAK 1 y 2 y liquidación en SAP
+V113 = "Respuestas del usuario del 03-dic-2026 (V113)"
+PARAMS += [
+    ("parte_pide_velocidad", True, "bool", "Producción",
+     "Al iniciar un parte se registra la velocidad de la máquina (und/min en envasado, kg/h en selección), porque varía: "
+     "el OEE se calcula con ella. Se propone la velocidad configurada; si no hay una configurada para esa máquina y "
+     "presentación, es obligatoria.", "DEFINIDO", f"{V113}: OEE de 146 %, opción C"),
+    ("lineas_sin_merma", ["R1", "R2"], "list", "Producción",
+     "Líneas que no botan merma, solo dejan remanente de MP: su parte no abre la validación de merma de Calidad y el "
+     "destino a definir es solo el remanente.", "DEFINIDO", f"{V113}: «RAUMAK 1 y 2 no bota merma, solo deja remanente»"),
+]

@@ -39,6 +39,18 @@ def _orden(a):
     return db().get(SalesOrder, oid) if oid else None
 
 
+def _cerrar(a, motivo):
+    """Cierra una alerta sin clave de duplicado (misma regla que close_by_system: no toca las de incidencia abierta)."""
+    from ..models import now
+    if a.estado == "INCIDENCIA":
+        return
+    a.estado = "COMPLETADA" if alerts.is_task(a) else "RECONOCIDA"
+    a.resultado = a.resultado or "SISTEMA"
+    a.cerrado_ts = now()
+    a.motivo_cierre = motivo
+    a.accion_tomada = "Cierre automático por el sistema: la condición ya se cumplió."
+
+
 def revalidar_precios(user=None):
     """«Falta precio mínimo»: con la lista cargada o el canal asignado se vuelve a validar la OV (se cierra sola si ya
     tiene mínimo; si queda bajo el mínimo, se avisa como siempre). En OV ya despachadas o cerradas deja de aplicar."""
@@ -87,6 +99,22 @@ def revalidar(today=None):
         r = db().get(Route, _id(a)) if _id(a) else None
         if r is None or r.estado in ("ANULADA", "FINALIZADA", "CERRADA") or overload(r) is None:
             alerts.close_by_system(a.dedup_key, "La ruta ya no tiene sobrecarga")
+            n += 1
+    from .production import marcar_partes_liquidados  # V113: partes liquidados en SAP: ya no se pide liquidar
+    marcar_partes_liquidados()
+    # V113: las alertas de una solicitud de producción ya liquidada (lo pedido ya se produjo y se liquidó) se cumplieron
+    from ..models import ProductionRequest
+    tipos = ("PRODUCCION_SOLICITUD", "REQUERIMIENTO_PRODUCCION", "PRODUCCION_REPOSICION", "PRODUCCION_PLAZO_RIESGO",
+             "BOM_OBSERVADA")
+    q = select(Alert).where(Alert.entidad == "ProductionRequest", Alert.type_code.in_(tipos),
+                            Alert.estado.notin_(alerts.CERRADOS))
+    for a in list(db().execute(q).scalars()):
+        req = db().get(ProductionRequest, int(a.entidad_id)) if str(a.entidad_id or "").isdigit() else None
+        if req is not None and req.estado == "LIQUIDADA":
+            if a.dedup_key:
+                alerts.close_by_system(a.dedup_key, "La producción solicitada ya se liquidó")
+            else:
+                _cerrar(a, "La producción solicitada ya se liquidó")
             n += 1
     from .fleet import soat_status
     from ..models import Vehicle

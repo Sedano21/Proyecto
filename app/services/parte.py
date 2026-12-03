@@ -22,6 +22,7 @@ from .core import BusinessError, audit, has_perm, param, user_scope
 ESTADOS_PARTE = ["PROGRAMADO", "EN PROCESO", "PAUSADO", "PENDIENTE", "LIQUIDADO", "LIQ. EXT. PENDIENTE", "LIQ. EXT. LIQUIDADO",
                  "REPROCESO", "REENVASADO", "BLOQUEADO", "ANULADO"]
 LINEAS_ENVASADO = ("R1", "R2", "R3", "ENV_MANUAL")
+LINEA_COMBINADA = "R1+R2"  # V113: opción «RAUMAK 1 y 2» del nuevo parte (se registra un parte por línea)
 
 
 def tipo_linea(linea):
@@ -336,6 +337,16 @@ def start(user, datos, r=None):
     if r.tipo == "ENVASADO" and not r.presentacion_kg:
         raise BusinessError("Indique la presentación (kg) para envasado.")
     r.maquina = r.maquina or r.linea
+    vel = _velocidad_form(datos, r)
+    if vel is not None:
+        r.velocidad_maquina = vel
+    elif not r.velocidad_maquina and nominal_velocity(r.linea, r.presentacion_kg, r.maquina) is None \
+            and param("parte_pide_velocidad", True):
+        um = "und/min" if r.tipo == "ENVASADO" else "kg/h"
+        raise BusinessError(f"Indique la velocidad de la máquina ({um}): no hay una velocidad configurada para "
+                            f"{r.maquina} con esta presentación y el OEE la necesita.")
+    elif not r.velocidad_maquina:
+        r.velocidad_maquina = nominal_velocity(r.linea, r.presentacion_kg, r.maquina)
     r.estado = "EN PROCESO"
     r.inicio_ts = now()
     r.hora_inicio = f"{r.inicio_ts:%H:%M}"
@@ -429,39 +440,103 @@ def finish(user, r, datos):
     elif r.pallets and not datos.get("granel_kg"):
         r.granel_kg = _total_pallets(r)
     r.observacion = ((r.observacion + "\n") if r.observacion else "") + (datos.get("observacion") or "").strip()
+    vel = _velocidad_form(datos, r)  # V113: si la velocidad cambió durante el proceso, se corrige al cerrar
+    if vel is not None:
+        r.velocidad_maquina = vel
     compute(r)
     r.estado = "PENDIENTE"
     r.motivo_estado = "liquidación de la OF en SAP"
     db().flush()
     _alert_merma(r, user)
-    from .quality_v13 import open_merma_validation  # V13: Calidad valida la merma de cada proceso terminado
-    open_merma_validation(r, user)
+    if not sin_merma(r.linea):
+        from .quality_v13 import open_merma_validation  # V13: Calidad valida la merma de cada proceso terminado
+        open_merma_validation(r, user)
     audit(user, "PARTE_FINALIZADO", "ProductionReport", r.id, {"oee": (r.indicadores or {}).get("oee"),
                                                                "rendimiento": r.rendimiento_pct})
     return r
 
 
+def sin_merma(linea):
+    """V113: líneas que no botan merma (solo dejan remanente de MP): RAUMAK 1 y 2 por defecto."""
+    return (linea or "").upper() in [str(x).upper() for x in (param("lineas_sin_merma", ["R1", "R2"]) or [])]
+
+
+def start_combinada(user, datos):
+    """V113: «RAUMAK 1 y 2»: se elige para ambas, pero se registra por separado: un parte para R1 y otro para R2 con los
+    mismos datos del producto; la MP que ingresa y la velocidad son de cada máquina (campos «…_r2» para R2)."""
+    d1 = {k: v for k, v in datos.items() if not k.endswith("_r2")}
+    d1["linea"] = "R1"
+    # la MP que ingresa, la velocidad y la máquina son de cada línea: R2 no hereda las de R1 (el peso por saco sí)
+    d2 = {k: v for k, v in d1.items() if k not in ("sacos", "saldo_mp_kg", "peso_entrada_kg", "velocidad_maquina", "maquina")}
+    d2["linea"] = "R2"
+    for k in ("sacos", "peso_saco_kg", "saldo_mp_kg", "peso_entrada_kg", "velocidad_maquina", "maquina", "lote", "lote_pt"):
+        if datos.get(f"{k}_r2") not in (None, ""):
+            d2[k] = datos[f"{k}_r2"]
+    if not any(str(d2.get(k) or "").strip() for k in ("sacos", "peso_entrada_kg")):
+        raise BusinessError("RAUMAK 1 y 2: indique la MP que ingresa a RAUMAK 2 (sacos o total en kg).")
+    r1 = start(user, d1)
+    r2 = start(user, d2)
+    for a, b in ((r1, r2), (r2, r1)):
+        a.observacion = ((a.observacion + "\n") if a.observacion else "") + f"Registrado junto con el parte #{b.id} ({b.linea}): RAUMAK 1 y 2."
+    return r1, r2
+
+
 def _alert_merma(r, user):
     umbral = param("umbral_merma_pct")
+    if sin_merma(r.linea):
+        umbral = None  # V113: no bota merma; la diferencia de peso no es merma
     if umbral is not None and r.desmedro_pct is not None and r.desmedro_pct > float(umbral):
         alerts.emit("MERMA_FUERA_PARAMETRO", f"Desmedro {r.desmedro_pct}% en {r.linea} (OF {r.of or '-'})",
                     f"Umbral configurado {umbral}%. Producto {r.product_code}, lote {r.lote}. Rendimiento {r.rendimiento_pct}%.",
                     "ProductionRequest", "", creado_por=user)
     # V12: la merma y el remanente de MP de cada parte necesitan un destino: deciden Calidad, Operaciones y Logística
     merma = r.desmedro_kg or ((r.desmedro_pct or 0) * (r.peso_entrada_kg or 0) / 100)
+    if sin_merma(r.linea):
+        merma = 0  # V113: RAUMAK 1 y 2 no botan merma, solo dejan remanente
     rem = r.sobrante_kg or 0
     if merma > 0 or rem > 0:
         por_persona = [f"{c['nombre']}: merma {c.get('merma_kg', 0):g} kg, remanente {c.get('remanente_kg', 0):g} kg"
                        for c in (r.colaboradores or []) if c.get("merma_kg") or c.get("remanente_kg")]
-        alerts.emit("MERMA_REMANENTE_DESTINO", f"Definir destino: {merma:,.1f} kg de merma y {rem:,.1f} kg de remanente "
-                                               f"de MP en {r.linea} (OF {r.of or '-'})",
+        alerts.emit("MERMA_REMANENTE_DESTINO", (f"Definir destino: {merma:,.1f} kg de merma y {rem:,.1f} kg de remanente "
+                                                f"de MP en {r.linea} (OF {r.of or '-'})") if merma > 0 else
+                    f"Definir destino: {rem:,.1f} kg de remanente de MP en {r.linea} (OF {r.of or '-'})",
                     f"Producto {r.product_code}, MP {r.mp_codigo or '-'}, lote {r.lote or '-'}. "
                     + ("Por persona: " + "; ".join(por_persona) + ". " if por_persona else "")
                     + "Decidir si se reprocesa, reingresa al almacén o se usa en el próximo lote.",
                     "ProductionReport", r.id, creado_por=user, dedup_key=f"MERMA_REM:{r.id}")
 
 
+def nominal_velocity(linea, presentacion_kg=None, maquina=""):
+    """Velocidad nominal configurada (parámetro «velocidad_nominal») para la máquina o línea y la presentación."""
+    v = param("velocidad_nominal", {}) or {}
+    maq = (maquina or linea or "").upper()
+    if presentacion_kg:
+        for k in (f"{maq}|{float(presentacion_kg):g}", f"{linea}|{float(presentacion_kg):g}"):
+            if k in v:
+                return float(v[k])
+    for k in (maq, linea):
+        if k in v:
+            return float(v[k])
+    return None
+
+
+def _velocidad_form(datos, r):
+    """V113: «que al momento que ingrese la nueva parte le pida ingresar la velocidad de la máquina, porque varía»."""
+    txt = str(datos.get("velocidad_maquina") or "").strip().replace(",", ".")
+    if not txt:
+        return None
+    try:
+        v = float(txt)
+    except ValueError:
+        raise BusinessError("Velocidad de la máquina no válida.") from None
+    if v <= 0:
+        raise BusinessError("La velocidad de la máquina debe ser mayor que cero.")
+    return v
+
+
 def velocity(r):
+    if getattr(r, "velocidad_maquina", None):  # V113: la que registró Producción para este parte
+        return float(r.velocidad_maquina)
     v = param("velocidad_nominal", {}) or {}
     maq = (r.maquina or r.linea or "").upper()
     if r.presentacion_kg:

@@ -338,7 +338,8 @@ def _num_viaje_form(v):
 def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_ids=(), sin_unidad_ok=False, viajes=None):
     """Ruta registrada a mano por Distribución para el día. V90: con sin_unidad_ok (programación subida en el formato
     de la empresa) la ruta se crea aunque falten la unidad o el chofer: queda con el aviso para completarlos."""
-    _req(user)
+    if not (sin_unidad_ok and has_perm(user, "distribucion.ruta_editar")):  # V113: la programación subida
+        _req(user)
     if fecha is None:
         raise BusinessError("Indique la fecha de la ruta.")
     if fecha < date.today():

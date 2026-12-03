@@ -26,7 +26,14 @@ def _err(msg):
 def part_new():
     """Formato único del parte: «Registrar» lo inicia ahora; «Programar» lo deja para la fecha y horario indicados."""
     f = request.form.to_dict()
+    combinada = f.get("linea") == ptsvc.LINEA_COMBINADA  # V113: «RAUMAK 1 y 2»: un parte por línea
     if f.get("accion") == "programar":
+        if combinada:
+            def _prog():
+                d1 = {k: v for k, v in f.items() if not k.endswith("_r2")}
+                d2 = dict(d1, **{k[:-3]: v for k, v in f.items() if k.endswith("_r2") and v not in (None, "")})
+                return ptsvc.program(g.user, dict(d1, linea="R1")), ptsvc.program(g.user, dict(d2, linea="R2"))
+            return act(_prog, "Partes programados: RAUMAK 1 y RAUMAK 2 (uno por línea).", url_for("prod.reports") + "#programados")
         return act(lambda: ptsvc.program(g.user, f), "Parte programado.", url_for("prod.reports") + "#programados")
     f["fecha"] = f_date("fecha") or date.today()
     pid = f.get("parte_id")
@@ -34,6 +41,10 @@ def part_new():
     if r is None and f["fecha"] != date.today():
         return act(lambda: _err("«Registrar» inicia el parte hoy; para otra fecha use «Programar»."),
                    "", url_for("prod.reports"))
+    if combinada and r is None:
+        return act(lambda: ptsvc.start_combinada(g.user, f),
+                   lambda x: f"Partes iniciados: RAUMAK 1 (#{x[0].id}) y RAUMAK 2 (#{x[1].id}); cada uno se registra por separado.",
+                   url_for("prod.reports"))
     return act(lambda: ptsvc.start(g.user, f, r), lambda x: "Parte iniciado." + (f" Lote para SAP: {x.lote_pt}. {getattr(x, 'lote_pt_nota', '')}" if getattr(x, "lote_pt", "") else ""), url_for("prod.reports"),
                redirect_fn=lambda x: url_for("prod.part_detail", pid=x.id))
 
@@ -92,7 +103,7 @@ def part_detail(pid):
             if len([c for c in colab if c["worker_id"]]) < len(colab):
                 return act(lambda: _err("Elija el colaborador de cada tarjeta."), "", back)
             datos = {k: f.get(k) for k in ("hora_fin", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
-                                           "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion")}
+                                           "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina")}
             datos.update(pallets=pallets, defectos=defectos, colaboradores=colab)
             return act(lambda: ptsvc.finish(g.user, r, datos),
                        lambda x: f"Parte finalizado: rendimiento {x.rendimiento_pct}%"

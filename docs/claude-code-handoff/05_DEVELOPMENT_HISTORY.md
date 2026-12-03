@@ -51,6 +51,7 @@ documentos y se marcan como tales.
 | V110 | Alertas resueltas se cierran solas (alertas_vigencia, paso «alertas_resueltas» y al cargar precios o asignar canal); búsqueda por palabras en listas con sugerencias | — | 116 |
 | V111 | Candado de salida opción A (seguridad_bloquea_salida=No, alerta SALIDA_SIN_SEGURIDAD); viajes como rutas propias (routes.viaje, unidad/chofer en varios viajes, checklist del día); fumigación pasada y control de 20 días | 0081 | 117 |
 | V112 | Programación subida: reemplaza rutas programadas no salidas (PROPUESTA/CONFIRMADA) y _sin_bloqueos convierte en avisos lo que impedía crear la ruta | — | 118 |
+| V113 | Velocidad de la máquina en el parte (OEE), RAUMAK 1 y 2 (un parte por línea, sin merma), parte LIQUIDADO al llegar la liquidación de SAP, carga de la programación con distribucion.ruta_editar | 0082 | 119 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

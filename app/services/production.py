@@ -502,10 +502,41 @@ def _liquidation_effects(liq, user, request=None):
         alerts.emit("CALIDAD_VS_LIQUIDACION", f"Lote {lote}: Calidad registró {c['calidad']:g} y se liquidó {c['liquidado']:g}",
                     f"{product_code}, liquidación {liq.numero_documento}. Revisar antes de que Almacén confirme la recepción.",
                     "Liquidation", liq.id, dedup_key=f"CAL_LIQ:{liq.id}", creado_por=user)
+    marcar_partes_liquidados(liq, user)  # V113: lo liquidado (en SAP o en el módulo) cierra el parte pendiente
     audit(user, "LIQUIDACION_REGISTRADA", "Liquidation", liq.numero_documento,
           {"producto": product_code, "cantidad": cantidad_completada, "lote": lote, "origen": origen,
            "horas": liq.horas, "operarios": liq.operarios})
     return liq
+
+
+PARTE_POR_LIQUIDAR = {"PENDIENTE": "LIQUIDADO", "LIQ. EXT. PENDIENTE": "LIQ. EXT. LIQUIDADO"}
+
+
+def marcar_partes_liquidados(liq=None, user=None):
+    """V113: «cuando Producción liquida en SAP se debe ver reflejado en el sistema; no le debe pedir liquidar». Los partes
+    terminados que esperaban la liquidación de su OF pasan solos a LIQUIDADO cuando llega la liquidación (de SAP o del
+    módulo) con la misma OF y el mismo producto. Sin «liq» revisa todos los pendientes. Devuelve los partes cerrados."""
+    from ..models import Liquidation, ProductionReport
+    q = select(ProductionReport).where(ProductionReport.estado.in_(tuple(PARTE_POR_LIQUIDAR)),
+                                       ProductionReport.of.is_not(None), ProductionReport.of != "")
+    if liq is not None:
+        q = q.where(ProductionReport.of == liq.numero_documento)
+    out = []
+    for r in db().execute(q).scalars():
+        cands = [liq] if liq is not None else list(db().execute(select(Liquidation).where(
+            Liquidation.numero_documento == r.of)).scalars())
+        l = next((x for x in cands if x is not None and x.numero_documento == r.of
+                  and (x.product_code or "").upper() == (r.product_code or "").upper()), None)
+        if l is None:
+            continue
+        antes = r.estado
+        r.estado = PARTE_POR_LIQUIDAR[antes]
+        r.motivo_estado = (f"Liquidado {'en SAP' if (l.origen or '').upper() == 'SAP' else ''} (OF {l.numero_documento}"
+                           + (f", lote {l.lote}" if l.lote else "") + ")").replace("  ", " ")[:200]
+        audit(user, "PARTE_LIQUIDADO_AUTOMATICO", "ProductionReport", r.id,
+              {"antes": antes, "despues": r.estado, "liquidacion": l.numero_documento, "origen": l.origen})
+        out.append(r)
+    return out
 
 
 def _partes_of(liq):

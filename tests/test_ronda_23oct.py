@@ -279,7 +279,9 @@ def test_parte_en_linea_ean_pausas_y_desviacion(s, U):
     assert r.unidades == 380 and r.rendimiento_pct == 95.0 and r.estado == "PENDIENTE"
     assert r.indicadores["desviacion_peso_pct"] == pytest.approx(5.26, abs=0.01) and r.indicadores["kg_sobrepeso"] == 5.0
     # selección: desviación = % rendimiento + % desmedro - 100
-    sel = parte.start(U("asist.produccion2"), {"linea": "TRUER", "product_code": "GR-901", "peso_entrada_kg": 1000})
+    # V113: sin velocidad configurada para TRUER, el parte pide la velocidad de la máquina (varía)
+    sel = parte.start(U("asist.produccion2"), {"linea": "TRUER", "product_code": "GR-901", "peso_entrada_kg": 1000,
+                                               "velocidad_maquina": 900})
     parte.finish(U("asist.produccion2"), sel, {"operarios": 2, "granel_kg": 950, "desmedro_kg": 30})
     assert sel.indicadores["desviacion_pct"] == -2.0
     # Calidad bloquea y libera

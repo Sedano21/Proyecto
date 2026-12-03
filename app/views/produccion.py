@@ -471,7 +471,8 @@ def reports():
                            products=products, entradas=entradas, programados=programados, turnos=param("turnos_produccion", []) or [],
                            estados=ptsvc.ESTADOS_PARTE, no_editables=ptsvc.NO_EDITABLES, f=a, desde=desde,
                            formato_hora=(param("formato_hora", "24H") or "24H").upper(), fmt_hora=ptsvc.fmt_hora,
-                           envasado=",".join(ptsvc.LINEAS_ENVASADO))
+                           envasado=",".join(ptsvc.LINEAS_ENVASADO),
+                           velocidades=param("velocidad_nominal", {}) or {}, combinada=ptsvc.LINEA_COMBINADA)
 
 
 @bp.route("/historico-excel", methods=["GET", "POST"])

@@ -63,7 +63,8 @@ def _placa(v):
 
 
 def puede(user):
-    return has_perm(user, "distribucion.programar")
+    # V113: también los perfiles que editan rutas cargadas (Coordinador y Asistente de Distribución, Jefe de Operaciones)
+    return has_perm(user, "distribucion.programar") or has_perm(user, "distribucion.ruta_editar")
 
 
 # ------------------------------------------------------------------ catálogos para la plantilla y la lectura
