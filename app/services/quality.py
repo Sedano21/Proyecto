@@ -292,14 +292,26 @@ def auto_evaluate(formato, datos, product=None):
     return res, hallazgos
 
 
+NO_APLICA = ("-", "–", "—", "--")
+
+
 def parse_form(formato, form):
     """Convierte un formulario HTML a datos tipados según la definición del formato."""
     from datetime import date as _d
     datos = {}
-    for key, _, tipo in FORMATOS[formato][2]:
+    no_aplica = []
+    for key, etiqueta, tipo in FORMATOS[formato][2]:
         raw = (form.get(key) or "").strip()
         if tipo == "number":
-            datos[key] = float(raw.replace(",", ".")) if raw else None
+            # V115: «la normativa pide colocar guion cuando no aplica»: «-» (o N/A) se guarda como «no aplica»
+            if raw in NO_APLICA or raw.upper().replace(" ", "") in ("N/A", "NA"):
+                datos[key] = None
+                no_aplica.append(key)
+                continue
+            try:
+                datos[key] = float(raw.replace(",", ".")) if raw else None
+            except ValueError:
+                raise BusinessError(f"{etiqueta}: escriba un número, o «-» si no aplica.") from None
         elif tipo == "bool":
             datos[key] = None if raw == "" else raw in ("1", "si", "sí", "on", "true", "C", "√")
         elif tipo == "date":
@@ -313,6 +325,8 @@ def parse_form(formato, form):
             datos[key] = raw
     if formato == "FUMIGACION":  # V25: varios productos, lotes y cantidades en un mismo registro de fumigación
         datos["lineas"] = fumigation_lines(form)
+    if no_aplica:
+        datos["_no_aplica"] = no_aplica  # V115: se muestran con «-» en el registro
     return datos
 
 
@@ -360,6 +374,10 @@ def fumigation_lines(form):
     return out
 
 
+# V115: formatos cuyo resultado lo da siempre la evaluación automática (no se elige)
+FORMATOS_RESULTADO_AUTOMATICO = ("FUMIGACION",)
+
+
 def register(user, formato, datos, product_code=None, lote="", lot_id=None, resultado=None, observaciones="",
              referencia_tipo="", referencia_id=None, fecha=None):
     if formato not in FORMATOS or formato in FORMATOS_RETIRADOS:
@@ -383,6 +401,8 @@ def register(user, formato, datos, product_code=None, lote="", lot_id=None, resu
     sugerido, hallazgos = auto_evaluate(formato, datos, product)
     datos = dict(datos)
     datos["_evaluacion_automatica"] = {"resultado": sugerido, "hallazgos": hallazgos}
+    if formato in FORMATOS_RESULTADO_AUTOMATICO:
+        resultado = None  # V115: «en fumigación debe ser automático, no seleccionar»
     rec = QualityRecord(formato=formato, codigo_formato=FORMATOS[formato][0], product_code=product_code, lote=lote,
                         lot_id=int(lot_id) if lot_id else None, datos=datos, resultado=resultado or sugerido,
                         observaciones=observaciones, user_id=user.id, referencia_tipo=referencia_tipo,

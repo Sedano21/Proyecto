@@ -53,6 +53,7 @@ documentos y se marcan como tales.
 | V112 | Programación subida: reemplaza rutas programadas no salidas (PROPUESTA/CONFIRMADA) y _sin_bloqueos convierte en avisos lo que impedía crear la ruta | — | 118 |
 | V113 | Velocidad de la máquina en el parte (OEE), RAUMAK 1 y 2 (un parte por línea, sin merma), parte LIQUIDADO al llegar la liquidación de SAP, carga de la programación con distribucion.ruta_editar | 0082 | 119 |
 | V114 | Encabezados «Nª VIAJE», «AUXILIAR(ES)», «HR SALIDA PROG» (y por palabra clave) en la programación; recorrido de vehículos por viaje | — | 120 |
+| V115 | Picking: asignar por cliente desde la lista, adelantar picking, «Picking asignado» en Mis tareas (TAREAS_PERSONALES); Calidad: fumigación automática y «-» (no aplica) en campos numéricos | — | 121 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

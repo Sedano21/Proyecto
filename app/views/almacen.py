@@ -479,11 +479,38 @@ def picking_schedule():
     # V87: OV listas para preparar (incluidas las de factura de reserva) que aún no tienen picking programado
     from ..services.orders import preparation_queue
     sin_programar = [o for o in preparation_queue() if not pk.tasks_of(o)] if asigna else []
+    # V115: «a veces pican 1 día antes»: el picking de otro día (por defecto, el siguiente día hábil) para adelantarlo
+    adelantar, adel_de = [], None
+    if asigna and vista == "dia":
+        from ..services.dias_no_laborables import siguiente_habil
+        try:
+            adel_de = date.fromisoformat(request.args.get("adelantar_de") or "")
+        except ValueError:
+            adel_de = siguiente_habil("Almacén", ref + timedelta(days=1))
+        otros = [t for t in pk.schedule(g.user, adel_de, adel_de, wh or None) if t.estado != "LISTO"]
+        por_cli = {}
+        for t in otros:
+            por_cli.setdefault(t.order.customer, []).append(t)
+        adelantar = sorted(por_cli.items(), key=lambda kv: kv[0].nombre if kv[0] else "")
     return render_template("picking_schedule.html", rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
+                           adelantar=adelantar, adel_de=adel_de,
                            clientes=clientes, cliente=cli, grupos=sorted(grupos.items(), key=lambda kv: kv[0].nombre if kv[0] else ""),
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
+
+
+@bp.route("/picking/adelantar", methods=["POST"])
+@perm_required("picking.asignar")
+def picking_advance():
+    """V115: trae a hoy el picking programado para otro día (a veces se pica un día antes)."""
+    from ..models import PickingTask
+    from ..services import picking as pk
+    ids = [int(x) for x in request.form.getlist("tid") if str(x).isdigit()]
+    ts = [t for t in (db().get(PickingTask, i) for i in ids) if t is not None]
+    return act(lambda: pk.adelantar(g.user, ts, f_date("fecha")),
+               lambda m: f"Picking adelantado: {len(m)} OV para el {m[0].fecha:%d/%m/%Y}.",
+               url_for("alm.picking_schedule", fecha=(f_date("fecha") or __import__("datetime").date.today()).isoformat()))
 
 
 @bp.route("/picking/preprogramar", methods=["POST"])
@@ -596,7 +623,9 @@ def picking_customer(cid, fecha, almacen):
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.", "listo": "Todas las OV listas para el despacho."}[acc]
-        return act(fn, msg, back + ("#lista" if acc in ("iniciar", "registrar") else ""))
+        volver = f.get("volver") or ""
+        dest = volver if volver.startswith("/") and not volver.startswith("//") else back + ("#lista" if acc in ("iniciar", "registrar") else "")
+        return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(ts)
     from ..services.orders import prep_progress
     return render_template("picking_cliente.html", cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,

@@ -309,7 +309,12 @@ def is_closed(alert):
 
 
 def is_assignee(user, alert):
-    return alert.asignado_a == user.id or (bool(alert.asignado_rol) and alert.asignado_rol in roles_of(user))
+    """Designada al usuario o a su cargo. V115: también la tarea dirigida a la persona por nombre (p. ej. «Picking
+    asignado» al auxiliar), para que le aparezca en «Mis tareas» y la pueda atender."""
+    if user is None:
+        return False
+    return alert.asignado_a == user.id or (bool(alert.asignado_rol) and alert.asignado_rol in roles_of(user)) or (
+        alert.type_code in TAREAS_PERSONALES and user.id in (alert.usuarios or []))
 
 
 def assignable(user):
@@ -321,6 +326,10 @@ def assignable(user):
     users = [u for u in s.execute(select(User).where(User.activo.is_(True)).order_by(User.nombre)).scalars()
              if u.role_code in codes]
     return users, roles
+
+
+# V115: tareas que se dirigen a una persona por nombre (no a un cargo): le aparecen en «Mis tareas»
+TAREAS_PERSONALES = {"PICKING_ASIGNADO"}
 
 
 def my_tasks(user):

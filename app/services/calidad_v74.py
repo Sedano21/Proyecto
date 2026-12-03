@@ -380,6 +380,10 @@ def editar_registro(user, rec, f):
             continue
         if antes.get(k) != v:
             cambios[k] = [antes.get(k), v]
+    na_antes = sorted(antes.get("_no_aplica") or [])
+    na_ahora = sorted(set(na_antes) - {k for k in nuevos if k in f} | set(nuevos.get("_no_aplica") or []))
+    if na_ahora != na_antes:  # V115: «-» (no aplica) en un campo numérico también es un cambio
+        cambios["_no_aplica"] = [na_antes, na_ahora]
     datos = dict(antes, **{k: v[1] for k, v in cambios.items()})
     res = (f.get("resultado") or "").strip().upper()
     if res and res != rec.resultado:

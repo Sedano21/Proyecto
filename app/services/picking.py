@@ -90,10 +90,44 @@ def preschedule(order, user=None, hoy=None):
     return nuevas
 
 
+def adelantar(user, tareas, fecha=None):
+    """V115: «a veces pican 1 día antes»: el Líder Operativo trae a hoy (o a la fecha indicada) el picking programado
+    para otro día. El personal asignado recibe de nuevo su tarea con la nueva fecha. Devuelve las tareas movidas."""
+    if not has_perm(user, "picking.asignar"):
+        raise BusinessError("Adelanta el picking quien lo asigna (Líder Operativo, Supervisor o Coordinador de Almacén).")
+    fecha = fecha or date.today()
+    if fecha < date.today():
+        raise BusinessError("No se adelanta el picking a una fecha pasada.")
+    movidas = []
+    for t in tareas:
+        if t.estado == "LISTO" or t.fecha == fecha:
+            continue
+        antes = t.fecha
+        t.fecha = fecha
+        audit(user, "PICKING_ADELANTADO", "SalesOrder", t.order.numero, {"tarea": t.id, "antes": antes.isoformat(),
+                                                                        "despues": fecha.isoformat()})
+        if t.asignados:
+            cerrar_asignacion(t, f"Adelantado al {fecha:%d/%m/%Y}")
+            _avisar(t, list(t.asignados), user)
+        movidas.append(t)
+    if not movidas:
+        raise BusinessError("No hay picking pendiente que adelantar.")
+    return movidas
+
+
+def cerrar_asignacion(t, motivo):
+    """V115: cierra las tareas «Picking asignado» de esta tarea de picking (se cumplieron)."""
+    from ..models import Alert
+    for a in db().execute(select(Alert).where(Alert.dedup_key.like(f"PICKING_ASIG:{t.id}:%"),
+                                              Alert.estado.notin_(alerts.CERRADOS))).scalars():
+        alerts.close_by_system(a.dedup_key, motivo)
+
+
 def _avisar(t, ids, user):
     alerts.emit("PICKING_ASIGNADO", f"Picking asignado: OV {t.order.numero} el {t.fecha:%d/%m/%Y}",
                 f"Almacén {t.warehouse_code}. Cliente {t.order.customer.nombre}.", "SalesOrder", t.order_id,
-                extra_users=ids, creado_por=user, dedup_key=f"PICKING_ASIG:{t.id}:{','.join(map(str, sorted(ids)))}")
+                extra_users=ids, creado_por=user,
+                dedup_key=f"PICKING_ASIG:{t.id}:{','.join(map(str, sorted(ids)))}:{t.fecha:%Y%m%d}")
 
 
 def assign(t, user, user_ids, fecha=None, comentario="", reportantes=None):
@@ -129,7 +163,9 @@ def assign(t, user, user_ids, fecha=None, comentario="", reportantes=None):
     if comentario:
         t.observacion = (t.observacion + "\n" if t.observacion else "") + f"{user.nombre}: {comentario}"
     alerts.close_by_system(f"PICKING_PROG:{t.id}", f"Asignado por {user.nombre}")
-    _avisar(t, [i for i in ids if i not in antes] or ids, user)
+    if antes and set(antes) != set(ids):  # V115: la tarea anterior se reemplaza por la del nuevo grupo (sin duplicados)
+        cerrar_asignacion(t, f"Reasignado por {user.nombre}")
+    _avisar(t, ids, user)
     audit(user, "PICKING_ASIGNADO", "SalesOrder", t.order.numero, {"tarea": t.id, "antes": antes, "despues": ids,
                                                                    "fecha": t.fecha.isoformat()})
 
@@ -346,6 +382,7 @@ def finish(t, user, foto, observacion=""):
     if not foto:
         raise BusinessError("Tome la foto de la mercadería lista.")
     t.estado, t.fin_ts, t.foto_listo = "LISTO", now(), foto
+    cerrar_asignacion(t, "Picking terminado")  # V115: la tarea «Picking asignado» se cumplió
     if observacion:
         t.observacion = (t.observacion + "\n" if t.observacion else "") + observacion
     alerts.emit("MONTACARGUISTA_DESPACHO", f"Picking listo: trasladar OV {t.order.numero} a la zona de despacho",
