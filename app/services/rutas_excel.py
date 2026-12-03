@@ -637,6 +637,18 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                                           **({"cita": libre_g[i]["cita"]} if libre_g[i].get("cita") else {}))
                                      if i < len(libre_g) else x for i, x in enumerate(r.carga_libre or [])]
                     db().flush()
+                if formato == "plantilla" and not con_viajes and g.get("libre") and g.get("pos_de") \
+                        and all(t[0] == 999 for t in g["ov"]):
+                    # V117: el orden de visita es el de las filas del Excel (con y sin OV intercaladas), salvo que el
+                    # archivo traiga la columna «Orden»; antes las paradas con OV iban primero
+                    from .ruta_puntos import renumerar
+                    pos_de, libre_g = g["pos_de"], g["libre"]
+                    for st in r.stops:
+                        st.orden = pos_de.get(st.order_id, st.orden)
+                    r.carga_libre = [dict(x, orden=libre_g[i].get("pos", 1000 + i)) if i < len(libre_g) else x
+                                     for i, x in enumerate(r.carga_libre or [])]
+                    renumerar(r)
+                    db().flush()
                 if con_viajes:  # V109: primero el 1er viaje, luego el 2do… (vuelve a la base entre viajes)
                     from .ruta_puntos import renumerar, viajes as _viajes_ruta
                     if formato == "plantilla":
