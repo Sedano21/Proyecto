@@ -1008,6 +1008,16 @@ class Route(Base):
     fecha: Mapped[date] = mapped_column(Date)
     vehicle_id: Mapped[int | None] = mapped_column(ForeignKey("vehicles.id"), nullable=True)
     driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
+    # V111: n.° de viaje de la unidad en el día (1er, 2do…): cada viaje es una ruta propia, con su carga y su salida.
+    # Vacío = 1er viaje
+    viaje: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    @property
+    def texto_viaje(self):
+        """V111: «2do viaje» si la ruta es uno de los viajes de la unidad ese día; vacío si es su única salida."""
+        if not self.viaje:
+            return ""
+        return {1: "1er", 2: "2do", 3: "3er", 4: "4to", 5: "5to"}.get(self.viaje, f"{self.viaje}°") + " viaje"
     requiere_externo: Mapped[bool] = mapped_column(Boolean, default=False)
     zona: Mapped[str] = mapped_column(String(120), default="")
     estado: Mapped[str] = mapped_column(String(20), default="PROPUESTA")

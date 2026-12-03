@@ -306,6 +306,7 @@ def _agrupar(filas, fecha_defecto):
     cho, aux = _choferes(), _auxiliares()
     grupos, errores = OrderedDict(), []
     vistos_ov = {}
+    viaje_actual = {}  # V109/V111: viaje vigente de cada unidad (las filas sin viaje siguen en el anterior)
     for r in filas:
         try:
             fecha = _fecha(r.get("fecha"), fecha_defecto)
@@ -319,16 +320,16 @@ def _agrupar(filas, fecha_defecto):
             clave = (fecha, _n(ruta_txt) or f"PLACA {placa}" if placa or ruta_txt else None)
             if clave[1] is None:
                 raise BusinessError("indique la ruta o la placa")
-            g = grupos.setdefault(clave, {"fecha": fecha, "ruta": ruta_txt or placa, "filas": [], "ov": [],
-                                          "traslados": [], "orden": [], "placa": "", "chofer": "", "aux": [], "hora": "",
-                                          "zona": "", "transporte": "", "costo": "", "proveedor": "", "errores": [],
-                                          "avisos": [], "viajes": [], "libre": [], "viaje_de": {}, "seq": 0,
-                                          "pos_de": {}, "viaje_actual": 1})
             # V109: las filas sin viaje escrito siguen en el viaje anterior de la misma unidad (el 1ro al empezar)
-            viaje = viaje or g["viaje_actual"]
-            g["viaje_actual"] = viaje
-            if viaje not in g["viajes"]:
-                g["viajes"].append(viaje)
+            viaje = viaje or viaje_actual.get(clave, 1)
+            viaje_actual[clave] = viaje
+            # V111: cada viaje de la unidad es una ruta propia (su revisión de carga y su salida)
+            g = grupos.setdefault(clave + (viaje,), {"fecha": fecha, "ruta": ruta_txt or placa, "filas": [], "ov": [],
+                                                     "traslados": [], "orden": [], "placa": "", "chofer": "", "aux": [],
+                                                     "hora": "", "zona": "", "transporte": "", "costo": "", "proveedor": "",
+                                                     "errores": [], "avisos": [], "viajes": [viaje], "libre": [],
+                                                     "viaje_de": {}, "seq": 0, "pos_de": {}, "viaje": viaje,
+                                                     "unidad": clave})
             g["filas"].append(r["fila"])
             for k, campo in (("placa", "placa"), ("chofer", "chofer"), ("hora", "hora"), ("zona", "zona"),
                              ("transporte", "transporte"), ("costo", "costo"), ("proveedor", "proveedor")):
@@ -375,10 +376,24 @@ def _agrupar(filas, fecha_defecto):
                 continue
             if o is not None:
                 if o.id in vistos_ov:
-                    if vistos_ov[o.id][1] == clave:
+                    if vistos_ov[o.id][1] == clave + (viaje,):
                         continue  # V107: otra fila (otro producto) de la misma OV en la misma unidad: una sola parada
+                    if vistos_ov[o.id][1][:-1] == clave:
+                        # V111: parte de la OV va en otro viaje de la misma unidad: se lleva como entrega sin OV
+                        if not any(x.get("parte_de") == o.id for x in g["libre"]):
+                            try:
+                                kg = float(str(r.get("peso")).replace(",", ".")) if r.get("peso") not in (None, "") else 0.0
+                            except ValueError:
+                                kg = 0.0
+                            g["seq"] += 1
+                            g["libre"].append({"descripcion": f"OV {ovn} (parte) · {_txt(r.get('cliente')) or (o.customer.nombre if o.customer else '')}".strip(" ·"),
+                                               "destino": _txt(r.get("destino")), "kg": round(kg, 2) or "", "sin_ov": True,
+                                               "viaje": viaje, "pos": g["seq"], "parte_de": o.id})
+                            g["avisos"].append(f"Fila {r['fila']}: la OV {ovn} también va en otro viaje de la unidad: esta "
+                                               "parte se lleva como entrega sin OV (regularícela en la ruta).")
+                        continue
                     raise BusinessError(f"la OV {ovn} está en dos rutas del archivo (también en la fila {vistos_ov[o.id][0]})")
-                vistos_ov[o.id] = (r["fila"], clave)
+                vistos_ov[o.id] = (r["fila"], clave + (viaje,))
                 g["seq"] += 1
                 g["viaje_de"][o.id], g["pos_de"][o.id] = viaje, g["seq"]
                 try:
@@ -394,6 +409,7 @@ def _agrupar(filas, fecha_defecto):
                 g["traslados"].append(t)
         except BusinessError as e:
             errores.append({"fila": r["fila"], "texto": str(e)})
+    _viajes_por_unidad(grupos)
     # validaciones entre rutas (cada ruta se revisa sola, así que se cruzan aquí)
     usados_v, usados_d = {}, {}
     for g in grupos.values():
@@ -421,22 +437,43 @@ def _agrupar(filas, fecha_defecto):
                 except BusinessError:
                     g["avisos"].append(f"Auxiliar «{a}» no está registrado como auxiliar de despacho: asígnelo después en la ruta.")
             g["aux"] = encontrados
-            if len(g.get("viajes") or []) > 1:
-                g["avisos"].append(f"La unidad hace {len(g['viajes'])} viajes: al terminar cada viaje vuelve a la base "
-                                   "y sale con el siguiente (se ven separados en la ruta y en «Mi ruta» del chofer).")
             if g["vehicle"] is not None:
-                k = (g["fecha"], g["vehicle"].id)
+                k = (g["fecha"], g["vehicle"].id, g.get("viaje") or 1)
                 if k in usados_v:
                     raise BusinessError(f"la placa {g['vehicle'].placa} está en dos rutas del archivo ({usados_v[k]} y {g['ruta']})")
                 usados_v[k] = g["ruta"]
             if g["driver"] is not None:
-                k = (g["fecha"], g["driver"].id)
+                k = (g["fecha"], g["driver"].id, g.get("viaje") or 1)
                 if k in usados_d:
                     raise BusinessError(f"{g['driver'].nombre} está en dos rutas del archivo ({usados_d[k]} y {g['ruta']})")
                 usados_d[k] = g["ruta"]
         except BusinessError as e:
             g["errores"].append(str(e))
     return grupos, errores
+
+
+def _viajes_por_unidad(grupos):
+    """V111: los viajes de una misma unidad son rutas propias. Los que no repiten la placa, el chofer o el auxiliar
+    toman los del viaje anterior de la unidad, y cada uno lleva su n.° de viaje en el nombre y un aviso."""
+    from .ruta_puntos import texto_viaje
+    por_unidad = OrderedDict()
+    for g in grupos.values():
+        por_unidad.setdefault(g.get("unidad") or id(g), []).append(g)
+    for gs in por_unidad.values():
+        if len(gs) < 2:
+            continue
+        gs.sort(key=lambda x: x.get("viaje") or 1)
+        base = gs[0]
+        for g in gs:
+            g["n_viajes"] = len(gs)
+            for k in ("placa", "chofer", "transporte", "proveedor"):
+                if not g.get(k) and base.get(k):
+                    g[k] = base[k]
+            if not g.get("aux") and base.get("aux"):
+                g["aux"] = list(base["aux"])
+            g["ruta"] = f"{base['ruta']} · {texto_viaje(g.get('viaje') or 1)}"
+            g["avisos"].insert(0, f"{texto_viaje(g.get('viaje') or 1).capitalize()} de {len(gs)} de la unidad: es una ruta "
+                                  "propia, con su revisión de carga y su salida (al terminar vuelve a la base).")
 
 
 def _datos(g):
@@ -446,6 +483,7 @@ def _datos(g):
     return {"vehicle_id": g["vehicle"].id if g.get("vehicle") else "", "driver_id": g["driver"].id if g.get("driver") else "",
             "tipo_transportista": tipo, "costo_tercero": g["costo"], "proveedor_tercero": g["proveedor"],
             "hora_salida": g["hora"], "zona": g["zona"], "externo_pendiente": bool(g.get("externo")),
+            "viaje": (g.get("viaje") or 1) if (g.get("n_viajes") or 1) > 1 else "",
             # V90: clientes del formato de la empresa sin OV: carga sin OV (qué se lleva, a dónde y kg)
             "libre_desc": [(x["descripcion"] + (f" · cita {x['cita']}" if x.get("cita") else ""))[:200] for x in libre],
             "libre_destino": [x.get("destino", "")[:200] for x in libre],
@@ -479,7 +517,7 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                "chofer": g["driver"].nombre if g.get("driver") else g["chofer"], "auxiliares": g["aux"],
                "ov": [o.numero for _, _, o in sorted(g["ov"], key=lambda x: (x[0], x[1]))],
                "traslados": [t.id for t in g["traslados"]], "hora": g["hora"], "errores": list(g["errores"]), "id": None,
-               "peso": 0.0, "avisos": list(g.get("avisos") or []), "viajes": [],
+               "peso": 0.0, "avisos": list(g.get("avisos") or []), "viajes": [], "viaje": g.get("viaje") or 1,
                "libre": [f"{x['descripcion']}" + (f" ({x['destino']})" if x.get("destino") else "")
                          + (f" · {x['kg']} kg" if x.get("kg") else "") + (f" · cita {x['cita']}" if x.get("cita") else "")
                          for x in g.get("libre") or []]}
@@ -730,6 +768,24 @@ def _vehiculo_de(texto, veh):
     return hallados[0] if len(hallados) == 1 else None
 
 
+def _bloques_por_viaje(bloques):
+    """V111: separa el bloque de cada unidad por viaje (las filas antes del «2DO VIAJE» son el 1ro). El PERSONAL de la
+    unidad (chofer y auxiliares) vale para todos sus viajes; se cambia después en cada ruta si hace falta."""
+    from .ruta_puntos import num_viaje
+    out = []
+    for b in bloques:
+        nums = sorted({num_viaje(x.get("viaje")) for x in b["filas"]}) or [1]
+        if len(nums) == 1:
+            out.append(dict(b, viaje=nums[0], n_viajes=1))
+            continue
+        # el PERSONAL de la unidad (chofer primero y luego auxiliares) vale para todos sus viajes
+        personal = ", ".join(x["personal"] for x in b["filas"] if (x.get("personal") or "").strip())
+        for n in nums:
+            filas = [dict(x) for x in b["filas"] if num_viaje(x.get("viaje")) == n]
+            out.append(dict(b, filas=filas, viaje=n, n_viajes=len(nums), personal_unidad=personal))
+    return out
+
+
 def _agrupar_empresa(bloques, fecha_defecto):
     """Mismos grupos que _agrupar (una ruta por unidad y día), sin exigir placa ni OV."""
     hoy = date.today()
@@ -738,6 +794,7 @@ def _agrupar_empresa(bloques, fecha_defecto):
     grupos, errores, omitidos = OrderedDict(), [], []
     usadas = set()
     por_fecha = {}
+    bloques = _bloques_por_viaje(bloques)  # V111: cada viaje de la unidad es una ruta propia
     for b in bloques:
         fecha = b["fecha"] or fecha_defecto
         if fecha is None:
@@ -749,8 +806,11 @@ def _agrupar_empresa(bloques, fecha_defecto):
         if fecha < hoy:
             omitidos.append({"fecha": fecha, "transporte": b["transporte"], "filas": len(filas)})
             continue
-        clave = (fecha, b["hoja"], b["transporte"])
-        g = grupos.setdefault(clave, {"fecha": fecha, "ruta": b["transporte"], "filas": [], "ov": [], "traslados": [],
+        clave = (fecha, b["hoja"], b["transporte"], b.get("viaje") or 1)
+        from .ruta_puntos import texto_viaje
+        g = grupos.setdefault(clave, {"fecha": fecha, "viaje": b.get("viaje") or 1, "n_viajes": b.get("n_viajes", 1),
+                                      "ruta": b["transporte"] + (f" · {texto_viaje(b['viaje'])}" if b.get("n_viajes", 1) > 1 else ""),
+                                      "filas": [], "ov": [], "traslados": [],
                                       "placa": "", "chofer": "", "aux": [], "hora": "", "zona": "", "transporte": "",
                                       "costo": "", "proveedor": "", "errores": [], "avisos": [], "libre": [],
                                       "aux_ids": [], "vehicle": None, "driver": None})
@@ -768,7 +828,7 @@ def _agrupar_empresa(bloques, fecha_defecto):
         for x in filas:
             g["filas"].append(x["fila"])
             g["hora"] = g["hora"] or x["salida"]
-            for nom in [p.strip() for p in x["personal"].replace(";", ",").replace("/", ",").split(",") if p.strip()]:
+            for nom in [p.strip() for p in (b.get("personal_unidad") or x["personal"]).replace(";", ",").replace("/", ",").split(",") if p.strip()]:
                 if _n(nom) not in [_n(p) for p in nombres]:
                     nombres.append(nom)
             # V105: la fila trae el número de OV: se usa esa OV (las varias filas de una OV, una por producto, son una
@@ -831,9 +891,13 @@ def _agrupar_empresa(bloques, fecha_defecto):
                 viajes.append(x["viaje"])
         from .ruta_puntos import num_viaje
         nums = sorted({num_viaje(x.get("viaje")) for x in filas})  # V109: las filas antes del «2DO VIAJE» son el 1ro
-        if len(nums) > 1:  # V105: los viajes de la unidad van en su ruta, en el orden del archivo
+        if b.get("n_viajes", 1) > 1 and not any("de la unidad: es una ruta propia" in a for a in g["avisos"]):
+            # V111: cada viaje es una ruta propia (su revisión de carga y su salida); al terminar vuelve a la base
+            g["avisos"].insert(0, f"{texto_viaje(g['viaje']).capitalize()} de {b['n_viajes']} de la unidad: es una ruta "
+                                  "propia, con su revisión de carga y su salida (al terminar vuelve a la base).")
+        elif len(nums) > 1:  # V105: varios viajes en un mismo bloque
             g["avisos"].append(f"{b['transporte']}: {len(nums)} viajes ({', '.join(viajes)}); al terminar cada viaje "
-                               "vuelve a la base y sale con el siguiente. Van en una sola ruta, en el orden del archivo.")
+                               "vuelve a la base y sale con el siguiente.")
         # V97: PERSONAL como lo escribe Distribución: el primero es el chofer y los siguientes son los auxiliares
         for k, nom in enumerate(nombres):
             if k == 0 and g["driver"] is None:
@@ -861,7 +925,7 @@ def _agrupar_empresa(bloques, fecha_defecto):
         for obj, usados, txt in ((g["vehicle"], usados_v, "la placa"), (g["driver"], usados_d, "el chofer")):
             if obj is None:
                 continue
-            k = (g["fecha"], obj.id)
+            k = (g["fecha"], obj.id, g.get("viaje") or 1)  # V111: viajes distintos de la misma unidad sí
             if k in usados:
                 g["errores"].append(f"{txt} {getattr(obj, 'placa', None) or obj.nombre} está en dos rutas del archivo "
                                     f"({usados[k]} y {g['ruta']})")

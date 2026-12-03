@@ -425,8 +425,11 @@ def register(user, formato, datos, product_code=None, lote="", lot_id=None, resu
 def registrar_fumigacion_historica(user, lot, alcance, cantidad, inicio, fin, zona="", observaciones=""):
     """Calidad registra una fumigación ya realizada de un lote (total o parcial, con su inicio y fin) para la
     trazabilidad interna: cuándo y cuántas veces se fumigó y cuántos días duró. Es un registro de fumigación
-    (REG-BPM-CAL-005) marcado como histórico: no cambia el estado del lote ni inicia el control de producto fumigado
-    almacenado (eso lo hace la fumigación registrada en curso desde Calidad)."""
+    (REG-BPM-CAL-005) marcado como histórico: no cambia el estado del lote.
+    V111 (respuesta del usuario): el control de producto fumigado almacenado (aviso a los 15 días y alerta a los 20,
+    desde el fin de la fumigación) se calcula con su fin: si desde el fin ya pasaron los 20 días o más, no hace falta;
+    si aún no, el control sigue desde ese fin. Si el lote está en fumigación o ya tiene una fumigación más reciente,
+    no se toca (no se lanza la alarma)."""
     from datetime import date as _date
     if not has_perm(user, "calidad.registrar"):
         raise BusinessError("La fumigación la registra Calidad.")
@@ -459,7 +462,34 @@ def registrar_fumigacion_historica(user, lot, alcance, cantidad, inicio, fin, zo
     datos = {"inicio_fecha": ini.isoformat(), "fin_fecha": fi.isoformat(), "zona": (zona or "").strip()[:120],
              "alcance": alcance, "dias": (fi - ini).days, "registro_historico": True,
              "lineas": [{"lot_id": lot.id, "product_code": lot.product_code, "lote": lot.lote, "cantidad": q}]}
-    return register(user, "FUMIGACION", datos, lot_id=lot.id, observaciones=(observaciones or "").strip(), fecha=fi)
+    rec = register(user, "FUMIGACION", datos, lot_id=lot.id, observaciones=(observaciones or "").strip(), fecha=fi)
+    _control_fumigado_historico(lot, ini, fi)
+    return rec
+
+
+def _control_fumigado_historico(lot, ini, fi):
+    """V111: activa el control de los 20 días con el fin de una fumigación pasada solo si aún está dentro del plazo y
+    es la fumigación más reciente del lote."""
+    from datetime import date as _date
+    from .core import param as _param
+    maximo = int(_param("fumigado_dias_max", 20) or 20)
+    if (_date.today() - fi).days >= maximo:
+        return False  # ya pasaron los 20 días desde que terminó: no hace falta el control
+    if lot.estado == "EN_FUMIGACION":
+        return False  # lo enviaron de nuevo a fumigar: no se lanza la alarma
+    f = dict(lot.fumigacion or {})
+
+    def _d(v):
+        try:
+            return _date.fromisoformat(str(v)[:10]) if v else None
+        except ValueError:
+            return None
+    previa = max([x for x in (_d(f.get("fin")), _d(f.get("liberado")), _d(f.get("inicio"))) if x] or [None],
+                 key=lambda x: x or _date.min)
+    if previa is not None and previa > fi:
+        return False  # ya hay una fumigación más reciente (o en curso): manda esa
+    lot.fumigacion = {"inicio": ini.isoformat(), "fin": fi.isoformat(), "historico": True}
+    return True
 
 
 def _nombre_usuario(uid):

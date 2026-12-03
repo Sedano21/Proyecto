@@ -35,7 +35,8 @@ def test_fumigacion_pasada_parcial_no_cambia_el_lote(app, s, U):
     from app.services import quality as q
     lot = _lote(s)
     estado, fum = lot.estado, dict(lot.fumigacion or {})
-    ini, fin = date.today() - timedelta(days=20), date.today() - timedelta(days=17)
+    # V111: terminó hace más de 20 días, así que no activa el control de producto fumigado (ver tests/test_v111.py)
+    ini, fin = date.today() - timedelta(days=30), date.today() - timedelta(days=27)
     rec = q.registrar_fumigacion_historica(U("superv.calidad"), lot, "PARCIAL", "40", ini.isoformat(), fin.isoformat(),
                                            "Contenedor de fumigación 1", "fumigación de noviembre")
     s.commit()

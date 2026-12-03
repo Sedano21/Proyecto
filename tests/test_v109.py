@@ -1,6 +1,7 @@
 """V109 (03-dic-2026): viajes de una unidad en la programación subida. «Cliente X, cliente Y y luego cliente Z en el
-segundo viaje» = al terminar con Y vuelve a la base y sale con el 2do viaje. Cada cliente guarda su viaje; la ruta, la
-revisión y «Mi ruta» los muestran separados y la capacidad se mide por viaje. Solo datos ficticios."""
+segundo viaje» = al terminar con Y vuelve a la base y sale con el 2do viaje.
+V111 (respuesta del usuario, opción B): cada viaje es una ruta propia de la misma unidad, con su revisión de carga y su
+salida. Estas pruebas se actualizaron a esa regla. Solo datos ficticios."""
 from datetime import datetime
 
 from openpyxl import Workbook
@@ -21,10 +22,9 @@ def _plantilla_viajes(path, man, filas):
     return str(path)
 
 
-def test_viajes_en_la_plantilla_vuelve_a_la_base(app, s, U, new_order, tmp_path):
+def test_cada_viaje_es_una_ruta_de_la_unidad(app, s, U, new_order, tmp_path):
     from app.models import Route
     from app.services import rutas_excel as rx
-    from app.services.ruta_puntos import puntos
     man = _manana()
     ox, oz = new_order([("PT-901", 2)]), new_order([("PT-901", 3)])
     ox.fecha_compromiso = oz.fecha_compromiso = man
@@ -37,77 +37,71 @@ def test_viajes_en_la_plantilla_vuelve_a_la_base(app, s, U, new_order, tmp_path)
         ("", "CLIENTE V DEMO", 50, "3ER VIAJE"),
     ])
     res = rx.procesar(U("coord.distribucion"), p, aplicar=False)
-    assert not res["errores"] and res["ok"] == 1, res
-    r = res["rutas"][0]
-    assert [v["texto"] for v in r["viajes"]] == ["1er viaje", "2do viaje", "3er viaje"]
-    assert r["viajes"][0]["clientes"] == [f"OV {ox.numero}", "CLIENTE Y DEMO"]
-    assert r["viajes"][1]["clientes"] == [f"OV {oz.numero}", "CLIENTE W DEMO"] and r["viajes"][2]["clientes"] == ["CLIENTE V DEMO"]
-    assert any("vuelve a la base" in a for a in r["avisos"])
+    assert not res["errores"] and res["ok"] == 3, res
+    r1, r2, r3 = sorted(res["rutas"], key=lambda r: r["viaje"])
+    assert r1["ov"] == [ox.numero] and any("CLIENTE Y DEMO" in x for x in r1["libre"])
+    assert r2["ov"] == [oz.numero] and any("CLIENTE W DEMO" in x for x in r2["libre"]) and len(r3["libre"]) == 1
+    assert "2do viaje" in r2["ruta"] and any("vuelve a la base" in a for a in r2["avisos"])
+    assert r1["chofer"] == r2["chofer"] == r3["chofer"] == "Chofer 1"
     res = rx.procesar(U("coord.distribucion"), p, aplicar=True)
     s.commit()
-    ruta = s.get(Route, res["creadas"][0])
-    assert {st.order_id: st.viaje for st in ruta.stops} == {ox.id: 1, oz.id: 2}
-    pts = puntos(ruta)
-    assert [(p["cliente"][:14], p["viaje"]) for p in pts] == [
-        (ox.customer.nombre[:14], 1), ("CLIENTE Y DEMO", 1), (oz.customer.nombre[:14], 2), ("CLIENTE W DEMO", 2),
-        ("CLIENTE V DEMO", 3)]
-    assert [p["nuevo_viaje"] for p in pts] == [True, False, True, False, True]
-    html = _cliente(app, "coord.distribucion").get(f"/distribucion/ruta/{ruta.id}").get_data(as_text=True)
-    assert "Vuelve a la base y sale con el <b>2do viaje</b>" in html and "3er viaje" in html
-    # «Mi ruta» del chofer: las paradas por viaje
-    from app.services.ruta_chofer_v73 import vista_ruta
-    v = vista_ruta(ruta, U("coord.distribucion"))
-    assert [pa["viaje"] for pa in v["paradas"]] == [1, 1, 2, 2, 3] and [x["texto"] for x in v["viajes"]][1] == "2do viaje"
+    rutas = sorted((s.get(Route, i) for i in res["creadas"]), key=lambda r: r.viaje)
+    assert [r.viaje for r in rutas] == [1, 2, 3] and len({r.vehicle_id for r in rutas}) == 1
+    assert [r.texto_viaje for r in rutas] == ["1er viaje", "2do viaje", "3er viaje"]
+    html = _cliente(app, "coord.distribucion").get(f"/distribucion/ruta/{rutas[1].id}").get_data(as_text=True)
+    assert "2do viaje" in html
+    # «Mi ruta»: cada viaje con su carga y su salida, en orden
+    from app.services.ruta_chofer_v73 import rutas_de
+    mias = [r for r in rutas_de(U("coord.distribucion")) if r.id in res["creadas"]]
+    assert [r.viaje for r in mias] == [1, 2, 3]
 
 
 def test_capacidad_por_viaje(app, s, U, tmp_path):
-    from app.models import Vehicle
+    from app.models import Route, Vehicle
     from app.services import rutas_excel as rx
     from app.services.rutas_manual import overload
     man = _manana()
     veh = s.execute(select(Vehicle).where(Vehicle.placa == "DEM-4T5")).scalar_one()
-    cap = veh.capacidad_kg
-    kg = round(cap * 0.8)  # cada viaje cabe; la suma de los dos no
+    kg = round(veh.capacidad_kg * 0.8)  # cada viaje cabe; la suma de los dos no
     p = _plantilla_viajes(tmp_path / "a.xlsx", man, [("", "CLIENTE A DEMO", kg, "1ER VIAJE"),
                                                        ("", "CLIENTE B DEMO", kg, "2DO VIAJE")])
-    r = rx.procesar(U("coord.distribucion"), p, aplicar=False)["rutas"][0]
-    assert not any("Sobrecarga" in a for a in r["avisos"]) and not any(v["excede"] for v in r["viajes"])
+    res = rx.procesar(U("coord.distribucion"), p, aplicar=False)
+    assert not any("Sobrecarga" in a for r in res["rutas"] for a in r["avisos"])
     res = rx.procesar(U("coord.distribucion"), p, aplicar=True)
     s.commit()
-    from app.models import Route
-    assert overload(s.get(Route, res["creadas"][0])) is None  # sin alerta de sobrecarga por la suma
+    assert all(overload(s.get(Route, i)) is None for i in res["creadas"])
     p = _plantilla_viajes(tmp_path / "b.xlsx", man, [("", "CLIENTE A DEMO", kg, "1ER VIAJE"),
                                                        ("", "CLIENTE B DEMO", kg, "2DO VIAJE"),
                                                        ("", "CLIENTE C DEMO", kg, "")])  # el 2do viaje se pasa
-    r = rx.procesar(U("coord.distribucion"), p, aplicar=False)["rutas"][0]
-    assert any("Sobrecarga en el 2do viaje" in a for a in r["avisos"])
+    res = rx.procesar(U("coord.distribucion"), p, aplicar=False)
+    r2 = next(r for r in res["rutas"] if r["viaje"] == 2)
+    assert any("Sobrecarga" in a for a in r2["avisos"])
 
 
-def test_cambiar_el_viaje_desde_la_ruta(app, s, U, new_order, tmp_path):
-    from app.models import Route
-    from app.services import rutas_excel as rx
-    from app.services.rutas_manual import modify
+def test_unidad_y_chofer_en_dos_viajes_y_cambio_de_viaje(app, s, U, new_order):
+    from datetime import date, timedelta
+    import pytest
+    from app.models import Driver, Vehicle
+    from app.services.core import BusinessError
+    from app.services.rutas_manual import create_manual, modify
     man = _manana()
-    o1 = new_order([("PT-901", 2)])
-    o1.fecha_compromiso = man
+    v = s.execute(select(Vehicle).where(Vehicle.placa == "DEM-10T")).scalar_one()
+    d = s.execute(select(Driver).where(Driver.baja.is_(False))).scalars().first()
+    datos = {"vehicle_id": v.id, "driver_id": d.id, "libre_desc": ["CARGA DEMO 1"], "libre_destino": ["ATE"], "libre_kg": ["10"]}
+    r1 = create_manual(U("coord.distribucion"), man, datos)
+    with pytest.raises(BusinessError, match="indique el n.° de viaje"):
+        create_manual(U("coord.distribucion"), man, dict(datos, libre_desc=["CARGA DEMO 2"]))
+    r2 = create_manual(U("coord.distribucion"), man, dict(datos, libre_desc=["CARGA DEMO 2"], viaje="2"))
     s.commit()
-    p = _plantilla_viajes(tmp_path / "prog.xlsx", man, [(o1.numero, o1.customer.nombre, 10, ""),
-                                                          ("", "CLIENTE Y DEMO", 20, "")])
-    res = rx.procesar(U("coord.distribucion"), p, aplicar=True)
+    assert r1.vehicle_id == r2.vehicle_id and r2.viaje == 2 and r2.texto_viaje == "2do viaje"
+    with pytest.raises(BusinessError, match="ya tiene la ruta"):
+        modify(r2, U("coord.distribucion"), "x", datos={"viaje_ruta": "1"})  # el 1er viaje ya existe
+    modify(r2, U("coord.distribucion"), "es la tercera salida", datos={"viaje_ruta": "3"})
     s.commit()
-    r = s.get(Route, res["creadas"][0])
-    st = r.stops[0]
-    modify(r, U("coord.distribucion"), "el cliente va en la segunda salida",
-           datos={f"viaje_{st.id}": "2", "libre_enviado": "1", "libre_desc": ["CLIENTE Y DEMO"],
-                  "libre_destino": [""], "libre_kg": ["20"], "libre_viaje": ["1"]})
-    s.commit()
-    assert st.viaje == 2 and r.carga_libre[0]["viaje"] == 1
-    from app.services.ruta_puntos import puntos
-    assert [p["viaje"] for p in puntos(r)] == [1, 2]  # primero el 1er viaje
-    assert any("viaje" in (c.get("campo") or "") for c in r.cambios or [])
+    assert r2.viaje == 3 and any("viaje" in (c.get("campo") or "") for c in r2.cambios or [])
 
 
-def test_formato_empresa_filas_antes_del_segundo_viaje(app, s, U, new_order, tmp_path):
+def test_formato_empresa_un_viaje_por_ruta(app, s, U, new_order, tmp_path):
     from app.models import Route
     from app.services import rutas_excel as rx
     man = _manana()
@@ -120,9 +114,10 @@ def test_formato_empresa_filas_antes_del_segundo_viaje(app, s, U, new_order, tmp
                           (o2.numero, o2.customer.nombre, 30, "LIMA", "2DO VIAJE", "")])
     res = rx.procesar(U("coord.distribucion"), p, aplicar=True)
     s.commit()
-    r = s.get(Route, res["creadas"][0])
-    assert {st.order_id: st.viaje for st in r.stops} == {o1.id: 1, o2.id: 2} and r.carga_libre[0]["viaje"] == 1
-    assert any("2 viajes" in a and "vuelve a la base" in a for a in res["rutas"][0]["avisos"])
+    rutas = sorted((s.get(Route, i) for i in res["creadas"]), key=lambda r: r.viaje)
+    assert [r.viaje for r in rutas] == [1, 2]
+    assert [st.order_id for st in rutas[0].stops] == [o1.id] and len(rutas[0].carga_libre) == 1
+    assert [st.order_id for st in rutas[1].stops] == [o2.id] and rutas[1].driver is not None  # el chofer de la unidad
 
 
 def test_viaje_en_palabras():

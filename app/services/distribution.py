@@ -446,12 +446,20 @@ def confirm_departure(route, user, checklist):
     no_prep = [st.order.numero for st in route.stops if st.order.estado not in ("PREPARADA", "PROGRAMADA")]
     if no_prep:
         raise BusinessError("Pedidos sin preparación completa: " + ", ".join(no_prep))
+    # V111 (candado de salida, respuesta del usuario): «bloquean solo el chofer y el almacén, más el auxiliar si va en
+    # la ruta. Lo que haga Seguridad queda registrado, pero no bloquea» (parámetro «seguridad_bloquea_salida»)
+    seg_bloquea = bool(param("seguridad_bloquea_salida", False))
+    sin_seguridad = []
     if not route.seguridad:
-        raise BusinessError("Falta la validación de Seguridad de carga contra guía.")
-    if not route.carga_validada:
+        if seg_bloquea:
+            raise BusinessError("Falta la validación de Seguridad de carga contra guía.")
+        sin_seguridad.append("validación de la carga contra la guía")
+    if not route.carga_validada:  # «camión cargado»: lo confirma el almacén o el auxiliar (candado del almacén)
         raise BusinessError("Falta la validación de la carga por el auxiliar (camión cargado).")
     if not route.autorizacion_seguridad:
-        raise BusinessError("Falta la revisión de documentos de Seguridad (documentos completos).")
+        if seg_bloquea:
+            raise BusinessError("Falta la revisión de documentos de Seguridad (documentos completos).")
+        sin_seguridad.append("revisión de documentos")
     from .despacho import VB_LABEL, missing_exit_approvals
     faltan_vb = missing_exit_approvals(route)
     if faltan_vb:
@@ -459,7 +467,9 @@ def confirm_departure(route, user, checklist):
     if param("exigir_checklist_vehicular", True):  # V12: checklist CP-OPE-004 del chofer validado por Seguridad
         from .vehicle_checklist import can_depart
         motivo = can_depart(route)
-        if motivo:
+        if motivo and motivo.startswith("Seguridad") and not seg_bloquea:
+            sin_seguridad.append("validación del checklist vehicular")  # el chofer ya lo llenó: Seguridad no bloquea
+        elif motivo:
             raise BusinessError(motivo)
     from .carga_v70 import falta_para_salir  # V70: fotos del antes y después de la carga (si se exigen)
     faltan_ev = falta_para_salir(route)
@@ -468,14 +478,33 @@ def confirm_departure(route, user, checklist):
     from .despacho import needs_vehicle_photos
     if needs_vehicle_photos(route) and not (route.fotos or {}).get("vehiculo_salida"):
         raise BusinessError("El chofer debe subir la foto de cómo saca el vehículo antes de la salida.")
-    if route.seguridad.get("discrepancias"):
+    discrepancias = (route.seguridad or {}).get("discrepancias") or []
+    if discrepancias and seg_bloquea:
         if param("bloquear_salida_con_discrepancia", True) and not route.aprobacion_discrepancia:
             raise BusinessError("Salida bloqueada: discrepancias entre carga y guía. Corrija y vuelva a validar, o el Jefe "
                                 "o Coordinador de Logística puede aprobar la salida mientras se resuelve la guía (Q8).")
     route.checklist = {k: bool(checklist.get(k)) for k, _ in CHECKLIST}
-    route.checklist["advertencia_discrepancias"] = bool(route.seguridad.get("discrepancias"))
+    route.checklist["advertencia_discrepancias"] = bool(discrepancias)
+    if sin_seguridad or (discrepancias and not seg_bloquea and not route.aprobacion_discrepancia):
+        # V111: queda registrado (en la ruta y con aviso a Seguridad y Logística), pero no detuvo la salida
+        route.checklist["salio_sin_seguridad"] = sin_seguridad
+        txt = ("Salió sin " + ", ".join(sin_seguridad) + " de Seguridad" if sin_seguridad else "") + \
+              (("; " if sin_seguridad else "") + "con discrepancias carga vs guía registradas por Seguridad: "
+               + "; ".join(discrepancias) if discrepancias else "")
+        route.advertencias = list(route.advertencias or []) + [txt[:400]]
+        alerts.emit("SALIDA_SIN_SEGURIDAD", f"Ruta #{route.id} salió sin la revisión completa de Seguridad",
+                    txt + ". La salida la autorizan el chofer y almacén (y el auxiliar si va); Seguridad no la detiene.",
+                    "Route", route.id, dedup_key=f"SALIDA_SIN_SEG:{route.id}", creado_por=user)
     if route.aprobacion_discrepancia:
         route.checklist["salida_aprobada_por_logistica"] = route.aprobacion_discrepancia.get("user")
+    if (route.viaje or 1) > 1 and route.vehicle_id:  # V111: el viaje anterior de la unidad debería haber vuelto
+        previo = [r for r in db().execute(select(Route).where(Route.vehicle_id == route.vehicle_id, Route.fecha == route.fecha,
+                                                                 Route.estado == "EN_RUTA", Route.id != route.id)).scalars()
+                  if (r.viaje or 1) < route.viaje]
+        if previo:  # no se detiene la salida: queda registrado para que se cierre el viaje anterior
+            route.advertencias = list(route.advertencias or []) + [
+                f"Salió con el {route.texto_viaje} cuando la ruta #{previo[0].id} ({previo[0].texto_viaje or '1er viaje'}) "
+                "aún figuraba en ruta: registre su retorno."]
     vb = dict(route.vistos_buenos or {})
     vb["LIDER_ALMACEN"] = {"user": user.nombre, "user_id": user.id, "ts": now().isoformat(), "detalle": "Autoriza la salida"}
     route.vistos_buenos = vb

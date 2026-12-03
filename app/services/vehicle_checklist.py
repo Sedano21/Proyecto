@@ -197,11 +197,26 @@ def validate(user, c, aprobar, km_seguridad=None, nota=""):
     return c
 
 
+def _viajes_del_dia(route):
+    """V111: las rutas de la misma unidad ese día (sus viajes), en orden de viaje."""
+    from ..models import Route
+    if route.vehicle_id is None:
+        return [route]
+    rs = db().execute(select(Route).where(Route.vehicle_id == route.vehicle_id, Route.fecha == route.fecha,
+                                          Route.estado != "ANULADA")).scalars()
+    return sorted(rs, key=lambda r: (r.viaje or 1, r.id))
+
+
 def can_depart(route):
-    """None si la ruta puede salir; si no, el motivo (se usa al confirmar la salida)."""
+    """None si la ruta puede salir; si no, el motivo (se usa al confirmar la salida). V111: el checklist es del día
+    (CP-OPE-004, al comienzo y al final del día): el 2do viaje usa el de salida de un viaje anterior de la unidad."""
     if route.vehicle is None or not route.vehicle.propio:
         return None  # el checklist es de la flota propia
     c = of_route(route, "SALIDA")
+    if c is None:
+        for otra in _viajes_del_dia(route):
+            if otra.id != route.id and (otra.viaje or 1) < (route.viaje or 1):
+                c = of_route(otra, "SALIDA") or c
     if c is None:
         return "Falta el checklist vehicular de salida del chofer."
     if c.nn_fallidos:
@@ -214,6 +229,8 @@ def can_depart(route):
 def can_close_return(route):
     if route.vehicle is None or not route.vehicle.propio:
         return None
+    if any((o.viaje or 1) > (route.viaje or 1) for o in _viajes_del_dia(route) if o.id != route.id):
+        return None  # V111: vuelve a la base para otro viaje: el checklist de retorno es al final del día
     c = of_route(route, "RETORNO")
     if c is None:
         return "Falta el checklist vehicular de retorno."

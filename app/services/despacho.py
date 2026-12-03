@@ -412,7 +412,8 @@ def register_return(route, user, km_retorno=None):
     if param("exigir_checklist_vehicular", True):  # V12: checklist de retorno validado por Seguridad
         from .vehicle_checklist import can_close_return
         motivo = can_close_return(route)
-        if motivo:
+        # V111: que Seguridad aún no valide el checklist de retorno no detiene el cierre (queda pendiente para Seguridad)
+        if motivo and not (motivo.startswith("Seguridad") and not param("seguridad_bloquea_salida", False)):
             raise BusinessError(motivo)
     if km_retorno is not None:
         if route.km_salida is not None and km_retorno < route.km_salida:

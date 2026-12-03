@@ -37,8 +37,9 @@ def rutas_de(user):
                                           Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1))
                       .order_by(Route.fecha, Route.id)).scalars()
     # V99: el panel muestra la programación cargada (Excel, imagen o a mano) y las rutas ya confirmadas
-    return [r for r in rs if (r.manual or r.estado != "PROPUESTA")
-            and (es_de_la_ruta(user, r) or has_perm(user, "distribucion.programar"))]
+    out = [r for r in rs if (r.manual or r.estado != "PROPUESTA")
+           and (es_de_la_ruta(user, r) or has_perm(user, "distribucion.programar"))]
+    return sorted(out, key=lambda r: (r.fecha, r.viaje or 1, r.id))  # V111: 1er viaje, luego el 2do…
 
 
 def _check_participa(user, route):

@@ -148,7 +148,17 @@ def _recalc(route, user=None):
 
 
 # ------------------------------------------------------------------ disponibilidad
-def _driver_free(driver, fecha, route=None):
+def _mismo_viaje(otras, viaje):
+    """V111: la unidad o el chofer puede tener varias rutas el mismo día si son viajes distintos (1er, 2do…)."""
+    n = viaje or 1
+    return next((o for o in otras if (o.viaje or 1) == n), None)
+
+
+def _texto_viaje(n):
+    return {1: "1er", 2: "2do", 3: "3er", 4: "4to", 5: "5to"}.get(n or 1, f"{n}°") + " viaje"
+
+
+def _driver_free(driver, fecha, route=None, viaje=None):
     from . import ausencias
     if driver is None:
         return
@@ -158,19 +168,25 @@ def _driver_free(driver, fecha, route=None):
                                                                  if driver.user_id else None)
     if aus:
         raise BusinessError(f"{driver.nombre} no está disponible el {fecha:%d/%m/%Y}: {ausencias.texto(aus)}.")
-    otra = db().execute(select(Route).where(Route.fecha == fecha, Route.driver_id == driver.id,
-                                            Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
-                                            Route.id != (route.id if route is not None else -1))).scalars().first()
+    viaje = viaje if viaje is not None else (route.viaje if route is not None else None)
+    otra = _mismo_viaje(db().execute(select(Route).where(Route.fecha == fecha, Route.driver_id == driver.id,
+                                                         Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
+                                                         Route.id != (route.id if route is not None else -1))).scalars(),
+                        viaje)
     if otra is not None:
-        raise BusinessError(f"{driver.nombre} ya tiene la ruta #{otra.id} ese día.")
+        raise BusinessError(f"{driver.nombre} ya tiene la ruta #{otra.id} ese día ({_texto_viaje(otra.viaje)}): "
+                            "si es otra salida, indique el n.° de viaje.")
 
 
-def _vehicle_free(vehicle, fecha, route=None):
-    otra = db().execute(select(Route).where(Route.fecha == fecha, Route.vehicle_id == vehicle.id,
-                                            Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
-                                            Route.id != (route.id if route is not None else -1))).scalars().first()
+def _vehicle_free(vehicle, fecha, route=None, viaje=None):
+    viaje = viaje if viaje is not None else (route.viaje if route is not None else None)
+    otra = _mismo_viaje(db().execute(select(Route).where(Route.fecha == fecha, Route.vehicle_id == vehicle.id,
+                                                         Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
+                                                         Route.id != (route.id if route is not None else -1))).scalars(),
+                        viaje)
     if otra is not None:
-        raise BusinessError(f"La unidad {vehicle.placa} ya tiene la ruta #{otra.id} ese día.")
+        raise BusinessError(f"La unidad {vehicle.placa} ya tiene la ruta #{otra.id} ese día ({_texto_viaje(otra.viaje)}): "
+                            "si es otra salida, indique el n.° de viaje.")
     from .fleet import check_soat
     check_soat(vehicle, fecha)
 
@@ -336,6 +352,7 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
     if not ordenes and not traslados and not libre:
         raise BusinessError("Agregue a la ruta al menos una OV, un traslado o escriba la carga que lleva (sin OV).")
     externo = bool(datos.get("externo_pendiente")) and sin_unidad_ok
+    viaje_r = _num_viaje_form(datos.get("viaje")) if datos.get("viaje") not in (None, "") else None  # V111
     # V108: «EXTERNO» en la programación subida: la placa, el chofer y el costo se los dan a último momento
     trans = ({"tipo": "TERCERO", "costo": None, "proveedor": (datos.get("proveedor_tercero") or "").strip()[:120],
               "pendiente": True} if externo else _transportista(datos))
@@ -345,16 +362,17 @@ def create_manual(user, fecha, datos, orden_ids=(), traslado_ids=(), auxiliar_id
             vehicle = db().get(Vehicle, int(datos["vehicle_id"]))
             if vehicle is None:
                 raise BusinessError("Unidad no válida.")
-            _vehicle_free(vehicle, fecha)
+            _vehicle_free(vehicle, fecha, viaje=viaje_r)
         if datos.get("driver_id"):
             driver = db().get(Driver, int(datos["driver_id"]))
-            _driver_free(driver, fecha)
+            _driver_free(driver, fecha, viaje=viaje_r)
         if trans["tipo"] == "CHOFER" and (vehicle is None or driver is None) and not sin_unidad_ok:
             raise BusinessError("Elija el vehículo y el chofer de la ruta.")
         if trans["tipo"] == "TERCERO" and vehicle is None and not externo:
             raise BusinessError("Elija la unidad del transporte tercero (regístrela en Flota si no existe).")
     auxs = _auxiliares(auxiliar_ids, fecha)
     r = Route(fecha=fecha, vehicle_id=vehicle.id if vehicle else None, driver_id=driver.id if driver else None,
+              viaje=viaje_r,
               requiere_externo=externo or bool(vehicle is not None and not vehicle.propio), zona=(datos.get("zona") or "").strip()[:120],
               estado="PROPUESTA", manual=True, auxiliares=auxs, auxiliar_id=auxs[0] if auxs else None, transportista=trans,
               hora_salida_prog=_hora(datos.get("hora_salida")), creado_por=user.id, advertencias=[],
@@ -465,6 +483,14 @@ def modify(route, user, motivo="", agregar_ov=(), quitar_stop=(), agregar_trasla
         if z and z != (route.zona or ""):
             _log(route, user, "zona", route.zona or "-", z, motivo)
             route.zona = z
+    nv = _num_viaje_form(getv("viaje_ruta")) if getv("viaje_ruta") not in (None, "") else None
+    if nv is not None and nv != (route.viaje or 1):  # V111: n.° de viaje de la unidad (cada viaje, una ruta)
+        if route.vehicle is not None:
+            _vehicle_free(route.vehicle, route.fecha, route, viaje=nv)
+        if route.driver is not None:
+            _driver_free(route.driver, route.fecha, route, viaje=nv)
+        _log(route, user, "viaje de la unidad", _texto_viaje(route.viaje), _texto_viaje(nv), motivo)
+        route.viaje = nv
     if str(vehicle_id or "") == "0":  # V93: quitar la unidad (se asignará después)
         if route.vehicle_id:
             _log(route, user, "vehículo", route.vehicle.placa if route.vehicle else "-", "(sin unidad)", motivo)
@@ -883,7 +909,7 @@ def cuadro_empresa(fecha):
         else:
             clave = "POR ASIGNAR"
         g = grupos.setdefault(clave, {"transporte": clave, "viajes": [], "filas": [], "peso": 0.0, "valor": 0.0})
-        base = len(g["viajes"])
+        base = (r.viaje - 1) if r.viaje else len(g["viajes"])  # V111: el viaje de la ruta, si lo tiene
         n = base + 1
         viaje = ORDINAL_VIAJE.get(n, f"{n}° VIAJE")
         # V109: una ruta puede traer varios viajes de la unidad (vuelve a la base entre ellos)

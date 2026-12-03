@@ -62,6 +62,10 @@ def test_q16_lider_operativo_autoriza_salida(s, U, new_order):
 
 
 def test_q8_discrepancia_bloquea_y_logistica_aprueba(s, U, new_order):
+    # V111: la discrepancia que registra Seguridad bloquea solo con «seguridad_bloquea_salida» en Sí (por defecto, No:
+    # queda registrada y no detiene la salida; ver tests/test_v111.py)
+    from app.services.core import set_param
+    set_param("seguridad_bloquea_salida", True)
     o = new_order([("PT-905", 40)])
     r = _ready_route(s, U, o, discrepancia=True)
     a = alerts_of(s, "GUIA_DISCREPANCIA")[0]

@@ -1,5 +1,6 @@
 """V105 (03-dic-2026): programación de distribución en Excel con viajes (1er, 2do, 3er) de una misma unidad en una celda
-combinada, columna OV con varias filas por OV y auxiliares que se completan después. Solo datos ficticios."""
+combinada, columna OV con varias filas por OV y auxiliares que se completan después. V111: cada viaje es una ruta propia
+(respuesta del usuario: opción B). Solo datos ficticios."""
 from datetime import date, datetime, timedelta
 
 from openpyxl import Workbook
@@ -50,19 +51,22 @@ def test_viajes_de_una_unidad_combinada_con_ov_y_auxiliar_pendiente(app, s, U, n
              ("", "CLIENTE OTRO DEMO", 1.5, "LA VICTORIA", "3ER VIAJE", "AUXILIAR NO REGISTRADO")]
     p = _archivo_empresa(tmp_path / "prog.xlsx", man, "HYUNDAI DEM-4T5", "UNIDAD", filas)
     res = rx.procesar(U("coord.distribucion"), p, aplicar=False)
-    assert res["formato"] == "empresa" and not res["errores"] and res["ok"] == 1 and res["con_error"] == 0, res
-    r = res["rutas"][0]
-    assert r["placa"] == "DEM-4T5" and r["chofer"] == "Chofer 1"            # la unidad combinada vale para todas
-    assert r["ov"] == [o1.numero, o2.numero]                                # una parada por OV, sin duplicados
-    assert any("OV 9999999 · CLIENTE SIN OV DEMO" in x for x in r["libre"])
-    assert any("CLIENTE OTRO DEMO" in x for x in r["libre"]) and len(r["libre"]) == 2
-    av = " ".join(r["avisos"])
-    assert "OV 9999999 no está en el módulo" in av and "3 viajes" in av and "AUXILIAR NO REGISTRADO" in av
+    # V111: cada viaje de la unidad es una ruta propia (1er: o1; 2do: o2 y la OV no registrada; 3er: cliente sin OV)
+    assert res["formato"] == "empresa" and not res["errores"] and res["ok"] == 3 and res["con_error"] == 0, res
+    r1, r2, r3 = sorted(res["rutas"], key=lambda r: r["viaje"])
+    assert all(r["placa"] == "DEM-4T5" and r["chofer"] == "Chofer 1" for r in (r1, r2, r3))  # la unidad combinada vale para todas
+    assert r1["ov"] == [o1.numero] and r2["ov"] == [o2.numero]              # una parada por OV, sin duplicados
+    assert any("OV 9999999 · CLIENTE SIN OV DEMO" in x for x in r2["libre"])
+    assert any("CLIENTE OTRO DEMO" in x for x in r3["libre"]) and len(r3["libre"]) == 1
+    av = " ".join(r2["avisos"] + r3["avisos"] + r1["avisos"])
+    assert "OV 9999999 no está en el módulo" in av and "de 3 de la unidad" in av and "AUXILIAR NO REGISTRADO" in av
+    assert "1er viaje" in r1["ruta"] and "3er viaje" in r3["ruta"]
     res = rx.procesar(U("coord.distribucion"), p, aplicar=True, nombre_archivo="prog.xlsx")
     s.commit()
-    ruta = s.get(Route, res["creadas"][0])
-    assert [st.order.numero for st in sorted(ruta.stops, key=lambda x: x.orden)] == [o1.numero, o2.numero]
-    assert ruta.vehicle.placa == "DEM-4T5" and len(ruta.carga_libre) == 2 and not ruta.auxiliares
+    rutas = sorted((s.get(Route, i) for i in res["creadas"]), key=lambda r: r.viaje)
+    assert [r.viaje for r in rutas] == [1, 2, 3] and all(r.vehicle.placa == "DEM-4T5" for r in rutas)
+    assert [st.order.numero for st in rutas[0].stops] == [o1.numero] and [st.order.numero for st in rutas[1].stops] == [o2.numero]
+    assert len(rutas[1].carga_libre) == 1 and len(rutas[2].carga_libre) == 1 and not rutas[0].auxiliares
 
 
 def test_encabezado_transporte_sigue_igual(app, s, U, new_order, tmp_path):
@@ -96,11 +100,12 @@ def test_plantilla_con_placa_combinada_y_viajes(app, s, U, new_order, tmp_path):
     p = tmp_path / "plantilla.xlsx"
     wb.save(p)
     res = rx.procesar(U("coord.distribucion"), str(p), aplicar=False)
-    assert res["formato"] == "plantilla" and not res["errores"] and res["ok"] == 1, res
-    r = res["rutas"][0]
-    assert r["placa"] == "DEM-4T5" and sorted(r["ov"]) == sorted([o1.numero, o2.numero])
-    av = " ".join(r["avisos"])
-    assert "AUXILIAR NO REGISTRADO" in av and "viaje" in av
+    # V111: los dos viajes son dos rutas de la misma unidad (la placa combinada vale para ambas)
+    assert res["formato"] == "plantilla" and not res["errores"] and res["ok"] == 2, res
+    r1, r2 = sorted(res["rutas"], key=lambda r: r["viaje"])
+    assert r1["placa"] == r2["placa"] == "DEM-4T5" and r1["ov"] == [o1.numero] and r2["ov"] == [o2.numero]
+    av = " ".join(r1["avisos"] + r2["avisos"])
+    assert "AUXILIAR NO REGISTRADO" in av and "viaje" in av and r2["chofer"] == "Chofer 1"
 
 
 def test_viaje_reconoce_las_formas_habituales():

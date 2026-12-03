@@ -181,5 +181,5 @@ def test_cambios_de_parametros_en_bases_existentes(s):
     s.flush()
     sync_catalogs()
     # V8 lo pasó a Seguridad, Chofer y Líder; V27 agrega Calidad y Auxiliar de Despacho; V70 deja Calidad opcional
-    # (se aplican en orden)
-    assert param("vistos_buenos_salida") == ["SEGURIDAD", "CHOFER", "AUX_DESPACHO", "LIDER_ALMACEN"]
+    # (se aplican en orden); V111: Seguridad deja de bloquear la salida (bloquean el chofer, el almacén y el auxiliar)
+    assert param("vistos_buenos_salida") == ["CHOFER", "AUX_DESPACHO", "LIDER_ALMACEN"]

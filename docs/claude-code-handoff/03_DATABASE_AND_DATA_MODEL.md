@@ -16,8 +16,8 @@ desde `app/models.py` (SQLAlchemy `Base.metadata`) durante esta transferencia.
 
 ## 2. Migraciones (Alembic)
 - `alembic.ini` + `migrations/env.py` (usa `DATABASE_URL`, `compare_type=True`). Revisiones en
-  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0080**
-  (cadena lineal; cabeza actual **0080** `0080_v109.py`).
+  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0081**
+  (cadena lineal; cabeza actual **0081** `0081_v111.py`).
 - En el servidor: `SCHEMA_AUTO_CREATE=0` (la app no crea tablas) y `deploy/actualizar.sh` ejecuta
   `alembic upgrade head` (con respaldo `pg_dump` previo), luego `python -m app.cli init` (catálogos nuevos) y
   `python -m app.cli esquema` (compara base vs modelo).
@@ -132,7 +132,7 @@ Relaciones relevantes **sin clave foránea** (por código o por referencia gené
 
 ## 5.4 Precauciones antes de modificar el esquema
 - Todo cambio en `app/models.py` → nueva migración `migrations/versions/NNNN_vNN.py` con `revision` siguiente y
-  `down_revision` = cabeza actual (`0080`), usando `op.batch_alter_table` para compatibilidad con SQLite.
+  `down_revision` = cabeza actual (`0081`), usando `op.batch_alter_table` para compatibilidad con SQLite.
 - Igualar exactamente tipo, `nullable`, defaults e índices entre modelo y migración; `tests/test_migraciones.py`
   (`upgrade head` + `command.check`) debe pasar. Errores previos por diferencias de `nullable` (0064, 0075).
 - Columnas nuevas `NOT NULL` en tablas con datos necesitan `server_default` o un relleno de datos en la migración.
@@ -305,16 +305,16 @@ No hay SQL crudo relevante: se usa SQLAlchemy `select(...)`. Consultas de negoci
 | `Worker` | `workers` | 13 (PK: id) | user_id→users |
 | `ZoneEquipment` | `zone_equipment` | 10 (PK: id) | user_id→users, zone_id→sanitation_zones |
 
-## 9. Apéndice · Cadena de migraciones 0001 → 0080 (generado de `migrations/versions/`)
+## 9. Apéndice · Cadena de migraciones 0001 → 0081 (generado de `migrations/versions/`)
 Cadena **lineal verificada**: cada `down_revision` es la revisión inmediatamente anterior (sin ramas ni *merges*);
-80 archivos; cabeza `0080`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
+81 archivos; cabeza `0081`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
 verdad es cada archivo). «Toca datos» = la migración ejecuta SQL/escrituras de datos además de cambios de esquema
 (detectado por patrón: **revisar el archivo antes de suponer su efecto**). Ninguna migración elimina tablas o columnas
 en `upgrade()`.
 
 ```mermaid
 flowchart LR
-  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109 cabeza]
+  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109] --> J[0081 V111 cabeza]
 ```
 | Rev. | Depende de | Archivo | Tablas creadas | Columnas añadidas | Columnas alteradas | Índices/únicos | Eliminaciones | Toca datos | Tablas nuevas |
 |---|---|---|---|---|---|---|---|---|---|
@@ -398,4 +398,5 @@ flowchart LR
 | `0078` | `0077` | `0078_v100.py` | 0 | 0 | 0 | 0 | 0 | sí |  |
 | `0079` | `0078` | `0079_v103.py` | 1 | 0 | 0 | 0 | 0 |  | `solicitudes_traslado_modulo` |
 | `0080` | `0079` | `0080_v109.py` | 0 | 1 | 0 | 0 | 0 |  | `route_stops.viaje` (columna opcional) |
+| `0081` | `0080` | `0081_v111.py` | 0 | 1 | 0 | 0 | 0 |  | `routes.viaje` (columna opcional) |
 

@@ -7,7 +7,7 @@
 {% for v in vistas %}
 <section class="mr-ruta" id="ruta{{ v.id }}" data-ruta="{{ v.id }}">
 <header class="mr-head">
-  <div class="mr-placa"><span class="mr-placa-n">{{ v.placa or '—' }}</span><span class="small">{{ v.fecha|d }}</span></div>
+  <div class="mr-placa"><span class="mr-placa-n">{{ v.placa or '—' }}</span><span class="small">{{ v.fecha|d }}{% if v.r and v.r.texto_viaje %} · <b>{{ v.r.texto_viaje }}</b>{% endif %}</span></div>
   <div class="mr-quien"><div>{{ ic('user') }} {{ v.chofer }}</div><div class="small muted">Auxiliar: {{ v.auxiliares|map('usuario_nombre')|join(', ') if v.auxiliares and not practica else ('Auxiliar de práctica' if practica else 'sin auxiliar') }}</div></div>
   {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg{{ ' (el viaje más cargado)' if v.viajes }}</div>{% if v.viajes %}<div class="small">{% for vj in v.viajes %}{{ vj.texto|capitalize }}: {{ vj.kg|n }} kg{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}<div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad:</b> avise a Distribución antes de salir.</div>{% endif %}</div>{% endif %}
 </header>

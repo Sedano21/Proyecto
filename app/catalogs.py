@@ -4239,3 +4239,26 @@ _DESC_SOAT = ("Si está en Sí, no se asigna a rutas una unidad sin SOAT vigente
               "pide registrar su SOAT con una alerta a Distribución.")
 PARAMS = [((k, False, t, g, _DESC_SOAT, e, f"{fu}; {V107}") if k == "exigir_soat_vigente" else (k, v, t, g, d, e, fu))
           for k, v, t, g, d, e, fu in PARAMS]
+
+
+# --- V111 (03-dic-2026): respuestas del usuario — candado de salida, viajes como rutas propias y fumigación pasada
+V111 = "Respuestas del usuario del 03-dic-2026 (V111)"
+PARAMS += [
+    ("seguridad_bloquea_salida", False, "bool", "Distribución",
+     "Si está en Sí, la salida del vehículo exige además lo de Seguridad (validación de la carga contra la guía, revisión "
+     "de documentos, checklist vehicular validado y discrepancias). En No (V111), bloquean solo el chofer y el almacén, "
+     "más el auxiliar si va en la ruta: lo que haga o falte de Seguridad queda registrado en la ruta y se le avisa.",
+     "DEFINIDO", f"{V111}: candado de salida, opción A"),
+]
+PARAMS_CAMBIO.append(("vistos_buenos_salida", ["SEGURIDAD", "CHOFER", "AUX_DESPACHO", "LIDER_ALMACEN"],
+                      ["CHOFER", "AUX_DESPACHO", "LIDER_ALMACEN"],
+                      f"{V111}: «bloquean solo el chofer y el almacén, más el auxiliar si va en la ruta; lo que haga "
+                      "Seguridad queda registrado, pero no bloquea»"))
+PARAMS = [(k, (["CHOFER", "AUX_DESPACHO", "LIDER_ALMACEN"] if k == "vistos_buenos_salida" else v), *rest)
+          for k, v, *rest in PARAMS]
+ALERT_TYPES += [
+    ("SALIDA_SIN_SEGURIDAD", "Ruta salió sin la revisión completa de Seguridad", "Logística", "Guías", "MEDIA",
+     ["SEGURIDAD", "COORD_DISTRIBUCION", "LIDER_ALMACEN"] + _LOG, "DEFINIDO", f"{V111}: candado de salida",
+     "La ruta salió con el visto bueno del chofer y del almacén (y del auxiliar si va) sin que Seguridad terminara su "
+     "revisión o con discrepancias registradas por Seguridad: queda registrado, no detuvo la salida.", False),
+]

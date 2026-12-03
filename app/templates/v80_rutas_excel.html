@@ -28,7 +28,7 @@
 {% if res.errores %}<div class="rx-err"><b>Filas que no se pudieron leer</b><ul>{% for e in res.errores %}<li>Fila {{ e.fila }}: {{ e.texto }}</li>{% endfor %}</ul></div>{% endif %}
 <div class="rx-rutas">{% for r in res.rutas %}
 <div class="rx-ruta{{ ' mal' if r.errores }}">
-  <div class="rx-top"><b>{% if r.id %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }}</a>{% else %}Ruta «{{ r.ruta }}»{% endif %}</b>
+  <div class="rx-top"><b>{% if r.id %}<a href="{{ url_for('dist.route_detail', rid=r.id) }}">Ruta #{{ r.id }}</a> «{{ r.ruta }}»{% else %}Ruta «{{ r.ruta }}»{% endif %}</b>
     <span class="small">{{ r.fecha|d }} · filas {{ r.filas|join(', ') }}</span>
     {{ b('CON PROBLEMAS', 'ALTA') if r.errores else b('OK', 'ok') }}</div>
   <div class="rx-datos"><span>{{ ic('truck') }} {{ r.placa or '—' }}</span><span>{{ ic('user') }} {{ r.chofer or '—' }}</span>
