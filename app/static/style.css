@@ -1319,3 +1319,6 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 }
 .card-head{flex-wrap:wrap}.card-head>h2,.card-head>h3{min-width:0;overflow-wrap:anywhere}
 .v123-pend{display:block;color:var(--warn);font-weight:600}
+.v124-ov{display:block;white-space:nowrap}.v124-consol{margin:6px 0 10px}
+dialog .pk-asig-panel{margin:0;padding:0;border:none;max-width:none;background:none}.v124-ovs{margin-top:6px}.v124-ovs>summary{cursor:pointer;color:var(--cp-verde-800);font-weight:600;padding:4px 0}
+.gc-fecha>.v124-consol,.gc-fecha>p.small{flex:1 1 100%;width:100%;min-width:0}

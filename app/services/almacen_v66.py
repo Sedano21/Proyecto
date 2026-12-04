@@ -64,6 +64,8 @@ def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen=""
         p["cantidad"] += f["cantidad"]
         p["kg"] += f["kg"]
         p["ovs"].add(f["o"].numero)
+        po = p.setdefault("por_ov", OrderedDict())  # V124: cuánto de cada OV
+        po[f["o"].numero] = po.get(f["o"].numero, 0.0) + f["cantidad"]
         p["sedes"].add(f["sede"])
         p["almacen"].update(x.strip() for x in f["almacen"].split(","))
         g["ovs"].add(f["o"].numero)
@@ -79,6 +81,29 @@ def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen=""
             "n_ovs": len({f["o"].numero for f in filas})}
 
 
+def productos_de_ordenes(ordenes):
+    """V124: el listado del consolidado (un renglón por producto, sumando las OV) para un grupo de OV, p. ej. las de un
+    cliente y fecha en «Programación de picking» o «Preparación por prioridad»: cantidad pendiente, kg, cuánto de cada
+    OV y almacén de la reserva."""
+    from .orders import kg_unidad
+    prods = OrderedDict()
+    for o in sorted(ordenes, key=lambda x: x.id):
+        for l in o.lines:
+            if not l.activa:
+                continue
+            pend = max(0.0, (l.cantidad or 0) - (l.despachado or 0))
+            if pend <= 1e-9:
+                continue
+            p = prods.setdefault(l.product_code, {"codigo": l.product_code, "um": "KG" if l.product and (l.product.um or "").upper().startswith("K") else "UND",
+                                                  "descripcion": l.product.descripcion if l.product else "",
+                                                  "cantidad": 0.0, "kg": 0.0, "por_ov": OrderedDict(), "almacen": set()})
+            p["cantidad"] += pend
+            p["kg"] += pend * kg_unidad(l.product)
+            p["por_ov"][o.numero] = p["por_ov"].get(o.numero, 0.0) + pend
+            p["almacen"].update(r.lot.warehouse_code for r in l.reservations if r.estado == "ACTIVA" and r.lot)
+    return sorted(prods.values(), key=lambda p: p["codigo"])
+
+
 def tabla_pdf(d):
     """Columnas y filas para el PDF o Excel del consolidado (una fila por grupo y producto)."""
     nombres = {"cliente": ("Cliente", "Fecha"), "fecha": ("Fecha",), "sede": ("Sede", "Fecha"), "producto": ("Producto",),
@@ -89,7 +114,9 @@ def tabla_pdf(d):
         cab = [x.strftime("%d/%m/%Y") if isinstance(x, date) else str(x) for x in g["clave"]]
         for p in g["productos"].values():
             filas.append(cab + [p["codigo"], p["descripcion"], f"{p['cantidad']:,.2f}", p["um"], f"{p['kg']:,.2f}",
-                                ", ".join(sorted(p["ovs"])), ", ".join(sorted(p["sedes"])), ", ".join(sorted(p["almacen"]))])
+                                ", ".join(f"{ov} ({q:,.2f})" if len(p.get("por_ov") or {}) > 1 else ov
+                                          for ov, q in (p.get("por_ov") or {k: 0 for k in sorted(p["ovs"])}).items()),
+                                ", ".join(sorted(p["sedes"])), ", ".join(sorted(p["almacen"]))])
     return cols, filas
 
 

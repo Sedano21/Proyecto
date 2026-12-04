@@ -19,8 +19,12 @@ bp = Blueprint("cal", __name__, url_prefix="/calidad")
 @bp.route("/")
 @perm_required("calidad.ver")
 def home():
-    pend = list(db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.estado.in_(
-        ["PENDIENTE_REVISION", "NO_UTILIZABLE", "EN_FUMIGACION", "OBSERVADO"])).order_by(StockLot.estado, StockLot.id)).scalars())
+    # V124: «solo debe salir lo observado o en fumigación» (no lo que entra de la carga SAP como pendiente de revisión,
+    # p. ej. etiquetas); lo que terminó la fumigación y espera la liberación de Calidad también sale
+    from ..services.fumigados import fin_fumigacion
+    pend = [l for l in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.estado.in_(
+        ["PENDIENTE_REVISION", "EN_FUMIGACION", "OBSERVADO"])).order_by(StockLot.estado, StockLot.id)).scalars()
+            if l.estado != "PENDIENTE_REVISION" or fin_fumigacion(l)]
     # V13: revisión de formatos por día o rango de fechas y por uno o varios tipos de formato
     sel = [x for x in request.args.getlist("formato") if x]
     formato = sel[0] if len(sel) == 1 else ""

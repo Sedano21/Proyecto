@@ -475,13 +475,21 @@ def picking_schedule():
     asigna = "picking.asignar" in g.perms
     wh = request.args.get("almacen") or ""
     rows = pk.schedule(g.user, desde, hasta, wh or None, solo_mios=not asigna)
+    antiguos = []
     if vista == "dia" and ref == date.today():
         # V121: lo que quedó sin picar de días anteriores (p. ej. un despacho de hoy que ayer no se terminó, o una OV que
-        # entró tarde para un cliente ya picado) también sale hoy, hasta que se pique
-        atras = [t for t in pk.schedule(g.user, ref - timedelta(days=30), ref - timedelta(days=1), wh or None,
-                                        solo_mios=not asigna) if t.estado != "LISTO"]
+        # entró tarde para un cliente ya picado) también sale hoy, hasta que se pique.
+        # V124: solo los últimos días (parámetro «picking_arrastre_dias»): «no vamos a picar algo de hace 1 mes»; lo más
+        # antiguo sin picar no se mezcla con lo de hoy: queda aparte, plegado, para revisarlo o cerrarlo
+        from ..services.core import param
+        dias = int(param("picking_arrastre_dias", 3) or 0)
         vistos = {t.id for t in rows}
-        rows = rows + [t for t in atras if t.id not in vistos]
+        atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
+                                        solo_mios=not asigna) if t.estado != "LISTO" and t.id not in vistos]
+        corte = ref - timedelta(days=dias)
+        rows = rows + [t for t in atras if (t.order.fecha_compromiso or t.fecha) >= corte]
+        antiguos = sorted([t for t in atras if (t.order.fecha_compromiso or t.fecha) < corte],
+                          key=lambda t: (t.order.fecha_compromiso or t.fecha))
     clientes = sorted({t.order.customer for t in rows if t.order.customer}, key=lambda c: c.nombre)
     cli = request.args.get("cliente", "")
     if cli.isdigit():  # filtro opcional por cliente
@@ -506,8 +514,10 @@ def picking_schedule():
         for t in otros:
             por_cli.setdefault(t.order.customer, []).append(t)
         adelantar = sorted(por_cli.items(), key=lambda kv: kv[0].nombre if kv[0] else "")
+    from ..services.almacen_v66 import productos_de_ordenes
     return render_template("picking_schedule.html", rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
-                           adelantar=adelantar, adel_de=adel_de,
+                           adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
+                           arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 3) or 0),
                            clientes=clientes, cliente=cli, grupos=sorted(grupos.items(), key=lambda kv: kv[0].nombre if kv[0] else ""),
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),

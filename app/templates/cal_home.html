@@ -6,11 +6,12 @@
 <div class="xcard-head"><b>{{ f.nombre }}</b>{{ b(f.estado|replace(' ', '_')) }}</div>
 <div class="small">{{ r.product_code }} {{ pd(r.product_code) }}{{ ' · OF ' ~ r.of if r.of }}{{ ' · lote ' ~ (r.lote or r.lote_pt) if (r.lote or r.lote_pt) }}</div>
 <div class="meta"><span>avance {{ (f.avance_kg or 0)|n }} / {{ (f.objetivo_kg or 0)|n }} kg</span>{% if f.ritmo_kg_h %}<span>{{ f.ritmo_kg_h|n }} kg/h</span>{% endif %}
-<span class="{{ 'err' if lv.alerta }}">merma {{ ('%.1f %%'|format(lv.desm)) if lv.desm is not none and (lv.salida_kg or 0) > 0 else 'sin salida registrada aún' }}{{ ' (mín. rendimiento ' ~ lv.min_pct ~ ' %)' if lv.min_pct }}</span>
+{% if lv.sin_merma %}<span class="muted">sin merma (solo remanente de MP)</span>{% else %}<span class="{{ 'err' if lv.alerta }}">merma {{ ('%.1f %%'|format(lv.desm)) if lv.desm is not none and (lv.salida_kg or 0) > 0 else 'sin salida registrada aún' }}{{ ' (mín. rendimiento ' ~ lv.min_pct ~ ' %)' if lv.min_pct }}</span>{% endif %}
 {% if f.parada %}<span class="err">parada: {{ f.parada.causa }}</span>{% endif %}{% if x.obs %}<span class="err">{{ x.obs }} observación(es) abierta(s)</span>{% endif %}</div>
 <div class="row"><a class="btn small" href="{{ url_for('prod.part_detail', pid=r.id) }}">Detalle</a> <a class="btn small sec" href="{{ url_for('cal.line') }}">Observar / merma</a></div></article>{% endfor %}</div>
 {% else %}<p class="small muted">No hay líneas en proceso en este momento.</p>{% endif %}
 <h2>Lotes pendientes de revisión / liberación</h2>
+<p class="small muted">Lotes observados, en fumigación o ya fumigados que esperan la liberación de Calidad.</p>
 <div class="tbl" style="max-height:340px"><table><tr><th>Artículo</th><th>Lote</th><th>Almacén</th><th class="r">Cantidad</th><th>Estado</th><th>Origen / motivo</th><th>Registrar</th><th>Decisión</th></tr>
 {% for l in pend %}<tr><td>{{ l.product_code }} <span class="small muted">{{ l.product.descripcion if l.product }}</span></td><td>{{ l.lote }}</td><td>{{ l.warehouse_code }}</td><td class="r">{{ l.cantidad|n }}</td><td>{{ b(l.estado) }}</td><td class="small">{{ l.origen }} {{ l.motivo_estado }}</td>
 <td class="small">{% if can('calidad.registrar') %}<a href="{{ url_for('cal.new_record', formato='MUESTREO', lot_id=l.id) }}">muestreo</a> · <a href="{{ url_for('cal.new_record', formato='ANALISIS_LOTE', lot_id=l.id) }}">análisis para certificado</a> · <a href="{{ url_for('cal.new_record', formato='FUMIGACION', lot_id=l.id) }}">fumigación</a>{% endif %}</td>

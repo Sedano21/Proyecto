@@ -403,6 +403,9 @@ def open_merma_validation(report, user=None):
     """Al terminar el proceso se abre la validación de merma para Calidad (una por parte)."""
     if db().execute(select(MermaValidation).where(MermaValidation.report_id == report.id)).first():
         return None
+    from .parte import sin_merma
+    if sin_merma(report.linea):  # V124: RAUMAK 1 y 2 no botan merma: no hay merma que validar
+        return None
     mv = MermaValidation(report_id=report.id, merma_pct=report.desmedro_pct, limite_pct=limite_merma(report.linea))
     db().add(mv)
     db().flush()

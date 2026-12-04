@@ -1,0 +1,6 @@
+{# V124: el listado del «Consolidado del picking» (un renglón por producto, sumando las OV, con cuánto de cada OV) para
+   las OV de un cliente y fecha. Variable: prods (almacen_v66.productos_de_ordenes). #}
+{% if prods %}<div class="tw v124-consol"><table class="small apilable"><tr><th>Código</th><th>Descripción</th><th class="r">Cantidad</th><th>UM</th><th class="r">Kg</th><th>OV (cantidad de cada una)</th><th>Almacén</th></tr>
+{% for p in prods %}<tr><td data-label="Código">{{ p.codigo }}</td><td data-label="Descripción">{{ p.descripcion }}</td><td class="r" data-label="Cantidad"><b>{{ '{:,.2f}'.format(p.cantidad) }}</b></td><td data-label="UM">{{ p.um }}</td><td class="r" data-label="Kg">{{ '{:,.2f}'.format(p.kg) }}</td>
+<td data-label="OV">{% for ov, q in p.por_ov.items() %}<span class="v124-ov"><b>{{ ov }}</b>{{ ' · ' ~ '{:,.2f}'.format(q) if p.por_ov|length > 1 }}</span>{% endfor %}</td><td data-label="Almacén">{{ p.almacen|sort|join(', ') or '(sin reserva)' }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="small muted">Nada pendiente por preparar en estas OV.</p>{% endif %}

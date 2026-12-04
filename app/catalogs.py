@@ -4302,3 +4302,13 @@ ALERT_TYPES += [
      "Registro para auditoría: lo traído de SAP tenía datos observados (p. ej. fechas mal digitadas); se cargó tal cual. "
      "Sistemas lo revisa cuando un usuario avisa.", False),
 ]
+
+# --- V124 (04-dic-2026): la programación de picking de hoy no arrastra lo de hace semanas
+V124 = "Observaciones del usuario del 04-dic-2026 (V124)"
+PARAMS += [
+    ("picking_arrastre_dias", 3, "int", "Almacén",
+     "En «Programación de picking» de hoy también sale lo que quedó sin picar de los días anteriores, solo de estos "
+     "últimos días (por fecha de despacho). Lo más antiguo sin picar queda aparte, plegado, para revisarlo (reprogramar o "
+     "cerrar), sin mezclarse con lo de hoy. 0 = no arrastrar.", "PROPUESTO",
+     f"{V124}: «me está jalando OV con despachos del 25/11/2026… no creo que vamos a picar algo de hace 1 mes»"),
+]

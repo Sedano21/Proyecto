@@ -878,7 +878,8 @@ def add_progress(user, r, destino, cantidad):
 def live(r):
     """Rendimiento y desmedro parciales (en curso) o finales."""
     if r.estado not in ("EN PROCESO", "PAUSADO"):
-        return {"rend": r.rendimiento_pct, "desm": r.desmedro_pct, "salida_kg": r.granel_kg, "final": True}
+        return {"rend": r.rendimiento_pct, "desm": r.desmedro_pct, "salida_kg": r.granel_kg, "final": True,
+                "sin_merma": sin_merma(r.linea)}
     entrada = r.peso_entrada_kg or 0
     paq = _total_pallets(r)
     salida = paq * (r.und_paquete or 1) * (r.presentacion_kg or 0) if r.tipo == "ENVASADO" else paq
@@ -886,7 +887,7 @@ def live(r):
     t = tolerance_for(r.linea, r.presentacion_kg) or {}
     minutos = _min(r.inicio_ts, now()) if r.inicio_ts else 0
     return {"rend": rend, "desm": round(100 - rend, 1) if rend is not None else None, "salida_kg": round(salida, 1),
-            "final": False, "min_pct": t.get("min_pct"), "minutos": round(minutos),
+            "final": False, "min_pct": t.get("min_pct"), "minutos": round(minutos), "sin_merma": sin_merma(r.linea),
             "alerta": t.get("min_pct") is not None and rend is not None and minutos > 30 and rend < float(t["min_pct"]) * 0.5}
 
 

@@ -555,7 +555,8 @@ def preparation():
         cortes.setdefault(o.corte or "Sin corte configurado", []).append(o)
     from ..services.core import param
     from ..services import facturas_reserva as frsvc
-    return render_template("prep_list.html", cortes=cortes, progress=osvc.prep_progress, tiempos=param("tiempos_preparacion", {}),
+    from ..services.almacen_v66 import productos_de_ordenes
+    return render_template("prep_list.html", cortes=cortes, progress=osvc.prep_progress, consol=productos_de_ordenes, tiempos=param("tiempos_preparacion", {}),
                            peso=lambda o: osvc.order_weight_kg(o)[0], reservas=frsvc.por_preparar(),
                            puede_crear_fr=bool(g.perms & {"preparacion.registrar", "picking.asignar", "facturas_reserva.aprobar"}))
 

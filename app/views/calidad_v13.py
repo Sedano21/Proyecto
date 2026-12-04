@@ -153,8 +153,10 @@ def line():
         abort(400)
     obs = list(db().execute(select(LineObservation).order_by(LineObservation.fase == "CERRADA", LineObservation.id.desc())
                             .limit(100)).scalars())
-    mvs = list(db().execute(select(MermaValidation).order_by(MermaValidation.estado.notin_(("PENDIENTE", "REPROCESO")),
-                                                             MermaValidation.id.desc()).limit(100)).scalars())
+    from ..services.parte import sin_merma
+    mvs = [m for m in db().execute(select(MermaValidation).order_by(MermaValidation.estado.notin_(("PENDIENTE", "REPROCESO")),
+                                                                    MermaValidation.id.desc()).limit(100)).scalars()
+           if not (m.estado == "PENDIENTE" and m.report is not None and sin_merma(m.report.linea))]  # V124: RAUMAK sin merma
     lineas = list(db().execute(select(ProductionLine).where(ProductionLine.activa.is_(True)).order_by(ProductionLine.code)).scalars())
     # V102: Calidad ve lo que Producción va registrando: los partes en curso y todos los del día (programados, en proceso,
     # pausados y terminados), con lo último que se actualizó, y la programación de hoy que aún no tiene parte

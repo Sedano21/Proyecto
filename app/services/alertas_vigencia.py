@@ -124,4 +124,32 @@ def revalidar(today=None):
             if v is None or soat_status(v)[0]:
                 alerts.close_by_system(a.dedup_key, "SOAT vigente registrado")
                 n += 1
+    n += cerrar_merma_lineas_sin_merma()
+    return n
+
+
+def cerrar_merma_lineas_sin_merma():
+    """V124: «les sigue apareciendo alerta de merma de la RAUMAK cuando la RAUMAK no tiene merma». Las alertas de merma
+    (fuera de parámetro o por validar) de las líneas que no botan merma (parámetro «lineas_sin_merma», RAUMAK 1 y 2) se
+    cierran: incluidas las que quedaron abiertas de antes."""
+    import re
+    from ..models import MermaValidation
+    from .parte import sin_merma
+    n = 0
+    q = select(Alert).where(Alert.type_code.in_(("MERMA_FUERA_PARAMETRO", "MERMA_VALIDAR")), Alert.estado.notin_(alerts.CERRADOS))
+    for a in list(db().execute(q).scalars()):
+        linea = None
+        if a.entidad == "MermaValidation" and str(a.entidad_id or "").isdigit():
+            mv = db().get(MermaValidation, int(a.entidad_id))
+            linea = mv.report.linea if mv is not None and mv.report is not None else None
+        else:
+            m = re.search(r"(?: en | de )(\S+) \(OF", a.titulo or "")
+            linea = m.group(1) if m else None
+        if linea and sin_merma(linea):
+            motivo = f"La línea {linea} no bota merma (solo deja remanente de MP)"
+            if a.dedup_key:
+                alerts.close_by_system(a.dedup_key, motivo)
+            else:
+                _cerrar(a, motivo)
+            n += 1
     return n

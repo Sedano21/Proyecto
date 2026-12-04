@@ -812,6 +812,9 @@ def register_report(user, linea, fecha, product_code, peso_entrada_kg, granel_kg
     db().add(r)
     db().flush()
     umbral = param("umbral_merma_pct")
+    from .parte import sin_merma
+    if sin_merma(linea):
+        umbral = None  # V124: RAUMAK 1 y 2 no botan merma (solo remanente): no se alerta merma
     if umbral is not None and r.desmedro_pct > float(umbral):
         alerts.emit("MERMA_FUERA_PARAMETRO", f"Desmedro {r.desmedro_pct}% en {linea} (OF {r.of or '-'})",
                     f"Umbral configurado {umbral}%. Producto {product_code}, lote {lote}. Rendimiento {r.rendimiento_pct}%.",
