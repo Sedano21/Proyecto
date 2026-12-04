@@ -424,7 +424,9 @@ def reception_reports():
     return render_template("v74_informes_recepcion.html", compras=c74.compras_para_informe(),
                            importaciones=c74.importaciones_para_informe(), informe_compra=c74.informe_compra,
                            tab=request.args.get("tab", "compras"), puede="calidad.registrar" in g.perms,
-                           subidos=c74.informes_subidos())
+                           subidos=c74.informes_subidos(),
+                           productos=list(db().execute(select(Product).order_by(Product.code)).scalars())
+                           if "calidad.registrar" in g.perms else [])
 
 
 @bp.route("/formatos")

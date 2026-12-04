@@ -1322,3 +1322,9 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .v124-ov{display:block;white-space:nowrap}.v124-consol{margin:6px 0 10px}
 dialog .pk-asig-panel{margin:0;padding:0;border:none;max-width:none;background:none}.v124-ovs{margin-top:6px}.v124-ovs>summary{cursor:pointer;color:var(--cp-verde-800);font-weight:600;padding:4px 0}
 .gc-fecha>.v124-consol,.gc-fecha>p.small{flex:1 1 100%;width:100%;min-width:0}
+/* V128: una tabla por cliente y fecha (OV arriba, productos abajo) y secciones Hoy / Mañana / Pendiente anterior */
+.v128-tabla{margin:6px 0 10px}.v128-tabla tr.v128-tit td{background:var(--surface);padding-top:10px;border-top:2px solid var(--line)}
+.v128-tabla tr.v128-cab th{background:var(--surface)}.v128-sec{margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid var(--line)}
+table.apilada tr.v128-cab{display:none!important}table.apilada tr.v128-tit{display:block}
+.gc-fecha>.v128-tabla{flex:1 1 100%;width:100%;min-width:0}.v128-tabla>table{width:100%}
+table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v128-tit td{grid-column:1/-1}

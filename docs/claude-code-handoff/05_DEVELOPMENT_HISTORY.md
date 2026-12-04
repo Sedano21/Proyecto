@@ -66,6 +66,7 @@ documentos y se marcan como tales.
 | V125 | `DIST_PROGRAMACION` sin Calidad (+ alertas abiertas), permiso `picking.ver` (Calidad, solo consulta), alerta `PICKING_LOTE_BLOQUEADO` al iniciar o registrar picking | — | 131 |
 | V126 | `es_importado` (REG-CAL-005 con lote) fuera del plan de fumigación; `restringido_para` bloquea `register_picking`; destinatarios de `PICKING_LOTE_BLOQUEADO`; `trazar_varias_por_guias` (SapMovement GUIA) | — | 132 |
 | V127 | `fumigados.revisar`: mensaje de GR/MP sin procesar (revisión y disposición); `FUMIGADO_ESTANCADO` también a LIDER_ALMACEN | — | 133 |
+| V128 | Picking: secciones Hoy/Mañana/Anterior, `_con_pendiente`, `_habil_atras`, `picking_arrastre_dias` 1; `_v128_tabla.html` en Programación y Preparación; Consolidado con `fecha`; datalist de productos en informes de recepción | — | 134 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -6,7 +6,7 @@
 <span class="row"><a class="btn sec small" href="{{ url_for('cal.new_record', formato='RECEPCION_MP') }}">{{ ic('edit') }} Registrar en el sistema: MP nacional (REG-HACCP-CAL-002)</a> <a class="btn sec small" href="{{ url_for('cal.new_record', formato='RECEPCION_IMPORTADO') }}">{{ ic('edit') }} Registrar en el sistema: importados (REG-CAL-005)</a></span></div>
 <form method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="tipo" value="suelto">
 <div class="row"><div><label class="req">Tipo</label><select name="tipo_compra" data-no-search><option value="NACIONAL">Compra nacional</option><option value="IMPORTACION">Importación</option></select></div>
-<div class="grow"><label>Producto</label><input name="producto" placeholder="código o descripción"></div><div><label>Lote</label><input name="lote" size="14"></div>
+<div class="grow"><label>Producto</label><input name="producto" list="v128-prods" placeholder="escriba el código o el nombre" autocomplete="off"><datalist id="v128-prods">{% for p in productos %}<option value="{{ p.code }} · {{ p.descripcion }}"></option>{% endfor %}</datalist></div><div><label>Lote</label><input name="lote" size="14"></div>
 <div class="grow"><label>Proveedor</label><input name="proveedor"></div><div><label>Fecha</label><input type="date" name="fecha"></div></div>
 <div class="row"><div class="grow"><label class="req">Informe (PDF o Excel)</label><input type="file" name="archivo" accept=".pdf,.xlsx,.xls" required data-plain></div>
 <div><label>Resultado</label><select name="resultado" data-no-search><option value="">—</option><option value="CONFORME">Conforme</option><option value="OBSERVADO">Observado</option><option value="NO_CONFORME">No conforme</option></select></div>

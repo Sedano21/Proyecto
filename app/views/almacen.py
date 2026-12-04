@@ -476,29 +476,41 @@ def picking_schedule():
     # V125: Calidad ve todos los pickings (solo consulta) para vigilar que no se pique un lote bloqueado
     solo_mios = not asigna and "picking.ver" not in g.perms
     wh = request.args.get("almacen") or ""
-    rows = pk.schedule(g.user, desde, hasta, wh or None, solo_mios=solo_mios)
-    antiguos = []
+    rows = [t for t in pk.schedule(g.user, desde, hasta, wh or None, solo_mios=solo_mios) if _con_pendiente(t)]
+    antiguos, secciones = [], None
     if vista == "dia" and ref == date.today():
-        # V121: lo que quedó sin picar de días anteriores (p. ej. un despacho de hoy que ayer no se terminó, o una OV que
-        # entró tarde para un cliente ya picado) también sale hoy, hasta que se pique.
-        # V124: solo los últimos días (parámetro «picking_arrastre_dias»): «no vamos a picar algo de hace 1 mes»; lo más
-        # antiguo sin picar no se mezcla con lo de hoy: queda aparte, plegado, para revisarlo o cerrarlo
+        # V128: «lo primero que debe aparecer son los picking para el día de hoy y luego para mañana, al final el que
+        # quedó pendiente del día anterior» (parámetro «picking_arrastre_dias»: días hábiles hacia atrás, 1 por defecto).
+        # Lo más antiguo sin picar no se mezcla: queda aparte, plegado (V124)
         from ..services.core import param
-        dias = int(param("picking_arrastre_dias", 3) or 0)
+        from ..services.dias_no_laborables import siguiente_habil
+        manana = siguiente_habil("Almacén", ref)
         vistos = {t.id for t in rows}
+        de_manana = [t for t in pk.schedule(g.user, manana, manana, wh or None, solo_mios=solo_mios)
+                     if t.id not in vistos and _con_pendiente(t)]
+        corte = _habil_atras(ref, int(param("picking_arrastre_dias", 1) or 0))
         atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
-                                        solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos]
-        corte = ref - timedelta(days=dias)
-        rows = rows + [t for t in atras if (t.order.fecha_compromiso or t.fecha) >= corte]
-        antiguos = sorted([t for t in atras if (t.order.fecha_compromiso or t.fecha) < corte],
-                          key=lambda t: (t.order.fecha_compromiso or t.fecha))
+                                        solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos and _con_pendiente(t)]
+        anteriores = [t for t in atras if t.fecha >= corte]
+        antiguos = sorted([t for t in atras if t.fecha < corte], key=lambda t: (t.fecha, t.id))
+        secciones = [(f"Hoy {ref:%d/%m/%Y}", "hoy", rows), (f"Mañana {manana:%d/%m/%Y}", "manana", de_manana),
+                     ("Pendiente del día anterior", "anterior", anteriores)]
+        rows = rows + de_manana + anteriores
     clientes = sorted({t.order.customer for t in rows if t.order.customer}, key=lambda c: c.nombre)
     cli = request.args.get("cliente", "")
+    if secciones is None:
+        secciones = [("", "periodo", rows)]
     if cli.isdigit():  # filtro opcional por cliente
         rows = [t for t in rows if t.order.customer_id == int(cli)]
-    grupos = {}
-    for t in rows:  # programación organizada por cliente
-        grupos.setdefault(t.order.customer, []).append(t)
+        secciones = [(a, b, [t for t in ts if t.order.customer_id == int(cli)]) for a, b, ts in secciones]
+
+    def _por_cliente(ts):  # programación organizada por cliente
+        gr = {}
+        for t in ts:
+            gr.setdefault(t.order.customer, []).append(t)
+        return sorted(gr.items(), key=lambda kv: kv[0].nombre if kv[0] else "")
+    secciones = [(a, b, _por_cliente(ts)) for a, b, ts in secciones]
+    grupos = [x for _, _, gs in secciones for x in gs]
     personal = {w: pk.staff(w) for w in sorted({t.warehouse_code for t in rows} | ({wh} if wh else set()))}
     # V87: OV listas para preparar (incluidas las de factura de reserva) que aún no tienen picking programado
     from ..services.orders import preparation_queue
@@ -519,11 +531,32 @@ def picking_schedule():
     from ..services.almacen_v66 import productos_de_ordenes
     return render_template("picking_schedule.html", rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
                            adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
-                           arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 3) or 0),
-                           clientes=clientes, cliente=cli, grupos=sorted(grupos.items(), key=lambda kv: kv[0].nombre if kv[0] else ""),
+                           arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 1) or 0),
+                           clientes=clientes, cliente=cli, grupos=grupos, secciones=secciones,
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
+
+
+def _con_pendiente(t):
+    """V128: un picking listo se muestra (cliente «Picado»); uno sin terminar cuyas OV ya no tienen nada pendiente (ya
+    se despacharon en SAP) no se muestra: era «Nada pendiente por preparar en estas OV»."""
+    return t.estado == "LISTO" or any(l.activa and (l.cantidad or 0) - (l.despachado or 0) > 1e-9 for l in t.order.lines)
+
+
+def _habil_atras(ref, n):
+    """V128: el n-ésimo día hábil de Almacén antes de ref (n=1: el día hábil anterior)."""
+    from datetime import timedelta
+    from ..services.calendar import day_factor, holidays
+    from ..services.dias_no_laborables import es_no_laborable
+    fer, d = holidays(), ref
+    for _ in range(max(n, 0)):
+        d -= timedelta(days=1)
+        for _ in range(30):
+            if day_factor(d, fer) > 0 and not es_no_laborable("Almacén", d):
+                break
+            d -= timedelta(days=1)
+    return d
 
 
 def _solo_ver_picking():
@@ -863,12 +896,16 @@ def consolidated():
     from ..models import Customer
     from ..services import almacen_v66 as av
     a = request.args
-    d = av.consolidado(f_date("desde"), f_date("hasta"), a.get("cliente") or None, a.get("producto", ""),
+    # V128: «no debería decir desde hasta, solo filtro de fecha de despacho» (un día; desde/hasta siguen valiendo en enlaces)
+    dia = f_date("fecha")
+    d = av.consolidado(dia or f_date("desde") or date.today(), dia or f_date("hasta") or (None if f_date("desde") else date.today()),
+                       a.get("cliente") or None, a.get("producto", ""),
                        a.get("almacen", ""), a.get("sede", ""), a.get("agrupar", "cliente"))
     fmt = a.get("formato", "")
     if fmt in ("pdf", "xlsx"):
         cols, filas = av.tabla_pdf(d)
-        titulo = f"Consolidado del picking {d['desde']:%d/%m/%Y} – {d['hasta']:%d/%m/%Y}"
+        titulo = (f"Consolidado del picking – despacho {d['desde']:%d/%m/%Y}" if d["desde"] == d["hasta"] else
+                  f"Consolidado del picking {d['desde']:%d/%m/%Y} – {d['hasta']:%d/%m/%Y}")
         if fmt == "pdf":
             from ..services import pdfreport
             data = pdfreport.table_pdf(titulo, cols, filas, [f"{d['n_ovs']} OV · {d['kg']:,.2f} kg por preparar. "

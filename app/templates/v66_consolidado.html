@@ -3,8 +3,7 @@
 <div class="row noprint"><a class="btn" href="{{ request.path }}?{{ request.query_string.decode() }}{{ '&' if request.query_string }}formato=pdf">{{ ic('download') }}PDF</a>
 <a class="btn sec" href="{{ request.path }}?{{ request.query_string.decode() }}{{ '&' if request.query_string }}formato=xlsx">{{ ic('download') }}Excel</a></div></div>
 <form class="card row filters noprint" method="get">
-<div><label>Desde</label><input type="date" name="desde" value="{{ d.desde.isoformat() }}"></div>
-<div><label>Hasta</label><input type="date" name="hasta" value="{{ d.hasta.isoformat() }}"></div>
+<div><label>Fecha de despacho</label><input type="date" name="fecha" value="{{ d.desde.isoformat() }}"></div>
 <div class="grow"><label>Cliente</label><select name="cliente"><option value="">(todos)</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if f.cliente == c.id|string }}>{{ c.nombre }}</option>{% endfor %}</select></div>
 <div><label>Sede / lugar de entrega</label><input name="sede" value="{{ f.sede or '' }}" placeholder="texto"></div>
 <div><label>Producto</label><input name="producto" value="{{ f.producto or '' }}" placeholder="código o nombre"></div>

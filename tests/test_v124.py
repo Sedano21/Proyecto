@@ -14,11 +14,11 @@ def test_asignar_en_ventana_y_listado_consolidado(app, s, U, new_order):
     os_, ts = _tareas(s, U, new_order, n=2)
     html = _cliente(app, "lider.almacen").get("/almacen/picking?vista=semana").get_data(as_text=True)
     assert '<dialog class="modal" id="asig-' in html and 'data-open="asig-' in html and 'class="pk-asig"' not in html
-    assert "v124-consol" in html and "OV (cantidad de cada una)" in html
+    assert "v128-tabla" in html and "OV (cantidad de cada una)" in html  # V128: una sola tabla (OV arriba, productos)
     assert f"<b>{os_[0].numero}</b> · 5.00" in html and f"<b>{os_[1].numero}</b> · 5.00" in html  # 10 en total, 5 de cada OV
-    assert "Ver las 2 OV por separado" in html
+    assert "Productos a preparar" in html
     prep = _cliente(app, "lider.almacen").get("/ov/preparacion").get_data(as_text=True)
-    assert "v124-consol" in prep and os_[0].numero in prep
+    assert "v128-tabla" in prep and os_[0].numero in prep
 
 
 def test_consolidado_indica_cuanto_de_cada_ov(app, s, U, new_order):
@@ -35,12 +35,15 @@ def test_no_arrastra_lo_de_hace_semanas(app, s, U, new_order):
     os_, ts = _tareas(s, U, new_order, n=2)
     hoy = date.today()
     os_[0].fecha_compromiso = ts[0].fecha = hoy - timedelta(days=9)  # p. ej. un despacho del mes pasado sin picar
-    os_[1].fecha_compromiso = ts[1].fecha = hoy - timedelta(days=1)  # ayer no se terminó: sí sale hoy
+    from app.views.almacen import _habil_atras
+    with app.test_request_context():
+        ant = _habil_atras(hoy, 1)
+    os_[1].fecha_compromiso = ts[1].fecha = ant  # el día hábil anterior no se terminó: sí sale hoy (V128: 1 día)
     s.commit()
     html = _cliente(app, "lider.almacen").get(f"/almacen/picking?fecha={hoy.isoformat()}").get_data(as_text=True)
     principal, _, antiguos = html.partition('id="antiguos"')
     assert os_[1].numero in principal and os_[0].numero not in principal
-    assert os_[0].numero in antiguos and "Sin picar de hace más de 3 día(s)" in html
+    assert os_[0].numero in antiguos and "Sin picar de días anteriores" in html
 
 
 def test_calidad_solo_observado_o_fumigacion(app, s, U):

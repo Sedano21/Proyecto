@@ -4306,10 +4306,10 @@ ALERT_TYPES += [
 # --- V124 (04-dic-2026): la programación de picking de hoy no arrastra lo de hace semanas
 V124 = "Observaciones del usuario del 04-dic-2026 (V124)"
 PARAMS += [
-    ("picking_arrastre_dias", 3, "int", "Almacén",
-     "En «Programación de picking» de hoy también sale lo que quedó sin picar de los días anteriores, solo de estos "
-     "últimos días (por fecha de despacho). Lo más antiguo sin picar queda aparte, plegado, para revisarlo (reprogramar o "
-     "cerrar), sin mezclarse con lo de hoy. 0 = no arrastrar.", "PROPUESTO",
+    ("picking_arrastre_dias", 1, "int", "Almacén",
+     "En «Programación de picking» de hoy salen primero los picking de hoy, luego los de mañana y al final lo que quedó "
+     "sin picar de los días hábiles anteriores indicados aquí (1 = el día hábil anterior). Lo más antiguo sin picar queda "
+     "aparte, plegado, para revisarlo (reprogramar o cerrar). 0 = no arrastrar.", "DEFINIDO",
      f"{V124}: «me está jalando OV con despachos del 25/11/2026… no creo que vamos a picar algo de hace 1 mes»"),
 ]
 
@@ -4342,3 +4342,7 @@ ALERTAS_ROLES_CAMBIO += [("PICKING_LOTE_BLOQUEADO", [], ["LIDER_ALMACEN", "SUPER
 # --- V127 (04-dic-2026): GR o MP fumigado que a los 15 días no se procesó: Calidad y Almacén revisan y disponen
 V127 = "Observaciones del usuario del 04-dic-2026 (V127)"
 ALERTAS_ROLES_CAMBIO += [("FUMIGADO_ESTANCADO", [], ["LIDER_ALMACEN"])]
+
+# --- V128 (04-dic-2026): programación de picking hoy → mañana → pendiente del día anterior (1 día)
+V128 = "Observaciones del usuario del 04-dic-2026 (V128)"
+PARAMS_CAMBIO.append(("picking_arrastre_dias", 3, 1, f"{V128}: «los días de picking sin terminar puede ser de solo 1 día»"))
