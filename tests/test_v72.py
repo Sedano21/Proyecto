@@ -51,6 +51,8 @@ def test_horario_extendido_cuando_supera_la_capacidad(s, U):
     from app.services import production as prod
     from app.services.core import param
     dia = date.today() + timedelta(days=2)
+    while dia.weekday() == 6:  # V121: el domingo no hay jornada de las líneas (la prueba fallaba si caía domingo)
+        dia += timedelta(days=1)
     grupo = next(g for g in param("capacidad_lineas", []) if "SEL_MANUAL" in g.get("lineas", []))
     prod.add_plan(U("jefe.produccion"), "DIA", dia, "MP-901", float(grupo["kg_dia"]) * 3, "SEL_MANUAL")
     s.commit()

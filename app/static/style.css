@@ -1300,3 +1300,14 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .esc-fmt .ic{width:28px;height:28px}
 .esc-fmt:focus-within,.esc-fmt:hover{outline:2px solid var(--ok)}
 .esc-res.warn{background:var(--warnbg,#fff4d6);color:var(--warn,#8a5a00)}
+
+/* V121: asignar picking por cliente (panel con casillas) y color del cliente según lo picado */
+.pk-asig{margin:6px 0}.pk-asig>summary{list-style:none;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.pk-asig>summary::-webkit-details-marker{display:none}
+.pk-asig-panel{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);max-width:640px}
+.pk-personas{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0}
+.pk-persona{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.pk-persona:has(input:checked){border-color:var(--ok);background:var(--okbg)}
+.pk-persona span{display:flex;flex-direction:column}.pk-persona small{color:var(--muted)}
+.grupo-cli.pk-listo{border-left:4px solid var(--ok);background:var(--okbg)}
+.grupo-cli.pk-pend{border-left:4px solid var(--warn)}

@@ -103,6 +103,10 @@ def _buscar(nombre, lista, campos):
 ESTADOS_PROGRAMABLES = ("REGISTRADA", "APROBADA", "EVALUADA", "EN_PREPARACION", "PREPARADA")
 
 
+# V121: en la columna OV, «MUCHOS» (o «VARIAS») = varias OV del cliente para esa fecha
+VARIAS_OV = {"MUCHOS", "MUCHAS", "VARIAS", "VARIOS", "VARIAS OV", "VARIOS OV"}
+
+
 def ov_por_programar(fecha):
     """OV abiertas con entrega hasta la fecha que aún no están en una ruta activa, o solo en una propuesta del sistema
     (que el Excel puede tomar). Se programan aunque el picking no haya
@@ -359,6 +363,22 @@ def _agrupar(filas, fecha_defecto):
                         g["aux"].append(nom)
             ovn = _txt(r.get("ov"))
             o = _ov_por_numero(ovn) if ovn else None  # V107: también por el número de SAP
+            if ovn and o is None and _n(ovn) in VARIAS_OV and _txt(r.get("cliente")):
+                # V121: «MUCHOS» en la columna OV = varias OV del cliente: se toman sus OV con despacho para esa fecha
+                # (la programación se hace un día antes) que aún no estén en otra ruta del archivo
+                cli = _n(r.get("cliente"))
+                cand = [x for x in ov_por_programar(fecha) if x.customer is not None and x.id not in vistos_ov
+                        and (x.fecha_compromiso is None or x.fecha_compromiso == fecha)
+                        and (cli in _n(x.customer.nombre) or (_n(x.customer.nombre) in cli and len(_n(x.customer.nombre)) >= 4))]
+                if cand:
+                    for x in cand:
+                        vistos_ov[x.id] = (r["fila"], clave + (viaje,))
+                        g["seq"] += 1
+                        g["viaje_de"][x.id], g["pos_de"][x.id] = viaje, g["seq"]
+                        g["ov"].append((999, len(g["ov"]), x))
+                    g["avisos"].append(f"Fila {r['fila']}: «{ovn}» para {_txt(r.get('cliente'))}: se tomaron sus OV con despacho "
+                                       f"el {fecha:%d/%m/%Y}: " + ", ".join(x.numero for x in cand) + ". Revíselas.")
+                    continue
             if not _txt(r.get("traslado")) and ((ovn and o is None) or (not ovn and _txt(r.get("cliente")))):
                 # V107: OV que no está en el módulo (p. ej. «MUCHAS») o fila sin OV: entrega sin OV; la OV se asigna después
                 cli = _txt(r.get("cliente"))

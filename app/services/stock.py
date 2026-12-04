@@ -161,6 +161,9 @@ def product_stock_summary(product_code):
             out["DISPONIBLE"] += max(base_qty(lot) - r, 0)
         else:
             out[lot.estado] = out.get(lot.estado, 0) + lot.cantidad
+    # V121: cuánto de ese producto ya está fumigado (fumigación terminada) y sigue en almacén, sea cual sea su estado
+    from .fumigados import fin_fumigacion
+    out["FUMIGADO"] = sum(l.cantidad for l in lots_of(product_code) if l.estado != "EN_FUMIGACION" and fin_fumigacion(l))
     return out
 
 

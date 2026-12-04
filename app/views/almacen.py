@@ -76,7 +76,12 @@ def stock():
                                         | StockLot.lote.like(f"%{q.rstrip('.,')}%") | StockLot.ubicacion.like(f"%{q}%"))
     if wh:
         stmt = stmt.where(StockLot.warehouse_code == wh)
-    if est:
+    if est == "FUMIGADO":  # V121: lotes ya fumigados (fumigación terminada) que siguen en almacén, en cualquier estado
+        from ..services.fumigados import fin_fumigacion
+        ids = [l.id for l in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.fumigacion.is_not(None)))
+               .scalars() if l.estado != "EN_FUMIGACION" and fin_fumigacion(l)]
+        stmt = stmt.where(StockLot.id.in_(ids or [-1]))
+    elif est:
         stmt = stmt.where(StockLot.estado == est)
     lots = paginate(stmt.order_by(StockLot.product_code, StockLot.fecha_venc), 50)  # V19: solo la página pedida
     codes = sorted({l.product_code for l in lots})
@@ -86,7 +91,9 @@ def stock():
                                   .order_by(Product.code)).scalars())
     from ..services.quality import fumigaciones_de_lotes, zonas_fumigacion
     fumig = fumigaciones_de_lotes(list(lots))  # V106: cuándo y cuántas veces se fumigó cada lote
+    from ..services.fumigados import fin_fumigacion
     return render_template("stock.html", lots=lots, resumen=resumen, q=q, wh=wh, est=est, whs=whs, estados=ESTADOS_FISICOS,
+                           fin_fum=fin_fumigacion,
                            fumig=fumig, zonas_fum=zonas_fumigacion() if "calidad.registrar" in g.perms else [],
                            labels=ESTADOS_LABEL, reserved=reserved_qty, free=free_qty, base=base_qty, productos=productos,
                            blocked=BLOQUEADOS, ubicaciones=__import__("app.services.v30", fromlist=["x"]).ubicaciones_usadas(),
@@ -468,6 +475,13 @@ def picking_schedule():
     asigna = "picking.asignar" in g.perms
     wh = request.args.get("almacen") or ""
     rows = pk.schedule(g.user, desde, hasta, wh or None, solo_mios=not asigna)
+    if vista == "dia" and ref == date.today():
+        # V121: lo que quedó sin picar de días anteriores (p. ej. un despacho de hoy que ayer no se terminó, o una OV que
+        # entró tarde para un cliente ya picado) también sale hoy, hasta que se pique
+        atras = [t for t in pk.schedule(g.user, ref - timedelta(days=30), ref - timedelta(days=1), wh or None,
+                                        solo_mios=not asigna) if t.estado != "LISTO"]
+        vistos = {t.id for t in rows}
+        rows = rows + [t for t in atras if t.id not in vistos]
     clientes = sorted({t.order.customer for t in rows if t.order.customer}, key=lambda c: c.nombre)
     cli = request.args.get("cliente", "")
     if cli.isdigit():  # filtro opcional por cliente
