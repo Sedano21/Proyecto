@@ -17,7 +17,7 @@ import os
 import re
 import unicodedata
 from collections import OrderedDict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -392,7 +392,8 @@ def _agrupar(filas, fecha_defecto):
                 desc = " · ".join(x for x in ((f"OV {ovn}" if ovn else ""), cli) if x) or "Entrega sin OV"
                 g["seq"] += 1
                 g["libre"].append({"descripcion": desc, "destino": _txt(r.get("destino")), "kg": round(kg, 2) or "",
-                                   "sin_ov": True, "viaje": viaje, "pos": g["seq"]})
+                                   "sin_ov": True, "viaje": viaje, "pos": g["seq"],
+                                   **({"ov_num": ovn, "motivo": MOTIVO_NO_LLEGO} if ovn and ovn.isdigit() else {})})
                 if ovn:
                     g["avisos"].append(f"Fila {r['fila']}: «{ovn}» no es una OV del módulo: va como entrega sin OV "
                                        "(asígnele la OV después en la ruta).")
@@ -549,6 +550,7 @@ def _sin_bloqueos(g, res, formato):
             kg = round(peso_ov(o) or 0, 2)
             item = {"descripcion": f"OV {o.numero} · {cli}".strip(" ·"), "destino": o.distrito or "", "kg": kg or "",
                     "sin_ov": True, "orden": t[0], "pos": (g.get("pos_de") or {}).get(o.id, t[0]),
+                    "ov_num": o.numero, "motivo": str(e).rstrip("."),
                     "viaje": (g.get("viaje_de") or {}).get(o.id) or g.get("viaje")}
             g["libre"].append(item)
             res["libre"].append(f"{item['descripcion']}" + (f" · {kg} kg" if kg else ""))
@@ -689,6 +691,7 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                         aviso_soat = f"Registre el SOAT de {r.vehicle.placa} en Flota ({txt_soat})."
                         if aviso_soat not in res["avisos"]:
                             res["avisos"].append(aviso_soat)
+                _marcar_libres(r, g.get("libre") or [])  # V123: por qué va sin OV y qué OV esperar
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]
                 if con_viajes:  # V109: con varios viajes la capacidad se compara con cada viaje
@@ -863,6 +866,71 @@ def _ov_por_numero(numero):
 
 # V108: estados en que la OV ya salió: si se vuelve a programar es el saldo (parcial) pendiente: aviso y alerta, sin bloquear
 YA_DESPACHADA = ("DESPACHADA", "EN_RUTA", "ENTREGA_PARCIAL", "ENTREGADA")
+MOTIVO_NO_LLEGO = "la OV aún no está en el módulo (no llegó de SAP)"
+_RE_OV = re.compile(r"^OV (\d{4,})\b(?! \(saldo)")
+
+
+def _marcar_libres(r, libre_g):
+    """V123: cada línea sin OV de la programación guarda por qué va sin OV y, si trae un n.° de OV, cuál es: así se ve en
+    todas las pantallas de la ruta y la OV se vincula sola cuando llega de SAP o ya se puede programar."""
+    out = []
+    for i, x in enumerate(r.carga_libre or []):
+        li = libre_g[i] if i < len(libre_g) else {}
+        extra = {k: li[k] for k in ("ov_num", "motivo") if li.get(k)}
+        if "ov_num" not in extra and "saldo_de" not in li:
+            m = _RE_OV.match(x.get("descripcion") or "")
+            if m:
+                extra["ov_num"] = m.group(1)
+        out.append(dict(x, **extra))
+    r.carga_libre = out
+
+
+class _Sistema:
+    id = None
+    nombre = "Sistema"
+
+
+def vincular_ov_pendientes():
+    """V123: «la programación no leía todas las OV». Las OV de la programación que no estaban en el módulo (aún no
+    llegaban de SAP) o que no se podían programar quedan en la ruta como «carga sin OV» con su número. En cuanto la OV
+    llega o ya se puede programar, pasa sola a ser parada de la ruta (en su viaje y su lugar) si la ruta aún no sale.
+    Devuelve cuántas OV se vincularon."""
+    from ..models import Route, RouteStop
+    from .rutas_manual import EDITABLES, _log, _orders_ok, _recalc, _take_from_proposal, peso_ov
+    from .ruta_puntos import renumerar
+    n = 0
+    rutas = db().execute(select(Route).where(Route.estado.in_(EDITABLES), Route.fecha >= date.today() - timedelta(days=7))).scalars()
+    for r in rutas:
+        libres = list(r.carga_libre or [])
+        quedan, cambio = [], False
+        for x in libres:
+            num = x.get("ov_num")
+            o = _ov_por_numero(num) if num else None
+            ya = next((st for st in r.stops if o is not None and st.order_id == o.id), None)
+            if ya is not None and (ya.viaje or 1) == (x.get("viaje") or 1):
+                cambio = True  # otra fila (otro producto) de la misma OV, que ya es parada en ese viaje
+                continue
+            if o is None or ya is not None or o.estado in NO_PROGRAMABLE:
+                quedan.append(x)
+                continue
+            try:
+                _orders_ok([o.id], r)
+            except BusinessError:
+                quedan.append(x)
+                continue
+            _take_from_proposal(o, _Sistema, r)
+            r.stops.append(RouteStop(order_id=o.id, orden=x.get("orden", len(r.stops) + 1000), peso_kg=peso_ov(o),
+                                     viaje=x.get("viaje")))
+            _log(r, _Sistema, "OV vinculada sola a la carga sin OV", x.get("descripcion", ""), o.numero,
+                 "La OV ya está en el módulo y se puede programar")
+            audit(None, "RUTA_OV_VINCULADA", "Route", r.id, {"ov": o.numero, "linea": x.get("descripcion")})
+            cambio, n = True, n + 1
+        if cambio:
+            r.carga_libre = quedan
+            db().flush()
+            renumerar(r)
+            _recalc(r)
+    return n
 NO_PROGRAMABLE = YA_DESPACHADA + ("CANCELADA", "BORRADOR", "BLOQUEADA", "CERRADA", "REGULARIZADA_CERRADA")
 
 
@@ -876,7 +944,8 @@ def _saldo(g, ovn, o, cli, kg, destino, fila=None):
     """V108: OV ya despachada en la programación: es un saldo (parcial) pendiente. Va como entrega sin OV con aviso y,
     al crear la ruta, alerta a Distribución para regularizarla."""
     g["libre"].append({"descripcion": f"OV {ovn} (saldo pendiente) · {cli or (o.customer.nombre if o.customer else '')}".strip(" ·"),
-                       "destino": destino or "", "kg": kg or "", "sin_ov": True, "saldo_de": o.id})
+                       "destino": destino or "", "kg": kg or "", "sin_ov": True, "saldo_de": o.id,
+                       "motivo": f"saldo de la OV {ovn}, que ya está {o.estado.lower().replace('_', ' ')}"})
     g.setdefault("saldos", []).append(o)
     aviso = (f"{'Fila ' + str(fila) + ': ' if fila else ''}La OV {ovn} ya está {o.estado.lower().replace('_', ' ')}: se programa "
              "como saldo pendiente (entrega sin OV) y se alerta a Distribución para regularizarla.")

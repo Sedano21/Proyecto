@@ -90,7 +90,7 @@ def puntos(route):
                     "destino": x.get("destino", ""), "kg": x.get("peso_kg"), "cita": x.get("cita", ""), "color": color,
                     "estado": est, "hecho": color == "ok", "llegada": (h.get("llegada") or {}).get("ts", "")[11:16],
                     "entrega": (h.get("entrega") or {}).get("ts", "")[11:16], "fotos": h.get("fotos") or [],
-                    "viaje": num_viaje(x.get("viaje"))})
+                    "viaje": num_viaje(x.get("viaje")), "ov_pend": x.get("ov_num") or "", "motivo": x.get("motivo") or ""})
     for j, c in enumerate(route.cancelados or []):
         out.append({"tipo": c.get("tipo", "OV"), "ref": None, "orden": float(c.get("orden") or 2000 + j),
                     "cliente": c.get("cliente", ""), "ov": c.get("ov", ""), "destino": c.get("destino", ""), "kg": c.get("kg"),

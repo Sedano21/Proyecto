@@ -1311,3 +1311,11 @@ table.plan-semanal td,table.plan-semanal th{white-space:nowrap}
 .pk-persona span{display:flex;flex-direction:column}.pk-persona small{color:var(--muted)}
 .grupo-cli.pk-listo{border-left:4px solid var(--ok);background:var(--okbg)}
 .grupo-cli.pk-pend{border-left:4px solid var(--warn)}
+
+/* V123: en celular las tablas se vuelven tarjetas más altas: ninguna caja con altura máxima (aunque venga escrita en la
+   plantilla) puede dejar que su contenido se salga y quede encima de lo que sigue; las cabeceras con botones bajan de línea */
+@media (max-width:760px){
+  .tbl,.tbl[style],.tw:has(> table.apilada),.tw:has(> table.stack),.tbl:has(> table.apilada){max-height:none!important;overflow-y:visible}
+}
+.card-head{flex-wrap:wrap}.card-head>h2,.card-head>h3{min-width:0;overflow-wrap:anywhere}
+.v123-pend{display:block;color:var(--warn);font-weight:600}

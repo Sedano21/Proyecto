@@ -12,7 +12,7 @@
 </section>
 <section class="card"><h3>2. Etiquetas para practicar</h3>
 <p class="small">Etiqueta de práctica (código ficticio, no es un lote real). Imprímala o muéstrela en otra pantalla y escanéela:</p>
-<div style="background:#fff;padding:12px;display:inline-block;border-radius:6px">{{ demo_svg|safe }}</div>
+<div style="background:#fff;padding:12px;display:inline-block;border-radius:6px;max-width:100%;overflow-x:auto">{{ demo_svg|safe }}</div>
 {% if lotes %}<p class="small">O imprima la etiqueta de un lote real del inventario:</p><ul class="small">{% for l in lotes %}<li><a href="{{ url_for('alm.lot_label', lot_id=l.id) }}" target="_blank" rel="noopener">{{ l.product_code }} · lote {{ l.lote }} · {{ l.warehouse_code }}</a></li>{% endfor %}</ul>{% endif %}
 <p class="small muted">Celular: la lectura con cámara funciona en Chrome de Android (en iPhone use una pistola lectora o escriba el código). La pistola RF debe estar configurada como teclado y con «Enter» al final de cada lectura. Para el picking real use «Escanear» dentro de la tarea de picking.</p></section>
 <script>

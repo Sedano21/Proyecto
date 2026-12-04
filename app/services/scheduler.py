@@ -69,6 +69,8 @@ def _pasos(user, today):
         ("fases_importacion", lambda: check_phases(today)),
         ("ov_retrasadas", lambda: _ov_retrasadas(today)),
         # V110: las alertas cuya condición ya se resolvió se cierran solas (salen del panel)
+        # V123: OV de la programación que no estaban en el módulo: se vinculan solas a su ruta cuando llegan de SAP
+        ("ov_programacion_vinculadas", lambda: __import__("app.services.rutas_excel", fromlist=["x"]).vincular_ov_pendientes()),
         ("alertas_resueltas", lambda: __import__("app.services.alertas_vigencia", fromlist=["x"]).revalidar(today)),
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
