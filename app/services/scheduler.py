@@ -45,6 +45,8 @@ def _por_vencer(today):
 def _tiempo_maximo(today):
     """Tiempo máximo de almacenamiento (riesgo de infestación) – configurable por producto."""
     n = 0
+    from .quality import es_importado, lotes_importados
+    imp = lotes_importados()  # V126: lo importado no pasa a fumigación
     for p in db().execute(select(Product).where(Product.tiempo_max_almacen_dias.is_not(None))).scalars():
         lim = today - timedelta(days=p.tiempo_max_almacen_dias)
         for lot in db().execute(select(StockLot).where(StockLot.product_code == p.code, StockLot.cantidad > 0,
@@ -53,7 +55,8 @@ def _tiempo_maximo(today):
                                                        StockLot.fecha_admision < lim)).scalars():
             alerts.emit("STOCK_NO_UTILIZABLE", f"Lote {lot.lote} supera el tiempo máximo de almacenamiento",
                         f"{p.code}: ingreso {lot.fecha_admision:%d/%m/%Y}, máximo {p.tiempo_max_almacen_dias} días. "
-                        "Evaluar fumigación/estado No utilizable.", "StockLot", lot.id, dedup_key=f"TMAX:{lot.id}")
+                        + ("Lote importado (no pasa a fumigación): evaluar estado No utilizable." if es_importado(lot, imp)
+                           else "Evaluar fumigación/estado No utilizable."), "StockLot", lot.id, dedup_key=f"TMAX:{lot.id}")
             n += 1
     return n
 
@@ -70,7 +73,7 @@ def _pasos(user, today):
         ("ov_retrasadas", lambda: _ov_retrasadas(today)),
         # V110: las alertas cuya condición ya se resolvió se cierran solas (salen del panel)
         # V123: OV de la programación que no estaban en el módulo: se vinculan solas a su ruta cuando llegan de SAP
-        ("ov_programacion_vinculadas", lambda: __import__("app.services.rutas_excel", fromlist=["x"]).vincular_ov_pendientes()),
+        ("ov_programacion_vinculadas", lambda: __import__("app.services.rutas_excel", fromlist=["x"]).seguimiento_programacion()),
         ("alertas_resueltas", lambda: __import__("app.services.alertas_vigencia", fromlist=["x"]).revalidar(today)),
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado

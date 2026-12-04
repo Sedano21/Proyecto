@@ -195,6 +195,15 @@ def start(t, user, foto):
                     avisar_lote_bloqueado(t, user, r.lot, r.cantidad, "inició el picking con")
 
 
+def restringido_para(lot, customer):
+    """V126: Calidad restringió el lote para este cliente (solo a otros clientes, o excepto este)."""
+    rc = (lot.restriccion_clientes or {}) if lot is not None else {}
+    if customer is None or not rc.get("clientes"):
+        return False
+    ids = {c.get("id") for c in rc["clientes"]}
+    return (rc.get("modo") == "SOLO" and customer.id not in ids) or (rc.get("modo") == "EXCEPTO" and customer.id in ids)
+
+
 def bloqueo_calidad(lot, customer=None):
     """V125: motivo por el que Calidad tiene bloqueado el lote (no está Disponible o lo restringió para el cliente), o
     None si no está bloqueado."""
@@ -203,11 +212,8 @@ def bloqueo_calidad(lot, customer=None):
         return None
     if lot.estado != "DISPONIBLE":
         return f"está {ESTADOS_LABEL.get(lot.estado, lot.estado).lower()}"
-    rc = lot.restriccion_clientes or {}
-    if customer is not None and rc.get("clientes"):
-        ids = {c.get("id") for c in rc["clientes"]}
-        if (rc.get("modo") == "SOLO" and customer.id not in ids) or (rc.get("modo") == "EXCEPTO" and customer.id in ids):
-            return f"Calidad lo restringió para {customer.nombre}"
+    if restringido_para(lot, customer):
+        return f"Calidad lo restringió para {customer.nombre}"
     return None
 
 
@@ -250,16 +256,16 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     if line is None:
         raise BusinessError("Línea no encontrada.")
     lot = next((r.lot for r in line.reservations if r.estado == "ACTIVA" and __import__("app.services.lotes", fromlist=["x"]).misma(r.lot.lote, lote)), None)
+    from ..models import StockLot
+    picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                                          StockLot.warehouse_code == t.warehouse_code)).scalars()
+                          if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
     avance = register_picking(order, user, line_id, cantidad, lote)
     db().add(PickingRecord(order_id=order.id, line_id=line.id, task_id=t.id, lote=lote, cantidad=cantidad,
                            bultos=bultos if bultos is not None else bultos_de(line.product, cantidad),
                            fecha_produccion=fecha_produccion or (lot.fecha_fab if lot else None),
                            fecha_venc=fecha_venc or (lot.fecha_venc if lot else None),
                            comentario=(comentario or "").strip(), user_id=user.id))
-    from ..models import StockLot
-    picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
-                                                                          StockLot.warehouse_code == t.warehouse_code)).scalars()
-                          if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
     avisar_lote_bloqueado(t, user, picado, cantidad, "registró en el picking")  # V125
     if lot and fecha_venc and lot.fecha_venc and fecha_venc != lot.fecha_venc:
         alerts.emit("CARGA_INCONGRUENCIA", f"Picking OV {order.numero}: vencimiento distinto al del sistema",

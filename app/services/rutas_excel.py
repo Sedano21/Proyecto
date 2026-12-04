@@ -867,6 +867,7 @@ def _ov_por_numero(numero):
 # V108: estados en que la OV ya salió: si se vuelve a programar es el saldo (parcial) pendiente: aviso y alerta, sin bloquear
 YA_DESPACHADA = ("DESPACHADA", "EN_RUTA", "ENTREGA_PARCIAL", "ENTREGADA")
 MOTIVO_NO_LLEGO = "la OV aún no está en el módulo (no llegó de SAP)"
+_RE_VARIAS = re.compile(r"^OV ([^\d·]+?) · (.+)$")
 _RE_OV = re.compile(r"^OV (\d{4,})\b(?! \(saldo)")
 
 
@@ -881,6 +882,11 @@ def _marcar_libres(r, libre_g):
             m = _RE_OV.match(x.get("descripcion") or "")
             if m:
                 extra["ov_num"] = m.group(1)
+        mv = _RE_VARIAS.match(x.get("descripcion") or "")
+        if mv and _n(mv.group(1)) in VARIAS_OV:  # V126: «MUCHOS»: las OV se identifican con las guías de SAP del día
+            extra["varias_cli"] = mv.group(2).strip()
+            extra["motivo"] = (f"«{mv.group(1)}»: varias OV de {mv.group(2).strip()}; se identifican con las guías de SAP "
+                               "del día de la ruta")
         out.append(dict(x, **extra))
     r.carga_libre = out
 
@@ -888,6 +894,47 @@ def _marcar_libres(r, libre_g):
 class _Sistema:
     id = None
     nombre = "Sistema"
+
+
+def seguimiento_programacion():
+    """V123/V126: paso de las verificaciones: OV en espera que ya llegaron y OV de «MUCHOS» según las guías de SAP."""
+    return vincular_ov_pendientes() + trazar_varias_por_guias()
+
+
+def trazar_varias_por_guias():
+    """V126: «MUCHOS» en la OV de la programación = varias OV de ese cliente para ese día. Se contrasta con las guías de
+    SAP (entregas) del día de la ruta para saber qué OV de ese cliente salieron, y queda registrado en la línea de la
+    ruta (trazabilidad). Devuelve cuántas líneas se actualizaron."""
+    from ..models import Route, SapMovement
+    from .rutas_manual import _log
+    n = 0
+    rutas = db().execute(select(Route).where(Route.estado != "ANULADA", Route.fecha >= date.today() - timedelta(days=7),
+                                             Route.fecha <= date.today())).scalars()
+    for r in rutas:
+        libres = list(r.carga_libre or [])
+        for x in libres:  # rutas cargadas antes de V126: el cliente de «MUCHOS» se lee de la descripción
+            mv = _RE_VARIAS.match(x.get("descripcion") or "")
+            if not x.get("varias_cli") and mv and _n(mv.group(1)) in VARIAS_OV:
+                x["varias_cli"] = mv.group(2).strip()
+        if not any(x.get("varias_cli") for x in libres):
+            continue
+        guias = list(db().execute(select(SapMovement).where(SapMovement.tipo == "GUIA", SapMovement.fecha == r.fecha)).scalars())
+        cambio = False
+        for x in libres:
+            cli = _n(x.get("varias_cli"))
+            if not cli:
+                continue
+            ovs = sorted({g.ov_numero for g in guias if g.ov_numero and g.cliente
+                          and (cli in _n(g.cliente) or (len(_n(g.cliente)) >= 4 and _n(g.cliente) in cli))})
+            if ovs and ovs != (x.get("ovs_guia") or []):
+                _log(r, _Sistema, f"OV de «{x.get('descripcion', '')}» según guías de SAP", ", ".join(x.get("ovs_guia") or []) or "-",
+                     ", ".join(ovs), f"Guías de SAP del {r.fecha:%d/%m/%Y}")
+                x["ovs_guia"] = ovs
+                cambio, n = True, n + 1
+        if cambio:
+            r.carga_libre = [dict(x) for x in libres]
+            audit(None, "RUTA_VARIAS_OV_GUIAS", "Route", r.id, {"lineas": [x for x in libres if x.get("ovs_guia")]})
+    return n
 
 
 def vincular_ov_pendientes():

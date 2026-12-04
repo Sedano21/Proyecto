@@ -1131,6 +1131,11 @@ def register_picking(order, user, line_id, cantidad, lote):
     if lote not in lotes_reservados:
         raise BusinessError(f"El lote {lote} no corresponde a los lotes reservados ({', '.join(lotes_reservados) or '-'}). "
                             "Verifique lote/vencimiento (IF §22).")
+    from .picking import restringido_para
+    lot_r = lotes_reservados[lote].lot
+    if restringido_para(lot_r, order.customer):  # V126: Calidad bloqueó este lote para este cliente
+        raise BusinessError(f"El lote {lote} de {lot_r.product_code} está bloqueado por Calidad para "
+                            f"{order.customer.nombre}: no se puede picar para esta OV. Use «Cambiar lote» y elija otro.")
     if cantidad <= 0:
         raise BusinessError("Cantidad inválida.")
     objetivo = _prep_target(line)

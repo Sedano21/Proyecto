@@ -4324,10 +4324,17 @@ for _r in _CAL + ["ASIST_CALIDAD"]:
         ROLE_PERMISSIONS[_r].append(("picking.ver", "DEFINIDO", f"{V125}: «calidad debe poder visualizar los pickings»"))
 ALERT_TYPES += [
     ("PICKING_LOTE_BLOQUEADO", "Se está picando un lote bloqueado por Calidad", "Calidad", "Picking", "ALTA",
-     _CAL + ["ASIST_CALIDAD", "LIDER_ALMACEN", "SUPERV_ALMACEN"], "DEFINIDO",
+     _CAL + ["ASIST_CALIDAD", "LIDER_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP", "JEFE_LOGISTICA",
+             "JEFE_OPERACIONES"], "DEFINIDO",
      f"{V125}: «llegar alerta si están picando algún lote bloqueado, eso es importante»",
      "Al iniciar un picking con un lote reservado, o al registrar lo picado, el lote no está Disponible (observado, en "
      "fumigación, pendiente de revisión o liberación, no utilizable…) o Calidad lo restringió para ese cliente.", False),
 ]
 # «a calidad no le debe llegar estas alertas, toda vez que no le compete»: la programación de distribución cargada
 ALERTAS_ROLES_CAMBIO += [("DIST_PROGRAMACION", list(_CAL), [])]
+
+# --- V126 (04-dic-2026): respuestas del usuario a V125
+V126 = "Observaciones del usuario del 04-dic-2026 (V126)"
+# «a almacén, líder, supervisor, coordinador, jefe de logística y jefe de operaciones» (además de Calidad)
+ALERTAS_ROLES_CAMBIO += [("PICKING_LOTE_BLOQUEADO", [], ["LIDER_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP",
+                                                          "JEFE_LOGISTICA", "JEFE_OPERACIONES"])]

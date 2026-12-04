@@ -989,10 +989,35 @@ def fumigation_due(lot):
     return None, ""
 
 
+def lotes_importados():
+    """V126: «lo que llega de importaciones no pasa a fumigación». Un lote es importado cuando Calidad registró su
+    recepción como importación en el módulo (REG-CAL-005, generado o subido con el tipo Importación) con ese lote.
+    Devuelve (ids de lote, {(producto, lote normalizado)})."""
+    from ..models import QualityRecord
+    ids, claves = set(), set()
+    for r in db().execute(select(QualityRecord).where(QualityRecord.formato == "RECEPCION_IMPORTADO")).scalars():
+        if r.lot_id:
+            ids.add(r.lot_id)
+        if r.product_code and r.lote:
+            claves.add((r.product_code, r.lote.strip()))
+    return ids, claves
+
+
+def es_importado(lot, importados=None):
+    from . import lotes as _lotes
+    ids, claves = importados if importados is not None else lotes_importados()
+    if lot.id in ids:
+        return True
+    return any(p == lot.product_code and _lotes.misma(l, lot.lote) for p, l in claves)
+
+
 def fumigation_plan(horizonte=30, hoy=None):
     hoy = hoy or date.today()
     out = []
+    imp = lotes_importados()
     for lot in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.estado != "EN_FUMIGACION")).scalars():
+        if not lot.fumigacion_programada and es_importado(lot, imp):
+            continue  # V126: lo importado no pasa a fumigación (salvo que Calidad la programe a mano)
         f, origen = fumigation_due(lot)
         if f is not None and (f - hoy).days <= horizonte:
             out.append({"lot": lot, "fecha": f, "dias": (f - hoy).days, "origen": origen})
