@@ -65,6 +65,7 @@ documentos y se marcan como tales.
 | V124 | Picking: modal de asignación, `_v124_consolidado.html` (`productos_de_ordenes`) en Programación y Preparación, `por_ov` en el consolidado, `picking_arrastre_dias`; Calidad: lotes observados/en fumigación/fumigados por liberar; RAUMAK: `cerrar_merma_lineas_sin_merma` y sin validación de merma | — | 130 |
 | V125 | `DIST_PROGRAMACION` sin Calidad (+ alertas abiertas), permiso `picking.ver` (Calidad, solo consulta), alerta `PICKING_LOTE_BLOQUEADO` al iniciar o registrar picking | — | 131 |
 | V126 | `es_importado` (REG-CAL-005 con lote) fuera del plan de fumigación; `restringido_para` bloquea `register_picking`; destinatarios de `PICKING_LOTE_BLOQUEADO`; `trazar_varias_por_guias` (SapMovement GUIA) | — | 132 |
+| V127 | `fumigados.revisar`: mensaje de GR/MP sin procesar (revisión y disposición); `FUMIGADO_ESTANCADO` también a LIDER_ALMACEN | — | 133 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

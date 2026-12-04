@@ -59,6 +59,19 @@ def revisar(hoy=None):
         if x["nivel"] == "OK":
             continue
         lot = x["lot"]
+        p = lot.product
+        if p is not None and (p.code.startswith(("GR", "MP")) or (p.tipo or "").upper() in ("GR", "MP")):
+            # V127: granel o MP fumigado que no se procesa: Calidad y Almacén revisan y deciden su disposición
+            alerts.emit("FUMIGADO_ESTANCADO",
+                        f"GR/MP fumigado hace {x['dias']} días sin procesar: {lot.product_code} lote {lot.lote}"
+                        + (f" (máximo {res['maximo']})" if x["nivel"] == "VENCIDO" else ""),
+                        f"{lot.product_code} {p.descripcion or ''} · {lot.cantidad:g} en {lot.warehouse_code} "
+                        f"({lot.estado.replace('_', ' ').lower()}). Terminó la fumigación el {x['fin']:%d/%m/%Y} y aún no "
+                        "se procesa. Calidad y Almacén: revisión correspondiente y disposición (programar su proceso, "
+                        "nueva fumigación o No utilizable).",
+                        "StockLot", lot.id, dedup_key=f"FUMI_ESTANCADO:{lot.id}:{x['fin'].isoformat()}:{x['nivel']}")
+            n += 1
+            continue
         if x["nivel"] == "VENCIDO":
             titulo = f"Fumigado hace {x['dias']} días: lote {lot.lote} sigue almacenado (máximo {res['maximo']})"
         else:

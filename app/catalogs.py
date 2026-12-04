@@ -4338,3 +4338,7 @@ V126 = "Observaciones del usuario del 04-dic-2026 (V126)"
 # «a almacén, líder, supervisor, coordinador, jefe de logística y jefe de operaciones» (además de Calidad)
 ALERTAS_ROLES_CAMBIO += [("PICKING_LOTE_BLOQUEADO", [], ["LIDER_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP",
                                                           "JEFE_LOGISTICA", "JEFE_OPERACIONES"])]
+
+# --- V127 (04-dic-2026): GR o MP fumigado que a los 15 días no se procesó: Calidad y Almacén revisan y disponen
+V127 = "Observaciones del usuario del 04-dic-2026 (V127)"
+ALERTAS_ROLES_CAMBIO += [("FUMIGADO_ESTANCADO", [], ["LIDER_ALMACEN"])]
