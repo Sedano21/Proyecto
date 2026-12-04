@@ -123,7 +123,11 @@ def ciclo(user, upload_dir, forzar=False, sl=None):
     if propio:  # V62: la sesión de SAP se reutiliza entre revisiones (no se ingresa y sale cada minuto)
         sl = _sesion()
     res = {}
-    tipos = param("sap_sync_tipos", []) or []
+    tipos = list(param("sap_sync_tipos", []) or [])
+    if param("sap_aplicar_siempre", True):
+        # V120: el módulo no debe quedar desfasado: el stock, las guías y las liquidaciones se traen y aplican siempre que
+        # SAP avise un cambio (no solo si están configurados en «sap_sync_tipos»)
+        tipos += [t for t in ("STOCK", "DESPACHOS", "LIQUIDACION") if t not in tipos]
     auto = param("sap_autoconfirmar", []) or []
 
     def paso(nombre, fn):

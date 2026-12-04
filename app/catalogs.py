@@ -4283,3 +4283,22 @@ for _r in ("SUPERV_ALMACEN", "COORD_ALMACEN_MP", "LIDER_ALMACEN"):
     if not any(x[0] == "asistencia.area" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
         ROLE_PERMISSIONS[_r].append(("asistencia.area", "DEFINIDO",
                                      f"{V119}: «todas almacén también debería poder registrar su personal y asistencia»"))
+
+
+# --- V120 (04-dic-2026): lo que trae SAP se aplica solo, sin validación de un área
+V120 = "Observaciones del usuario del 04-dic-2026 (V120)"
+PARAMS += [
+    ("sap_aplicar_siempre", True, "bool", "Integración SAP",
+     "Lo que se trae de SAP (stock por lote, OV, guías, liquidaciones, clientes, artículos, recetas) se aplica en el "
+     "módulo automáticamente y TAL CUAL está en SAP, sin que un área lo valide. Una fila con un dato observado (p. ej. "
+     "una fecha mal digitada) se carga igual y la observación queda registrada en la carga para auditoría (Sistemas la "
+     "revisa). Solo los almacenes no habilitados en Configuración no se cargan. En No, solo se aplican los tipos de "
+     "«sap_autoconfirmar» con la validación de siempre.", "DEFINIDO",
+     f"{V120}: «debe actualizarse automáticamente sin necesidad de que una persona valide, quedando registrado el error»"),
+]
+ALERT_TYPES += [
+    ("SAP_DATOS_CON_ERRORES", "Datos de SAP con observaciones (cargados tal cual)", "Sistemas", "Integración SAP", "BAJA",
+     ["SISTEMAS"], "DEFINIDO", f"{V120}",
+     "Registro para auditoría: lo traído de SAP tenía datos observados (p. ej. fechas mal digitadas); se cargó tal cual. "
+     "Sistemas lo revisa cuando un usuario avisa.", False),
+]

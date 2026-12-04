@@ -58,6 +58,7 @@ documentos y se marcan como tales.
 | V117 | Programación (plantilla): orden de visita de cada ruta según las filas del Excel, con y sin OV | — | 123 |
 | V118 | Viaje visible junto a la ruta en todas las pantallas de rutas; daily_loads por viaje (sin sobrecarga falsa); prueba por perfil | — | 124 |
 | V119 | _c_stock ajusta segmentos en otros estados a la cantidad de SAP; asistencia: «×» y «+» en la lista; asistencia.area a Supervisor, Coordinador MP y Líder de Almacén | — | 125 |
+| V120 | sap_aplicar_siempre: sync aplica todo tipo tal cual (filas observadas incluidas con MOTIVO_SAP y registradas; aviso a Sistemas), confirm(desde_sap) sin doble revisión, fechas de SAP sin límite de rango, re-aplicar carga detenida, vigilante con STOCK/DESPACHOS/LIQUIDACION | — | 126 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

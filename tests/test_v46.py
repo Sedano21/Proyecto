@@ -28,11 +28,14 @@ def test_recetas_de_sap_se_aplican_aunque_alguna_fila_no_pase(app, s, U, tmp_pat
     b = sap_sl.sync("BOM", U("jefe.produccion"), str(tmp_path), sl=_SLBom(), autoconfirmar=True)
     s.commit()
     assert b.estado == "CONFIRMADO"
-    excl = [r for r in b.rows if r.excluida]
-    assert len(excl) == 1 and "Excluida al traer de SAP" in excl[0].motivo_exclusion
+    # V120: «las filas con error no deben quedar fuera de la carga»: la fila observada se carga tal cual y su observación
+    # queda registrada en la carga (antes, V46, se excluía)
+    from app.services.uploads import MOTIVO_SAP
+    obs = [r for r in b.rows if (r.inclusion or {}).get("motivo") == MOTIVO_SAP]
+    assert len(obs) == 1 and not obs[0].excluida and obs[0].advertencias
     assert {(l.padre, l.componente) for l in s.query(BOMLine)} >= {("PT-901", "MP-901"), ("PT-902", "MP-902")}
     html = _cliente(app, "jefe.produccion").get("/produccion/bom").get_data(as_text=True)
-    assert "Última lectura de recetas de SAP" in html and "excluida" in html
+    assert "Última lectura de recetas de SAP" in html
 
 
 def _guia(s, **kw):

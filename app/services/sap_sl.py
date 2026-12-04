@@ -581,7 +581,14 @@ def sync(tipo, user, upload_dir, sl=None, autoconfirmar=None, solo_si_cambia=Fal
     clave = f"sap_sync_huella_{tipo}"
     prev = db().get(Param, clave)
     if solo_si_cambia and prev is not None and (prev.valor or {}).get("v") == huella:
-        return None
+        # V120: si la última carga de este tipo quedó sin aplicar (p. ej. detenida por un error), se vuelve a traer y se
+        # aplica aunque SAP no haya cambiado; si ya se aplicó, no hay nada nuevo
+        from sqlalchemy import select
+        from ..models import UploadBatch
+        ultima = db().execute(select(UploadBatch).where(UploadBatch.tipo == tipo).order_by(UploadBatch.id.desc())
+                              ).scalars().first()
+        if not (param("sap_aplicar_siempre", True) and ultima is not None and ultima.estado != "CONFIRMADO"):
+            return None
     if prev is None:
         prev = Param(key=clave, valor={"v": huella}, tipo="str", grupo="Integración SAP",
                      descripcion="Huella de la última sincronización (interno)", estado="DEFINIDO", fuente="Sistema")
@@ -591,7 +598,10 @@ def sync(tipo, user, upload_dir, sl=None, autoconfirmar=None, solo_si_cambia=Fal
     path, nombre = _write_excel(tipo, filas, upload_dir)
     b = create_batch(user, tipo, path, nombre)
     auto = autoconfirmar if autoconfirmar is not None else tipo in (param("sap_autoconfirmar", []) or [])
-    if auto and b.estado == "VALIDADO_CON_ERRORES" and tipo in ("BOM", "LIQUIDACION"):
+    if param("sap_aplicar_siempre", True):
+        auto = True  # V120: lo que trae SAP se aplica solo, sin que un área lo valide (si no, el módulo queda desfasado)
+    aplicar_siempre = bool(param("sap_aplicar_siempre", True))
+    if auto and not aplicar_siempre and b.estado == "VALIDADO_CON_ERRORES" and tipo in ("BOM", "LIQUIDACION"):
         # V46: lo que SAP trae con algún dato que la carga no acepta se deja fuera (con su motivo, visible en la carga)
         # y se confirma el resto; antes no se confirmaba nada y la pantalla quedaba vacía
         from .uploads import validate_batch
@@ -600,9 +610,8 @@ def sync(tipo, user, upload_dir, sl=None, autoconfirmar=None, solo_si_cambia=Fal
                 r.excluida = True
                 r.motivo_exclusion = ("Excluida al traer de SAP: " + "; ".join(r.errores))[:250]
         validate_batch(b)
-    if auto and b.estado == "VALIDADO_CON_ERRORES" and tipo == "OV":
-        # V89: una OV con un dato que la carga no acepta ya no frena a las demás: se deja fuera esa OV completa (con su
-        # motivo, visible en la carga y en la lista de OV) y se aplican las otras
+    if auto and not aplicar_siempre and b.estado == "VALIDADO_CON_ERRORES" and tipo == "OV":
+        # V89: una OV con un dato que la carga no acepta ya no frena a las demás: se deja fuera esa OV completa
         from .uploads import validate_batch
         malas = {str(r.datos.get("numero") or "") for r in b.rows if r.errores and not r.excluida}
         for r in b.rows:
@@ -612,7 +621,24 @@ def sync(tipo, user, upload_dir, sl=None, autoconfirmar=None, solo_si_cambia=Fal
                     sorted({e for x in b.rows if str(x.datos.get("numero") or "") == str(r.datos.get("numero") or "")
                             for e in (x.errores or [])})))[:250]
         validate_batch(b)
-    if auto and b.estado != "VALIDADO_CON_ERRORES" and SPECS[tipo]["confirm_perm"] and any(not r.excluida for r in b.rows):
+    if auto and aplicar_siempre and SPECS[tipo]["confirm_perm"]:
+        # V120: lo que trae SAP se aplica TAL CUAL, sin validación de un área: las filas con un dato observado se
+        # incluyen igual (sus observaciones quedan registradas en la carga para auditoría); nada se deja fuera salvo
+        # una fila sin sus datos clave o que no se pueda guardar (también registrada)
+        if any(not r.excluida for r in b.rows):
+            confirm(b, user, desde_sap=True)
+            from .uploads import MOTIVO_SAP
+            obs = [r for r in b.rows if (r.inclusion or {}).get("motivo") == MOTIVO_SAP or r.excluida]
+            if obs:
+                from . import alerts
+                alerts.emit("SAP_DATOS_CON_ERRORES", f"SAP: {len(obs)} fila(s) de {TIPOS_SAP[tipo].lower()} con datos "
+                                                     "observados (se cargaron tal cual)",
+                            "Registro para auditoría; corregir en SAP si corresponde: " + "; ".join(
+                                f"fila {r.fila}: " + ((r.motivo_exclusion or "") if r.excluida else
+                                                      "; ".join(x for x in (r.advertencias or []) if "observación" in x))[:110]
+                                for r in obs[:8]) + ("…" if len(obs) > 8 else "") + f" (carga #{b.id}).",
+                            "UploadBatch", b.id, dedup_key=f"SAP_ERR:{tipo}:{b.id}")
+    elif auto and b.estado != "VALIDADO_CON_ERRORES" and SPECS[tipo]["confirm_perm"] and any(not r.excluida for r in b.rows):
         confirm(b, user)
     audit(user, "SAP_SL_SINCRONIZADO", "UploadBatch", b.id, {"tipo": tipo, "filas": len(filas), "autoconfirmada": bool(auto)})
     return b

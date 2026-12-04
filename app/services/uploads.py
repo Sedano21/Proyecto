@@ -903,9 +903,39 @@ def discard(b, user):
 
 
 # ------------------------------- confirmación -----------------------------
-def confirm(b, user, opciones=None):
+MOTIVO_SAP = "Dato traído de SAP tal cual; queda registrado para auditoría (se corrige en SAP)"
+
+
+def incluir_tal_cual_sap(b):
+    """V120: las filas de SAP con un dato observado no se dejan fuera ni se cambian: se incluyen tal como vienen (sus
+    observaciones quedan como advertencias de la carga, para auditoría). Solo una fila sin sus datos clave no se puede
+    cargar; esa queda registrada como excluida con su motivo."""
+    validate_batch(b)
+    for r in b.rows:
+        if r.errores and not r.excluida and not r.inclusion:
+            r.inclusion = {"user": "SAP", "motivo": MOTIVO_SAP}
+    validate_batch(b)
+    malas_ov = {str(r.datos.get("numero") or "") for r in b.rows if r.errores and not r.excluida} if b.tipo == "OV" else set()
+    for r in b.rows:
+        if r.excluida:
+            continue
+        if b.tipo == "OV" and str(r.datos.get("numero") or "") in malas_ov:
+            # una OV con una línea sin sus datos clave no se carga a medias: se deja fuera completa (registrada)
+            r.excluida = True
+            r.motivo_exclusion = ("OV con error al traer de SAP (falta un dato clave): " + "; ".join(sorted(
+                {e for x in b.rows if str(x.datos.get("numero") or "") == str(r.datos.get("numero") or "")
+                 for e in (x.errores or [])})))[:250]
+        elif r.errores:
+            r.excluida = True
+            r.motivo_exclusion = ("No se pudo cargar desde SAP (falta un dato clave): " + "; ".join(r.errores))[:250]
+    validate_batch(b)
+
+
+def confirm(b, user, opciones=None, desde_sap=False):
+    """desde_sap (V120): la carga la trajo la integración con SAP (no un archivo subido por una persona): se aplica sin
+    la doble revisión de un área, porque SAP es la fuente; queda registrado que se aplicó automáticamente."""
     spec = SPECS[b.tipo]
-    if not has_perm(user, spec["confirm_perm"]):
+    if not desde_sap and not has_perm(user, spec["confirm_perm"]):
         from ..models import Role
         nombres = [r.nombre for r in db().execute(select(Role).where(Role.code.in_(autorizadores(b.tipo)))).scalars()]
         raise BusinessError("Su perfil puede subir esta carga pero no autorizarla (control de doble revisión). La autoriza: "
@@ -914,6 +944,8 @@ def confirm(b, user, opciones=None):
         raise BusinessError("La carga ya fue confirmada.")
     if b.estado == "DESCARTADO":
         raise BusinessError("La carga fue descartada.")
+    if desde_sap:
+        incluir_tal_cual_sap(b)
     validate_batch(b)
     if b.estado == "VALIDADO_CON_ERRORES":
         raise BusinessError("Corrija o excluya las filas con error antes de autorizar la carga.")
@@ -921,12 +953,31 @@ def confirm(b, user, opciones=None):
     b.opciones = opciones
     # la carga masiva queda trazada por sus filas (UploadRow) y por CARGA_CONFIRMADA; no se audita registro por registro
     db().info["carga_masiva"] = b.id
+    fn = {"STOCK": _c_stock, "BOM": _c_bom, "OV": _c_ov, "LIQUIDACION": _c_liq, "PRODUCTOS": _c_prod,
+          "PRECIOS": _c_precios, "PRECIOS_GRANEL": _c_precios, "CLIENTES_CONDICIONES": _c_condiciones,
+          "COSTOS": _c_costos, "MERCADO": _c_mercado, "CLIENTES": _c_clientes,
+          "SALIDAS": _c_salidas, "DESPACHOS": _c_despachos}[b.tipo]
     try:
-        result = {"STOCK": _c_stock, "BOM": _c_bom, "OV": _c_ov, "LIQUIDACION": _c_liq, "PRODUCTOS": _c_prod,
-                  "PRECIOS": _c_precios, "PRECIOS_GRANEL": _c_precios, "CLIENTES_CONDICIONES": _c_condiciones,
-                  "COSTOS": _c_costos, "MERCADO": _c_mercado, "CLIENTES": _c_clientes,
-                  "SALIDAS": _c_salidas, "DESPACHOS": _c_despachos}[b.tipo](b, user, opciones)
-        db().flush()
+        if desde_sap and any((r.inclusion or {}).get("motivo") == MOTIVO_SAP for r in b.rows if not r.excluida):
+            # V120: si alguna fila incluida tal cual no se puede guardar, se reintenta sin esas filas (quedan
+            # registradas con su motivo) para que el resto de lo que trae SAP se aplique igual
+            sp = db().begin_nested()
+            try:
+                result = fn(b, user, opciones)
+                db().flush()
+                sp.commit()
+            except Exception as ex:  # noqa: BLE001 - un dato observado de SAP no debe frenar toda la carga
+                sp.rollback()
+                for r in b.rows:
+                    if not r.excluida and (r.inclusion or {}).get("motivo") == MOTIVO_SAP:
+                        r.excluida = True
+                        r.motivo_exclusion = (f"No se pudo guardar el dato de SAP ({str(ex)[:120]}): "
+                                              + "; ".join(r.advertencias or []))[:250]
+                result = fn(b, user, opciones)
+                db().flush()
+        else:
+            result = fn(b, user, opciones)
+            db().flush()
     finally:
         db().info.pop("carga_masiva", None)
     b.estado = "CONFIRMADO"
@@ -977,6 +1028,23 @@ def _ensure_wh(code):
     return w
 
 
+def _date_o_nada(v):
+    """V120: la fecha tal como viene de SAP, aunque esté fuera del rango habitual (p. ej. un año mal digitado): se carga
+    igual y queda registrada como observación en la carga. Solo si no es una fecha, queda vacía."""
+    try:
+        return _date(v)
+    except ValueError:
+        s = str(v).strip()
+        if len(s) == 8 and s.isdigit():
+            s = f"{s[:4]}-{s[4:6]}-{s[6:]}"
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y"):
+            try:
+                return datetime.strptime(s[:10] if fmt == "%Y-%m-%d" else s, fmt).date()
+            except ValueError:
+                continue
+        return None
+
+
 def _c_stock(b, user, opciones):
     from .stock import _release, evaluate_order, reevaluate_pending, reserved_qty, ORDEN_ESTADOS_CERRADOS
     s = db()
@@ -985,12 +1053,22 @@ def _c_stock(b, user, opciones):
     verif = bool(param("carga_autorizada_verifica", True))
     sap = defaultdict(float)
     meta = {}
+    # V120: un lote cuya fila de SAP se excluyó (dato que no se pudo leer) conserva lo que tenía en el módulo: no se pone
+    # en 0 ni se cuenta como diferencia; queda registrado en la carga
+    excluidos = {(_txt(r.datos.get("articulo")), _txt(r.datos.get("lote")) or "SIN LOTE", _txt(r.datos.get("almacen")))
+                 for r in b.rows if r.excluida}
     for r in b.rows:
         if r.excluida:
             continue
         d = r.datos
         k = (_txt(d["articulo"]), _txt(d.get("lote")) or "SIN LOTE", _txt(d["almacen"]))
-        sap[k] += _num(d["cantidad"]) or 0
+        try:
+            q = _num(d["cantidad"]) or 0
+        except ValueError:  # V120: cantidad ilegible: ese lote conserva lo que tenía y la fila queda registrada
+            excluidos.add(k)
+            r.advertencias = list(r.advertencias or []) + ["Cantidad ilegible: el lote conserva la cantidad que tenía en el módulo"]
+            continue
+        sap[k] += q
         meta[k] = d
     file_whs = {k[2] for k in sap}
     for code in file_whs:
@@ -1005,6 +1083,8 @@ def _c_stock(b, user, opciones):
         _ensure_product(k[0], _txt(d.get("descripcion")))
     segs = defaultdict(list)
     for lot in s.execute(select(StockLot).where(StockLot.warehouse_code.in_(file_whs))).scalars():
+        if (lot.product_code, lot.lote, lot.warehouse_code) in excluidos:
+            continue  # V120
         segs[(lot.product_code, lot.lote, lot.warehouse_code)].append(lot)
     diferencias = 0
     if not primera:  # marcha blanca: lo que el módulo tiene por lote frente a SAP (la carga inicial no se compara)
@@ -1044,8 +1124,8 @@ def _c_stock(b, user, opciones):
         d = meta.get(k, {})
         if disp is None and not lots and total > 0:
             lot = StockLot(product_code=k[0], lote=k[1], warehouse_code=k[2], cantidad=total, estado=estado_nuevo,
-                           fecha_venc=_date(d.get("fecha_venc")), fecha_fab=_date(d.get("fecha_fab")),
-                           fecha_admision=_date(d.get("fecha_admision")), verificado=verif,
+                           fecha_venc=_date_o_nada(d.get("fecha_venc")), fecha_fab=_date_o_nada(d.get("fecha_fab")),
+                           fecha_admision=_date_o_nada(d.get("fecha_admision")), verificado=verif,
                            fecha_verificacion=now() if verif else None, origen="CARGA_SAP", upload_id=b.id)
             s.add(lot)
             nuevos += 1
@@ -1053,8 +1133,8 @@ def _c_stock(b, user, opciones):
         if disp is None:
             if objetivo > 1e-9:
                 disp = StockLot(product_code=k[0], lote=k[1], warehouse_code=k[2], cantidad=0, estado="DISPONIBLE",
-                                fecha_venc=_date(d.get("fecha_venc")) or (lots[0].fecha_venc if lots else None),
-                                fecha_fab=_date(d.get("fecha_fab")), verificado=verif, origen="CARGA_SAP", upload_id=b.id)
+                                fecha_venc=_date_o_nada(d.get("fecha_venc")) or (lots[0].fecha_venc if lots else None),
+                                fecha_fab=_date_o_nada(d.get("fecha_fab")), verificado=verif, origen="CARGA_SAP", upload_id=b.id)
                 s.add(disp)
             else:
                 continue
@@ -1068,9 +1148,9 @@ def _c_stock(b, user, opciones):
         if verif:
             disp.fecha_verificacion = now()
         if d:
-            disp.fecha_venc = _date(d.get("fecha_venc")) or disp.fecha_venc
-            disp.fecha_fab = _date(d.get("fecha_fab")) or disp.fecha_fab
-            disp.fecha_admision = _date(d.get("fecha_admision")) or disp.fecha_admision
+            disp.fecha_venc = _date_o_nada(d.get("fecha_venc")) or disp.fecha_venc
+            disp.fecha_fab = _date_o_nada(d.get("fecha_fab")) or disp.fecha_fab
+            disp.fecha_admision = _date_o_nada(d.get("fecha_admision")) or disp.fecha_admision
         disp.upload_id = b.id
         s.flush()
         exceso = reserved_qty(disp) - disp.cantidad
