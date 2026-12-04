@@ -411,7 +411,8 @@ def reception_reports():
         if f.get("tipo") == "suelto":  # V122: informe sin compra o importación en la lista
             return act(lambda: c74.subir_informe_recepcion(g.user, f.get("tipo_compra"), arch, nombre, f.get("proveedor", ""),
                                                            f.get("producto", ""), f.get("lote", ""), f_date("fecha"),
-                                                           f.get("resultado", ""), f.get("nota", "")),
+                                                           f.get("resultado", ""), f.get("nota", ""),
+                                                           c74.leer_ingresos(f.getlist("ing_fecha"), f.getlist("ing_cantidad"))),
                        lambda r: f"Informe de recepción guardado (registro #{r.id}); se avisó a Compras e Importaciones.",
                        back)
         if f.get("tipo") == "compra":

@@ -11,6 +11,7 @@
 """
 import os
 import uuid
+from datetime import date
 
 from sqlalchemy import select
 
@@ -172,8 +173,30 @@ def subir_informe_compra(user, pr, archivo, nombre="", nota="", resultado=""):
     return inf
 
 
+def leer_ingresos(fechas, cantidades):
+    """V129: «pueden venir de varias fechas en un solo ingreso»: [(fecha de llegada, cantidad)] del formulario. Cada fecha
+    con su cantidad; el lote es el mismo."""
+    out = []
+    for i in range(max(len(fechas or []), len(cantidades or []))):
+        f = str((fechas[i] if i < len(fechas) else "") or "").strip()
+        q = str((cantidades[i] if i < len(cantidades) else "") or "").strip().replace(",", "")
+        if not f and not q:
+            continue
+        if not f or not q:
+            raise BusinessError(f"Ingreso {i + 1}: indique la fecha de llegada y la cantidad.")
+        try:
+            fd = date.fromisoformat(f[:10])
+            qn = float(q)
+        except ValueError:
+            raise BusinessError(f"Ingreso {i + 1}: fecha o cantidad no válida.") from None
+        if qn <= 0:
+            raise BusinessError(f"Ingreso {i + 1}: la cantidad debe ser mayor que cero.")
+        out.append({"fecha": fd.isoformat(), "cantidad": round(qn, 4)})
+    return out
+
+
 def subir_informe_recepcion(user, tipo, archivo, nombre="", proveedor="", producto="", lote="", fecha=None,
-                            resultado="", nota=""):
+                            resultado="", nota="", ingresos=None):
     """V122: Calidad sube un informe de recepción (PDF o Excel) aunque la compra o la importación no esté en la lista
     (p. ej. aún no tiene orden en el módulo). Queda como registro de Calidad del formato que corresponde (recepción de
     MP nacional o de importados), con el archivo adjunto, y se avisa a Compras o a Importaciones."""
@@ -193,11 +216,16 @@ def subir_informe_recepcion(user, tipo, archivo, nombre="", proveedor="", produc
     formato = "RECEPCION_IMPORTADO" if tipo == "IMPORTACION" else "RECEPCION_MP"
     code = (producto or "").strip().upper().split(" ")[0]
     from ..models import Product
+    ingresos = list(ingresos or [])
+    if ingresos and fecha is None:
+        fecha = min(date.fromisoformat(x["fecha"]) for x in ingresos)
     rec = QualityRecord(formato=formato, codigo_formato=FORMATOS[formato][0], fecha=fecha or _date.today(),
                         product_code=code if code and db().get(Product, code) else None, lote=(lote or "").strip()[:60],
                         referencia_tipo="COMPRA" if tipo == "NACIONAL" else "IMPORTACION",
                         datos={"informe_subido": {"archivo": archivo, "nombre": nombre or archivo}, "tipo_compra": tipo,
-                               "proveedor": (proveedor or "").strip()[:160], "producto_texto": (producto or "").strip()[:200]},
+                               "proveedor": (proveedor or "").strip()[:160], "producto_texto": (producto or "").strip()[:200],
+                               **({"ingresos": ingresos, "total_ingresos": round(sum(x["cantidad"] for x in ingresos), 4)}
+                                  if ingresos else {})},
                         resultado=resultado, observaciones=(nota or "").strip(), user_id=user.id, adjuntos=[archivo])
     db().add(rec)
     db().flush()
@@ -482,3 +510,63 @@ def editar_control(user, rep, n, f):
     rep.controles_calidad = lst
     audit(user, "CALIDAD_CONTROL_EDITADO", "ProductionReport", rep.id, {"n": n, "motivo": motivo, "antes": antes})
     return c
+
+
+# ------------------------------------------------------------------ V129: lo declarado en la recepción vs. lo ingresado en SAP
+def contrastar_ingresos_sap(dias=60):
+    """V129: «luego se debe contrastar con lo que el supervisor 1524 ingresa (en SAP) la cantidad real para ver que diga
+    la verdad». Para cada informe de recepción con sus ingresos (fecha de llegada y cantidad), se suma lo recibido en SAP
+    (entradas de mercancía de compra) del mismo producto en esa fecha (y del mismo proveedor, si se indicó) y se compara.
+    Si no coincide (más allá de «recepcion_tolerancia_pct»), alerta al Coordinador y al Jefe de Logística y al Jefe de
+    Operaciones. El resultado queda en el informe. Devuelve cuántas diferencias se alertaron."""
+    from datetime import timedelta
+    from ..models import QualityRecord, SapPurchaseLine
+    from .core import param
+    import unicodedata
+
+    def _n(t):
+        t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+        return "".join(ch for ch in t if ch.isalnum())  # «S.A.C.» = «SAC»
+    tol = float(param("recepcion_tolerancia_pct", 1) or 0)
+    desde = date.today() - timedelta(days=dias)
+    n = 0
+    q = select(QualityRecord).where(QualityRecord.formato.in_(("RECEPCION_MP", "RECEPCION_IMPORTADO")),
+                                    QualityRecord.fecha >= desde)
+    for rec in db().execute(q).scalars():
+        d = dict(rec.datos or {})
+        ingresos = d.get("ingresos") or []
+        if not ingresos or not rec.product_code:
+            continue
+        prov = _n(d.get("proveedor"))
+        filas, cambio = [], False
+        for x in ingresos:
+            f = date.fromisoformat(x["fecha"])
+            sap = [l for l in db().execute(select(SapPurchaseLine).where(
+                SapPurchaseLine.tipo == "RECEPCION", SapPurchaseLine.estado != "CANCELADA",
+                SapPurchaseLine.product_code == rec.product_code, SapPurchaseLine.fecha == f)).scalars()
+                   if not prov or prov in _n(l.proveedor) or (_n(l.proveedor) and _n(l.proveedor) in prov)]
+            if not sap:
+                filas.append({"fecha": x["fecha"], "declarado": x["cantidad"], "sap": None, "estado": "PENDIENTE_SAP"})
+                continue
+            q_sap = round(sum(l.cantidad or 0 for l in sap), 4)
+            dif = round(x["cantidad"] - q_sap, 4)
+            ok = abs(dif) <= abs(q_sap) * tol / 100 + 1e-9
+            filas.append({"fecha": x["fecha"], "declarado": x["cantidad"], "sap": q_sap, "diferencia": dif,
+                          "documentos": sorted({l.docnum for l in sap if l.docnum}), "estado": "OK" if ok else "DIFERENCIA"})
+            if not ok:
+                alerts.emit("RECEPCION_DIFERENCIA_SAP",
+                            f"Recepción {rec.product_code}{' lote ' + rec.lote if rec.lote else ''} del {f:%d/%m/%Y}: "
+                            f"Calidad {x['cantidad']:g} vs SAP {q_sap:g}",
+                            f"Informe de recepción #{rec.id} ({'importación' if d.get('tipo_compra') == 'IMPORTACION' else 'compra nacional'}"
+                            f"{', ' + d.get('proveedor') if d.get('proveedor') else ''}): Calidad declara {x['cantidad']:g} y en SAP "
+                            f"se ingresó {q_sap:g} (diferencia {dif:+g}; entradas "
+                            f"{', '.join(sorted({l.docnum for l in sap if l.docnum})) or '-'}). Revise cuál es la cantidad real.",
+                            "QualityRecord", rec.id, dedup_key=f"RECEP_SAP:{rec.id}:{x['fecha']}:{q_sap:g}:{x['cantidad']:g}")
+                n += 1
+        if filas != d.get("contraste_sap"):
+            d["contraste_sap"] = filas
+            rec.datos = d
+            cambio = True
+        if cambio:
+            audit(None, "RECEPCION_CONTRASTE_SAP", "QualityRecord", rec.id, {"contraste": filas})
+    return n

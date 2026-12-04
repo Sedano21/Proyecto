@@ -4346,3 +4346,19 @@ ALERTAS_ROLES_CAMBIO += [("FUMIGADO_ESTANCADO", [], ["LIDER_ALMACEN"])]
 # --- V128 (04-dic-2026): programación de picking hoy → mañana → pendiente del día anterior (1 día)
 V128 = "Observaciones del usuario del 04-dic-2026 (V128)"
 PARAMS_CAMBIO.append(("picking_arrastre_dias", 3, 1, f"{V128}: «los días de picking sin terminar puede ser de solo 1 día»"))
+
+# --- V129 (04-dic-2026): el informe de recepción con varias fechas de llegada, contrastado con lo ingresado en SAP
+V129 = "Observaciones del usuario del 04-dic-2026 (V129)"
+PARAMS += [
+    ("recepcion_tolerancia_pct", 1, "float", "Calidad",
+     "Diferencia permitida (%) entre la cantidad que Calidad declara en su informe de recepción (por fecha de llegada) y la "
+     "que se ingresó en SAP (entrada de mercancía de compra) ese día. Si la supera, alerta a Logística y Operaciones.",
+     "PROPUESTO", f"{V129}: «se debe contrastar con lo que el supervisor 1524 ingresa la cantidad real»"),
+]
+ALERT_TYPES += [
+    ("RECEPCION_DIFERENCIA_SAP", "Recepción: lo declarado por Calidad no coincide con lo ingresado en SAP", "Logística",
+     "Compras e importaciones", "ALTA", ["COORD_LOGISTICA", "JEFE_LOGISTICA", "JEFE_OPERACIONES"], "DEFINIDO",
+     f"{V129}: «la alerta a coordinador, jefe de logística, jefe de operaciones»",
+     "Para cada fecha de llegada del informe de recepción, la cantidad de Calidad se compara con las entradas de mercancía "
+     "de compra de SAP del mismo producto (y proveedor) ese día.", False),
+]

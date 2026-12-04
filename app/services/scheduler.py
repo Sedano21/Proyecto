@@ -73,6 +73,8 @@ def _pasos(user, today):
         ("ov_retrasadas", lambda: _ov_retrasadas(today)),
         # V110: las alertas cuya condición ya se resolvió se cierran solas (salen del panel)
         # V123: OV de la programación que no estaban en el módulo: se vinculan solas a su ruta cuando llegan de SAP
+        # V129: lo declarado en el informe de recepción vs. lo ingresado en SAP (por fecha de llegada)
+        ("recepcion_vs_sap", lambda: __import__("app.services.calidad_v74", fromlist=["x"]).contrastar_ingresos_sap()),
         ("ov_programacion_vinculadas", lambda: __import__("app.services.rutas_excel", fromlist=["x"]).seguimiento_programacion()),
         ("alertas_resueltas", lambda: __import__("app.services.alertas_vigencia", fromlist=["x"]).revalidar(today)),
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
