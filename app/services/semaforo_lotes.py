@@ -1,8 +1,9 @@
 """V130 (04-dic-2026): semáforo de inventario por lote, según el modelo que pidió Gerencia («SEMÁFORO DE PRODUCTOS -
 ALMACENES EXTERNOS» y «CAPACIDAD X ALMACÉN»). Dos semáforos y la capacidad de los almacenes:
 
-1. **Por stock (tiempo en almacén)**: meses desde el ingreso del lote al almacén (fecha de admisión de SAP; 30 días por
-   mes). Verde: menos de 3 meses («semaforo_stock_meses» [3, 6]); ámbar: de 3 a 6; rojo: 6 o más, o vencido.
+1. **Por stock (tiempo en almacén o grado de rotación)**: meses de calendario desde el ingreso del lote al almacén
+   (fecha de admisión de SAP). Verde: hasta 3 meses («semaforo_stock_meses» [3, 6]); ámbar: de 3 meses y 1 día a 6
+   meses; rojo: más de 6 meses, o vencido (V131).
 2. **Por vencimiento**: días que le quedan al lote hasta su fecha de vencimiento. Rojo: vencido o vence en
    «semaforo_venc_dias»[0] días o menos; ámbar: hasta [1] días; verde: más.
 3. **Capacidad por almacén**: capacidad instalada en toneladas («almacen_capacidad_ton», por almacén), stock actual en
@@ -44,13 +45,25 @@ def _costos():
     return {c.product_code: c for c in db().execute(select(ProductCost).where(ProductCost.vigente.is_(True))).scalars()}
 
 
+def sumar_meses(d, n):
+    """La misma fecha n meses después (meses de calendario; si el día no existe, el último del mes)."""
+    import calendar
+    n = int(n)
+    y, m = divmod(d.month - 1 + n, 12)
+    y, m = d.year + y, m + 1
+    return d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1]))
+
+
 def nivel_stock(lot, hoy, um):
+    """V131: verde hasta 3 meses en almacén (inclusive), ámbar de 3 meses y 1 día a 6 meses, rojo más de 6 meses o
+    vencido; meses de calendario desde el ingreso (p. ej. ingreso 04/09: verde hasta el 04/12, ámbar desde el 05/12)."""
     if lot.fecha_venc and lot.fecha_venc < hoy:
         return "ROJO"
     if not lot.fecha_admision:
         return "SIN_DATO"
-    meses = (hoy - lot.fecha_admision).days / 30
-    return "VERDE" if meses < um[0] else ("AMBAR" if meses < um[1] else "ROJO")
+    if hoy <= sumar_meses(lot.fecha_admision, um[0]):
+        return "VERDE"
+    return "AMBAR" if hoy <= sumar_meses(lot.fecha_admision, um[1]) else "ROJO"
 
 
 def nivel_venc(lot, hoy, uv):
@@ -109,7 +122,8 @@ def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_cost
 def estado_capacidad(ocupacion):
     if ocupacion is None:
         return "VARIABLE"
-    return "SOBRECARGA" if ocupacion > 1 else ("CRITICO" if ocupacion > 0.9 else ("ALERTA" if ocupacion >= 0.7 else "OPTIMO"))
+    # como la fórmula del modelo: >100 % sobrecarga, >90 % crítico, >70 % alerta, si no óptimo
+    return "SOBRECARGA" if ocupacion > 1 else ("CRITICO" if ocupacion > 0.9 else ("ALERTA" if ocupacion > 0.7 else "OPTIMO"))
 
 
 def capacidad(alcance="EXTERNOS"):
@@ -159,3 +173,187 @@ def guardar_capacidad(user, code, capacidad_ton, tipo="", observacion=""):
     set_param("almacen_capacidad_ton", conf, user)
     audit(user, "ALMACEN_CAPACIDAD", "Warehouse", code, conf[code])
     return conf[code]
+
+
+# ------------------------------------------------------------------ V131: Excel con el formato del modelo de Gerencia
+_AZUL, _CAFE = "FF002060", "FF5D4E37"
+_FILA = {"VERDE": "FFD5F5E3", "AMBAR": "FFFCF3CF", "ROJO": "FFFADBD8", "SIN_DATO": "FFFDF2E9"}
+_ESTADO_COLOR = {"Liberado": "FF27AE60", "Bloqueado": "FFE74C3C", "Cuarentena": "FFF39C12"}
+_CAP_TXT = {"OPTIMO": "🟢 ÓPTIMO", "ALERTA": "🟡 ALERTA", "CRITICO": "🟠 CRÍTICO", "SOBRECARGA": "🔴 SOBRECARGA",
+            "VARIABLE": "📊 VARIABLE"}
+
+
+def excel_gerencia(d, cap, con_costo=False, hoy=None):
+    """Libro con el mismo formato del modelo «SEMÁFORO DE INVENTARIO» de Gerencia: hoja «SEMAFORO DE PRODUCTOS» (título,
+    leyenda, totales por color, tabla por lote con la fila coloreada según el semáforo) y hoja «CAPACIDAD X ALMACEN»
+    (capacidad, stock, disponible, % ocupación y estado, indicadores clave, leyenda y distribución del stock con su
+    gráfico). Devuelve los bytes del .xlsx."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.chart import PieChart, Reference
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    hoy = hoy or date.today()
+    fill = lambda c: PatternFill("solid", fgColor=c)  # noqa: E731
+    fino = Side(style="thin", color="FFBFC9CA")
+    borde = Border(left=fino, right=fino, top=fino, bottom=fino)
+    centro = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SEMAFORO DE PRODUCTOS"
+    venc = d["modelo"] == "vencimiento"
+    ult = "P" if con_costo else "N"
+    ws.merge_cells(f"A1:{ult}2")
+    ws["A1"] = "SEMÁFORO DE PRODUCTOS - " + ("ALMACENES EXTERNOS" if d["alcance"] == "EXTERNOS" else "ALMACENES") + \
+        (" (POR VENCIMIENTO)" if venc else "")
+    ws["A1"].font = Font(bold=True, size=28, color="FFFFFFFF")
+    ws["A1"].fill, ws["A1"].alignment = fill(_AZUL), centro
+    u = d["umbrales_venc"] if venc else d["umbrales_stock"]
+    ley = ([f"Vence en más de {u[1]} días", f"Vence en {u[0] + 1} a {u[1]} días", f"Vencido o ≤ {u[0]} días"] if venc else
+           [f"≤ {u[0]:g} meses en almacén", f"{u[0]:g} meses y 1 día a {u[1]:g} meses", f"> {u[1]:g} meses / Vencido"])
+    ws.merge_cells("A3:B3")
+    for col, val, color in (("A", "LEYENDA SEMÁFORO", _AZUL), ("C", "✓ NORMAL", None), ("D", ley[0], "FF00B050"),
+                            ("E", "⚠ ALERTA", None), ("F", ley[1], "FFFFFF00"), ("G", "✗ CRÍTICO", None), ("H", ley[2], "FFFF0000")):
+        c = ws[f"{col}3"]
+        c.value, c.font, c.alignment = val, Font(bold=True, size=14, color="FFFFFFFF" if col == "A" else "FF2C3E50"), centro
+        if color:
+            c.fill = fill(color)
+    r = d["resumen"]
+    tot = (("J", "📦 TOTAL", d["total"], "FF2C3E50", "0"), ("K", "🟢 NORMAL", r["VERDE"]["n"], "FF27AE60", "0"),
+           ("L", "🟡 ALERTA", r["AMBAR"]["n"], "FFF39C12", "0"), ("M", "🔴 CRÍTICO", r["ROJO"]["n"], "FFE74C3C", "0"),
+           ("N", "⚖️ TOTAL KG", round(d["kg"] / 1000, 3), "FF2C3E50", '#,##0.00\\ "Ton"'))
+    for col, tit, val, color, fmt in tot:
+        a, b = ws[f"{col}3"], ws[f"{col}4"]
+        a.value, a.font, a.alignment = tit, Font(bold=True, size=14, color="FF7F8C8D"), centro
+        b.value, b.font, b.alignment, b.number_format = val, Font(bold=True, size=14, color=color), centro, fmt
+        a.border = b.border = borde
+    cab = ["Número de Artículo", "Descripción del Artículo", "LOTE", "Almacén", "Cantidad Kilos", "ESTADO",
+           "Fecha de vencimiento", "Fecha de Produccion", "Fecha de Ingreso al almacen", "Fecha Actual",
+           "Días para vencer" if venc else "Tiempo en Almacen", "Meses", "Alerta Semaforo", "INFO DETALLADA"] + \
+        (["Costo Promedio Unitario", "Valorizado"] if con_costo else [])
+    ws.append([])
+    for j, t in enumerate(cab, start=1):
+        c = ws.cell(row=6, column=j, value=t)
+        c.font, c.fill, c.alignment, c.border = Font(bold=True, size=14, color="FFFFFFFF"), fill(_AZUL), centro, borde
+    fila = 7
+    for x in d["filas"]:
+        dias = x["dias_venc"] if venc else x["dias_almacen"]
+        vals = [x["code"], x["descripcion"], x["lote"], x["almacen"], x["kg"], x["estado_sap"], x["fecha_venc"],
+                x["fecha_fab"], x["fecha_ingreso"], hoy, dias, round(dias / 30, 1) if dias is not None else None,
+                NIVELES[x["nivel"]].upper(), ""] + ([x.get("costo"), x.get("valorizado")] if con_costo else [])
+        for j, v in enumerate(vals, start=1):
+            c = ws.cell(row=fila, column=j, value=v)
+            c.fill, c.border = fill(_FILA[x["nivel"]]), borde
+            if j == 5:
+                c.number_format = "#,##0.00"
+            elif j in (7, 8, 9, 10):
+                c.number_format = "dd/mm/yyyy"
+            elif j in (12, 13):
+                c.alignment = Alignment(horizontal="center")
+                c.font = Font(bold=True, color=_CAFE, size=12)
+            elif j == 6 and v in _ESTADO_COLOR:
+                c.font = Font(bold=True, color=_ESTADO_COLOR[v])
+            elif j in (15, 16):
+                c.number_format = "#,##0.00"
+        fila += 1
+    if fila > 7:
+        t = Table(displayName="Tabla1", ref=f"A6:{ult}{fila - 1}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
+        ws.add_table(t)
+    for col, w in zip("ABCDEFGHIJKLMNOP", (16.2, 58, 19, 12.5, 16.2, 13.3, 17.2, 21.7, 18.2, 15.3, 16.2, 12.7, 16, 30.5, 13.5, 20.8)):
+        ws.column_dimensions[col].width = w
+    ws.row_dimensions[6].height = 40
+    ws.freeze_panes = "A7"
+
+    # --- hoja 2: capacidad por almacén
+    wc = wb.create_sheet("CAPACIDAD X ALMACEN")
+    wc.merge_cells("A1:K2")
+    wc["A1"] = " CAPACIDAD - " + ("ALMACENES EXTERNOS" if d["alcance"] == "EXTERNOS" else "ALMACENES")
+    wc["A1"].font, wc["A1"].fill, wc["A1"].alignment = Font(bold=True, size=20, color="FFFFFFFF"), fill(_AZUL), centro
+    cabc = ["STATUS", "CÓDIGO", "NOMBRE ALMACÉN", "CAPACIDAD\nINSTALADA (Ton)", "STOCK\nACTUAL (Ton)", "DISPONIBLE\n(Ton)",
+            "% OCUPACIÓN", "ESTADO", "OBSERVACIONES"]
+    for j, t in enumerate(cabc, start=1):
+        c = wc.cell(row=4, column=j, value=t)
+        c.font, c.fill, c.alignment, c.border = Font(bold=True, size=10, color="FFFFFFFF"), fill(_AZUL), centro, borde
+    wc.row_dimensions[4].height = 32
+    est_fill = {"OPTIMO": "FFD5F5E3", "ALERTA": "FFFCF3CF", "CRITICO": "FFFAE5D3", "SOBRECARGA": "FFFADBD8", "VARIABLE": "FFFFFFFF"}
+    i = 5
+    for x in cap["filas"]:
+        vals = [x["tipo"] or "", x["w"].code, x["w"].nombre, x["capacidad"], x["stock"],
+                x["disponible"] if x["disponible"] is not None else "N/A",
+                x["ocupacion"] if x["ocupacion"] is not None else "LIBRE", _CAP_TXT[x["estado"]], x["observacion"]]
+        for j, v in enumerate(vals, start=1):
+            c = wc.cell(row=i, column=j, value=v)
+            c.font, c.border = Font(size=10), borde
+            if j == 4:
+                c.number_format = "#,##0"
+            elif j in (5, 6):
+                c.number_format = "#,##0.00"
+            elif j == 7:
+                c.number_format = "0.0%"
+            elif j == 8:
+                c.fill = fill(est_fill[x["estado"]])
+        i += 1
+    for j, v in ((3, "TOTAL GENERAL"), (4, cap["capacidad"]), (5, cap["stock"]),
+                 (6, cap["disponible"] if cap["disponible"] is not None else "N/A"),
+                 (7, cap["ocupacion"] if cap["ocupacion"] is not None else 0)):
+        c = wc.cell(row=i, column=j, value=v)
+        c.font, c.border = Font(bold=True, size=10), borde
+        c.number_format = {4: "#,##0", 5: "#,##0.00", 6: "#,##0.00", 7: "0.0%"}.get(j, "General")
+    k = i + 2
+    wc.merge_cells(start_row=k, start_column=1, end_row=k, end_column=9)
+    wc.cell(row=k, column=1, value="📊 INDICADORES CLAVE DE GESTIÓN").font = Font(size=12, color="FFFFFFFF")
+    wc.cell(row=k, column=1).fill = fill(_AZUL)
+    ind = (("OCUPACIÓN GLOBAL", cap["ocupacion"] or 0, "0.0%"), ("ALMACENES\nSOBRECARGA", cap["sobrecarga"], "0"),
+           ("ESPACIO\nDISPONIBLE", ("DÉFICIT" if (cap["disponible"] or 0) < 0 else cap["disponible"]) if cap["disponible"] is not None else "—", "#,##0.00"),
+           ("STOCK\nTOTAL", cap["stock"], "#,##0.00"))
+    for n, (tit, val, fmt) in enumerate(ind):
+        a = wc.cell(row=k + 1, column=1 + 2 * n, value=tit)
+        b = wc.cell(row=k + 1, column=2 + 2 * n, value=val)
+        a.font, a.fill, a.alignment = Font(bold=True, size=8), fill("FFFAE5D3"), centro
+        b.font, b.alignment, b.number_format = Font(bold=True, size=18, color="FFD35400"), centro, fmt
+        wc.merge_cells(start_row=k + 1, start_column=1 + 2 * n, end_row=k + 2, end_column=1 + 2 * n)
+        wc.merge_cells(start_row=k + 1, start_column=2 + 2 * n, end_row=k + 2, end_column=2 + 2 * n)
+    k2 = k + 4
+    wc.cell(row=k2, column=1, value="LEYENDA DE ESTADOS:").font = Font(bold=True, size=9, color=_CAFE)
+    for n, (t, rango, color) in enumerate((("🟢 ÓPTIMO", "< 70%", "FFD5F5E3"), ("🟡 ALERTA", "70-90%", "FFFCF3CF"),
+                                           ("🟠 CRÍTICO", "90-100%", "FFFAE5D3"), ("🔴 SOBRECARGA", "> 100%", "FFFADBD8"))):
+        a = wc.cell(row=k2, column=2 + 2 * n, value=t)
+        a.fill, a.font = fill(color), Font(size=9)
+        wc.cell(row=k2, column=3 + 2 * n, value=rango).font = Font(size=9)
+    # distribución del stock por almacén (columnas O-Q, como el modelo) y su gráfico
+    wc.merge_cells("O1:Q1")
+    wc["O1"] = "📊 ANÁLISIS DISTRIBUCIÓN"
+    wc["O1"].font, wc["O1"].fill, wc["O1"].alignment = Font(bold=True, size=11, color="FFFFFFFF"), fill(_CAFE), centro
+    wc["O3"] = "Distribución de Stock por Almacén"
+    wc["O3"].font = Font(bold=True, size=10, color=_CAFE)
+    for j, t in enumerate(("Almacén", "Stock (Ton)", "% del Total"), start=15):
+        c = wc.cell(row=4, column=j, value=t)
+        c.font, c.fill, c.alignment = Font(bold=True, size=11, color="FFFFFFFF"), fill(_CAFE), centro
+    r0 = 5
+    for n, x in enumerate(cap["filas"]):
+        wc.cell(row=r0 + n, column=15, value=x["w"].nombre)
+        wc.cell(row=r0 + n, column=16, value=x["stock"]).number_format = "#,##0.00"
+        wc.cell(row=r0 + n, column=17, value=x["participacion"]).number_format = "0.0%"
+    if cap["filas"] and cap["stock"]:
+        pie = PieChart()
+        pie.title = "Distribución de Stock por Almacén"
+        pie.add_data(Reference(wc, min_col=16, min_row=4, max_row=4 + len(cap["filas"])), titles_from_data=True)
+        pie.set_categories(Reference(wc, min_col=15, min_row=5, max_row=4 + len(cap["filas"])))
+        pie.height, pie.width = 9, 12
+        wc.add_chart(pie, "O14")
+    rr = max(r0 + len(cap["filas"]) + 18, 32)
+    wc.merge_cells(start_row=rr, start_column=15, end_row=rr, end_column=17)
+    wc.cell(row=rr, column=15, value="📋 RESUMEN DE DISTRIBUCIÓN").font = Font(bold=True, size=10, color=_CAFE)
+    wc.cell(row=rr, column=15).fill = fill("FFFDF2E9")
+    for n, x in enumerate(cap["ranking"]):
+        wc.cell(row=rr + 1 + n, column=15, value=["🥇 Mayor Stock:", "🥈 Segundo:", "🥉 Tercero:"][n]).font = Font(size=9, color="FF7F8C8D")
+        wc.cell(row=rr + 1 + n, column=16, value=x["w"].nombre)
+        wc.cell(row=rr + 1 + n, column=17, value=x["participacion"]).number_format = "0.0%"
+    for col, w in zip("ABCDEFGHI", (19.2, 13.3, 26.7, 17.2, 14, 16.2, 15.3, 18.2, 34.3)):
+        wc.column_dimensions[col].width = w
+    for col, w in zip("OPQ", (21, 14.3, 12.5)):
+        wc.column_dimensions[col].width = w
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

@@ -989,30 +989,17 @@ def _semaforo_lotes(vista):
                    "Capacidad del almacén guardada.", url_for("alm.stock_light", vista="capacidad", alcance=alcance))
     con_costo = "costos.ver" in g.perms
     almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
-    if vista == "capacidad":
-        return render_template("v130_semaforo_lotes.html", vista=vista, cap=sl.capacidad(alcance), f=a, alcance=alcance,
-                               almacenes=almacenes, puede_cap=bool({"config.editar", "almacen.capacidad"} & set(g.perms)))
-    d = sl.lotes(vista, alcance, a.get("q", ""), a.get("nivel", ""), con_costo=con_costo)
-    if a.get("formato") == "xlsx":
+    cap = sl.capacidad(alcance)
+    d = sl.lotes(vista if vista != "capacidad" else "stock", alcance, a.get("q", ""), a.get("nivel", ""), con_costo=con_costo)
+    if a.get("formato") == "xlsx":  # V131: el mismo formato del modelo de Gerencia (semáforo + capacidad por almacén)
         import io
         from flask import send_file
-        from openpyxl import Workbook
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "Semaforo"
-        cols = ["Número de Artículo", "Descripción del Artículo", "LOTE", "Almacén", "Cantidad Kilos", "ESTADO",
-                "Fecha de vencimiento", "Fecha de Producción", "Fecha de Ingreso al almacén", "Tiempo en Almacén (días)",
-                "Meses", "Días para vencer", "Semáforo"] + (["Costo Promedio Unitario", "Valorizado"] if con_costo else [])
-        ws.append(cols)
-        for x in d["filas"]:
-            ws.append([x["code"], x["descripcion"], x["lote"], x["almacen"], x["kg"], x["estado_sap"], x["fecha_venc"],
-                       x["fecha_fab"], x["fecha_ingreso"], x["dias_almacen"], x["meses"], x["dias_venc"],
-                       sl.NIVELES[x["nivel"]]] + ([x.get("costo"), x.get("valorizado")] if con_costo else []))
-        buf = io.BytesIO()
-        wb.save(buf)
-        return send_file(io.BytesIO(buf.getvalue()), as_attachment=True,
-                         download_name=f"semaforo_{vista}_{date.today():%Y%m%d}.xlsx",
+        return send_file(io.BytesIO(sl.excel_gerencia(d, cap, con_costo)), as_attachment=True,
+                         download_name=f"SEMAFORO_DE_INVENTARIO_{date.today():%Y%m%d}.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if vista == "capacidad":
+        return render_template("v130_semaforo_lotes.html", vista=vista, cap=cap, f=a, alcance=alcance,
+                               almacenes=almacenes, puede_cap=bool({"config.editar", "almacen.capacidad"} & set(g.perms)))
     return render_template("v130_semaforo_lotes.html", vista=vista, d=d, filas=paginate(d["filas"], 80), f=a,
                            alcance=alcance, almacenes=almacenes, con_costo=con_costo, niveles=sl.NIVELES)
 

@@ -46,7 +46,7 @@ def test_semaforo_por_stock_y_por_vencimiento(app, s):
     f = next(x for x in d["filas"] if x["lote"] == "SEM-R")
     assert f["estado_sap"] == "Cuarentena" and f["kg"] == 500
     html = _cliente(app, "coord.almacen").get("/almacen/semaforo").get_data(as_text=True)
-    assert "Por stock (tiempo en almacén)" in html and "SEM-A" in html and "Meses en almacén" in html
+    assert "Por stock (tiempo en almacén)" in html and "SEM-A" in html and "Tiempo en almacén (días)" in html  # V131: columnas del modelo
     venc = _cliente(app, "coord.almacen").get("/almacen/semaforo?vista=vencimiento&nivel=ROJO").get_data(as_text=True)
     assert "SEM-VENC" in venc and "SEM-V<" not in venc
     old = _cliente(app, "coord.almacen").get("/almacen/semaforo?vista=abastecimiento").get_data(as_text=True)

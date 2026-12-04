@@ -69,6 +69,7 @@ documentos y se marcan como tales.
 | V128 | Picking: secciones Hoy/Mañana/Anterior, `_con_pendiente`, `_habil_atras`, `picking_arrastre_dias` 1; `_v128_tabla.html` en Programación y Preparación; Consolidado con `fecha`; datalist de productos en informes de recepción | — | 134 |
 | V129 | Informe de recepción: `datos.ingresos` (fecha de llegada, cantidad); `contrastar_ingresos_sap` vs SapPurchaseLine RECEPCION; alerta `RECEPCION_DIFERENCIA_SAP`; paso `recepcion_vs_sap` | — | 135 |
 | V130 | `v130.js` (sugerencias bajo `input[list]` y `data-sug="productos"` con `/api/productos/sugerencias`); `semaforo_lotes` (stock, vencimiento, capacidad) en pestañas del semáforo; permiso `almacen.capacidad` | — | 136 |
+| V131 | `semaforo_lotes.nivel_stock` con meses de calendario (`sumar_meses`): verde ≤ 3 meses, ámbar hasta 6, rojo > 6 o vencido; `excel_gerencia` (hojas SEMAFORO DE PRODUCTOS y CAPACIDAD X ALMACEN) | — | 137 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

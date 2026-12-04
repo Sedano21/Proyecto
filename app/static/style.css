@@ -1333,3 +1333,13 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 .sug-op{display:flex;flex-direction:column;gap:1px;padding:9px 12px;cursor:pointer;min-height:40px;justify-content:center;border-bottom:1px solid var(--line,#e5ebe8)}
 .sug-op:last-child{border-bottom:none}.sug-op b{font-size:14px}.sug-op span{font-size:12.5px;color:var(--ink-2,#55615b)}
 .sug-op:hover,.sug-op.on{background:var(--surface,#f2f6f4)}.sug-vacio,.sug-mas{padding:9px 12px;font-size:12.5px;color:var(--muted,#7b8781)}
+/* V131: semáforo y capacidad como el modelo de Gerencia */
+.v131-tit{background:#002060;color:#fff;font-weight:800;font-size:18px;text-align:center;padding:10px 12px;border-radius:10px 10px 0 0;margin:0 0 8px}
+.v131-ley{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.v131-c{padding:3px 8px;border-radius:6px;font-weight:600}
+.v131-VERDE,.v131-c.v131-OPTIMO{background:#d5f5e3}.v131-AMBAR,.v131-c.v131-ALERTA{background:#fcf3cf}.v131-ROJO,.v131-c.v131-SOBRECARGA{background:#fadbd8}.v131-c.v131-CRITICO{background:#fae5d3}
+.v131-tabla tr.v131-VERDE td{background:#d5f5e3}.v131-tabla tr.v131-AMBAR td{background:#fcf3cf}.v131-tabla tr.v131-ROJO td{background:#fadbd8}
+.v131-tabla th{background:#002060;color:#fff}.v131-e-Liberado{color:#1e8449}.v131-e-Bloqueado{color:#c0392b}.v131-e-Cuarentena{color:#b9770e}
+.v131-dist{display:grid;gap:6px;margin:6px 0 10px}.v131-barra{display:grid;grid-template-columns:minmax(120px,1fr) 3fr auto;gap:10px;align-items:center}
+.v131-barra .bar{height:12px;background:var(--surface);border-radius:6px;overflow:hidden}.v131-barra .bar i{display:block;height:100%;background:#5d4e37}
+@media (max-width:760px){.v131-barra{grid-template-columns:1fr;gap:2px}.v131-tit{font-size:15px}}
+.v131-barra .bar{width:100%!important;max-width:none!important}

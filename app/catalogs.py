@@ -4367,8 +4367,9 @@ ALERT_TYPES += [
 V130 = "Observaciones del usuario del 04-dic-2026 (V130)"
 PARAMS += [
     ("semaforo_stock_meses", [3, 6], "list", "Almacén",
-     "Semáforo por stock (tiempo en almacén desde el ingreso del lote): verde menos del 1er valor en meses, ámbar hasta el "
-     "2do, rojo desde el 2do o vencido (modelo de Gerencia: < 3 meses, 3-6 meses, > 6 meses / vencido).", "DEFINIDO",
+     "Semáforo por stock (tiempo en almacén o grado de rotación, meses de calendario desde el ingreso del lote): verde hasta "
+     "el 1er valor en meses (inclusive), ámbar desde el día siguiente hasta el 2do, rojo más del 2do o vencido (modelo de "
+     "Gerencia: hasta 3 meses, de 3 meses y 1 día a 6 meses, más de 6 meses / vencido).", "DEFINIDO",
      f"{V130}: «SEMÁFORO DE PRODUCTOS - ALMACENES EXTERNOS» (leyenda < 3 meses, 3-6 meses, > 6 meses / vencido)"),
     ("semaforo_venc_dias", [30, 90], "list", "Almacén",
      "Semáforo por tiempo de vencimiento: rojo si el lote está vencido o vence en el 1er valor en días o menos, ámbar hasta "
