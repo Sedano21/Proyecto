@@ -125,6 +125,23 @@ def revalidar(today=None):
                 alerts.close_by_system(a.dedup_key, "SOAT vigente registrado")
                 n += 1
     n += cerrar_merma_lineas_sin_merma()
+    n += quitar_destinatarios_retirados()
+    return n
+
+
+# V125: «a calidad no le debe llegar estas alertas, toda vez que no le compete»: las alertas ya enviadas de estos tipos
+# dejan de estar en la bandeja de esos roles (los avisos nuevos ya no se les envían: ALERTAS_ROLES_CAMBIO)
+ROLES_RETIRADOS = {"DIST_PROGRAMACION": ("JEFE_CALIDAD", "SUPERV_CALIDAD", "ASIST_CALIDAD")}
+
+
+def quitar_destinatarios_retirados():
+    n = 0
+    q = select(Alert).where(Alert.type_code.in_(list(ROLES_RETIRADOS)), Alert.estado.notin_(alerts.CERRADOS))
+    for a in db().execute(q).scalars():
+        quitar = ROLES_RETIRADOS[a.type_code]
+        if any(r in quitar for r in (a.roles or [])):
+            a.roles = [r for r in (a.roles or []) if r not in quitar]
+            n += 1
     return n
 
 

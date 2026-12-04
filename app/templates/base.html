@@ -131,6 +131,7 @@
     </div>{% endif %}
     {% if ve('calidad.ver') or ve('distribucion.seguridad') %}<div class="grp" data-grupo="Calidad"><h4><span class="lbl">{{ 'Calidad' if can('calidad.ver') else 'Seguridad' }}</span></h4>
       {% if ve('calidad.etiquetas') %}{{ nl(url_for('cal.labels'), 'tag', 'Etiquetas para el despacho') }}{% endif %}
+      {% if ve('picking.ver') and not (ve('picking.asignar') or ve('tareas.ejecutar') or ve('preparacion.registrar')) %}{{ nl(url_for('alm.picking_schedule', vista='semana'), 'calendar', 'Pickings (consulta)') }}{% endif %}{# V125 #}
       {% if ve('calidad.ver') %}{{ nl(url_for('cal.inbox'), 'clipboard', 'Bandeja de Calidad') }}
       {{ nl(url_for('cal.home'), 'shield', 'Liberación y registros') }}
       {{ nl(url_for('cal.formats_hub'), 'clipboard', 'Formatos (higiene y todos)') }}

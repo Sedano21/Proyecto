@@ -188,6 +188,45 @@ def start(t, user, foto):
         raise BusinessError("Tome la foto al iniciar el picking.")
     t.estado, t.inicio_ts, t.foto_inicio = "EN_PROCESO", now(), foto
     audit(user, "PICKING_INICIADO", "SalesOrder", t.order.numero, {"tarea": t.id})
+    for l in t.order.lines:  # V125: si un lote reservado está bloqueado por Calidad, Calidad se entera al empezar
+        if l.activa:
+            for r in l.reservations:
+                if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code:
+                    avisar_lote_bloqueado(t, user, r.lot, r.cantidad, "inició el picking con")
+
+
+def bloqueo_calidad(lot, customer=None):
+    """V125: motivo por el que Calidad tiene bloqueado el lote (no está Disponible o lo restringió para el cliente), o
+    None si no está bloqueado."""
+    from .stock import ESTADOS_LABEL
+    if lot is None:
+        return None
+    if lot.estado != "DISPONIBLE":
+        return f"está {ESTADOS_LABEL.get(lot.estado, lot.estado).lower()}"
+    rc = lot.restriccion_clientes or {}
+    if customer is not None and rc.get("clientes"):
+        ids = {c.get("id") for c in rc["clientes"]}
+        if (rc.get("modo") == "SOLO" and customer.id not in ids) or (rc.get("modo") == "EXCEPTO" and customer.id in ids):
+            return f"Calidad lo restringió para {customer.nombre}"
+    return None
+
+
+def avisar_lote_bloqueado(t, user, lot, cantidad=None, accion="está picando"):
+    """V125: «llegar alerta si están picando algún lote bloqueado, eso es importante». Alerta a Calidad (y al Líder y la
+    Supervisión de Almacén) una vez por picking y lote."""
+    motivo = bloqueo_calidad(lot, t.order.customer)
+    if motivo is None:
+        return False
+    quien = getattr(user, "nombre", "")
+    alerts.emit("PICKING_LOTE_BLOQUEADO", f"Picking con lote bloqueado: {lot.product_code} lote {lot.lote} (OV {t.order.numero})",
+                f"{quien} {accion} el lote {lot.lote} de {lot.product_code} ({lot.warehouse_code})"
+                + (f", {cantidad:g}" if cantidad else "") + f", y el lote {motivo}. Cliente "
+                f"{t.order.customer.nombre if t.order.customer else '-'}, despacho {t.order.fecha_compromiso:%d/%m/%Y}. "
+                "Revise antes de que salga.", "PickingTask", t.id, creado_por=user if getattr(user, "id", None) else None,
+                dedup_key=f"PICK_BLOQ:{t.id}:{lot.id}")
+    audit(user if getattr(user, "id", None) else None, "PICKING_LOTE_BLOQUEADO", "StockLot", lot.id,
+          {"ov": t.order.numero, "lote": lot.lote, "motivo": motivo})
+    return True
 
 
 def bultos_de(product, cantidad):
@@ -217,6 +256,11 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
                            fecha_produccion=fecha_produccion or (lot.fecha_fab if lot else None),
                            fecha_venc=fecha_venc or (lot.fecha_venc if lot else None),
                            comentario=(comentario or "").strip(), user_id=user.id))
+    from ..models import StockLot
+    picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                                          StockLot.warehouse_code == t.warehouse_code)).scalars()
+                          if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
+    avisar_lote_bloqueado(t, user, picado, cantidad, "registró en el picking")  # V125
     if lot and fecha_venc and lot.fecha_venc and fecha_venc != lot.fecha_venc:
         alerts.emit("CARGA_INCONGRUENCIA", f"Picking OV {order.numero}: vencimiento distinto al del sistema",
                     f"Lote {lote}: registrado {fecha_venc:%d/%m/%Y}, sistema {lot.fecha_venc:%d/%m/%Y}.", "SalesOrder",

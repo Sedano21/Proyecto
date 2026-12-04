@@ -4312,3 +4312,22 @@ PARAMS += [
      "cerrar), sin mezclarse con lo de hoy. 0 = no arrastrar.", "PROPUESTO",
      f"{V124}: «me está jalando OV con despachos del 25/11/2026… no creo que vamos a picar algo de hace 1 mes»"),
 ]
+
+# --- V125 (04-dic-2026): Calidad ve los pickings y se entera si se pica un lote bloqueado; no recibe la programación
+V125 = "Observaciones del usuario del 04-dic-2026 (V125)"
+PERMISSIONS += [
+    ("picking.ver", "Ver la programación de picking, el picking de cada OV y cliente, su formato y el consolidado (solo "
+     "consulta)", "Almacén", "consulta"),
+]
+for _r in _CAL + ["ASIST_CALIDAD"]:
+    if not any(x[0] == "picking.ver" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("picking.ver", "DEFINIDO", f"{V125}: «calidad debe poder visualizar los pickings»"))
+ALERT_TYPES += [
+    ("PICKING_LOTE_BLOQUEADO", "Se está picando un lote bloqueado por Calidad", "Calidad", "Picking", "ALTA",
+     _CAL + ["ASIST_CALIDAD", "LIDER_ALMACEN", "SUPERV_ALMACEN"], "DEFINIDO",
+     f"{V125}: «llegar alerta si están picando algún lote bloqueado, eso es importante»",
+     "Al iniciar un picking con un lote reservado, o al registrar lo picado, el lote no está Disponible (observado, en "
+     "fumigación, pendiente de revisión o liberación, no utilizable…) o Calidad lo restringió para ese cliente.", False),
+]
+# «a calidad no le debe llegar estas alertas, toda vez que no le compete»: la programación de distribución cargada
+ALERTAS_ROLES_CAMBIO += [("DIST_PROGRAMACION", list(_CAL), [])]

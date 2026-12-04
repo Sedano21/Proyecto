@@ -453,7 +453,7 @@ def _picking_access():
 
 
 @bp.route("/picking")
-@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_schedule():
     from datetime import date, timedelta
     from ..services import picking as pk
@@ -473,8 +473,10 @@ def picking_schedule():
             desde, hasta = hasta, desde
         hasta = min(hasta, desde + timedelta(days=62))
     asigna = "picking.asignar" in g.perms
+    # V125: Calidad ve todos los pickings (solo consulta) para vigilar que no se pique un lote bloqueado
+    solo_mios = not asigna and "picking.ver" not in g.perms
     wh = request.args.get("almacen") or ""
-    rows = pk.schedule(g.user, desde, hasta, wh or None, solo_mios=not asigna)
+    rows = pk.schedule(g.user, desde, hasta, wh or None, solo_mios=solo_mios)
     antiguos = []
     if vista == "dia" and ref == date.today():
         # V121: lo que quedó sin picar de días anteriores (p. ej. un despacho de hoy que ayer no se terminó, o una OV que
@@ -485,7 +487,7 @@ def picking_schedule():
         dias = int(param("picking_arrastre_dias", 3) or 0)
         vistos = {t.id for t in rows}
         atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
-                                        solo_mios=not asigna) if t.estado != "LISTO" and t.id not in vistos]
+                                        solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos]
         corte = ref - timedelta(days=dias)
         rows = rows + [t for t in atras if (t.order.fecha_compromiso or t.fecha) >= corte]
         antiguos = sorted([t for t in atras if (t.order.fecha_compromiso or t.fecha) < corte],
@@ -524,6 +526,11 @@ def picking_schedule():
                            timedelta=timedelta)
 
 
+def _solo_ver_picking():
+    """V125: quien solo consulta el picking (Calidad) no registra ni asigna."""
+    return "picking.ver" in g.perms and not ({"preparacion.registrar", "picking.asignar", "tareas.ejecutar"} & set(g.perms))
+
+
 @bp.route("/picking/adelantar", methods=["POST"])
 @perm_required("picking.asignar")
 def picking_advance():
@@ -554,15 +561,18 @@ def picking_preschedule():
 
 
 @bp.route("/picking/<int:tid>", methods=["GET", "POST"])
-@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_task(tid):
     from ..models import PickingTask
     from ..services import picking as pk
     from ..services.distribution import save_upload
     t = db().get(PickingTask, tid) or abort(404)
-    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
+    solo_ver = _solo_ver_picking()
+    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []) and "picking.ver" not in g.perms:
         abort(403)
     if request.method == "POST":
+        if solo_ver:
+            abort(403)
         f = request.form
         acc = f.get("accion")
         up = current_app.config["UPLOAD_DIR"]
@@ -611,7 +621,7 @@ def picking_task(tid):
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
-@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_customer(cid, fecha, almacen):
     """V43: un solo picking para todas las OV de un cliente con el mismo despacho (fecha y almacén)."""
     from datetime import date as _date
@@ -628,7 +638,9 @@ def picking_customer(cid, fecha, almacen):
     if not ts:
         abort(404)
     asigna = "picking.asignar" in g.perms
-    if not asigna and not any(g.user.id in (t.asignados or []) for t in ts):
+    if not asigna and not any(g.user.id in (t.asignados or []) for t in ts) and "picking.ver" not in g.perms:
+        abort(403)
+    if request.method == "POST" and _solo_ver_picking():
         abort(403)
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
     if request.method == "POST":
@@ -658,7 +670,7 @@ def picking_customer(cid, fecha, almacen):
 
 
 @bp.route("/picking/formato")
-@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_format():
     """Formato 'Seguimiento de control de despacho de producto terminado' generado por el sistema."""
     from datetime import date
@@ -675,7 +687,7 @@ def picking_format():
         except ValueError:
             fecha = date.today()
         tareas = pk.schedule(g.user, fecha, fecha, request.args.get("almacen") or None,
-                             solo_mios="picking.asignar" not in g.perms)
+                             solo_mios="picking.asignar" not in g.perms and "picking.ver" not in g.perms)
     usuarios = pk.users_by_id()
     encargados = sorted({usuarios[i].nombre for t in tareas for i in (t.asignados or []) if i in usuarios})
     return render_template("picking_format.html", filas=pk.format_rows(tareas), fecha=fecha, encargados=encargados, tareas=tareas,
@@ -842,7 +854,7 @@ def sap_dispatch_check():
 
 # ------------------------------------------------------------------ V66: marcha blanca de almacén
 @bp.route("/consolidado")
-@perm_required("almacen.consolidado")
+@perm_required("almacen.consolidado", "picking.ver")
 def consolidated():
     """Consolidado del picking por sede, fecha, cliente, producto y almacén (como la tabla dinámica de Almacén), en
     pantalla, PDF y Excel."""
