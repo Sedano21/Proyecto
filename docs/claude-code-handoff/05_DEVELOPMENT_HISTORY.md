@@ -60,6 +60,7 @@ documentos y se marcan como tales.
 | V119 | _c_stock ajusta segmentos en otros estados a la cantidad de SAP; asistencia: «×» y «+» en la lista; asistencia.area a Supervisor, Coordinador MP y Líder de Almacén | — | 125 |
 | V120 | sap_aplicar_siempre: sync aplica todo tipo tal cual (filas observadas incluidas con MOTIVO_SAP y registradas; aviso a Sistemas), confirm(desde_sap) sin doble revisión, fechas de SAP sin límite de rango, re-aplicar carga detenida, vigilante con STOCK/DESPACHOS/LIQUIDACION | — | 126 |
 | V121 | Stock: estado/columna «Fumigado»; picking: panel de casillas, color por cliente, arrastre de pendientes; programación: «MUCHOS» toma OV del cliente; test_v72 sin depender del día | — | 127 |
+| V122 | Calidad: subir informe de recepción suelto (PDF/Excel) como registro RECEPCION_MP/RECEPCION_IMPORTADO, botones «Registrar en el sistema», lista de informes subidos | — | 128 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

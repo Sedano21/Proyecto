@@ -404,6 +404,12 @@ def reception_reports():
         f = request.form
         arch, nombre = c74.guardar_archivo(request.files.get("archivo"), current_app.config["UPLOAD_DIR"],
                                            f"informe_recepcion_{f.get('tipo', '')}{f.get('id', '')}")
+        if f.get("tipo") == "suelto":  # V122: informe sin compra o importación en la lista
+            return act(lambda: c74.subir_informe_recepcion(g.user, f.get("tipo_compra"), arch, nombre, f.get("proveedor", ""),
+                                                           f.get("producto", ""), f.get("lote", ""), f_date("fecha"),
+                                                           f.get("resultado", ""), f.get("nota", "")),
+                       lambda r: f"Informe de recepción guardado (registro #{r.id}); se avisó a Compras e Importaciones.",
+                       back)
         if f.get("tipo") == "compra":
             pr = db().get(PurchaseRequest, int(f.get("id") or 0)) or abort(404)
             return act(lambda: c74.subir_informe_compra(g.user, pr, arch, nombre, f.get("nota", ""), f.get("resultado", "")),
@@ -413,7 +419,8 @@ def reception_reports():
                    "Informe de recepción guardado; se avisó a Importaciones.", back)
     return render_template("v74_informes_recepcion.html", compras=c74.compras_para_informe(),
                            importaciones=c74.importaciones_para_informe(), informe_compra=c74.informe_compra,
-                           tab=request.args.get("tab", "compras"), puede="calidad.registrar" in g.perms)
+                           tab=request.args.get("tab", "compras"), puede="calidad.registrar" in g.perms,
+                           subidos=c74.informes_subidos())
 
 
 @bp.route("/formatos")

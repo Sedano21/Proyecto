@@ -172,6 +172,52 @@ def subir_informe_compra(user, pr, archivo, nombre="", nota="", resultado=""):
     return inf
 
 
+def subir_informe_recepcion(user, tipo, archivo, nombre="", proveedor="", producto="", lote="", fecha=None,
+                            resultado="", nota=""):
+    """V122: Calidad sube un informe de recepción (PDF o Excel) aunque la compra o la importación no esté en la lista
+    (p. ej. aún no tiene orden en el módulo). Queda como registro de Calidad del formato que corresponde (recepción de
+    MP nacional o de importados), con el archivo adjunto, y se avisa a Compras o a Importaciones."""
+    from datetime import date as _date
+    from ..models import QualityRecord
+    from .quality import FORMATOS
+    if not has_perm(user, "calidad.registrar"):
+        raise BusinessError("El informe de recepción lo registra Calidad.")
+    if not archivo:
+        raise BusinessError("Adjunte el informe (PDF o Excel).")
+    tipo = (tipo or "NACIONAL").upper()
+    if tipo not in ("NACIONAL", "IMPORTACION"):
+        raise BusinessError("Indique si es una compra nacional o una importación.")
+    resultado = (resultado or "").upper()
+    if resultado not in ("", "CONFORME", "NO_CONFORME", "OBSERVADO"):
+        raise BusinessError("Resultado no válido.")
+    formato = "RECEPCION_IMPORTADO" if tipo == "IMPORTACION" else "RECEPCION_MP"
+    code = (producto or "").strip().upper().split(" ")[0]
+    from ..models import Product
+    rec = QualityRecord(formato=formato, codigo_formato=FORMATOS[formato][0], fecha=fecha or _date.today(),
+                        product_code=code if code and db().get(Product, code) else None, lote=(lote or "").strip()[:60],
+                        referencia_tipo="COMPRA" if tipo == "NACIONAL" else "IMPORTACION",
+                        datos={"informe_subido": {"archivo": archivo, "nombre": nombre or archivo}, "tipo_compra": tipo,
+                               "proveedor": (proveedor or "").strip()[:160], "producto_texto": (producto or "").strip()[:200]},
+                        resultado=resultado, observaciones=(nota or "").strip(), user_id=user.id, adjuntos=[archivo])
+    db().add(rec)
+    db().flush()
+    alerts.emit("COMPRA_INFORME_CALIDAD", f"Informe de recepción de Calidad ({'importación' if tipo == 'IMPORTACION' else 'compra nacional'})"
+                + (f": {producto}" if producto else ""),
+                (f"Proveedor {proveedor}. " if proveedor else "") + (f"Lote {lote}. " if lote else "")
+                + (f"Resultado: {resultado.replace('_', ' ').lower()}. " if resultado else "") + ((nota or "").strip() or "Informe subido por Calidad."),
+                "QualityRecord", rec.id, creado_por=user, dedup_key=f"INFREC:{rec.id}")
+    audit(user, "INFORME_RECEPCION_SUBIDO", "QualityRecord", rec.id, {"tipo": tipo, "archivo": archivo, "proveedor": proveedor})
+    return rec
+
+
+def informes_subidos(limite=50):
+    """V122: últimos informes de recepción subidos por Calidad (con o sin compra o importación en el módulo)."""
+    from ..models import QualityRecord
+    q = (select(QualityRecord).where(QualityRecord.formato.in_(("RECEPCION_MP", "RECEPCION_IMPORTADO")))
+         .order_by(QualityRecord.fecha.desc(), QualityRecord.id.desc()).limit(300))
+    return [r for r in db().execute(q).scalars() if (r.datos or {}).get("informe_subido")][:limite]
+
+
 # ------------------------------------------------------------------ controles de Calidad en el proceso
 def parametros_sugeridos():
     return list(param("calidad_parametros_proceso", []) or [])
