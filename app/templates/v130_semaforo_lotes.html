@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% from "_m.html" import empty, paginacion, ic, csrf %}
+{# V130: modelo de Gerencia «SEMÁFORO DE PRODUCTOS» (por lote: tiempo en almacén o vencimiento) y «CAPACIDAD X ALMACÉN» #}
+{% set cls = {'ROJO': 'err', 'AMBAR': 'warn', 'VERDE': 'ok', 'SIN_DATO': ''} %}
+{% set ccls = {'OPTIMO': 'ok', 'ALERTA': 'warn', 'CRITICO': 'err', 'SOBRECARGA': 'err', 'VARIABLE': ''} %}
+{% set cnom = {'OPTIMO': '🟢 Óptimo', 'ALERTA': '🟡 Alerta', 'CRITICO': '🟠 Crítico', 'SOBRECARGA': '🔴 Sobrecarga', 'VARIABLE': 'Variable'} %}
+{% block content %}<div class="page-head"><div><h1>Semáforo de inventarios</h1>
+<p class="sub">{% if vista == 'stock' %}Por stock: meses que el lote lleva en el almacén desde su ingreso (fecha de admisión de SAP).{% elif vista == 'vencimiento' %}Por vencimiento: días que le quedan a cada lote hasta su fecha de vencimiento.{% else %}Capacidad instalada, stock actual, espacio disponible y ocupación de cada almacén (en toneladas).{% endif %}</p></div>
+{% if vista != 'capacidad' %}<div class="row noprint"><a class="btn sec" href="?{{ request.query_string.decode() or 'vista=' ~ vista }}&formato=xlsx">{{ ic('download') }} Excel</a></div>{% endif %}</div>
+{% include "_v130_sem_tabs.html" %}
+<form class="row card noprint filters" method="get"><input type="hidden" name="vista" value="{{ vista }}">
+<div><label>Almacenes</label><select name="alcance" data-no-search><option value="EXTERNOS" {{ 'selected' if alcance == 'EXTERNOS' }}>Externos</option><option value="TODOS" {{ 'selected' if alcance == 'TODOS' }}>Todos</option>{% for w in almacenes %}<option value="{{ w.code }}" {{ 'selected' if alcance == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select></div>
+{% if vista != 'capacidad' %}<div class="grow"><label>Producto o lote</label><input name="q" type="search" value="{{ f.q or '' }}" data-sug="productos" autocomplete="off" placeholder="código, nombre o lote"></div>
+<div><label>Semáforo</label><select name="nivel" data-no-search><option value="">(todos)</option>{% for k in ['ROJO', 'AMBAR', 'VERDE', 'SIN_DATO'] %}<option value="{{ k }}" {{ 'selected' if f.nivel == k }}>{{ niveles[k] }}</option>{% endfor %}</select></div>{% endif %}
+<div><button>Ver</button></div></form>
+
+{% if vista == 'capacidad' %}
+<div class="kpis"><div class="kpi {{ ccls[cap.ocupacion is none and 'VARIABLE' or (cap.ocupacion > 1 and 'SOBRECARGA' or (cap.ocupacion > 0.9 and 'CRITICO' or (cap.ocupacion >= 0.7 and 'ALERTA' or 'OPTIMO')))] }}"><span>Ocupación global</span><b>{{ '%.0f %%'|format(cap.ocupacion * 100) if cap.ocupacion is not none else '—' }}</b><small>de los almacenes con capacidad registrada</small></div>
+<div class="kpi {{ 'err' if cap.sobrecarga }}"><span>Almacenes en sobrecarga</span><b>{{ cap.sobrecarga }}</b></div>
+<div class="kpi"><span>Espacio disponible</span><b>{{ ('{:,.1f}'.format(cap.disponible) ~ ' t') if cap.disponible is not none else '—' }}</b><small>{{ 'déficit' if cap.disponible is not none and cap.disponible < 0 }}</small></div>
+<div class="kpi"><span>Stock total</span><b>{{ '{:,.1f}'.format(cap.stock) }} t</b></div></div>
+<section class="card"><div class="tw"><table class="small apilable"><tr><th>Tipo</th><th>Código</th><th>Almacén</th><th class="r">Capacidad instalada (t)</th><th class="r">Stock actual (t)</th><th class="r">Disponible (t)</th><th class="r">% ocupación</th><th>Estado</th><th class="r">% del stock</th><th>Observaciones</th>{% if puede_cap %}<th></th>{% endif %}</tr>
+{% for x in cap.filas %}<tr><td data-label="Tipo">{{ x.tipo|capitalize or '—' }}</td><td data-label="Código" class="mono"><b>{{ x.w.code }}</b></td><td data-label="Almacén">{{ x.w.nombre }}</td>
+<td class="r" data-label="Capacidad (t)">{{ '{:,.1f}'.format(x.capacidad) if x.capacidad else 'variable' }}</td><td class="r" data-label="Stock (t)">{{ '{:,.2f}'.format(x.stock) }}</td>
+<td class="r {{ 'err' if x.disponible is not none and x.disponible < 0 }}" data-label="Disponible (t)">{{ '{:,.2f}'.format(x.disponible) if x.disponible is not none else 'N/A' }}</td>
+<td class="r" data-label="% ocupación">{{ '%.0f %%'|format(x.ocupacion * 100) if x.ocupacion is not none else 'libre' }}</td><td data-label="Estado"><span class="b {{ ccls[x.estado] }}">{{ cnom[x.estado] }}</span></td>
+<td class="r" data-label="% del stock">{{ '%.1f %%'|format(x.participacion * 100) }}</td><td data-label="Observaciones" class="small">{{ x.observacion }}</td>
+{% if puede_cap %}<td><button type="button" class="ibtn" data-open="cap-{{ x.w.code }}" title="Registrar capacidad" aria-label="Registrar capacidad de {{ x.w.code }}">{{ ic('edit') }}</button>
+<dialog class="modal" id="cap-{{ x.w.code }}"><form method="post" action="{{ url_for('alm.stock_light', vista='capacidad', alcance=alcance) }}">{{ csrf() }}<input type="hidden" name="code" value="{{ x.w.code }}">
+<div class="dlg-head"><h3>Capacidad · {{ x.w.code }} {{ x.w.nombre }}</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><label>Capacidad instalada (toneladas; 0 = variable)</label><input type="number" step="any" min="0" name="capacidad" value="{{ '%g'|format(x.capacidad) }}" required inputmode="decimal">
+<label>Tipo</label><select name="tipo" data-no-search><option value="">—</option><option value="PROPIO" {{ 'selected' if x.tipo == 'PROPIO' }}>Propio</option><option value="ALQUILADO" {{ 'selected' if x.tipo == 'ALQUILADO' }}>Alquilado</option></select>
+<label>Observación (p. ej. contrato)</label><input name="observacion" value="{{ x.observacion }}"></div>
+<div class="dlg-foot"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div></form></dialog></td>{% endif %}</tr>{% endfor %}
+<tr><td></td><td></td><td><b>Total general</b></td><td class="r"><b>{{ '{:,.1f}'.format(cap.capacidad) }}</b></td><td class="r"><b>{{ '{:,.2f}'.format(cap.stock) }}</b></td><td class="r"><b>{{ '{:,.2f}'.format(cap.disponible) if cap.disponible is not none else '—' }}</b></td><td class="r"><b>{{ '%.0f %%'|format(cap.ocupacion * 100) if cap.ocupacion is not none else '—' }}</b></td><td colspan="4"></td></tr></table></div>
+<p class="small muted">Leyenda: 🟢 Óptimo &lt; 70 % · 🟡 Alerta 70–90 % · 🟠 Crítico 90–100 % · 🔴 Sobrecarga &gt; 100 %. Sin capacidad registrada: variable (servicio por espacio requerido).</p>
+{% if cap.ranking %}<p class="small">{% for x in cap.ranking %}{{ ['🥇', '🥈', '🥉'][loop.index0] }} {{ x.w.nombre }}: <b>{{ '%.1f %%'|format(x.participacion * 100) }}</b> del stock{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}</section>
+{% else %}
+{% set u = d.umbrales_stock if vista == 'stock' else d.umbrales_venc %}
+<div class="kpis"><div class="kpi"><span>📦 Total lotes</span><b>{{ d.total }}</b><small>{{ '{:,.2f}'.format(d.kg / 1000) }} t</small></div>
+{% for k in ['VERDE', 'AMBAR', 'ROJO'] %}<a class="kpi {{ cls[k] }} {{ 'on' if f.nivel == k }}" href="?vista={{ vista }}&alcance={{ alcance }}&nivel={{ k }}&q={{ f.q or '' }}"><span>{{ {'VERDE': '🟢 Normal', 'AMBAR': '🟡 Alerta', 'ROJO': '🔴 Crítico'}[k] }}</span><b>{{ d.resumen[k].n }}</b>
+<small>{% if vista == 'stock' %}{{ {'VERDE': '< %g meses en almacén'|format(u[0]), 'AMBAR': '%g–%g meses'|format(u[0], u[1]), 'ROJO': '> %g meses / vencido'|format(u[1])}[k] }}{% else %}{{ {'VERDE': 'vence en más de %d días'|format(u[1]), 'AMBAR': 'vence en %d–%d días'|format(u[0] + 1, u[1]), 'ROJO': 'vencido o vence en %d días o menos'|format(u[0])}[k] }}{% endif %} · {{ '{:,.1f}'.format(d.resumen[k].kg / 1000) }} t</small></a>{% endfor %}
+{% if con_costo and d.valorizado %}<div class="kpi"><span>Valorizado</span><b>S/ {{ '{:,.0f}'.format(d.valorizado) }}</b></div>{% endif %}</div>
+<section class="card"><div data-lista id="lista-sem-lotes">{% if filas.total %}<div class="tw"><table class="small apilable"><tr><th>Semáforo</th><th>Artículo</th><th>Lote</th><th>Almacén</th><th class="r">Kilos</th><th>Estado</th><th>Vencimiento</th><th>Producción</th><th>Ingreso</th><th class="r">{{ 'Meses en almacén' if vista == 'stock' else 'Días para vencer' }}</th>{% if con_costo %}<th class="r">Costo unit.</th><th class="r">Valorizado</th>{% endif %}</tr>
+{% for x in filas %}<tr><td data-label="Semáforo"><span class="b {{ cls[x.nivel] }}">● {{ niveles[x.nivel] }}</span></td><td data-label="Artículo"><b>{{ x.code }}</b> <span class="small">{{ x.descripcion }}</span></td><td data-label="Lote">{{ x.lote }}</td><td data-label="Almacén">{{ x.almacen }}</td>
+<td class="r" data-label="Kilos">{{ '{:,.2f}'.format(x.kg) }}</td><td data-label="Estado">{{ x.estado_sap }}</td><td data-label="Vencimiento" class="{{ 'err' if x.dias_venc is not none and x.dias_venc < 0 }}">{{ x.fecha_venc|d if x.fecha_venc else '—' }}</td>
+<td data-label="Producción">{{ x.fecha_fab|d if x.fecha_fab else '—' }}</td><td data-label="Ingreso">{{ x.fecha_ingreso|d if x.fecha_ingreso else '—' }}</td>
+<td class="r" data-label="{{ 'Meses en almacén' if vista == 'stock' else 'Días para vencer' }}"><b>{% if vista == 'stock' %}{{ x.meses if x.meses is not none else '—' }}{% else %}{{ x.dias_venc if x.dias_venc is not none else '—' }}{% endif %}</b></td>
+{% if con_costo %}<td class="r" data-label="Costo unit.">{{ '{:,.2f}'.format(x.costo) if x.costo is not none else '—' }}</td><td class="r" data-label="Valorizado">{{ '{:,.2f}'.format(x.valorizado) if x.valorizado is not none else '—' }}</td>{% endif %}</tr>{% endfor %}</table></div>
+{{ paginacion(filas, 'lotes') }}{% else %}{{ empty('Sin lotes con ese filtro.', 'box') }}{% endif %}</div></section>
+{% endif %}{% endblock %}

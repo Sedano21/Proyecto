@@ -10,7 +10,7 @@
 <form method="post" action="{{ accion_url }}" class="pila">{{ csrf() }}<input type="hidden" name="accion" value="ficha_granos"><input type="hidden" name="report_id" value="{{ r.id }}">
 <div class="row"><div><label>Hora</label><input name="hora" value="{{ pre.hora }}" size="5"></div>
 <div><label>Proceso</label><select name="proceso" data-no-search><option value="">—</option>{% for x in c74.PROCESOS_FICHA %}<option {{ 'selected' if x == pre.proceso }}>{{ x }}</option>{% endfor %}</select></div>
-<div class="grow"><label>Producto / presentación</label><input name="producto" value="{{ pre.producto }}"></div>
+<div class="grow"><label>Producto / presentación</label><input name="producto" value="{{ pre.producto }}" data-sug="productos" autocomplete="off"></div>
 <div><label>Marca / calidad</label><input name="marca_calidad" value="{{ pre.marca_calidad }}" size="14"></div>
 <div><label>Lote</label><input name="lote" value="{{ pre.lote }}" size="12"></div>
 <div><label>Muestra (kg)</label><input name="cantidad_muestra_kg" type="number" step="any" min="0" value="{{ pre.cantidad_muestra_kg }}" style="width:6em"></div>

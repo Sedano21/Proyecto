@@ -4362,3 +4362,25 @@ ALERT_TYPES += [
      "Para cada fecha de llegada del informe de recepción, la cantidad de Calidad se compara con las entradas de mercancía "
      "de compra de SAP del mismo producto (y proveedor) ese día.", False),
 ]
+
+# --- V130 (04-dic-2026): semáforo de inventario por lote (modelo de Gerencia) y búsqueda de productos en todos los campos
+V130 = "Observaciones del usuario del 04-dic-2026 (V130)"
+PARAMS += [
+    ("semaforo_stock_meses", [3, 6], "list", "Almacén",
+     "Semáforo por stock (tiempo en almacén desde el ingreso del lote): verde menos del 1er valor en meses, ámbar hasta el "
+     "2do, rojo desde el 2do o vencido (modelo de Gerencia: < 3 meses, 3-6 meses, > 6 meses / vencido).", "DEFINIDO",
+     f"{V130}: «SEMÁFORO DE PRODUCTOS - ALMACENES EXTERNOS» (leyenda < 3 meses, 3-6 meses, > 6 meses / vencido)"),
+    ("semaforo_venc_dias", [30, 90], "list", "Almacén",
+     "Semáforo por tiempo de vencimiento: rojo si el lote está vencido o vence en el 1er valor en días o menos, ámbar hasta "
+     "el 2do, verde si le queda más.", "PROPUESTO", f"{V130}: «el semáforo por tiempo de vencimiento» (umbrales por confirmar)"),
+    ("almacen_capacidad_ton", {}, "dict", "Almacén",
+     "Capacidad instalada de cada almacén en toneladas, si es propio o alquilado y una observación (p. ej. el contrato). "
+     "Sin capacidad (0): «variable» (servicio por espacio requerido). Se registra en Semáforo de inventarios › Capacidad.",
+     "DEFINIDO", f"{V130}: «CAPACIDAD X ALMACÉN» del modelo de Gerencia"),
+]
+PERMISSIONS += [
+    ("almacen.capacidad", "Registrar la capacidad instalada de los almacenes (semáforo de capacidad)", "Almacén", "edicion"),
+]
+for _r in ("JEFE_LOGISTICA", "JEFE_OPERACIONES", "COORD_ALMACEN", "COORD_ALMACEN_MP"):
+    if not any(x[0] == "almacen.capacidad" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("almacen.capacidad", "DEFINIDO", f"{V130}: capacidad por almacén"))

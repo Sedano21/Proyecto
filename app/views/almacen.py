@@ -943,12 +943,16 @@ def late_orders():
 
 
 # ------------------------------------------------------------------ V70: semáforo de inventarios y rotación
-@bp.route("/semaforo")
+@bp.route("/semaforo", methods=["GET", "POST"])
 @login_required
 def stock_light():
-    """Semáforo de inventarios por familia y producto: lo ven todos los perfiles."""
+    """Semáforo de inventarios: lo ven todos los perfiles. V130: el modelo de Gerencia por lote (por stock = tiempo en
+    almacén, y por vencimiento) y la capacidad por almacén; el de abastecimiento (cobertura de OV) sigue en su pestaña."""
     from ..services import semaforo as sem
     a = request.args
+    vista = a.get("vista") or ("abastecimiento" if any(a.get(k) for k in ("estado", "familia", "tipo")) else "stock")
+    if vista in ("stock", "vencimiento", "capacidad") or request.method == "POST":
+        return _semaforo_lotes(vista)
     d = sem.semaforo(familia=a.get("familia", ""), q=(a.get("q") or "").strip(), tipo=a.get("tipo", ""))
     estado = a.get("estado", "")
     filas = [f for f in d["filas"] if not estado or f["estado"] == estado]
@@ -970,7 +974,47 @@ def stock_light():
         wb.save(buf)
         return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name=f"semaforo_{date.today():%Y%m%d}.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    return render_template("v70_semaforo.html", d=d, filas=paginate(filas, 60), f=a, nombre=sem.NOMBRE)
+    return render_template("v70_semaforo.html", d=d, filas=paginate(filas, 60), f=a, nombre=sem.NOMBRE, vista="abastecimiento")
+
+
+def _semaforo_lotes(vista):
+    """V130: semáforo por lote (stock / vencimiento) y capacidad por almacén, en pantalla y Excel."""
+    from ..services import semaforo_lotes as sl
+    a = request.args
+    alcance = a.get("alcance") or "EXTERNOS"
+    if request.method == "POST":
+        f = request.form
+        return act(lambda: sl.guardar_capacidad(g.user, f.get("code", ""), f_float("capacidad"), f.get("tipo", ""),
+                                                f.get("observacion", "")),
+                   "Capacidad del almacén guardada.", url_for("alm.stock_light", vista="capacidad", alcance=alcance))
+    con_costo = "costos.ver" in g.perms
+    almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
+    if vista == "capacidad":
+        return render_template("v130_semaforo_lotes.html", vista=vista, cap=sl.capacidad(alcance), f=a, alcance=alcance,
+                               almacenes=almacenes, puede_cap=bool({"config.editar", "almacen.capacidad"} & set(g.perms)))
+    d = sl.lotes(vista, alcance, a.get("q", ""), a.get("nivel", ""), con_costo=con_costo)
+    if a.get("formato") == "xlsx":
+        import io
+        from flask import send_file
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Semaforo"
+        cols = ["Número de Artículo", "Descripción del Artículo", "LOTE", "Almacén", "Cantidad Kilos", "ESTADO",
+                "Fecha de vencimiento", "Fecha de Producción", "Fecha de Ingreso al almacén", "Tiempo en Almacén (días)",
+                "Meses", "Días para vencer", "Semáforo"] + (["Costo Promedio Unitario", "Valorizado"] if con_costo else [])
+        ws.append(cols)
+        for x in d["filas"]:
+            ws.append([x["code"], x["descripcion"], x["lote"], x["almacen"], x["kg"], x["estado_sap"], x["fecha_venc"],
+                       x["fecha_fab"], x["fecha_ingreso"], x["dias_almacen"], x["meses"], x["dias_venc"],
+                       sl.NIVELES[x["nivel"]]] + ([x.get("costo"), x.get("valorizado")] if con_costo else []))
+        buf = io.BytesIO()
+        wb.save(buf)
+        return send_file(io.BytesIO(buf.getvalue()), as_attachment=True,
+                         download_name=f"semaforo_{vista}_{date.today():%Y%m%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return render_template("v130_semaforo_lotes.html", vista=vista, d=d, filas=paginate(d["filas"], 80), f=a,
+                           alcance=alcance, almacenes=almacenes, con_costo=con_costo, niveles=sl.NIVELES)
 
 
 @bp.route("/rotacion-analisis")

@@ -1387,3 +1387,24 @@ def days_off():
     return render_template("dias_no_laborables.html", areas=dnl.areas_de(g.user), dias=dias,
                            afectados={d.id: dnl.afectados(d.area, d.fecha) for d in dias},
                            siguiente={d.id: dnl.siguiente_habil(d.area, d.fecha) for d in dias})
+
+
+@bp.route("/api/productos/sugerencias")
+@login_required
+def product_suggestions():
+    """V130: productos (mercadería) que coinciden con lo escrito, por código o descripción y con varias palabras en
+    cualquier orden, para el listado bajo los campos de producto (data-sug="productos")."""
+    import unicodedata
+    from flask import jsonify
+
+    def _n(t):
+        return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    pal = [p for p in _n(request.args.get("q", "")).split() if p]
+    out = []
+    for p in db().execute(select(Product).order_by(Product.code)).scalars():
+        k = _n(f"{p.code} {p.descripcion}")
+        if all(x in k for x in pal):
+            out.append({"v": p.code, "l": p.descripcion or ""})
+            if len(out) >= 60:
+                break
+    return jsonify(out)

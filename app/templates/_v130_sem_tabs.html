@@ -1,0 +1,2 @@
+{# V130: los semáforos de inventario (modelo de Gerencia) y el de abastecimiento #}
+<nav class="tabs sem-tabs noprint" aria-label="Semáforos de inventario">{% for k, t in [('stock', 'Por stock (tiempo en almacén)'), ('vencimiento', 'Por vencimiento'), ('capacidad', 'Capacidad por almacén'), ('abastecimiento', 'Abastecimiento (cobertura de OV)')] %}<a class="btn {{ '' if (vista or 'abastecimiento') == k else 'sec' }} small" href="{{ url_for('alm.stock_light', vista=k) }}">{{ t }}</a>{% endfor %}</nav>

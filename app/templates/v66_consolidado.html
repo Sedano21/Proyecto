@@ -6,7 +6,7 @@
 <div><label>Fecha de despacho</label><input type="date" name="fecha" value="{{ d.desde.isoformat() }}"></div>
 <div class="grow"><label>Cliente</label><select name="cliente"><option value="">(todos)</option>{% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if f.cliente == c.id|string }}>{{ c.nombre }}</option>{% endfor %}</select></div>
 <div><label>Sede / lugar de entrega</label><input name="sede" value="{{ f.sede or '' }}" placeholder="texto"></div>
-<div><label>Producto</label><input name="producto" value="{{ f.producto or '' }}" placeholder="código o nombre"></div>
+<div><label>Producto</label><input name="producto" value="{{ f.producto or '' }}" placeholder="código o nombre" data-sug="productos" autocomplete="off"></div>
 <div><label>Almacén</label><select name="almacen"><option value="">(todos)</option>{% for w in almacenes %}<option {{ 'selected' if f.almacen == w.code }}>{{ w.code }}</option>{% endfor %}</select></div>
 <div><label>Agrupar por</label><select name="agrupar">{% for k, t in [('cliente', 'Cliente y fecha'), ('fecha', 'Fecha'), ('sede', 'Sede y fecha'), ('producto', 'Producto'), ('almacen', 'Almacén y fecha')] %}<option value="{{ k }}" {{ 'selected' if d.agrupar == k }}>{{ t }}</option>{% endfor %}</select></div>
 <div><button>Ver</button></div></form>

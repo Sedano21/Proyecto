@@ -151,7 +151,9 @@ def new_record(formato):
                            zonas=zonas, externos=external_warehouses(), pre=pre, ref_tipo=request.args.get("referencia_tipo", ""),
                            ref_id=request.args.get("referencia_id", ""), prod_ini=request.args.get("product_code", ""),
                            spec=SPEC_CALIDAD_SUPERIOR, pesos=CRITERIOS_PESO, peso_pend=CRITERIO_PESO_PENDIENTE,
-                           lot_id=request.args.get("lot_id", ""))
+                           lot_id=request.args.get("lot_id", ""),
+                           # V130: toda la mercadería (p. ej. lo que se recibe aún no tiene stock), no solo lo que tiene lote
+                           productos=list(db().execute(select(Product).order_by(Product.code)).scalars()))
 
 
 @bp.route("/registro/<int:rid>/corregir", methods=["POST"])

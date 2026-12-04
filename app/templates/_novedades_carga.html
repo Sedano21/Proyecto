@@ -7,7 +7,7 @@
 <form method="post" action="{{ accion_url }}" class="pila">{{ csrf() }}<input type="hidden" name="rid" value="{{ r.id }}"><input type="hidden" name="accion" value="novedad">
 <div class="seg"><label><input type="radio" name="tipo" value="FALTANTE" checked><span>Falta</span></label><label><input type="radio" name="tipo" value="SOBRANTE"><span>Sobra</span></label></div>
 <label>Producto (SKU)</label><select name="order_line_id"><option value="">— elegir de la pre-guía —</option>{% for lid, txt in cv.items_carga(r) %}<option value="{{ lid }}">{{ txt }}</option>{% endfor %}</select>
-<input name="producto" placeholder="si sobra algo que no está en la pre-guía, escriba su código">
+<input name="producto" placeholder="si sobra algo que no está en la pre-guía, escriba su código" data-sug="productos" autocomplete="off">
 <input name="cantidad" type="number" step="any" min="0" placeholder="cantidad" required><input name="nota" placeholder="detalle (opcional)"><button>Reportar</button></form></details>{% endif %}
 
 {# V74: observación de calidad del producto: la unidad sale solo con la aprobación de Calidad #}

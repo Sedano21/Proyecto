@@ -1328,3 +1328,8 @@ dialog .pk-asig-panel{margin:0;padding:0;border:none;max-width:none;background:n
 table.apilada tr.v128-cab{display:none!important}table.apilada tr.v128-tit{display:block}
 .gc-fecha>.v128-tabla{flex:1 1 100%;width:100%;min-width:0}.v128-tabla>table{width:100%}
 table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v128-tit td{grid-column:1/-1}
+/* V130: listado de sugerencias (productos, clientes…) bajo los campos con lista, también en celular */
+.sug-pop{position:absolute;z-index:1000;max-height:min(320px,50vh);overflow:auto;background:var(--panel,#fff);border:1px solid var(--line-2,#cfd8d3);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,20,.18);padding:4px 0}
+.sug-op{display:flex;flex-direction:column;gap:1px;padding:9px 12px;cursor:pointer;min-height:40px;justify-content:center;border-bottom:1px solid var(--line,#e5ebe8)}
+.sug-op:last-child{border-bottom:none}.sug-op b{font-size:14px}.sug-op span{font-size:12.5px;color:var(--ink-2,#55615b)}
+.sug-op:hover,.sug-op.on{background:var(--surface,#f2f6f4)}.sug-vacio,.sug-mas{padding:9px 12px;font-size:12.5px;color:var(--muted,#7b8781)}
