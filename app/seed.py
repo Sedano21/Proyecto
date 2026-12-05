@@ -156,6 +156,19 @@ def _apply_param_changes():
             n += 1
         s.add(AuditLog(user_id=None, accion="PARAMETRO_CAMBIO_CATALOGO", entidad="Param", entidad_id=marca,
                        detalle={"anterior": actual, "agregado": nuevos, "fuente": fuente}))
+    # V132: parámetros propuestos que el usuario confirmó: pasan a DEFINIDO una sola vez (el valor no se toca)
+    for key, fuente in getattr(C, "PARAMS_DEFINIDOS", []):
+        marca = f"={key}:{fuente}"[:60]
+        if s.execute(select(AuditLog).where(AuditLog.accion == "PARAMETRO_CAMBIO_CATALOGO",
+                                            AuditLog.entidad_id == marca)).first():
+            continue
+        p = s.get(Param, key)
+        antes = p.estado if p is not None else None
+        if p is not None and p.estado != "DEFINIDO":
+            p.estado = "DEFINIDO"
+            n += 1
+        s.add(AuditLog(user_id=None, accion="PARAMETRO_CAMBIO_CATALOGO", entidad="Param", entidad_id=marca,
+                       detalle={"estado_anterior": antes, "estado": "DEFINIDO", "fuente": fuente}))
     return n
 
 

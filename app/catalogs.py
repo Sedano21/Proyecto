@@ -4373,7 +4373,7 @@ PARAMS += [
      f"{V130}: «SEMÁFORO DE PRODUCTOS - ALMACENES EXTERNOS» (leyenda < 3 meses, 3-6 meses, > 6 meses / vencido)"),
     ("semaforo_venc_dias", [30, 90], "list", "Almacén",
      "Semáforo por tiempo de vencimiento: rojo si el lote está vencido o vence en el 1er valor en días o menos, ámbar hasta "
-     "el 2do, verde si le queda más.", "PROPUESTO", f"{V130}: «el semáforo por tiempo de vencimiento» (umbrales por confirmar)"),
+     "el 2do, verde si le queda más.", "DEFINIDO", f"{V130}: «el semáforo por tiempo de vencimiento»; umbrales confirmados en V132"),
     ("almacen_capacidad_ton", {}, "dict", "Almacén",
      "Capacidad instalada de cada almacén en toneladas, si es propio o alquilado y una observación (p. ej. el contrato). "
      "Sin capacidad (0): «variable» (servicio por espacio requerido). Se registra en Semáforo de inventarios › Capacidad.",
@@ -4385,3 +4385,7 @@ PERMISSIONS += [
 for _r in ("JEFE_LOGISTICA", "JEFE_OPERACIONES", "COORD_ALMACEN", "COORD_ALMACEN_MP"):
     if not any(x[0] == "almacen.capacidad" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
         ROLE_PERMISSIONS[_r].append(("almacen.capacidad", "DEFINIDO", f"{V130}: capacidad por almacén"))
+
+# --- V132 (05-dic-2026): el usuario confirma los umbrales del semáforo por vencimiento
+V132 = "Observaciones del usuario del 05-dic-2026 (V132)"
+PARAMS_DEFINIDOS = [("semaforo_venc_dias", f"{V132}: «los umbrales del semáforo por vencimiento está bien» (30 y 90 días)")]
