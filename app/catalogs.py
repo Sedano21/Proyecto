@@ -4461,3 +4461,12 @@ PARAMS += [
      "ingresar (sin marcarlo, la sesión se cierra al cerrar el navegador). Al salir del sistema se cierra siempre.",
      "DEFINIDO", f"{V138}: «colocar recordar cuenta y contraseña en las cuentas, porque algunos se olvidan»"),
 ]
+
+# --- V139 (05-dic-2026): direcciones de entrega desde SAP y revisión de las listas de precios de SAP
+V139 = "Respuestas del área Comercial del 05-dic-2026 (V139)"
+PARAMS += [
+    ("sap_listas_precios", {}, "dict", "Integración SAP",
+     "Última revisión (solo lectura) de las listas de precios de SAP: nombre, lista base, factor y cuántos artículos de "
+     "una muestra tienen precio en cada una (la escribe el sistema al pulsar «Revisar listas de precios en SAP»).",
+     "DEFINIDO", f"{V139}: «el precio mínimo… lo manejan en ese excel… no sé si lo suben al SAP, tendrías que fijarte»"),
+]

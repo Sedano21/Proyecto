@@ -309,18 +309,38 @@ def _ruc_de(bp):
     return str(bp.get("FederalTaxID") or "").strip()
 
 
+def _direcciones_entrega(bp):
+    """V139: direcciones de entrega («destinatario», bo_ShipTo) del socio de negocio en SAP: nombre, dirección (calle y
+    número/urbanización), distrito (County) y provincia (City), sin repetir la misma dirección."""
+    out, vistas = [], set()
+    for a in bp.get("BPAddresses") or []:
+        if a.get("AddressType") != "bo_ShipTo":
+            continue
+        dire = " ".join(x.strip() for x in (a.get("Street") or "", a.get("Block") or "") if x and x.strip())
+        if not dire or dire.upper() in vistas:
+            continue
+        vistas.add(dire.upper())
+        out.append({"Lugar de entrega": (a.get("AddressName") or "").strip(), "Dirección de entrega": dire,
+                    "Distrito de entrega": (a.get("County") or "").strip(), "Provincia de entrega": (a.get("City") or "").strip()})
+    return out
+
+
 def rows_clientes(sl):
+    """Una fila por cliente; V139: si el cliente tiene direcciones de entrega en SAP, una fila por cada una (con los
+    mismos datos del cliente), y la carga crea en su ficha el lugar de entrega que aún no exista."""
     out = []
     for bp in sl.get_all("BusinessPartners", {"$filter": "CardType eq 'cCustomer'",
                                               "$select": "CardCode,CardName,FederalTaxID,Address,City,County,Phone1,"
-                                                         "EmailAddress,ContactPerson,Country"}):
+                                                         "EmailAddress,ContactPerson,Country,BPAddresses"}):
         pais = (bp.get("Country") or "").strip().upper()
         extranjero = pais not in ("", "PE")
-        out.append({"RUC": _doc_extranjero(bp) if extranjero else _ruc_de(bp), "País": pais if extranjero else "",
-                    "Nombre de cliente": bp.get("CardName"), "Código de cliente": bp.get("CardCode"),
-                    "Dirección": bp.get("Address") or "", "Distrito": bp.get("County") or "", "Provincia": bp.get("City") or "",
-                    "Teléfono": bp.get("Phone1") or "", "Correo electrónico": bp.get("EmailAddress") or "",
-                    "Persona de contacto": bp.get("ContactPerson") or ""})
+        fila = {"RUC": _doc_extranjero(bp) if extranjero else _ruc_de(bp), "País": pais if extranjero else "",
+                "Nombre de cliente": bp.get("CardName"), "Código de cliente": bp.get("CardCode"),
+                "Dirección": bp.get("Address") or "", "Distrito": bp.get("County") or "", "Provincia": bp.get("City") or "",
+                "Teléfono": bp.get("Phone1") or "", "Correo electrónico": bp.get("EmailAddress") or "",
+                "Persona de contacto": bp.get("ContactPerson") or ""}
+        for d in _direcciones_entrega(bp) or [{}]:
+            out.append(dict(fila, **d))
     return out
 
 
@@ -651,6 +671,45 @@ def test_connection(sl=None):
     if connection_state().get("ok") is False:  # V16: si respondió, se quita al momento el aviso de SAP sin conexión
         _set_state(True)
     return {"version": r.get("Version", ""), "timeout_min": r.get("SessionTimeout")}
+
+
+def listas_precios(sl=None, muestra=30):
+    """V139 (solo lectura): «el precio mínimo… lo manejan en ese excel… no sé si lo suben al SAP, tendrías que fijarte».
+    Lee las listas de precios de SAP (nombre, lista base y factor) y, en una muestra de artículos vigentes, cuántos tienen
+    precio cargado en cada lista y la fecha de la última modificación de esos artículos. No escribe nada en SAP; el
+    resultado queda guardado para verlo en la pantalla de SAP."""
+    from .core import set_param
+    propio = sl is None
+    sl = sl or ServiceLayer()
+    if propio:
+        sl.login()
+    try:
+        listas = sl.get_all("PriceLists", {"$select": "PriceListNo,PriceListName,BasePriceList,Factor"})
+        r = sl._req("GET", "Items?" + urllib.parse.urlencode(
+            {"$select": "ItemCode,ItemName,UpdateDate,ItemPrices", "$filter": "Valid eq 'tYES' and SalesItem eq 'tYES'",
+             "$orderby": "UpdateDate desc", "$top": int(muestra)}, safe="$,'() "))
+    finally:
+        if propio:
+            sl.logout()
+    items = r.get("value", []) if isinstance(r, dict) else []
+    con, ejemplo = {}, {}
+    for it in items:
+        for pr in it.get("ItemPrices") or []:
+            n, v = pr.get("PriceList"), float(pr.get("Price") or 0)
+            if v > 0:
+                con[n] = con.get(n, 0) + 1
+                ejemplo.setdefault(n, f"{it.get('ItemCode')}: {v:g} {pr.get('Currency') or ''}".strip())
+    filas = [{"numero": x.get("PriceListNo"), "nombre": x.get("PriceListName") or "", "base": x.get("BasePriceList"),
+              "factor": x.get("Factor"), "con_precio": con.get(x.get("PriceListNo"), 0), "ejemplo": ejemplo.get(x.get("PriceListNo"), "")}
+             for x in listas]
+    fechas = sorted(str(it.get("UpdateDate") or "")[:10] for it in items if it.get("UpdateDate"))
+    res = {"ts": datetime.now().isoformat(timespec="seconds"), "muestra": len(items), "listas": filas,
+           "ultima_modificacion": fechas[-1] if fechas else ""}
+    try:
+        set_param("sap_listas_precios", res)
+    except BusinessError:
+        pass
+    return res
 
 
 # ------------------------------------------------------------------ V15: estado de la conexión con SAP

@@ -745,7 +745,7 @@ def entries():
 
 # ------------------- conexión SAP Service Layer (ronda 26-oct-2026) -------------------
 @bp.route("/cargas/sap", methods=["GET", "POST"])
-@perm_required("stock.cargar", "ov.importar", "config.editar", "produccion.liquidar", "distribucion.documentos")
+@perm_required("stock.cargar", "ov.importar", "config.editar", "produccion.liquidar", "distribucion.documentos", "precios.editar")
 def sap_sync():
     """Traer datos de SAP (solo lectura) y pasarlos por el flujo de cargas: validación, revisión y autorización."""
     from flask import current_app
@@ -755,6 +755,11 @@ def sap_sync():
         if request.form.get("accion") == "probar":
             return act(lambda: sap_sl.test_connection(), lambda r: f"Conexión con SAP correcta (versión {r['version'] or '-'}).",
                        url_for("alm.sap_sync"))
+        if request.form.get("accion") == "listas_precios":  # V139: solo lectura, para ver si el precio mínimo está en SAP
+            if not g.perms & {"precios.editar", "config.editar"}:
+                abort(403)
+            return act(lambda: sap_sl.listas_precios(), lambda r: f"Se leyeron {len(r['listas'])} listas de precios de SAP "
+                       f"(muestra de {r['muestra']} artículos).", url_for("alm.sap_sync"))
         tipo = request.form.get("tipo", "")
         if tipo == "FACTURAS":
             if "facturas.cargar" not in g.perms:
@@ -804,7 +809,9 @@ def sap_sync():
                            ver_facturas="facturas.cargar" in g.perms,
                            url=cfg["url"], empresa=cfg["company"], estado=sap_sl.connection_state(),
                            cola=[o for o in ovs if sap_sl.pending_action(o)],
-                           conflictos=[o for o in ovs if (o.sap_envio or {}).get("conflicto")])
+                           conflictos=[o for o in ovs if (o.sap_envio or {}).get("conflicto")],
+                           ver_precios=bool(g.perms & {"precios.editar", "config.editar"}),
+                           listas_precios=__import__("app.services.core", fromlist=["x"]).param("sap_listas_precios", {}) or {})
 
 
 @bp.route("/conteos/<int:cid>/excel")
