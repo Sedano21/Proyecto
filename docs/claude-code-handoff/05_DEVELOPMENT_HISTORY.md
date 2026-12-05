@@ -76,6 +76,7 @@ documentos y se marcan como tales.
 | V135 | `produccion.requests`: variable local `g`→`gr` (NameError al crear); `ubicaciones_internas` en movimientos (1560 miniracks/acumulativos); `prod_pt` solo PT/MQ; `v130.js` toma la lista nueva del campo | — | 141 |
 | V136 | Programación aplicada se conserva (`guardar_programacion`, auditoría PROGRAMACION_SUBIDA) con Ver/Descargar; `plano_planta` y marcas p1/p2 en `MoveRequest.carga['plano']` | — | 142 |
 | V137 | `moves.html`: listas por prefijo, `data-no-search`, «Asignar a» en casillas; `v130.js` en captura (conflicto con v76); comentario de la OV (`comentarios`, actualizado desde SAP) en `_v128_tabla` y consolidado | — | 143 |
+| V138 | `chat.enviar_masivo` (permiso `chat.masivo` JEFE_*/COORD_*); «recordar» → `session.permanent` (`sesion_recordar_dias`); `v14.js`: soltar archivos y cámara con campo nuevo; panel de Seguridad solo `distribucion.seguridad`/`checklist_validar` | — | 144 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

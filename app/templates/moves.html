@@ -60,6 +60,8 @@
     var x = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)), y = Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100));
     if (!i1.value) pon(p1, i1, x, y); else if (!i2.value) pon(p2, i2, x, y); else { borrar(); pon(p1, i1, x, y); } });
   form.querySelector('[data-mapa-borrar]').addEventListener('click', borrar);
+  var dlg = box.closest('dialog');  // V138: al cerrar o cancelar la ventana, las marcas 1 y 2 se limpian
+  if (dlg) dlg.addEventListener('close', borrar);
 })();</script>{% elif can('config.editar') or can('movimiento.ver_todos') %}<p class="small muted">{{ ic('route') }} Suba el plano de la planta (arriba de la lista) para poder marcar el punto 1 y el punto 2.</p>{% endif %}
 <script>document.querySelectorAll('[data-zona]').forEach(function(d){var s=d.querySelector('select'),o=d.querySelector('input[name$=_otra]');function u(){o.hidden=s.value!=='__OTRA__';o.required=!o.hidden;}s.addEventListener('change',u);u();});</script>
 <div class="row"><div><label class="req" for="carga_tipo">Qué se mueve</label><select id="carga_tipo" name="carga_tipo" required data-carga data-no-search><option value="">— elegir —</option>{% for k, t in tipos_carga.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>

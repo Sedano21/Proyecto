@@ -145,6 +145,11 @@ def login():
             session["uid"] = u.id
             if tok:
                 session["_csrf"] = tok
+            if request.form.get("recordar") == "1":  # V138: la sesión sigue abierta aunque se cierre el navegador
+                from flask import current_app
+                from ..services.core import param
+                current_app.permanent_session_lifetime = timedelta(days=int(param("sesion_recordar_dias", 30) or 30))
+                session.permanent = True
             u.intentos_fallidos, u.bloqueado_hasta = 0, None
             _FAILS.pop(username, None)
             audit(u, "LOGIN", "User", u.id)

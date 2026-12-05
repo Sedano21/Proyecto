@@ -1,7 +1,7 @@
 """Vistas de Distribución: programación de rutas, salida, Seguridad, entrega con evidencia, incidencias y flota."""
 from datetime import date, datetime
 
-from flask import Blueprint, abort, current_app, g, render_template, request, url_for
+from flask import Blueprint, abort, current_app, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
 from ..catalogs import INCIDENT_TYPES
@@ -428,6 +428,9 @@ def folio(rid):
 def security_today():
     """V79: panel del día de Seguridad: checklists vehiculares para contrastar, unidades programadas para hoy,
     traslados y llegadas de compras e importaciones, cada uno con su botón «Validar»."""
+    if not ({"distribucion.seguridad", "distribucion.checklist_validar"} & set(g.perms)):
+        # V138: «a Calidad le está saliendo el checklist de distribución»: quien solo valida llegadas (Calidad) va a ellas
+        return redirect(url_for("dist.arrivals"))
     from ..models import VehicleChecklist
     from ..services import seguridad_v79 as sv
     back = url_for("dist.security_today", _anchor=request.form.get("ancla", "")) if request.method == "POST" else ""

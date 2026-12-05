@@ -101,3 +101,32 @@ def conversaciones(user):
 def no_leidos(user):
     return db().execute(select(func.count()).select_from(ChatMessage).where(ChatMessage.para_id == user.id,
                                                                           ChatMessage.leido_ts.is_(None))).scalar() or 0
+
+
+MAX_MASIVO = 300
+
+
+def puede_masivo(user):
+    """V138: el mensaje a varios lo envían jefes y coordinadores (p. ej. Distribución a los choferes)."""
+    return has_perm(user, "chat.masivo")
+
+
+def enviar_masivo(user, para_ids, texto, archivo=""):
+    """V138: el mismo mensaje a varias personas; a cada una le llega en su conversación (y la notificación)."""
+    if not puede_masivo(user):
+        raise BusinessError("El mensaje a varios lo envían los jefes y coordinadores.")
+    ids = []
+    for x in para_ids or []:
+        if str(x).isdigit() and int(x) != user.id and int(x) not in ids:
+            ids.append(int(x))
+    if not ids:
+        raise BusinessError("Marque a quiénes enviar el mensaje.")
+    if len(ids) > MAX_MASIVO:
+        raise BusinessError(f"Máximo {MAX_MASIVO} personas por mensaje.")
+    validos = {u.id for u in contactos(user)}
+    enviados = [enviar(user, i, texto, archivo=archivo) for i in ids if i in validos]
+    if not enviados:
+        raise BusinessError("Ninguna de las personas marcadas usa el chat del módulo.")
+    from .core import audit
+    audit(user, "CHAT_MASIVO", "ChatMessage", enviados[0].id, {"destinatarios": len(enviados)})
+    return enviados

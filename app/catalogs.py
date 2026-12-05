@@ -4445,3 +4445,19 @@ PARAMS += [
      "(origen) y el punto 2 (destino) en el plano; el montacarguista los ve con «Ver ubicaciones exactas».", "DEFINIDO",
      f"{V136}: «agregar una imagen del mapa de la planta para que marquen punto 1 y luego punto 2»"),
 ]
+
+# --- V138 (05-dic-2026): mensaje a varios, cuenta recordada, arrastrar archivos y cámara
+V138 = "Observaciones del usuario del 05-dic-2026 (V138)"
+PERMISSIONS += [
+    ("chat.masivo", "Enviar el mismo mensaje a varias personas del chat (p. ej. a todos los choferes)", "General", "edicion"),
+]
+for _r in [r[0] for r in ROLES if r[0].startswith(("JEFE_", "COORD_"))]:
+    if not any(x[0] == "chat.masivo" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("chat.masivo", "DEFINIDO", f"{V138}: «enviar mensaje masivo… solo a los jefes o coordinadores, "
+                                                                "p. ej. el coordinador de distribución para comunicarse con los choferes»"))
+PARAMS += [
+    ("sesion_recordar_dias", 30, "int", "Seguridad",
+     "Días que la sesión sigue abierta en el dispositivo cuando se marca «Recordar mi cuenta en este dispositivo» al "
+     "ingresar (sin marcarlo, la sesión se cierra al cerrar el navegador). Al salir del sistema se cierra siempre.",
+     "DEFINIDO", f"{V138}: «colocar recordar cuenta y contraseña en las cuentas, porque algunos se olvidan»"),
+]

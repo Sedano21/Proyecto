@@ -12,6 +12,13 @@ bp = Blueprint("chat", __name__, url_prefix="/chat")
 @perm_required("chat.usar")
 def home():
     con = request.values.get("con", type=int)
+    if request.method == "POST" and request.form.get("accion") == "masivo":  # V138: el mismo mensaje a varios
+        def _mas():
+            from flask import current_app
+            from ..services.distribution import save_upload
+            foto = save_upload(request.files.get("foto"), current_app.config["UPLOAD_DIR"], "chat")
+            return svc.enviar_masivo(g.user, request.form.getlist("para"), request.form.get("texto"), foto)
+        return act(_mas, lambda xs: f"Mensaje enviado a {len(xs)} persona(s).", url_for("chat.home"))
     if request.method == "POST":
         def _env():
             from flask import current_app
@@ -25,7 +32,8 @@ def home():
         otro, msgs = svc.conversacion(g.user, con)
         db().commit()
     return render_template("chat.html", convs=svc.conversaciones(g.user), contactos=svc.contactos(g.user), otro=otro,
-                           msgs=msgs, ref_url=request.args.get("ref_url", ""), ref_titulo=request.args.get("ref_titulo", ""))
+                           msgs=msgs, ref_url=request.args.get("ref_url", ""), ref_titulo=request.args.get("ref_titulo", ""),
+                           masivo=svc.puede_masivo(g.user))
 
 
 @bp.route("/no-leidos")

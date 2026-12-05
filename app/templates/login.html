@@ -11,8 +11,15 @@
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <label for="l_user">Usuario</label><input id="l_user" name="username" autocomplete="username" autofocus required style="width:100%">
       <label for="l_pass">Contraseña</label><input id="l_pass" name="password" type="password" autocomplete="current-password" required style="width:100%">
+      <label class="v138-rec"><input type="checkbox" name="recordar" value="1" id="l_rec"> Recordar mi cuenta en este dispositivo</label>
+      <p class="small muted" style="margin:2px 0 0">No lo marque en una computadora compartida. Su navegador también le ofrecerá guardar la contraseña.</p>
       <p style="margin-top:16px"><button style="width:100%">{{ 'Ingresar con usuario local' if m365 else 'Ingresar' }}</button></p>
-    </form>{% endif %}
+    </form>
+    <script>/* V138: el usuario recordado queda escrito (la contraseña la guarda el navegador, si se lo permite) */
+    (function () { try { var u = localStorage.getItem('cp_usuario'), i = document.getElementById('l_user'), r = document.getElementById('l_rec');
+      if (u && i && !i.value) { i.value = u; r.checked = true; document.getElementById('l_pass').focus(); }
+      i.form.addEventListener('submit', function () { if (r.checked) localStorage.setItem('cp_usuario', i.value.trim()); else localStorage.removeItem('cp_usuario'); });
+    } catch (e) {} })();</script>{% endif %}
     {% if demo_users %}
     <details><summary>Usuarios de demostración (contraseña: Demo2026!)</summary>
       <div class="tw" style="max-height:260px;overflow:auto"><table class="small">{% for u in demo_users %}<tr><td class="mono">{{ u.username }}</td><td>{{ u.role.nombre }}</td></tr>{% endfor %}</table></div>

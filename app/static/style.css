@@ -1362,3 +1362,8 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 /* V137: comentario de la OV y «Asignar a» en cuadrícula */
 .v137-com{white-space:normal!important;min-width:160px;max-width:320px;color:#7a4b00}.v137-com span{display:block}
 .v137-equipo .pk-personas{max-height:none;overflow:visible}
+.v138-rec{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600}.v138-rec input{width:20px;height:20px}
+/* V138: arrastrar y soltar archivos */
+.fu{border:1px dashed transparent;border-radius:10px;padding:2px;transition:background .15s,border-color .15s}
+.fu.fu-drop,.fu-drop{border-color:var(--cp-verde-600,#1e8449)!important;background:#eef8f1!important}
+.fu-arr{display:none}@media (hover:hover) and (pointer:fine){.fu-arr{display:inline}.fu-in[value=""]~.fu-arr{display:inline}}

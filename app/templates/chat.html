@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_m.html" import csrf, empty, ic %}
 {% block content %}<div class="page-head"><div><h1>Mensajes</h1><p class="sub">Escriba a una persona del equipo para coordinar o apurar un pendiente. Le llega el aviso en el sistema y, si las activó, como notificación en el celular.</p></div></div>
 <div class="chat-wrap">
-<aside class="card chat-list"><div class="card-head"><h3>Conversaciones</h3></div>
+<aside class="card chat-list"><div class="card-head"><h3>Conversaciones</h3>{% if masivo %}<button type="button" class="btn small" data-open="dlg-masivo">{{ ic('users') }} Mensaje a varios</button>{% endif %}</div>
 <form method="get" class="chat-new"><label class="sr" for="chat-con">Escribir a</label>
 <select id="chat-con" name="con" onchange="this.form.submit()"><option value="">Escribir a…</option>
 {% for u in contactos %}<option value="{{ u.id }}" {% if otro and otro.id == u.id %}selected{% endif %}>{{ u.nombre }} · {{ u.role.nombre }}</option>{% endfor %}</select>
@@ -23,4 +23,18 @@
 <button>{{ ic('chat') }} Enviar</button></form>
 <script>(function(){var b=document.getElementById('chat-msgs');if(b)b.scrollTop=b.scrollHeight;})();</script>
 {% else %}{{ empty('Elija una conversación o a quién escribir.') }}{% endif %}</section>
-</div>{% endblock %}
+</div>{% if masivo %}{# V138: mensaje a varios (jefes y coordinadores) #}<dialog class="modal ancho" id="dlg-masivo"><form method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="accion" value="masivo">
+<div class="dlg-head"><h3>Mensaje a varios</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><label class="req">Mensaje</label><textarea name="texto" rows="3" required maxlength="2000" placeholder="p. ej. Mañana la salida es a las 7:00; revisen su ruta en el módulo."></textarea>
+<label>Foto (opcional)</label><input type="file" name="foto" accept="image/*">
+<label>Para</label><p class="row v138-roles">{% for rol, lst in contactos|groupby('role.nombre') %}<button type="button" class="sec small" data-marcar-rol="{{ rol }}">Todos: {{ rol }} ({{ lst|length }})</button>{% endfor %}<button type="button" class="sec small" data-desmarcar>Ninguno</button></p>
+<div class="pk-personas v138-para">{% for u in contactos %}<label class="pk-persona" data-rol="{{ u.role.nombre }}"><input type="checkbox" name="para" value="{{ u.id }}"><span><b>{{ u.nombre }}</b><small>{{ u.role.nombre }}</small></span></label>{% endfor %}</div>
+<p class="small muted"><span data-cuenta>0</span> marcado(s). A cada persona le llega en su conversación y como notificación.</p></div>
+<div class="dlg-foot"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">{{ ic('check') }} Enviar a los marcados</button></div></form></dialog>
+<script>(function () { var d = document.getElementById('dlg-masivo'); if (!d) return;
+  function cuenta() { d.querySelector('[data-cuenta]').textContent = d.querySelectorAll('[name=para]:checked').length; }
+  d.querySelectorAll('[data-marcar-rol]').forEach(function (b) { b.addEventListener('click', function () {
+    d.querySelectorAll('.pk-persona[data-rol="' + b.getAttribute('data-marcar-rol').replace(/"/g, '\\"') + '"] input').forEach(function (i) { i.checked = true; }); cuenta(); }); });
+  d.querySelector('[data-desmarcar]').addEventListener('click', function () { d.querySelectorAll('[name=para]').forEach(function (i) { i.checked = false; }); cuenta(); });
+  d.addEventListener('change', cuenta); })();</script>{% endif %}
+{% endblock %}

@@ -91,7 +91,7 @@
     row.insertAdjacentHTML('beforeend',
       '<button type="button" class="sec small" data-fu="gal">' + (img ? 'Galería / archivo' : 'Elegir archivo') + '</button>' +
       (img ? '<button type="button" class="sec small" data-fu="cam">Cámara</button>' : '') +
-      '<span class="fu-name small muted">Ningún archivo</span><img class="fu-prev" alt="" hidden>' +
+      '<span class="fu-name small muted">Ningún archivo</span><span class="fu-arr small muted">o arrastre el archivo aquí</span><img class="fu-prev" alt="" hidden>' +
       '<button type="button" class="ibtn fu-del" data-fu="del" aria-label="Quitar archivo" hidden>×</button>');
     if (multi) box.insertAdjacentHTML('beforeend', '<button type="button" class="sec small fu-add" data-fu="add" hidden>+ Añadir otro</button>');
   }
@@ -108,7 +108,23 @@
     var b = e.target.closest('[data-fu]');
     if (!b) return;
     var k = b.getAttribute('data-fu'), box = b.closest('.fu'), row = b.closest('.fu-row');
-    if (k === 'gal' || k === 'cam') {
+    if (k === 'cam' && window.DataTransfer) {
+      /* V138: «algunos celulares no permiten abrir la cámara, solo la galería». Cambiar «capture» en el mismo campo justo
+         antes de abrirlo no lo respetan varios Android (y si el campo acepta PDF o Excel muestran el selector). Se abre un
+         campo nuevo, solo de imágenes y con la cámara desde que se crea, y la foto pasa al campo real. */
+      var real = row.querySelector('.fu-in'), cam = document.createElement('input');
+      cam.type = 'file'; cam.accept = 'image/*'; cam.setAttribute('capture', 'environment');
+      cam.style.position = 'fixed'; cam.style.left = '-9999px'; cam.setAttribute('aria-hidden', 'true');
+      cam.addEventListener('change', function () {
+        if (cam.files && cam.files[0]) {
+          try { var dt = new DataTransfer(); dt.items.add(cam.files[0]); real.files = dt.files; } catch (err) {}
+          real.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        cam.remove();
+      });
+      document.body.appendChild(cam);
+      cam.click();
+    } else if (k === 'gal' || k === 'cam') {
       var inp = row.querySelector('.fu-in');
       if (k === 'cam') inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
       inp.click();
@@ -126,6 +142,48 @@
   });
   document.addEventListener('change', function (e) {
     if (e.target.classList && e.target.classList.contains('fu-in')) refresh(e.target.closest('.fu-row'));
+  });
+
+  /* V138: «donde dice cargar archivo, que deje arrastrar el archivo para cargar». Se puede soltar el archivo sobre el
+     recuadro de cualquier campo de archivo (con varios, cada archivo en su fila). */
+  function cabe(inp, f) {
+    var acc = (inp.getAttribute('accept') || '').toLowerCase().split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!acc.length) return true;
+    var nom = (f.name || '').toLowerCase(), tipo = (f.type || '').toLowerCase();
+    return acc.some(function (a) { return a[0] === '.' ? nom.slice(-a.length) === a : (a.slice(-2) === '/*' ? tipo.indexOf(a.slice(0, -1)) === 0 : tipo === a); });
+  }
+  function poner(inp, f) {
+    try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; } catch (err) { return false; }
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  function zona(el) { return el.closest && (el.closest('.fu') || (el.closest('label, div') && el.closest('label, div').querySelector('input[type=file]') ? el.closest('label, div') : null)); }
+  document.addEventListener('dragover', function (e) {
+    var z = e.target.closest && zona(e.target);
+    if (!z || !e.dataTransfer || [].indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; z.classList.add('fu-drop');
+  });
+  document.addEventListener('dragleave', function (e) { var z = e.target.closest && zona(e.target); if (z) z.classList.remove('fu-drop'); });
+  document.addEventListener('drop', function (e) {
+    var z = e.target.closest && zona(e.target);
+    if (!z || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    e.preventDefault(); z.classList.remove('fu-drop');
+    var files = [].slice.call(e.dataTransfer.files), malos = [];
+    if (z.classList.contains('fu')) {
+      files.forEach(function (f, i) {
+        var filas = $all('.fu-row', z), libre = filas.filter(function (r) { var x = r.querySelector('.fu-in'); return !(x.files && x.files.length); })[0];
+        if (!libre && z.dataset.multi && i > 0) { var add = z.querySelector('[data-fu="add"]'); if (add) { add.hidden = false; add.click(); libre = $all('.fu-row', z).pop(); } }
+        if (!libre) libre = filas[0];
+        if (!libre || (i > 0 && !z.dataset.multi)) return;
+        var inp = libre.querySelector('.fu-in');
+        if (!cabe(inp, f)) { malos.push(f.name); return; }
+        poner(inp, f);
+      });
+    } else {
+      var inp = z.querySelector('input[type=file]');
+      if (inp && cabe(inp, files[0])) poner(inp, files[0]); else if (inp) malos.push(files[0].name);
+    }
+    if (malos.length) alert('No se aceptó: ' + malos.join(', ') + ' (tipo de archivo no permitido en este campo).');
   });
 
   /* ---------------------------------------------------------------- 2b. V15: aviso del sistema operativo
