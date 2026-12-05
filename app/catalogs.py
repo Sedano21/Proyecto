@@ -4389,3 +4389,23 @@ for _r in ("JEFE_LOGISTICA", "JEFE_OPERACIONES", "COORD_ALMACEN", "COORD_ALMACEN
 # --- V132 (05-dic-2026): el usuario confirma los umbrales del semáforo por vencimiento
 V132 = "Observaciones del usuario del 05-dic-2026 (V132)"
 PARAMS_DEFINIDOS = [("semaforo_venc_dias", f"{V132}: «los umbrales del semáforo por vencimiento está bien» (30 y 90 días)")]
+
+# --- V133 (05-dic-2026): stock sin rotación solo de MP, GR, PT, MQ y AB
+V133 = "Observaciones del usuario del 05-dic-2026 (V133)"
+PARAMS += [
+    ("sin_rotacion_tipos", ["MP", "GR", "PT", "MQ", "AB"], "list", "Abastecimiento",
+     "Tipos de artículo (prefijo del código) que cuentan en el stock sin rotación (pantalla, resumen del inicio y aviso "
+     "mensual). Láminas, bobinas, sobreempaques y suministros no se consideran aquí; sus alertas de compra siguen igual.",
+     "DEFINIDO", f"{V133}: «en stock sin rotación considera solo MP, GR, PT, MQ, AB pero no consideres láminas… pero sí "
+     "alertas por ejemplo para compra de bobinas»"),
+]
+PERMISSIONS += [
+    ("contenedores.registrar", "Ver y registrar el informe de recepción de contenedores (CP-LOG-001) y descargar su reporte",
+     "Almacén", "edicion"),
+]
+# «supervisores de almacén 1560, 1524, coordinador de logística, coordinador de almacén, asistente de almacén, jefe de
+# logística, jefe de operaciones y gerencias»
+for _r in ("SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP", "COORD_LOGISTICA", "ASIST_ALMACEN", "JEFE_LOGISTICA",
+           "JEFE_OPERACIONES", "GERENCIA_GENERAL", "GERENTE_GENERAL_ADJUNTO", "GERENTE_COMERCIAL"):
+    if not any(x[0] == "contenedores.registrar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("contenedores.registrar", "DEFINIDO", f"{V133}: informe de recepción de contenedores"))

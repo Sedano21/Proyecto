@@ -379,12 +379,26 @@ def ultimas_salidas():
     return out
 
 
+def tipo_rotacion(code, product=None):
+    """V133: tipo del artículo para el stock sin rotación: el prefijo del código (MP, GR, PT, MQ, AB, EN, SU…) y, si el
+    código no tiene un prefijo conocido, el tipo del maestro."""
+    from .stock import PREFIJO_TIPO
+    pre = (code or "")[:2].upper()
+    return pre if pre in PREFIJO_TIPO else ((product.tipo or "").upper() if product is not None else "")
+
+
 def no_rotation(dias=None, hoy=None):
+    """Productos con stock y sin salida (venta o producción) en «dias_sin_rotacion» días. V133: solo los tipos de
+    «sin_rotacion_tipos» (MP, GR, PT, MQ, AB): láminas, bobinas, sobreempaques y suministros no cuentan aquí (sus
+    alertas de compra y reposición siguen igual)."""
     hoy = hoy or date.today()
     dias = int(dias or param("dias_sin_rotacion", 90) or 90)
     desde = hoy - timedelta(days=dias)
+    tipos = {str(t).upper() for t in (param("sin_rotacion_tipos", ["MP", "GR", "PT", "MQ", "AB"]) or [])}
     stock = defaultdict(float)
     for lot in db().execute(select(StockLot).where(StockLot.cantidad > 0)).scalars():
+        if tipos and tipo_rotacion(lot.product_code, lot.product) not in tipos:
+            continue
         stock[lot.product_code] += lot.cantidad
     sal = ultimas_salidas()
     out = []

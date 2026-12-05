@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% from "_m.html" import ic, csrf %}
+{# V133: registro del informe de recepción de contenedores, en el orden del formato CP-LOG-001 #}
+{% set rec = r.recepcion or {} %}{% set tr = r.transporte or {} %}{% set de = r.descarga or {} %}
+{% block content %}<div class="page-head"><div><h1>Informe de recepción de contenedores {{ '' if nuevo else '· N° ' ~ r.numero }}</h1>
+<p class="sub">CP-LOG-001 · Versión 02{% if not nuevo %} · registrado por {{ r.user_id|usuario_nombre }}{% if r.actualizado_ts %} · actualizado por {{ r.actualizado_por|usuario_nombre }} el {{ r.actualizado_ts.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% endif %}</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.containers') }}">{{ ic('list') }} Todos los informes</a>{% if not nuevo %}<a class="btn" href="{{ url_for('alm.container_excel', cid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</div></div>
+<form method="post" enctype="multipart/form-data" class="v133">{{ csrf() }}
+<div class="grid g2">
+<section class="card"><h3>Datos de almacén</h3>
+<div class="row"><div class="grow"><label class="req">Almacén de recepción</label><select name="warehouse_code" required data-no-search><option value="">—</option>{% for w in almacenes %}<option value="{{ w.code }}" {{ 'selected' if r.warehouse_code == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select></div>
+<div class="grow"><label>Responsable de almacén</label><input name="responsable" value="{{ r.responsable }}"></div></div>
+<div class="row"><div><label class="req">Fecha de recepción</label><input type="date" name="fecha" value="{{ r.fecha.isoformat() if r.fecha }}" required></div>
+<div><label>Hora de llegada</label><input type="time" name="hora_llegada" value="{{ r.hora_llegada }}"></div>
+<div><label>Hora de término</label><input type="time" name="hora_termino" value="{{ r.hora_termino }}"></div></div></section>
+<section class="card"><h3>Datos del producto</h3>
+<div class="row"><div class="grow"><label class="req">Producto</label><input name="producto" value="{{ (r.product_code ~ ' · ' ~ r.descripcion) if r.product_code else r.descripcion }}" data-sug="productos" autocomplete="off" required placeholder="escriba el código o el nombre"></div></div>
+<div class="row"><div class="grow"><label>Proveedor</label><input name="proveedor" value="{{ r.proveedor }}"></div><div><label>Procedencia</label><input name="procedencia" value="{{ r.procedencia }}"></div></div>
+<div class="row"><div><label>Lote</label><input name="lote" value="{{ r.lote }}"></div><div><label>Calidad</label><input name="calidad" value="{{ r.calidad }}" placeholder="p. ej. grado 1"></div>
+<div><label>FP</label><input type="date" name="fecha_produccion" value="{{ r.fecha_produccion.isoformat() if r.fecha_produccion }}"></div><div><label>FV</label><input type="date" name="fecha_vencimiento" value="{{ r.fecha_vencimiento.isoformat() if r.fecha_vencimiento }}"></div></div>
+<div class="row"><div class="grow"><label>Empaque primario</label><input name="empaque_primario" value="{{ r.empaque_primario }}"></div><div class="grow"><label>Empaque secundario</label><input name="empaque_secundario" value="{{ r.empaque_secundario }}"></div></div></section>
+</div>
+<section class="card"><h3>Control de recepción</h3>
+<div class="row"><div><label>Ticket de pesaje (kg)</label><input type="number" step="any" min="0" name="ticket_kg" value="{{ '%g'|format(rec.ticket_kg) if rec.ticket_kg is not none }}" inputmode="decimal"></div>
+<div><label>Bultos totales</label><input type="number" step="any" min="0" name="bultos" value="{{ '%g'|format(rec.bultos) if rec.bultos is not none }}" inputmode="decimal"></div>
+<div><label>Peso saco vacío (kg)</label><input type="number" step="any" min="0" name="peso_saco_vacio" value="{{ '%g'|format(rec.peso_saco_vacio) if rec.peso_saco_vacio is not none }}" inputmode="decimal"></div>
+<div><label>Peso neto (kg)</label><input type="number" step="any" min="0" name="peso_neto" value="{{ '%g'|format(rec.peso_neto) if rec.peso_neto is not none }}" inputmode="decimal"></div>
+<div><label>Bultos no conformes</label><input type="number" step="any" min="0" name="bultos_nc" value="{{ '%g'|format(rec.bultos_nc) if rec.bultos_nc is not none }}" inputmode="decimal"></div></div>
+<label>Observación</label><input name="rec_observacion" value="{{ rec.observacion or '' }}"></section>
+<section class="card"><h3>Control de transporte</h3>
+<div class="row"><div class="grow"><label>Transporte</label><input name="transporte" value="{{ tr.transporte or '' }}"></div><div><label>N° de contenedor</label><input name="contenedor" value="{{ tr.contenedor or '' }}"></div>
+<div><label>N° de precinto</label><input name="precinto" value="{{ tr.precinto or '' }}"></div><div><label>Tamaño de carreta</label><input name="tamano" value="{{ tr.tamano or '' }}" placeholder="p. ej. 20 o 40 pies"></div></div>
+<label>Observación</label><input name="tra_observacion" value="{{ tr.observacion or '' }}"></section>
+<section class="card"><h3>Control de la descarga</h3>
+<div class="row"><div class="grow"><label>Cuadrilla</label><input name="cuadrilla" value="{{ de.cuadrilla or '' }}"></div><div><label>Tipo de descarga</label><input name="tipo_descarga" value="{{ de.tipo or '' }}" list="v133-tipos"><datalist id="v133-tipos"><option value="PALETIZADO"></option><option value="AL PISO"></option><option value="ESTIBA MANUAL"></option></datalist></div>
+<div><label>Costo por tonelada S/</label><input type="number" step="any" min="0" name="costo_ton" value="{{ '%g'|format(de.costo_ton) if de.costo_ton is not none }}" inputmode="decimal"></div>
+<div><label>Costo por contenedor S/</label><input type="number" step="any" min="0" name="costo_contenedor" value="{{ '%g'|format(de.costo_contenedor) if de.costo_contenedor is not none }}" inputmode="decimal"></div>
+<div><label>Tiempo de descarga</label><input value="{{ res.tiempo if res and res.tiempo else 'término − llegada' }}" disabled></div></div>
+<label>Observación</label><input name="des_observacion" value="{{ de.observacion or '' }}"></section>
+<section class="card"><h3>Control de pesos</h3>
+<div class="row"><div><label>Peso ideal (kg)</label><input type="number" step="any" min="0" name="peso_ideal" value="{{ '%g'|format(r.peso_ideal) if r.peso_ideal is not none }}" inputmode="decimal" placeholder="neto + saco vacío"></div>
+<p class="small muted grow">Si lo deja vacío, se calcula: peso neto + peso del saco vacío. Conforme: peso bruto igual o mayor que el ideal.</p></div>
+<div id="v133-muestras" class="v133-muestras">{% for x in (r.muestras or []) + [none] %}<div class="row dynrow"><div><label class="v133-n">Peso bruto (kg)</label><input type="number" step="any" min="0" name="muestra" value="{{ '%g'|format(x) if x is not none }}" inputmode="decimal"></div><div><button type="button" class="ibtn" data-delrow aria-label="Quitar muestra">{{ ic('x') }}</button></div></div>{% endfor %}</div>
+<button type="button" class="sec small" data-addrow="#v133-muestras">{{ ic('plus') }} Agregar muestra</button>
+{% if res and res.n %}<div class="tw"><table class="small v133-res"><tr><th></th><th class="r">Valor</th><th class="r">%</th></tr>
+<tr><td>Tamaño de muestra (bultos)</td><td class="r">{{ res.n }}</td><td class="r">{{ res.muestra_pct if res.muestra_pct is not none else '—' }}</td></tr>
+<tr><td>Peso promedio (kg)</td><td class="r">{{ res.promedio }}</td><td class="r">{{ res.promedio_pct if res.promedio_pct is not none else '—' }}</td></tr>
+<tr><td>Desviación de peso (kg)</td><td class="r">{{ res.desviacion if res.desviacion is not none else '—' }}</td><td class="r">{{ res.desviacion_pct if res.desviacion_pct is not none else '—' }}</td></tr>
+<tr><td>Conforme (bultos)</td><td class="r">{{ res.conformes }}</td><td class="r">{{ res.conformes_pct }}</td></tr>
+<tr class="{{ 'warn' if res.no_conformes }}"><td>No conforme (bultos)</td><td class="r">{{ res.no_conformes }}</td><td class="r">{{ res.no_conformes_pct }}</td></tr></table></div>{% endif %}</section>
+<div class="grid g2">
+<section class="card"><h3>Referencias gráficas de las observaciones</h3>
+<textarea name="referencias" rows="3" placeholder="qué muestran las fotos">{{ r.referencias }}</textarea>
+<label>Fotos</label><input type="file" name="fotos" accept="image/*" multiple capture="environment">
+{% if r.fotos %}<div class="v133-fotos">{% for fo in r.fotos %}<figure><a href="{{ url_for('main.evidence', name=fo) }}" target="_blank"><img src="{{ url_for('main.evidence', name=fo) }}" alt="Foto {{ loop.index }} del contenedor" loading="lazy"></a><label class="small"><input type="checkbox" name="quitar_foto" value="{{ fo }}"> quitar</label></figure>{% endfor %}</div>{% endif %}</section>
+<section class="card"><h3>Datos adicionales</h3><textarea name="datos_adicionales" rows="6">{{ r.datos_adicionales }}</textarea></section>
+</div>
+<p class="row"><button class="btn">{{ ic('check') }} {{ 'Registrar informe' if nuevo else 'Guardar cambios' }}</button>{% if not nuevo %}<a class="btn sec" href="{{ url_for('alm.container_excel', cid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</p>
+</form>{% endblock %}

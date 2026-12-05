@@ -3345,3 +3345,43 @@ class ModuleTransferRequest(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     user = relationship("User")
+
+
+class ContainerReport(Base):
+    """V133 (05-dic-2026): informe de recepción de contenedores (formato CP-LOG-001 de Logística): datos del almacén y
+    del producto, control de recepción, de transporte, de la descarga y de pesos (muestras), fotos y datos adicionales.
+    Lo registran Almacén (supervisores 1560 y 1524, coordinación, asistente), Logística, Operaciones y Gerencia."""
+    __tablename__ = "container_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    numero: Mapped[str] = mapped_column(String(20), default="", index=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)  # fecha de recepción
+    warehouse_code: Mapped[str] = mapped_column(String(20), default="")
+    responsable: Mapped[str] = mapped_column(String(120), default="")
+    hora_llegada: Mapped[str] = mapped_column(String(5), default="")
+    hora_termino: Mapped[str] = mapped_column(String(5), default="")
+    product_code: Mapped[str] = mapped_column(String(30), default="", index=True)
+    descripcion: Mapped[str] = mapped_column(String(200), default="")
+    proveedor: Mapped[str] = mapped_column(String(160), default="")
+    procedencia: Mapped[str] = mapped_column(String(80), default="")
+    lote: Mapped[str] = mapped_column(String(60), default="")
+    calidad: Mapped[str] = mapped_column(String(60), default="")
+    fecha_produccion: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fecha_vencimiento: Mapped[date | None] = mapped_column(Date, nullable=True)
+    empaque_primario: Mapped[str] = mapped_column(String(80), default="")
+    empaque_secundario: Mapped[str] = mapped_column(String(80), default="")
+    # {ticket_kg, bultos, peso_saco_vacio, peso_neto, bultos_nc, observacion}
+    recepcion: Mapped[dict] = mapped_column(JSON, default=dict)
+    # {transporte, contenedor, precinto, tamano, observacion}
+    transporte: Mapped[dict] = mapped_column(JSON, default=dict)
+    # {cuadrilla, tipo, costo_ton, costo_contenedor, observacion}
+    descarga: Mapped[dict] = mapped_column(JSON, default=dict)
+    peso_ideal: Mapped[float | None] = mapped_column(Float, nullable=True)
+    muestras: Mapped[list] = mapped_column(JSON, default=list)  # pesos brutos (kg) de las muestras
+    referencias: Mapped[str] = mapped_column(Text, default="")  # referencias gráficas de las observaciones
+    datos_adicionales: Mapped[str] = mapped_column(Text, default="")
+    fotos: Mapped[list] = mapped_column(JSON, default=list)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    actualizado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    actualizado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    user = relationship("User", foreign_keys=[user_id])

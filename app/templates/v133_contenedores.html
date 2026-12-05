@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_m.html" import empty, paginacion, ic %}
+{# V133: informes de recepción de contenedores (CP-LOG-001) #}
+{% block content %}<div class="page-head"><div><h1>Informe de recepción de contenedores</h1>
+<p class="sub">Formato CP-LOG-001: datos del almacén y del producto, control de recepción, transporte, descarga y pesos, con fotos. Cada informe se descarga en Excel con el mismo diseño.</p></div>
+<div class="row noprint"><a class="btn" href="{{ url_for('alm.container_form') }}">{{ ic('plus') }} Nuevo informe</a>
+<a class="btn sec" href="?{{ request.query_string.decode() }}{{ '&' if request.query_string }}formato=xlsx">{{ ic('download') }} Relación en Excel</a></div></div>
+<form class="row card noprint filters" method="get">
+<div><label>Desde</label><input type="date" name="desde" value="{{ f.desde or '' }}"></div>
+<div><label>Hasta</label><input type="date" name="hasta" value="{{ f.hasta or '' }}"></div>
+<div><label>Almacén</label><select name="almacen" data-no-search><option value="">(todos)</option>{% for w in almacenes %}<option value="{{ w.code }}" {{ 'selected' if f.almacen == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select></div>
+<div class="grow"><label>Buscar</label><input name="q" type="search" value="{{ f.q or '' }}" placeholder="producto, proveedor, lote, contenedor o precinto"></div>
+<div><button>Ver</button></div></form>
+<section class="card">{% if filas.total %}<div class="tw"><table class="small apilable"><tr><th>N°</th><th>Fecha</th><th>Almacén</th><th>Producto</th><th>Proveedor</th><th>Lote</th><th>Contenedor</th><th class="r">Bultos</th><th class="r">No conformes</th><th>Descarga</th><th class="r">Peso prom. (kg)</th><th></th></tr>
+{% for r in filas %}{% set rs = resumen(r) %}{% set rec = r.recepcion or {} %}<tr><td data-label="N°"><a href="{{ url_for('alm.container_form', cid=r.id) }}"><b>{{ r.numero }}</b></a></td><td data-label="Fecha">{{ r.fecha|d }}</td><td data-label="Almacén">{{ r.warehouse_code or '—' }}</td>
+<td data-label="Producto">{{ r.product_code }} {{ r.descripcion }}</td><td data-label="Proveedor">{{ r.proveedor or '—' }}</td><td data-label="Lote">{{ r.lote or '—' }}</td><td data-label="Contenedor">{{ (r.transporte or {}).contenedor or '—' }}</td>
+<td class="r" data-label="Bultos">{{ '%g'|format(rec.bultos) if rec.bultos is not none else '—' }}</td><td class="r" data-label="No conformes">{{ '%g'|format(rec.bultos_nc) if rec.bultos_nc is not none else '—' }}</td>
+<td data-label="Descarga">{{ rs.tiempo or '—' }}</td><td class="r" data-label="Peso prom. (kg)">{{ rs.promedio if rs.promedio is not none else '—' }}{% if rs.no_conformes %} <span class="b warn">{{ rs.no_conformes }} bajo peso</span>{% endif %}</td>
+<td class="nowrap"><a class="ibtn" href="{{ url_for('alm.container_form', cid=r.id) }}" title="Ver o completar" aria-label="Ver informe {{ r.numero }}">{{ ic('edit') }}</a><a class="ibtn" href="{{ url_for('alm.container_excel', cid=r.id) }}" title="Descargar el informe en Excel" aria-label="Excel del informe {{ r.numero }}">{{ ic('download') }}</a></td></tr>{% endfor %}</table></div>
+{{ paginacion(filas, 'informes') }}{% else %}{{ empty('Aún no hay informes de contenedores con ese filtro.', 'box') }}{% endif %}</section>
+{% endblock %}

@@ -71,6 +71,7 @@ documentos y se marcan como tales.
 | V130 | `v130.js` (sugerencias bajo `input[list]` y `data-sug="productos"` con `/api/productos/sugerencias`); `semaforo_lotes` (stock, vencimiento, capacidad) en pestañas del semáforo; permiso `almacen.capacidad` | — | 136 |
 | V131 | `semaforo_lotes.nivel_stock` con meses de calendario (`sumar_meses`): verde ≤ 3 meses, ámbar hasta 6, rojo > 6 o vencido; `excel_gerencia` (hojas SEMAFORO DE PRODUCTOS y CAPACIDAD X ALMACEN) | — | 137 |
 | V132 | `PARAMS_DEFINIDOS` (parámetro confirmado → DEFINIDO una vez); `semaforo_venc_dias` definido | — | 138 |
+| V133 | `ContainerReport` + `contenedores.py` (formulario, resumen de pesos, Excel CP-LOG-001), permiso `contenedores.registrar`; `sin_rotacion_tipos` | 0083 | 139 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -1331,3 +1331,61 @@ def scan_practice_read():
         out["ok"] = False
         out["mensaje"] = f"⚠ {p.code} existe, pero el lote {lote} no está en el inventario del módulo."
     return jsonify(out)
+
+
+# ------------------------------------------------------------------ V133: informe de recepción de contenedores
+@bp.route("/contenedores")
+@perm_required("contenedores.registrar")
+def containers():
+    """Informes de recepción de contenedores (CP-LOG-001): lista con filtros y relación en Excel."""
+    from ..services import contenedores as cs
+    a = request.args
+    filas = cs.listar(f_date("desde"), f_date("hasta"), a.get("q", ""), a.get("almacen", ""))
+    if a.get("formato") == "xlsx":
+        import io
+        from flask import send_file
+        return send_file(io.BytesIO(cs.excel_lista(filas)), as_attachment=True,
+                         download_name=f"contenedores_{date.today():%Y%m%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
+    return render_template("v133_contenedores.html", filas=paginate(filas, 40), f=a, almacenes=almacenes,
+                           resumen=cs.resumen)
+
+
+@bp.route("/contenedores/nuevo", methods=["GET", "POST"])
+@bp.route("/contenedores/<int:cid>", methods=["GET", "POST"])
+@perm_required("contenedores.registrar")
+def container_form(cid=None):
+    """Registrar o completar el informe de recepción de un contenedor (mismo orden que el formato CP-LOG-001)."""
+    from ..models import ContainerReport
+    from ..services import contenedores as cs
+    from ..services.distribution import save_upload
+    r = db().get(ContainerReport, cid) if cid else None
+    if cid and r is None:
+        abort(404)
+    if request.method == "POST":
+        up = current_app.config["UPLOAD_DIR"]
+
+        def _do():
+            fotos = [save_upload(fs, up, "contenedor") for fs in request.files.getlist("fotos") if fs and fs.filename]
+            return cs.guardar(g.user, request.form, fotos, r)
+        return act(_do, lambda x: f"Informe de contenedor N° {x.numero} guardado.", request.full_path,
+                   lambda x: url_for("alm.container_form", cid=x.id))
+    almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
+    return render_template("v133_contenedor.html", r=r or cs.nuevo_vacio(g.user), nuevo=r is None,
+                           res=cs.resumen(r) if r else None, almacenes=almacenes)
+
+
+@bp.route("/contenedores/<int:cid>/excel")
+@perm_required("contenedores.registrar")
+def container_excel(cid):
+    """El informe en Excel con el diseño del formato CP-LOG-001."""
+    import io
+    from flask import send_file
+    from ..models import ContainerReport
+    from ..services import contenedores as cs
+    r = db().get(ContainerReport, cid) or abort(404)
+    data = cs.excel(r, current_app.config["UPLOAD_DIR"], current_app.static_folder)
+    return send_file(io.BytesIO(data), as_attachment=True,
+                     download_name=f"INFORME_CONTENEDOR_{r.numero.replace(' ', '')}_{r.fecha:%Y%m%d}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

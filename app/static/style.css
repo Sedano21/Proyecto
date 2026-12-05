@@ -1343,3 +1343,11 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 .v131-barra .bar{height:12px;background:var(--surface);border-radius:6px;overflow:hidden}.v131-barra .bar i{display:block;height:100%;background:#5d4e37}
 @media (max-width:760px){.v131-barra{grid-template-columns:1fr;gap:2px}.v131-tit{font-size:15px}}
 .v131-barra .bar{width:100%!important;max-width:none!important}
+/* V133: informe de recepción de contenedores */
+.v133-muestras{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 12px}.v133-muestras .row{flex-wrap:nowrap}
+.v133-fotos{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.v133-fotos figure{margin:0;width:120px}.v133-fotos img{width:120px;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.v133-res{max-width:420px;margin-top:10px}
+/* V133: un nombre de usuario o de perfil largo no empuja la barra superior fuera de la pantalla */
+.usermenu .who{min-width:0;max-width:240px}.usermenu .who b,.usermenu .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-right{flex-shrink:0}.top .crumbs{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap}
+.v133-muestras{counter-reset:muestra}.v133-muestras .dynrow{counter-increment:muestra}.v133-n::before{content:"Muestra " counter(muestra) " · "}
