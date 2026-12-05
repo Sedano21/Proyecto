@@ -139,11 +139,11 @@ def moves():
     prods = list(db().execute(select(Product).order_by(Product.code)).scalars())
     from ..services.stock import product_kind
     return render_template("moves.html", rows=paginate(ssvc.moves(g.user), 20), ejecutores=ssvc.move_executors(),
-                           tipos_carga=ssvc.TIPOS_CARGA, prod_pt=[p for p in prods if product_kind(p) == "PT"], prods=prods,
+                           tipos_carga=ssvc.TIPOS_CARGA, prod_pt=[p for p in prods if (p.code or "")[:2].upper() in ("PT", "MQ")], prods=prods,  # V135: solo PT y MQ
                            prod_mp=[p for p in prods if product_kind(p) in ("MP", "GR")],
                            clientes=list(db().execute(select(Customer).order_by(Customer.nombre)).scalars()),
                            hora_def=__import__("app.services.core", fromlist=["x"]).param("hora_movimiento_programado", "08:00"),
-                           puntos=ssvc.move_points(g.user.almacen or ""),
+                           puntos=ssvc.move_points(g.user.almacen or ""), ubicaciones=ssvc.ubicaciones_internas(),
                            lotes_alm=list(db().execute(select(__import__("app.models", fromlist=["x"]).StockLot).where(
                                __import__("app.models", fromlist=["x"]).StockLot.cantidad > 0).order_by(
                                __import__("app.models", fromlist=["x"]).StockLot.product_code)).scalars())[:800],

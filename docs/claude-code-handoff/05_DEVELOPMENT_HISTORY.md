@@ -72,6 +72,8 @@ documentos y se marcan como tales.
 | V131 | `semaforo_lotes.nivel_stock` con meses de calendario (`sumar_meses`): verde ≤ 3 meses, ámbar hasta 6, rojo > 6 o vencido; `excel_gerencia` (hojas SEMAFORO DE PRODUCTOS y CAPACIDAD X ALMACEN) | — | 137 |
 | V132 | `PARAMS_DEFINIDOS` (parámetro confirmado → DEFINIDO una vez); `semaforo_venc_dias` definido | — | 138 |
 | V133 | `ContainerReport` + `contenedores.py` (formulario, resumen de pesos, Excel CP-LOG-001), permiso `contenedores.registrar`; `sin_rotacion_tipos` | 0083 | 139 |
+| V134 | `cal_reporte.html`: macro `valor` (listas como tabla), enlace al registro; `records_report` tolera fecha inválida; capacidades (`PARAMS_AGREGAR` almacen_capacidad_ton) y columna en Configuración; `rutas_de`/`de_hoy` hasta el siguiente hábil | — | 140 |
+| V135 | `produccion.requests`: variable local `g`→`gr` (NameError al crear); `ubicaciones_internas` en movimientos (1560 miniracks/acumulativos); `prod_pt` solo PT/MQ; `v130.js` toma la lista nueva del campo | — | 141 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

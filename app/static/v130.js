@@ -126,7 +126,7 @@
   }
 
   function preparar(inp) {
-    if (inp.getAttribute('data-sug-list') || !inp.getAttribute('list')) return;
+    if (!inp.getAttribute('list')) return;  // V135: si la pantalla le asigna otra lista, se toma la nueva
     // sin la lista nativa (no se ve bien en celular ni se duplica con la nuestra)
     inp.setAttribute('data-sug-list', inp.getAttribute('list'));
     inp.removeAttribute('list');

@@ -23,7 +23,7 @@ def test_programacion_de_distribucion_no_llega_a_calidad(app, s, U):
 def test_calidad_ve_los_pickings_solo_consulta(app, s, U, new_order):
     os_, ts = _tareas(s, U, new_order, n=1)
     c = _cliente(app, "superv.calidad")
-    html = c.get("/almacen/picking?vista=semana").get_data(as_text=True)
+    html = c.get(f"/almacen/picking?vista=semana&fecha={ts[0].fecha.isoformat()}").get_data(as_text=True)
     assert os_[0].numero in html and 'data-open="asig-' not in html  # ve el picking, no asigna
     assert "Pickings (consulta)" in html
     assert c.get(f"/almacen/picking/{ts[0].id}").status_code == 200

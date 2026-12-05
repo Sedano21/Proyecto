@@ -840,6 +840,18 @@ def warehouse_edit():
         if "habilitado" in request.form:
             w.habilitado = request.form.get("habilitado") == "1"
         w.observacion = request.form.get("observacion", w.observacion)
+        cap = (request.form.get("capacidad") or "").strip().replace(",", ".")
+        if cap != "":  # V134: capacidad instalada del almacén (semáforo de capacidad), desde Configuración
+            from ..services import semaforo_lotes as sl
+            from ..services.core import param as _param
+            db().flush()
+            actual = (_param("almacen_capacidad_ton", {}) or {}).get(code) or {}
+            try:
+                cap_t = float(cap)
+            except ValueError:
+                raise BusinessError("Capacidad inválida: indique las toneladas (0 = variable).") from None
+            if cap_t != actual.get("capacidad") or (request.form.get("tipo_capacidad") or "") != (actual.get("tipo") or ""):
+                sl.guardar_capacidad(g.user, code, cap_t, request.form.get("tipo_capacidad", ""), actual.get("observacion", ""))
         audit(g.user, "ALMACEN_EDITADO", "Warehouse", code, {"antes": antes, "despues": {
             "nombre": w.nombre, "uso": w.uso, "prioridad": w.prioridad, "reservable": w.reservable, "habilitado": w.habilitado}})
     return act(_do, "Almacén guardado.", url_for("main.config") + "#almacenes")

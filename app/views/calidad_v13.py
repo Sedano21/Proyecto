@@ -335,8 +335,12 @@ def equipment_hygiene():
 def records_report():
     from ..services.pdfreport import html_to_pdf
     a = request.args
-    dia = f_date("dia")
-    desde, hasta = (dia, dia) if dia else (f_date("desde"), f_date("hasta"))
+    try:
+        dia = f_date("dia")
+        desde, hasta = (dia, dia) if dia else (f_date("desde"), f_date("hasta"))
+    except BusinessError as e:  # V134: una fecha mal escrita no lleva a la pantalla de error
+        flash(str(e) + " Use el selector de fecha.", "error")
+        dia, desde, hasta = None, None, None
     formatos = [x for x in a.getlist("formato") if x]
     ids = [x for x in a.getlist("id") if x.isdigit()]
     recs = qm.report_records(formatos, desde, hasta, ids)

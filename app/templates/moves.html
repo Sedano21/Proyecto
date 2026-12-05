@@ -26,7 +26,20 @@
 {% if can('movimiento.solicitar') %}<dialog class="modal" id="dlg-mov"><form method="post">{{ csrf() }}<input type="hidden" name="accion" value="solicitar">
 <div class="dlg-head"><h3>Solicitar movimiento</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
 <div class="dlg-body"><div class="row">{% for campo, titulo in [('origen', 'Desde (zona de origen)'), ('destino', 'Hasta (zona de destino)')] %}<div class="grow" data-zona><label class="req">{{ titulo }}</label><select name="{{ campo }}_zona" required><option value="">Elija la zona</option>{% for p in puntos %}<option>{{ p }}</option>{% endfor %}<option value="__OTRA__">Otra zona (escribirla)…</option></select>
-<input name="{{ campo }}_otra" placeholder="Escriba la zona" hidden aria-label="Otra zona"><input name="{{ campo }}_subzona" placeholder="Subzona (opcional)" aria-label="Subzona digital (opcional)"></div>{% endfor %}</div>
+<input name="{{ campo }}_otra" placeholder="Escriba la zona" hidden aria-label="Otra zona">
+<select name="{{ campo }}_ubicacion" data-ubic hidden aria-label="Ubicación dentro del almacén" data-no-search><option value="">Ubicación dentro del almacén</option></select>
+<input name="{{ campo }}_subzona" placeholder="Subzona (opcional)" aria-label="Subzona digital (opcional)"></div>{% endfor %}</div>
+<script>/* V135: dentro de un almacén con ubicaciones (1560: miniracks y acumulativos) se elige la ubicación de origen y destino */
+(function () { var U = {{ ubicaciones|tojson }};
+  document.querySelectorAll('[data-zona]').forEach(function (box) {
+    var z = box.querySelector('select[name$="_zona"]'), u = box.querySelector('[data-ubic]');
+    function f() { var t = (z.value || '').toUpperCase(), lst = null;
+      Object.keys(U).forEach(function (k) { if (t.indexOf(String(k).toUpperCase()) >= 0) lst = U[k]; });
+      var prev = u.value; u.innerHTML = '<option value="">Ubicación dentro del almacén</option>';
+      (lst || []).forEach(function (x) { var o = document.createElement('option'); o.value = o.textContent = x; if (x === prev) o.selected = true; u.appendChild(o); });
+      u.hidden = !lst; u.required = !!lst; }
+    z.addEventListener('change', f); f(); });
+})();</script>
 <script>document.querySelectorAll('[data-zona]').forEach(function(d){var s=d.querySelector('select'),o=d.querySelector('input[name$=_otra]');function u(){o.hidden=s.value!=='__OTRA__';o.required=!o.hidden;}s.addEventListener('change',u);u();});</script>
 <div class="row"><div><label class="req" for="carga_tipo">Qué se mueve</label><select id="carga_tipo" name="carga_tipo" required data-carga><option value="">— elegir —</option>{% for k, t in tipos_carga.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>
 <div data-c="PALLET_PT PALLET MUESTRA" hidden><label class="req" data-c-lbl>Cantidad</label><input name="carga_cantidad" type="number" min="0" step="any" style="width:110px"></div>

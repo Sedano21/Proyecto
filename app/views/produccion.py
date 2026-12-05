@@ -45,12 +45,13 @@ def requests():
     grupos = {l.code: psvc.capacity_group(l.code) for l in lines}
     cap = {}
     for l in lines:
-        g = grupos[l.code]
-        base = float(g["kg_dia"]) if g else (l.capacidad_kg_dia or 0)
+        # V135: «gr» y no «g»: una variable local «g» tapaba el «g» de Flask en _do() (NameError al crear la solicitud)
+        gr = grupos[l.code]
+        base = float(gr["kg_dia"]) if gr else (l.capacidad_kg_dia or 0)
         for d in dias:
             cap[(l.code, d)] = base * psvc.day_factor(d) if base else None
-            if g and len(g["lineas"]) > 1:  # carga del grupo compartido
-                carga[(l.code, "grupo", d)] = sum(carga.get((lc, d), 0) or psvc.line_load_kg(lc, d) for lc in g["lineas"])
+            if gr and len(gr["lineas"]) > 1:  # carga del grupo compartido
+                carga[(l.code, "grupo", d)] = sum(carga.get((lc, d), 0) or psvc.line_load_kg(lc, d) for lc in gr["lineas"])
     from ..models import Customer, Product
     prods = [db().get(Product, p) or p for p, _ in psvc.bom_products()]  # V17: código, nombre y presentación
     clientes = list(db().execute(select(Customer).order_by(Customer.nombre)).scalars())

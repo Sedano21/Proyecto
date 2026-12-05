@@ -12,7 +12,7 @@ from .test_v121 import _tareas
 
 def test_asignar_en_ventana_y_listado_consolidado(app, s, U, new_order):
     os_, ts = _tareas(s, U, new_order, n=2)
-    html = _cliente(app, "lider.almacen").get("/almacen/picking?vista=semana").get_data(as_text=True)
+    html = _cliente(app, "lider.almacen").get(f"/almacen/picking?vista=semana&fecha={ts[0].fecha.isoformat()}").get_data(as_text=True)
     assert '<dialog class="modal" id="asig-' in html and 'data-open="asig-' in html and 'class="pk-asig"' not in html
     assert "v128-tabla" in html and "OV (cantidad de cada una)" in html  # V128: una sola tabla (OV arriba, productos)
     assert f"<b>{os_[0].numero}</b> · 5.00" in html and f"<b>{os_[1].numero}</b> · 5.00" in html  # 10 en total, 5 de cada OV

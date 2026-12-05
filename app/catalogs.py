@@ -4409,3 +4409,30 @@ for _r in ("SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP", "COORD_LOGISTI
            "JEFE_OPERACIONES", "GERENCIA_GENERAL", "GERENTE_GENERAL_ADJUNTO", "GERENTE_COMERCIAL"):
     if not any(x[0] == "contenedores.registrar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
         ROLE_PERMISSIONS[_r].append(("contenedores.registrar", "DEFINIDO", f"{V133}: informe de recepción de contenedores"))
+
+# --- V134 (05-dic-2026): capacidad instalada de los almacenes externos (dato del usuario, modelo «CAPACIDAD X ALMACÉN»)
+V134 = "Observaciones del usuario del 05-dic-2026 (V134)"
+CAPACIDAD_ALMACENES_V134 = {
+    "EXT-001": {"capacidad": 275, "tipo": "PROPIO", "observacion": ""},
+    "EXT-002": {"capacidad": 564, "tipo": "ALQUILADO", "observacion": ""},
+    "EXT-005": {"capacidad": 0, "tipo": "ALQUILADO", "observacion": ""},
+    "EXT-010": {"capacidad": 0, "tipo": "ALQUILADO", "observacion": ""},
+    "EXT-011": {"capacidad": 0, "tipo": "ALQUILADO", "observacion": ""},
+    "EXT-013": {"capacidad": 1027, "tipo": "ALQUILADO", "observacion": ""},
+    "EXT-014": {"capacidad": 0, "tipo": "ALQUILADO", "observacion": ""},
+}
+# una sola vez y sin pisar lo que ya se haya registrado en el módulo
+PARAMS_AGREGAR = list(globals().get("PARAMS_AGREGAR", [])) + [
+    ("almacen_capacidad_ton", CAPACIDAD_ALMACENES_V134,
+     f"{V134}: «la capacidad de algunos almacenes figura acá y en el Excel que te mandé, por favor registra los datos»")]
+PARAMS = [(k, (dict(CAPACIDAD_ALMACENES_V134) if k == "almacen_capacidad_ton" else v), t, g, d, e, f) for k, v, t, g, d, e, f in PARAMS]
+
+# --- V135 (05-dic-2026): movimientos dentro del mismo almacén (1560: miniracks y acumulativos)
+V135 = "Observaciones del usuario del 05-dic-2026 (V135)"
+PARAMS += [
+    ("ubicaciones_internas", {"1560": ["Miniracks", "Acumulativos"]}, "dict", "Almacén",
+     "Ubicaciones dentro de un almacén para los movimientos punto a punto (clave: texto que identifica al almacén en la "
+     "zona, p. ej. «1560»). Al elegir ese almacén como origen o destino se elige también la ubicación; así se registran "
+     "los movimientos dentro del mismo almacén (p. ej. de miniracks a acumulativos).", "DEFINIDO",
+     f"{V135}: «dentro de almacén 1560 ellos manejan 2 ubicaciones: miniracks y los acumulativos»"),
+]

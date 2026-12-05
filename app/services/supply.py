@@ -473,14 +473,34 @@ def move_points(almacen=""):
     return list(dict.fromkeys(list(cfg.get(almacen or "", [])) + list(cfg.get("*", []))))
 
 
+def ubicaciones_internas():
+    """V135: ubicaciones dentro de un almacén (p. ej. en el 1560: miniracks y acumulativos), para mover dentro del mismo
+    almacén. {texto que identifica al almacén en la zona: [ubicaciones]}."""
+    return dict(param("ubicaciones_internas", {"1560": ["Miniracks", "Acumulativos"]}) or {})
+
+
+def ubicaciones_de(zona):
+    z = (zona or "").upper()
+    for clave, lista in ubicaciones_internas().items():
+        if str(clave).upper() in z:
+            return list(lista or [])
+    return []
+
+
 def zone_from_form(f, campo):
-    """V17: zona elegida de la lista u «Otra zona» escrita a mano, más la subzona digital opcional."""
+    """V17: zona elegida de la lista u «Otra zona» escrita a mano, más la subzona digital opcional. V135: con la
+    ubicación interna del almacén (p. ej. «Almacén 1560 · Miniracks»)."""
     zona = (f.get(f"{campo}_zona") or "").strip()
     if zona == "__OTRA__":
         zona = (f.get(f"{campo}_otra") or "").strip()
         if not zona:
             raise BusinessError("Escriba la zona («Otra zona»).")
     zona = zona or (f.get(campo) or "").strip()  # compatibilidad: campo de texto libre
+    ubic = (f.get(f"{campo}_ubicacion") or "").strip()
+    if zona and ubic:
+        if ubic not in ubicaciones_de(zona):
+            raise BusinessError(f"Ubicación no válida para {zona}.")
+        zona = f"{zona} · {ubic}"
     sub = (f.get(f"{campo}_subzona") or "").strip()
     return f"{zona} · subzona {sub}" if zona and sub else zona
 
@@ -625,6 +645,10 @@ def request_move(user, origen, destino, detalle="", cantidad="", prioridad="MEDI
     if not origen or not destino:
         raise BusinessError("Indique el punto de origen y el de destino.")
     if origen.upper() == destino.upper():
+        base = origen.split(" · subzona ")[0]
+        if ubicaciones_de(base) and not any(u.upper() in base.upper() for u in ubicaciones_de(base)):
+            raise BusinessError(f"Origen y destino son el mismo punto: para mover dentro de {base} elija la ubicación "
+                                f"interna de origen y de destino ({', '.join(ubicaciones_de(base))}).")
         raise BusinessError("Origen y destino son el mismo punto.")
     prioridad = (prioridad or "MEDIA").upper()
     if prioridad not in ("ALTA", "MEDIA", "BAJA"):

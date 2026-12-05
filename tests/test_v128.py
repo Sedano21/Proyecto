@@ -38,7 +38,7 @@ def test_sin_picking_de_ov_ya_despachadas(app, s, U, new_order):
 
 def test_una_sola_tabla_ov_arriba_productos_abajo(app, s, U, new_order):
     os_, ts = _tareas(s, U, new_order, n=2)
-    html = _cliente(app, "lider.almacen").get("/almacen/picking?vista=semana").get_data(as_text=True)
+    html = _cliente(app, "lider.almacen").get(f"/almacen/picking?vista=semana&fecha={ts[0].fecha.isoformat()}").get_data(as_text=True)
     tabla = html.split('class="tw v128-tabla"')[1].split("</table>")[0]
     assert tabla.index(os_[0].numero) < tabla.index("Productos a preparar") < tabla.index("PT-905")
     assert "Ver las 2 OV por separado" not in html

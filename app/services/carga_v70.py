@@ -158,10 +158,17 @@ def falta_para_salir(route):
 
 
 def de_hoy(user=None):
-    """Rutas de hoy y mañana con su aviso de carga (para la pantalla de Almacén)."""
+    """Rutas de ayer al siguiente día hábil con su aviso de carga (para la pantalla de Almacén). V134: un sábado también
+    se ve la carga del lunes."""
     from datetime import date, timedelta
     hoy = date.today()
-    return [r for r in db().execute(select(Route).where(Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1),
+    hasta = hoy + timedelta(days=1)
+    try:
+        from .dias_no_laborables import siguiente_habil
+        hasta = max(hasta, siguiente_habil("Distribución", hoy))
+    except Exception:  # noqa: BLE001 - sin calendario, hasta mañana
+        pass
+    return [r for r in db().execute(select(Route).where(Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hasta,
                                                  Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")))
                              .order_by(Route.fecha, Route.id)).scalars()
                 if r.manual or r.estado != "PROPUESTA"]  # V99: la programación cargada, no las propuestas automáticas

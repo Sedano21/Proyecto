@@ -31,10 +31,17 @@ def es_de_la_ruta(user, route):
 
 
 def rutas_de(user):
-    """Rutas de ayer a mañana (y las que siguen en ruta) donde el usuario va de chofer o de auxiliar."""
+    """Rutas de ayer al siguiente día hábil (y las que siguen en ruta) donde el usuario va de chofer o de auxiliar.
+    V134: un sábado también se ve la ruta del lunes (antes solo hasta «mañana», que era domingo)."""
     hoy = date.today()
+    hasta = hoy + timedelta(days=1)
+    try:
+        from .dias_no_laborables import siguiente_habil
+        hasta = max(hasta, siguiente_habil("Distribución", hoy))
+    except Exception:  # noqa: BLE001 - sin calendario, hasta mañana
+        pass
     rs = db().execute(select(Route).where(Route.estado.in_(("PROPUESTA", "CONFIRMADA", "EN_RUTA")),
-                                          Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hoy + timedelta(days=1))
+                                          Route.fecha >= hoy - timedelta(days=1), Route.fecha <= hasta)
                       .order_by(Route.fecha, Route.id)).scalars()
     # V99: el panel muestra la programación cargada (Excel, imagen o a mano) y las rutas ya confirmadas
     out = [r for r in rs if (r.manual or r.estado != "PROPUESTA")
