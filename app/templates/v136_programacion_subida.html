@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}
+{# V136: la programación tal como la subió Distribución, para verla en pantalla o descargarla #}
+{% block content %}<div class="page-head"><div><h1>Programación subida por Distribución</h1>
+<p class="sub">Despacho del {{ p.fecha|d if p.fecha else '—' }} · «{{ p.nombre }}» · subida por {{ p.usuario or '—' }} el {{ p.ts.strftime('%d/%m/%Y %H:%M') }}{% if p.rutas %} · {{ p.rutas|length }} ruta(s){% endif %}</p></div>
+<div class="row noprint"><a class="btn" href="{{ url_for('dist.uploaded_schedule', aid=p.id, descargar=1) }}">{{ ic('download') }} Descargar el archivo</a>
+<a class="btn sec" href="{{ url_for('dist.routes', fecha=p.fecha.isoformat() if p.fecha else '') }}">{{ ic('clipboard') }} Ver las rutas</a></div></div>
+{% if p.imagen %}<section class="card"><img class="v136-img" src="{{ url_for('main.evidence', name=p.archivo) }}" alt="Programación subida {{ p.nombre }}"></section>
+{% else %}{% for h in tabla %}<section class="card"><h3>{{ h.hoja }}</h3><div class="tw"><table class="small v136-tabla">{% for r in h.filas %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table></div></section>
+{% else %}<p class="muted">El archivo no tiene filas para mostrar: descárguelo.</p>{% endfor %}{% endif %}
+{% endblock %}

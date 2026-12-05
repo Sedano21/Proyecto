@@ -1231,3 +1231,75 @@ def avisar_personal(user, r):
                 + (f" · {r.vehicle.placa}" if r.vehicle else "") + (f" · sale {r.hora_salida_prog}" if r.hora_salida_prog else ""),
                 "Clientes: " + "; ".join(c for c in clientes if c)[:900] + ". Véala en «Mi ruta».", "Route", r.id,
                 extra_users=ids, dedup_key=f"RUTA_PERSONAL:{r.id}", creado_por=user)
+
+
+# ------------------------------------------------------------------ V136: la programación subida, para verla o descargarla
+_EXT_IMAGEN = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+
+
+def guardar_programacion(user, upload_dir, archivo, nombre, fecha, rutas):
+    """Conserva el archivo aplicado (Excel, CSV o imagen) con su fecha y lo registra (auditoría PROGRAMACION_SUBIDA)
+    para que lo vean Logística y quien ve la programación."""
+    ext = os.path.splitext(archivo)[1].lower()
+    final = f"prog_dist_{fecha:%Y%m%d}_{os.urandom(4).hex()}{ext}"
+    origen = os.path.join(upload_dir, archivo)
+    if not os.path.exists(origen):
+        return None
+    os.replace(origen, os.path.join(upload_dir, final))
+    audit(user, "PROGRAMACION_SUBIDA", "Programacion", fecha.isoformat(),
+          {"archivo": final, "nombre": (nombre or "")[:120], "rutas": list(rutas)[:200]})
+    return final
+
+
+def _fila_prog(a):
+    from ..models import User
+    d = a.detalle or {}
+    u = db().get(User, a.user_id) if a.user_id else None
+    try:
+        f = date.fromisoformat(a.entidad_id)
+    except ValueError:
+        f = None
+    arch = d.get("archivo") or ""
+    return {"id": a.id, "fecha": f, "archivo": arch, "nombre": d.get("nombre") or arch, "rutas": d.get("rutas") or [],
+            "usuario": u.nombre if u else "", "ts": a.ts, "imagen": arch.lower().endswith(_EXT_IMAGEN)}
+
+
+def programaciones_subidas(fecha):
+    """Las programaciones aplicadas para esa fecha (la última primero)."""
+    from ..models import AuditLog
+    q = select(AuditLog).where(AuditLog.accion == "PROGRAMACION_SUBIDA", AuditLog.entidad_id == fecha.isoformat()) \
+        .order_by(AuditLog.id.desc())
+    return [_fila_prog(a) for a in db().execute(q).scalars()]
+
+
+def programacion_subida(aid):
+    from ..models import AuditLog
+    a = db().get(AuditLog, int(aid))
+    return _fila_prog(a) if a is not None and a.accion == "PROGRAMACION_SUBIDA" else None
+
+
+def leer_para_ver(path, max_filas=300):
+    """Las hojas del Excel (o el CSV) como tablas de texto, para verlas en pantalla tal como se subieron."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".csv":
+        import csv
+        with open(path, "rb") as f:
+            texto = f.read().decode("utf-8-sig", errors="replace")
+        filas = [r for r in csv.reader(io.StringIO(texto))][:max_filas]
+        return [{"hoja": "CSV", "filas": [[x for x in r] for r in filas if any(str(x).strip() for x in r)]}]
+    from openpyxl import load_workbook
+    wb = load_workbook(path, data_only=True)
+    out = []
+    for ws in wb.worksheets:
+        filas = []
+        for r in _con_combinadas(ws, max_row=max_filas):
+            vals = [(_txt(v) if not isinstance(v, (date, datetime)) else v.strftime("%d/%m/%Y")) for v in r]
+            if any(vals):
+                filas.append(vals)
+        if filas:
+            ancho = max(len(r) for r in filas)
+            # sin las columnas totalmente vacías
+            usadas = [j for j in range(ancho) if any(j < len(r) and r[j] for r in filas)]
+            out.append({"hoja": ws.title, "filas": [[(r[j] if j < len(r) else "") for j in usadas] for r in filas]})
+    wb.close()
+    return out

@@ -4436,3 +4436,12 @@ PARAMS += [
      "los movimientos dentro del mismo almacén (p. ej. de miniracks a acumulativos).", "DEFINIDO",
      f"{V135}: «dentro de almacén 1560 ellos manejan 2 ubicaciones: miniracks y los acumulativos»"),
 ]
+
+# --- V136 (05-dic-2026): plano de la planta para marcar los puntos del movimiento
+V136 = "Observaciones del usuario del 05-dic-2026 (V136)"
+PARAMS += [
+    ("plano_planta", "", "str", "Almacén",
+     "Imagen del plano de la planta (se sube en Movimientos punto a punto). Al solicitar un movimiento se marca el punto 1 "
+     "(origen) y el punto 2 (destino) en el plano; el montacarguista los ve con «Ver ubicaciones exactas».", "DEFINIDO",
+     f"{V136}: «agregar una imagen del mapa de la planta para que marquen punto 1 y luego punto 2»"),
+]

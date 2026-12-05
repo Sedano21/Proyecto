@@ -114,8 +114,12 @@ def moves():
                                          adicionales=[{"producto": a, "cantidad": b, "unidad": c} for a, b, c in
                                                       zip(f.getlist("adic_producto"), f.getlist("adic_cantidad"),
                                                           f.getlist("adic_unidad"))],
-                                         equipo=f.getlist("equipo"))
+                                         equipo=f.getlist("equipo"),
+                                         plano=ssvc.marcas_plano(f.get("plano_p1"), f.get("plano_p2")))
             return act(_sol, "Movimiento solicitado.", back)
+        if acc == "plano":  # V136: el plano de la planta para marcar los puntos
+            return act(lambda: ssvc.guardar_plano(g.user, save_upload(request.files.get("plano"), up, "plano_planta")),
+                       "Plano de la planta guardado.", back)
         m = db().get(MoveRequest, int(f.get("move_id") or 0)) or abort(404)
         if acc == "iniciar":
             return act(lambda: ssvc.start_move(g.user, m, save_upload(request.files.get("foto"), up, f"mov{m.id}_ini")),
@@ -144,6 +148,7 @@ def moves():
                            clientes=list(db().execute(select(Customer).order_by(Customer.nombre)).scalars()),
                            hora_def=__import__("app.services.core", fromlist=["x"]).param("hora_movimiento_programado", "08:00"),
                            puntos=ssvc.move_points(g.user.almacen or ""), ubicaciones=ssvc.ubicaciones_internas(),
+                           plano=ssvc.plano_planta(),
                            lotes_alm=list(db().execute(select(__import__("app.models", fromlist=["x"]).StockLot).where(
                                __import__("app.models", fromlist=["x"]).StockLot.cantidad > 0).order_by(
                                __import__("app.models", fromlist=["x"]).StockLot.product_code)).scalars())[:800],

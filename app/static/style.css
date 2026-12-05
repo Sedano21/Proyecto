@@ -1351,3 +1351,11 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 .usermenu .who{min-width:0;max-width:240px}.usermenu .who b,.usermenu .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top-right{flex-shrink:0}.top .crumbs{min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap}
 .v133-muestras{counter-reset:muestra}.v133-muestras .dynrow{counter-increment:muestra}.v133-n::before{content:"Muestra " counter(muestra) " · "}
+/* V136: programación subida por Distribución */
+.v136-img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}.v136-tabla td{white-space:nowrap}
+.v136-subidas{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* V136: plano de la planta con el punto 1 y el punto 2 */
+.v136-mapa{position:relative;display:block;max-width:100%;cursor:crosshair;user-select:none;-webkit-user-select:none}.v136-mapa img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.v136-pin,.v136-pin-ley{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#1e8449;color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none}
+.v136-pin.p2,.v136-pin-ley.p2{background:#c0392b}.v136-pin-ley{position:static;transform:none;display:inline-flex;width:20px;height:20px;font-size:12px}
+.v136-plano{margin:6px 0 10px}.v136-plano>summary{cursor:pointer}.v136-mini{max-width:260px;height:auto;border:1px solid var(--line);border-radius:6px;margin-top:6px}

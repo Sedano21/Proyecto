@@ -3,7 +3,7 @@
 {% set rec = r.recepcion or {} %}{% set tr = r.transporte or {} %}{% set de = r.descarga or {} %}
 {% block content %}<div class="page-head"><div><h1>Informe de recepción de contenedores {{ '' if nuevo else '· N° ' ~ r.numero }}</h1>
 <p class="sub">CP-LOG-001 · Versión 02{% if not nuevo %} · registrado por {{ r.user_id|usuario_nombre }}{% if r.actualizado_ts %} · actualizado por {{ r.actualizado_por|usuario_nombre }} el {{ r.actualizado_ts.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% endif %}</p></div>
-<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.containers') }}">{{ ic('list') }} Todos los informes</a>{% if not nuevo %}<a class="btn" href="{{ url_for('alm.container_excel', cid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</div></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.containers') }}">{{ ic('clipboard') }} Todos los informes</a>{% if not nuevo %}<a class="btn" href="{{ url_for('alm.container_excel', cid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</div></div>
 <form method="post" enctype="multipart/form-data" class="v133">{{ csrf() }}
 <div class="grid g2">
 <section class="card"><h3>Datos de almacén</h3>

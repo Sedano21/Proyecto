@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% from "_m.html" import csrf, ic, empty, b, paginacion, buscador_lista %}
 {% block content %}<div class="page-head"><div><h1>Guías emitidas en SUNAT (regularización)</h1>
-<p class="sub">Si la guía se emitió directamente en SUNAT (por ejemplo, cuando SAP falló), súbala aquí: el sistema lee serie y número, destinatario, placa y los productos con lote, FP, FV y cantidad. Se une a su OV, el Jefe de Operaciones indica si el producto ya se descontó del inventario y se envía a SAP sin volver a digitarla.</p></div><div class="row noprint"><a class="btn sec" href="{{ url_for('v22.guides_detail') }}">{{ ic('list') }} Guías con detalle</a></div></div>
+<p class="sub">Si la guía se emitió directamente en SUNAT (por ejemplo, cuando SAP falló), súbala aquí: el sistema lee serie y número, destinatario, placa y los productos con lote, FP, FV y cantidad. Se une a su OV, el Jefe de Operaciones indica si el producto ya se descontó del inventario y se envía a SAP sin volver a digitarla.</p></div><div class="row noprint"><a class="btn sec" href="{{ url_for('v22.guides_detail') }}">{{ ic('clipboard') }} Guías con detalle</a></div></div>
 {% if can('guias.sunat_cargar') %}<form method="post" enctype="multipart/form-data" class="card row">{{ csrf() }}<input type="hidden" name="accion" value="cargar">
 <div class="grow"><label class="req">PDF de SUNAT o XML de la guía (puede subir varias)</label><input type="file" name="archivos" accept=".pdf,.xml" multiple required></div>
 <div><button>{{ ic('upload') }} Cargar guías</button></div></form>{% endif %}

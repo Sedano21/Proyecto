@@ -601,8 +601,46 @@ def _adicionales(items):
     return out
 
 
+def plano_planta():
+    """V136: el plano de la planta (imagen subida por el usuario) para marcar el punto 1 y el punto 2 del movimiento."""
+    return param("plano_planta", "") or ""
+
+
+def guardar_plano(user, archivo):
+    if not (has_perm(user, "config.editar") or has_perm(user, "movimiento.ver_todos")):
+        raise BusinessError("El plano de la planta lo sube Sistemas o quien gestiona los movimientos.")
+    if not archivo or not archivo.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+        raise BusinessError("Suba el plano como imagen (PNG o JPG).")
+    from .core import set_param
+    set_param("plano_planta", archivo, user)
+    audit(user, "PLANO_PLANTA", "Param", "plano_planta", {"archivo": archivo})
+    return archivo
+
+
+def marcas_plano(p1, p2):
+    """V136: punto 1 (origen) y punto 2 (destino) marcados en el plano, en % del ancho y alto de la imagen."""
+    def _p(v):
+        t = str(v or "").strip()
+        if not t:
+            return None
+        try:
+            x, y = (float(a) for a in t.split(","))
+        except ValueError:
+            raise BusinessError("Marca del plano no válida.") from None
+        if not (0 <= x <= 100 and 0 <= y <= 100):
+            raise BusinessError("Marca del plano fuera de la imagen.")
+        return [round(x, 2), round(y, 2)]
+    a, b = _p(p1), _p(p2)
+    if not (a or b):
+        return None
+    if not plano_planta():
+        raise BusinessError("Aún no hay un plano de la planta.")
+    return {"archivo": plano_planta(), "p1": a, "p2": b}
+
+
 def request_move(user, origen, destino, detalle="", cantidad="", prioridad="MEDIA", almacen="", observacion="",
-                 programado_para=None, asignado_id=None, aviso_min=None, carga=None, adicionales=None, equipo=None):
+                 programado_para=None, asignado_id=None, aviso_min=None, carga=None, adicionales=None, equipo=None,
+                 plano=None):
     if not has_perm(user, "movimiento.solicitar"):
         raise BusinessError("Su rol no solicita movimientos al montacarguista.")
     carga_d, det = move_cargo(carga or {})
@@ -653,6 +691,8 @@ def request_move(user, origen, destino, detalle="", cantidad="", prioridad="MEDI
     prioridad = (prioridad or "MEDIA").upper()
     if prioridad not in ("ALTA", "MEDIA", "BAJA"):
         raise BusinessError("Prioridad no válida.")
+    if plano:  # V136: el punto 1 y el punto 2 marcados en el plano de la planta
+        carga_d = dict(carga_d, plano=plano)
     m = MoveRequest(area=_area(user), almacen=(almacen or user.almacen or "").strip(), origen=origen, destino=destino,
                     detalle=(detalle or "").strip(), cantidad=(cantidad or "").strip(), prioridad=prioridad,
                     observacion=(observacion or "").strip(), solicitado_por=user.id,

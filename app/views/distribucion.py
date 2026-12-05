@@ -38,7 +38,8 @@ def routes():
     cargadas = [r for r in rows if r.estado != "ANULADA" and (r.manual or r.estado != "PROPUESTA")]
     automaticas = [r for r in rows if r not in cargadas]
     otras = [r for r in otras if r.manual or r.estado != "PROPUESTA"]
-    return render_template("routes.html", rows=automaticas, cargadas=cargadas, puntos=puntos, otras=otras, fecha=fecha,
+    from ..services.rutas_excel import programaciones_subidas
+    return render_template("routes.html", subidas=programaciones_subidas(fecha), rows=automaticas, cargadas=cargadas, puntos=puntos, otras=otras, fecha=fecha,
                            pend=pend, peso=lambda o: order_weight_kg(o)[0], recs=recs)
 
 
@@ -68,10 +69,11 @@ def routes_excel():
                         not os.path.exists(os.path.join(up, archivo)):
                     raise BusinessError("Vuelva a subir el archivo.")
                 res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=True, nombre_archivo=nombre)
+                # V136: el archivo aplicado se conserva para que Logística (y quien vea la programación) lo vea o descargue
+                rx.guardar_programacion(g.user, up, archivo, nombre, fecha, res.get("creadas") or [])
                 db().commit()
-                for x in (archivo, archivo + ".json"):  # V91: también lo leído de la imagen
-                    if os.path.exists(os.path.join(up, x)):
-                        os.remove(os.path.join(up, x))
+                if os.path.exists(os.path.join(up, archivo + ".json")):  # V91: lo leído de la imagen
+                    os.remove(os.path.join(up, archivo + ".json"))
                 archivo = ""
             else:
                 fs = request.files.get("archivo")
@@ -95,6 +97,23 @@ def routes_excel():
     return render_template("v80_rutas_excel.html", fecha=fecha, res=res, archivo=archivo, nombre=nombre,
                            imagen_ok=_ri.configurado(),
                            aplicado=request.form.get("accion") == "aplicar" and res is not None)
+
+
+@bp.route("/programacion-subida/<int:aid>")
+@perm_required("distribucion.ver", "distribucion.programar", "distribucion.ruta_editar")
+def uploaded_schedule(aid):
+    """V136: la programación tal como la subió Distribución (Excel o imagen): se ve en pantalla o se descarga."""
+    import os
+    from flask import send_from_directory
+    from ..services import rutas_excel as rx
+    p = rx.programacion_subida(aid) or abort(404)
+    up = current_app.config["UPLOAD_DIR"]
+    if not os.path.exists(os.path.join(up, p["archivo"])):
+        abort(404)
+    if request.args.get("descargar"):
+        return send_from_directory(up, p["archivo"], as_attachment=True, download_name=p["nombre"] or p["archivo"])
+    tabla = rx.leer_para_ver(os.path.join(up, p["archivo"])) if not p["imagen"] else None
+    return render_template("v136_programacion_subida.html", p=p, tabla=tabla)
 
 
 @bp.route("/ruta/<int:rid>/puntos", methods=["POST"])

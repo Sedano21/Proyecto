@@ -1,8 +1,14 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty, paginacion, buscador_lista %}
 {% block content %}<div class="card-head"><h1 style="flex:1">Movimientos punto a punto</h1>{% if can('movimiento.solicitar') %}<button class="btn" data-open="dlg-mov">{{ ic('plus') }} Solicitar movimiento</button>{% endif %}</div>
 <p class="small muted">Jefes, supervisores, coordinadores, líderes operativos y el montacarguista solicitan mover carga de un punto a otro, para ahora o programado, y pueden asignarlo a un montacarguista, auxiliar de almacén o auxiliar de distribución. Quien ejecuta inicia con una foto del origen y termina con una foto del destino: la hora de inicio y fin la toma el sistema de esas fotos y no se edita.</p>
+{% if can('config.editar') or can('movimiento.ver_todos') %}<details class="card noprint"><summary class="small"><b>{{ ic('route') }} Plano de la planta</b> <span class="muted">· {{ 'cargado' if plano else 'aún no se ha subido' }}</span></summary>
+<form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="plano"><div class="grow"><label>{{ 'Reemplazar el plano' if plano else 'Subir el plano' }} (imagen PNG o JPG)</label><input type="file" name="plano" accept="image/png,image/jpeg,image/webp" required data-plain></div><div><button>{{ ic('upload') }} Guardar plano</button></div></form>
+{% if plano %}<img class="v136-mini" src="{{ url_for('main.evidence', name=plano) }}" alt="Plano de la planta actual">{% endif %}</details>{% endif %}
 <div id="movs" data-refresh="60" data-lista>{% if rows %}{{ buscador_lista() }}<div class="cards">{% for m in rows %}<article class="xcard st-{{ 'EN_PROCESO' if m.estado == 'EN_CURSO' else ('LIQUIDADO' if m.estado == 'COMPLETADA' else ('PENDIENTE' if m.estado == 'SOLICITADA' else '')) }} {{ 'alerta' if m.prioridad == 'ALTA' and m.estado == 'SOLICITADA' }}">
-<div class="xcard-head"><b>#{{ m.id }} · {{ m.origen }} → {{ m.destino }}</b>{{ b(m.estado) }}</div>
+<div class="xcard-head"><b>#{{ m.id }} · {{ m.origen }} → {{ m.destino }}</b>{{ b(m.estado) }}{% set pl = (m.carga or {}).get('plano') %}{% if pl %}<button type="button" class="ibtn" data-open="plano-{{ m.id }}" title="Ver ubicaciones exactas" aria-label="Ver ubicaciones exactas del movimiento {{ m.id }}">{{ ic('eye') }}</button>
+<dialog class="modal ancho" id="plano-{{ m.id }}"><div class="dlg-head"><h3>Ubicaciones exactas · #{{ m.id }}</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><p class="small"><span class="v136-pin-ley">1</span> {{ m.origen }} → <span class="v136-pin-ley p2">2</span> {{ m.destino }}</p>
+<div class="v136-mapa"><img src="{{ url_for('main.evidence', name=pl.archivo) }}" alt="Plano con las ubicaciones del movimiento {{ m.id }}" loading="lazy">{% if pl.p1 %}<span class="v136-pin p1" style="left:{{ pl.p1[0] }}%;top:{{ pl.p1[1] }}%">1</span>{% endif %}{% if pl.p2 %}<span class="v136-pin p2" style="left:{{ pl.p2[0] }}%;top:{{ pl.p2[1] }}%">2</span>{% endif %}</div></div></dialog>{% endif %}</div>
 <div class="meta"><span>{{ m.area }}{{ ' · ' ~ m.solicitante.nombre if m.solicitante }}</span><span>{{ m.ts.strftime('%d/%m %H:%M') }}</span>{% if m.almacen %}<span>{{ m.almacen }}</span>{% endif %}<span>prioridad {{ m.prioridad|lower }}</span>
 <span class="b {{ 'info' if m.tipo == 'PROGRAMADO' else 'warn' }}">{{ ('Programado ' ~ m.programado_para.strftime('%d/%m %H:%M') ~ (' · aviso ' ~ m.aviso_min ~ ' min antes' if m.aviso_min else '')) if m.tipo == 'PROGRAMADO' and m.programado_para else 'Inmediato' }}</span></div>
 {% if m.detalle or m.cantidad %}<div class="small">{{ m.detalle }} {{ m.cantidad }}</div>{% endif %}
@@ -40,6 +46,21 @@
       u.hidden = !lst; u.required = !!lst; }
     z.addEventListener('change', f); f(); });
 })();</script>
+{% if plano %}<details class="v136-plano"><summary class="small"><b>{{ ic('route') }} Marcar en el plano de la planta</b> <span class="muted">(opcional: toque el punto 1 y luego el punto 2)</span></summary>
+<div class="v136-mapa" data-mapa><img src="{{ url_for('main.evidence', name=plano) }}" alt="Plano de la planta" draggable="false"><span class="v136-pin p1" hidden>1</span><span class="v136-pin p2" hidden>2</span></div>
+<input type="hidden" name="plano_p1"><input type="hidden" name="plano_p2">
+<p class="small muted">1.er toque: punto 1 (origen) · 2.º toque: punto 2 (destino) · un 3.er toque vuelve a empezar. <button type="button" class="sec small" data-mapa-borrar>Borrar marcas</button></p></details>
+<script>(function () {  /* V136 */
+  var box = document.querySelector('[data-mapa]'); if (!box) return;
+  var form = box.closest('form'), i1 = form.querySelector('[name=plano_p1]'), i2 = form.querySelector('[name=plano_p2]');
+  var p1 = box.querySelector('.p1'), p2 = box.querySelector('.p2');
+  function pon(pin, inp, x, y) { pin.style.left = x + '%'; pin.style.top = y + '%'; pin.hidden = false; inp.value = x.toFixed(2) + ',' + y.toFixed(2); }
+  function borrar() { [p1, p2].forEach(function (p) { p.hidden = true; }); i1.value = i2.value = ''; }
+  box.addEventListener('click', function (e) { var r = box.querySelector('img').getBoundingClientRect();
+    var x = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)), y = Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100));
+    if (!i1.value) pon(p1, i1, x, y); else if (!i2.value) pon(p2, i2, x, y); else { borrar(); pon(p1, i1, x, y); } });
+  form.querySelector('[data-mapa-borrar]').addEventListener('click', borrar);
+})();</script>{% elif can('config.editar') or can('movimiento.ver_todos') %}<p class="small muted">{{ ic('route') }} Suba el plano de la planta (arriba de la lista) para poder marcar el punto 1 y el punto 2.</p>{% endif %}
 <script>document.querySelectorAll('[data-zona]').forEach(function(d){var s=d.querySelector('select'),o=d.querySelector('input[name$=_otra]');function u(){o.hidden=s.value!=='__OTRA__';o.required=!o.hidden;}s.addEventListener('change',u);u();});</script>
 <div class="row"><div><label class="req" for="carga_tipo">Qué se mueve</label><select id="carga_tipo" name="carga_tipo" required data-carga><option value="">— elegir —</option>{% for k, t in tipos_carga.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>
 <div data-c="PALLET_PT PALLET MUESTRA" hidden><label class="req" data-c-lbl>Cantidad</label><input name="carga_cantidad" type="number" min="0" step="any" style="width:110px"></div>
