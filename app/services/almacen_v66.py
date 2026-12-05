@@ -66,6 +66,8 @@ def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen=""
         p["ovs"].add(f["o"].numero)
         po = p.setdefault("por_ov", OrderedDict())  # V124: cuánto de cada OV
         po[f["o"].numero] = po.get(f["o"].numero, 0.0) + f["cantidad"]
+        if (f["o"].comentarios or "").strip():  # V137: comentario de la OV
+            p.setdefault("comentarios", OrderedDict())[f["o"].numero] = f["o"].comentarios.strip()
         p["sedes"].add(f["sede"])
         p["almacen"].update(x.strip() for x in f["almacen"].split(","))
         g["ovs"].add(f["o"].numero)
@@ -100,6 +102,8 @@ def productos_de_ordenes(ordenes):
             p["cantidad"] += pend
             p["kg"] += pend * kg_unidad(l.product)
             p["por_ov"][o.numero] = p["por_ov"].get(o.numero, 0.0) + pend
+            if (o.comentarios or "").strip():  # V137: el comentario de cada OV (p. ej. a qué campamento va)
+                p.setdefault("comentarios", OrderedDict())[o.numero] = o.comentarios.strip()
             p["almacen"].update(r.lot.warehouse_code for r in l.reservations if r.estado == "ACTIVA" and r.lot)
     return sorted(prods.values(), key=lambda p: p["codigo"])
 
@@ -108,7 +112,7 @@ def tabla_pdf(d):
     """Columnas y filas para el PDF o Excel del consolidado (una fila por grupo y producto)."""
     nombres = {"cliente": ("Cliente", "Fecha"), "fecha": ("Fecha",), "sede": ("Sede", "Fecha"), "producto": ("Producto",),
                "almacen": ("Almacén", "Fecha")}[d["agrupar"]]
-    cols = list(nombres) + ["Código", "Descripción", "Cantidad", "UM", "Kg", "OV", "Sedes", "Almacén"]
+    cols = list(nombres) + ["Código", "Descripción", "Cantidad", "UM", "Kg", "OV", "Sedes", "Almacén", "Comentario de la OV"]
     filas = []
     for g in d["grupos"]:
         cab = [x.strftime("%d/%m/%Y") if isinstance(x, date) else str(x) for x in g["clave"]]
@@ -116,7 +120,8 @@ def tabla_pdf(d):
             filas.append(cab + [p["codigo"], p["descripcion"], f"{p['cantidad']:,.2f}", p["um"], f"{p['kg']:,.2f}",
                                 ", ".join(f"{ov} ({q:,.2f})" if len(p.get("por_ov") or {}) > 1 else ov
                                           for ov, q in (p.get("por_ov") or {k: 0 for k in sorted(p["ovs"])}).items()),
-                                ", ".join(sorted(p["sedes"])), ", ".join(sorted(p["almacen"]))])
+                                ", ".join(sorted(p["sedes"])), ", ".join(sorted(p["almacen"])),
+                                " | ".join(f"{ov}: {c}" for ov, c in (p.get("comentarios") or {}).items())])
     return cols, filas
 
 

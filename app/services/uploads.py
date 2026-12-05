@@ -1261,6 +1261,9 @@ def _c_ov(b, user, opciones):
         if o is not None:
             if (o.clase or "VENTA") != clase:
                 o.clase = clase
+            com = _txt(d0.get("comentarios"))  # V137: el comentario de la OV en SAP (campamento, picado por partes…)
+            if com and com != (o.comentarios or "") and not com.startswith(f"OV {o.numero} del módulo"):
+                o.comentarios = com
             # V29: lo acreditado por notas de crédito ya no se despacha; SAP sigue mostrándolo pendiente en la OV
             # (la nota se hace sobre la factura). Se descuenta solo lo que SAP aún no refleja, para no restarlo dos veces.
             from .notas_credito_ov import aplicadas_por_ov

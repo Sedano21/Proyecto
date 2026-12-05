@@ -130,6 +130,7 @@
     // sin la lista nativa (no se ve bien en celular ni se duplica con la nuestra)
     inp.setAttribute('data-sug-list', inp.getAttribute('list'));
     inp.removeAttribute('list');
+    inp.removeAttribute('data-list');  // V137: el buscador anterior (v76) no abre otra lista sobre este campo
     inp.setAttribute('autocomplete', 'off');
   }
 
@@ -142,9 +143,10 @@
     if (!(inp instanceof HTMLInputElement)) return;
     if (inp.getAttribute('list')) preparar(inp);
     if (inp.getAttribute('data-sug-list') || inp.getAttribute('data-sug')) mostrar(inp);
-  });
+  }, true);  // V137: en captura, antes que el buscador anterior, para tomar la lista que la pantalla acaba de asignar
   document.addEventListener('input', function (e) {
     var inp = e.target;
+    if (inp instanceof HTMLInputElement && inp.getAttribute('list')) preparar(inp);  // V137
     if (!eligiendo && inp instanceof HTMLInputElement && (inp.getAttribute('data-sug-list') || inp.getAttribute('data-sug')) && inp === document.activeElement) mostrar(inp);
   });
   document.addEventListener('keydown', function (e) {
