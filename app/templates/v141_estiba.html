@@ -5,15 +5,20 @@
 <input name="{{ nombre }}_otro" value="{{ valor if otro else '' }}" placeholder="escriba cuál" {{ 'hidden' if not otro }} aria-label="{{ etiqueta }}: otro">{% endmacro %}
 {% block content %}<div class="page-head"><div><h1>Informe de trabajos de externos – estiba {{ '' if nuevo else '· N° ' ~ r.numero }}</h1>
 <p class="sub">CP-LOG-002 · Versión 01{% if not nuevo %} · registrado por {{ r.user_id|usuario_nombre }}{% if r.actualizado_ts %} · actualizado por {{ r.actualizado_por|usuario_nombre }} el {{ r.actualizado_ts.strftime('%d/%m/%Y %H:%M') }}{% endif %}{% endif %}</p></div>
-<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.estibas') }}">{{ ic('clipboard') }} Todos los informes</a>{% if not nuevo %}<a class="btn" href="{{ url_for('alm.estiba_excel', eid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</div></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.estibas') }}">{{ ic('clipboard') }} Todos los informes</a>{% if not nuevo %}<a class="btn" href="{{ url_for('alm.estiba_excel', eid=r.id) }}">{{ ic('download') }} Reporte en Excel</a><a class="btn sec" href="{{ url_for('alm.estiba_pdf', eid=r.id) }}">{{ ic('file') }} Reporte en PDF</a>{% endif %}</div></div>
 <form method="post" class="v141" id="v141-form" data-igv="{{ r.igv_pct }}" data-ret="{{ r.retencion_pct }}">{{ csrf() }}
 <section class="card"><h3>Servicio</h3>
 <div class="row"><div><label class="req">1. Fecha de servicio</label><input type="date" name="fecha" value="{{ r.fecha.isoformat() if r.fecha }}" required></div>
-<div class="grow"><label class="req">2. Producto o servicio</label><input name="producto" value="{{ (r.product_code ~ ' · ' ~ r.descripcion) if r.product_code else r.descripcion }}" data-sug="productos" autocomplete="off" required placeholder="código, nombre del producto o el servicio"></div></div>
-<div class="row"><div><label>3. Cantidad de sacos / paquetes</label><input type="number" step="any" min="0" name="cantidad" value="{{ '%g'|format(r.cantidad) if r.cantidad is not none }}" inputmode="decimal" data-calc></div>
-<div><label>4. Peso por presentación (kg)</label><input type="number" step="any" min="0" name="peso_presentacion" value="{{ '%g'|format(r.peso_presentacion) if r.peso_presentacion is not none }}" inputmode="decimal" data-calc></div>
 <div><label>5. Costo por TN (S/)</label>{% set otro_c = r.costo_tn is not none and r.costo_tn not in listas.costos %}<select name="costo_tn" data-otro="costo_tn_otro" data-no-search data-calc><option value="">—</option>{% for c in listas.costos %}<option value="{{ '%g'|format(c) }}" {{ 'selected' if r.costo_tn == c }}>S/ {{ '%.2f'|format(c) }}</option>{% endfor %}<option value="OTROS" {{ 'selected' if otro_c }}>Otros…</option></select>
-<input type="number" step="any" min="0" name="costo_tn_otro" value="{{ '%g'|format(r.costo_tn) if otro_c }}" placeholder="monto por TN" {{ 'hidden' if not otro_c }} inputmode="decimal" data-calc aria-label="Otro costo por TN"></div></div></section>
+<input type="number" step="any" min="0" name="costo_tn_otro" value="{{ '%g'|format(r.costo_tn) if otro_c }}" placeholder="monto por TN" {{ 'hidden' if not otro_c }} inputmode="decimal" data-calc aria-label="Otro costo por TN"></div></div>
+<h4 class="v144-t">Mercadería</h4>
+<div id="v144-lineas" class="v144-lineas">{% for x in (lineas or []) + ([{}] if not lineas else []) %}<div class="row dynrow v144-fila" data-fila>
+<div class="grow"><label class="{{ 'req' if loop.first }}">2. Producto o servicio</label><input name="producto" value="{{ (x.product_code ~ ' · ' ~ x.descripcion) if x.product_code else (x.descripcion or '') }}" data-sug="productos" autocomplete="off" {{ 'required' if loop.first }} placeholder="código, nombre del producto o el servicio"></div>
+<div><label>3. Cantidad de sacos / paquetes</label><input type="number" step="any" min="0" name="cantidad" value="{{ '%g'|format(x.cantidad) if x.cantidad is not none and x.cantidad is defined }}" inputmode="decimal" data-calc></div>
+<div><label>4. Peso por presentación (kg)</label><input type="number" step="any" min="0" name="peso_presentacion" value="{{ '%g'|format(x.peso_presentacion) if x.peso_presentacion is not none and x.peso_presentacion is defined }}" inputmode="decimal" data-calc></div>
+<div class="v144-kg"><label>Kg</label><span data-kg-fila>—</span></div>
+<div class="v144-quitar"><button type="button" class="ibtn" data-delrow aria-label="Quitar esta mercadería" title="Quitar">{{ ic('x') }}</button></div></div>{% endfor %}</div>
+<button type="button" class="btn sec small" data-addrow="#v144-lineas" data-max="40">{{ ic('plus') }} Agregar otra mercadería</button></section>
 <section class="card"><h3>Operación</h3>
 <div class="row"><div class="grow">{{ desplegable('cuadrilla', listas.cuadrillas, r.cuadrilla, '6. Cuadrilla / proveedor') }}</div>
 <div class="grow">{{ desplegable('tipo_operacion', listas.tipos, r.tipo_operacion, '7. Tipo de operación') }}</div>
@@ -31,7 +36,7 @@
 <td class="r" data-out="igv" data-fila-igv>{{ 'S/ {:,.2f}'.format(calc.igv) if calc.igv is not none else '—' }}</td><td class="r" data-out="ret" data-fila-ret>{{ 'S/ {:,.2f}'.format(calc.retencion) if calc.retencion is not none else '—' }}</td><td class="r" data-out="total"><b>{{ 'S/ {:,.2f}'.format(calc.total) if calc.total is not none else '—' }}</b></td></tr></table></div>
 <p class="small muted">Factura: costo neto (sin IGV) más IGV. Recibo: con retención, el total a pagar es el costo menos la retención del impuesto a la renta; sin retención, el costo.</p>
 <label>19. Observación</label><textarea name="observacion" rows="3">{{ r.observacion }}</textarea></section>
-<p class="row"><button class="btn">{{ ic('check') }} {{ 'Registrar informe' if nuevo else 'Guardar cambios' }}</button>{% if not nuevo %}<a class="btn sec" href="{{ url_for('alm.estiba_excel', eid=r.id) }}">{{ ic('download') }} Reporte en Excel</a>{% endif %}</p>
+<p class="row"><button class="btn">{{ ic('check') }} {{ 'Registrar informe' if nuevo else 'Guardar cambios' }}</button>{% if not nuevo %}<a class="btn sec" href="{{ url_for('alm.estiba_excel', eid=r.id) }}">{{ ic('download') }} Reporte en Excel</a><a class="btn sec" href="{{ url_for('alm.estiba_pdf', eid=r.id) }}">{{ ic('file') }} Reporte en PDF</a>{% endif %}</p>
 </form>
 <script>(function(){
   var f = document.getElementById('v141-form'); if (!f) return;
@@ -45,9 +50,15 @@
     });
     var doc = f.tipo_documento.value, conRet = f.con_retencion.value === '1' && doc === 'RECIBO';
     f.querySelector('[data-solo-recibo]').hidden = doc !== 'RECIBO';
-    var cant = n(f.cantidad.value), peso = n(f.peso_presentacion.value);
+    var kg = null;  // V144: suma de cantidad × peso de cada mercadería
+    f.querySelectorAll('[data-fila]').forEach(function (fi) {
+      var c = n(fi.querySelector('[name=cantidad]').value), p = n(fi.querySelector('[name=peso_presentacion]').value);
+      var k = c !== null && p !== null ? c * p : null, s = fi.querySelector('[data-kg-fila]');
+      if (s) s.textContent = k === null ? '—' : k.toLocaleString('es-PE', {maximumFractionDigits: 2});
+      if (k !== null) kg = (kg || 0) + k;
+    });
     var costo = f.costo_tn.value === 'OTROS' ? n(f.costo_tn_otro.value) : n(f.costo_tn.value);
-    var kg = cant !== null && peso !== null ? cant * peso : null, tn = kg !== null ? kg / 1000 : null;
+    var tn = kg !== null ? kg / 1000 : null;
     var neto = tn !== null && costo !== null ? r2(tn * costo) : null, igv = null, ret = null, total = neto, et = 'Costo total';
     if (neto !== null && doc === 'FACTURA') { igv = r2(neto * igvPct / 100); total = r2(neto + igv); et = 'Costo + IGV (' + igvPct + ' %)'; }
     if (doc === 'RECIBO') { et = conRet ? 'Total a pagar (con retención ' + retPct + ' %)' : 'Total a pagar (sin retención)';

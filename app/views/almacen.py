@@ -1412,6 +1412,11 @@ def estibas():
     from ..services import estibas as es
     a = request.args
     filas = es.listar(f_date("desde"), f_date("hasta"), a.get("q", ""), a.get("estado", ""), a.get("almacen", ""))
+    if a.get("formato") == "pdf":  # V144
+        import io
+        from flask import send_file
+        return send_file(io.BytesIO(es.pdf_lista(filas)), as_attachment=True,
+                         download_name=f"estibas_{date.today():%Y%m%d}.pdf", mimetype="application/pdf")
     if a.get("formato") == "xlsx":
         import io
         from flask import send_file
@@ -1422,7 +1427,7 @@ def estibas():
     tot = {"tn": round(sum((c["tn"] or 0) for c in calc.values()), 3),
            "total": round(sum((c["total"] or 0) for r, c in zip(filas, calc.values()) if r.estado != "ANULADO"), 2)}
     return render_template("v141_estibas.html", filas=paginate(filas, 40), f=a, almacenes=_almacenes_habilitados(),
-                           calc=calc, tot=tot, listas=es.listas())
+                           calc=calc, tot=tot, listas=es.listas(), lineas_de=es.lineas_de)
 
 
 @bp.route("/estibas/nuevo", methods=["GET", "POST"])
@@ -1440,6 +1445,7 @@ def estiba_form(eid=None):
                    request.full_path, lambda x: url_for("alm.estiba_form", eid=x.id))
     r = r or es.nuevo_vacio(g.user)
     return render_template("v141_estiba.html", r=r, nuevo=eid is None, calc=es.calculo(r), listas=es.listas(),
+                           lineas=es.lineas_de(r),
                            almacenes=_almacenes_habilitados())
 
 
@@ -1455,3 +1461,17 @@ def estiba_excel(eid):
     return send_file(io.BytesIO(es.excel(r, current_app.static_folder)), as_attachment=True,
                      download_name=f"INFORME_ESTIBA_{r.numero.replace(' ', '')}_{r.fecha:%Y%m%d}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp.route("/estibas/<int:eid>/pdf")
+@perm_required("estibas.registrar")
+def estiba_pdf(eid):
+    """V144: el informe de estiba en PDF con el diseño del formato CP-LOG-002."""
+    import io
+    from flask import send_file
+    from ..models import EstibaReport
+    from ..services import estibas as es
+    r = db().get(EstibaReport, eid) or abort(404)
+    return send_file(io.BytesIO(es.pdf(r, current_app.static_folder)), as_attachment=True,
+                     download_name=f"INFORME_ESTIBA_{r.numero.replace(' ', '')}_{r.fecha:%Y%m%d}.pdf",
+                     mimetype="application/pdf")

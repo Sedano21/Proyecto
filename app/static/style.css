@@ -1390,3 +1390,9 @@ form.pila input[type=checkbox],form.pila input[type=radio],.multi-lista input[ty
 .mr-item.nosale{opacity:.45}.mr-item.nosale .mr-seg,.mr-item.nosale .mr-cant{pointer-events:none}
 .mr-quienes>summary{cursor:pointer;font-weight:600;color:var(--cp-verde,#1f7a3a);padding:6px 0}
 button.mr-grande[disabled]{opacity:.5;cursor:not-allowed}
+
+/* V144: varias mercaderías en el informe de estibas */
+.v144-t{margin:14px 0 4px}.v144-lineas{display:flex;flex-direction:column;gap:6px}
+.v144-fila{align-items:flex-end;border-bottom:1px dashed var(--line,#d5dbde);padding-bottom:8px}
+.v144-kg span{display:block;padding:9px 0;font-weight:600;min-width:70px}
+.v144-quitar{align-self:flex-end;padding-bottom:4px}

@@ -3402,6 +3402,9 @@ class EstibaReport(Base):
     descripcion: Mapped[str] = mapped_column(String(200), default="")  # producto o servicio
     cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # sacos o paquetes
     peso_presentacion: Mapped[float | None] = mapped_column(Float, nullable=True)  # kg por saco o paquete
+    # V144: varias mercaderías en un mismo servicio: [{product_code, descripcion, cantidad, peso_presentacion}]
+    # (la primera también queda en product_code, descripcion, cantidad y peso_presentacion)
+    lineas: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     costo_tn: Mapped[float | None] = mapped_column(Float, nullable=True)  # S/ por tonelada
     cuadrilla: Mapped[str] = mapped_column(String(120), default="")  # cuadrilla o proveedor
     tipo_operacion: Mapped[str] = mapped_column(String(80), default="")

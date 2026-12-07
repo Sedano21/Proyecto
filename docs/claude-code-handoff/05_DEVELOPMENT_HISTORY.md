@@ -82,6 +82,7 @@ documentos y se marcan como tales.
 | V141 | `EstibaReport` + `services/estibas.py` (`calculo`: factura neto+IGV, recibo con/sin retención `estibas_retencion_renta_pct`; `excel` CP-LOG-002); vistas `alm.estibas`/`estiba_form`/`estiba_excel`; permiso `estibas.registrar` | 0085 | 147 |
 | V142 | campos numéricos de Calidad `type=text` + `data-guion`; `static/v142.js` (botón «–»); `quality.es_no_aplica`/`sin_guion` en ficha de granos, pesos, merma, inspección, fechas, fumigación e ingresos | — | 148 |
 | V143 | `services/chofer_v143.py` (cargadores sugeridos del picking, marcar quiénes cargan, `validacion_chofer`, `requisitos_salida`); `registrar_checklist(no_sale, extras)`; Mi ruta con pasos previos, guía como botón y visto bueno del chofer; `alm.loading` redirige al chofer; CSS de casillas en `form.pila` | — | 149 |
+| V144 | `estiba_reports.lineas` + `estibas.lineas_de`/`kg_linea`; Excel con una fila por mercadería; `estibas.pdf`/`pdf_lista` y vista `alm.estiba_pdf`; `PARAMS_AGREGAR` de `estibas_cuadrillas` (autorizado) | 0086 | 150 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

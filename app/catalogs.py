@@ -4517,3 +4517,10 @@ PARAMS += [
      "estibas (total a pagar = costo − retención).", "PROPUESTO",
      f"{V141}: «si es recibo seleccionar si incluye retención por impuesto a la renta o no, y el monto total»"),
 ]
+
+# --- V144 (07-dic-2026): estibas con varias mercaderías y cuadrillas de la lista del usuario
+V144 = "Observaciones del usuario del 07-dic-2026 (V144)"
+# El usuario autorizó expresamente dejar estas cuadrillas como opciones del desplegable («A, más una opción de otros y
+# escribir el nombre»). Se agregan a lo ya registrado (no se quita ninguna, p. ej. las escritas en «Otros»).
+PARAMS_AGREGAR += [("estibas_cuadrillas", ["ELIAS QUISPE", "ANIBAL PEREZ", "PANDA", "PELAYO", "JUNIOR", "MONTACARGAS J & R"],
+                    f"{V144}: lista de cuadrillas / proveedores de estiba")]
