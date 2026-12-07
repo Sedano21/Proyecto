@@ -82,6 +82,13 @@ def register_views(app):
             resp.set_cookie("descarga", token, max_age=120, samesite="Lax", path="/")
         return resp
 
+    @app.after_request
+    def _otro_formato(resp):
+        """V146: «todo lo que son reportes e informes que permita descarga en Excel y PDF». Cualquier descarga en Excel
+        también sale en PDF (?pdf=1) y cualquier informe en pantalla o en PDF también sale en Excel (?xls=1), con el
+        mismo contenido. La pantalla agrega el botón que falta junto a cada descarga (static/v146.js)."""
+        return _cr_otro_formato(resp)
+
     @app.errorhandler(403)
     def _403(e):
         return render_template("error.html", code=403, msg="Su rol no tiene permiso para esta función."), 403
@@ -1431,3 +1438,44 @@ def product_suggestions():
             if len(out) >= 60:
                 break
     return jsonify(out)
+
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _cr_otro_formato(resp):
+    """V146: convierte la respuesta al otro formato cuando se pide con ?pdf=1 o ?xls=1 (solo GET y respuestas 200)."""
+    import re as _re
+    a = request.args
+    quiere = "pdf" if a.get("pdf") == "1" else ("xlsx" if a.get("xls") == "1" else "")
+    if not quiere or request.method != "GET" or resp.status_code != 200:
+        return resp
+    from flask import current_app
+    from ..services import pdfreport
+    m = _re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', resp.headers.get("Content-Disposition") or "")
+    nombre = os.path.splitext(m.group(1))[0] if m else ""
+    resp.direct_passthrough = False
+    try:
+        if resp.mimetype == "text/html":
+            html = resp.get_data(as_text=True)
+            h1 = _re.search(r"<h1[^>]*>(.*?)</h1>", html, _re.S)
+            titulo = _re.sub(r"<[^>]+>|\s+", " ", h1.group(1)).strip() if h1 else "Informe"
+            nombre = nombre or _re.sub(r"[^A-Za-z0-9]+", "_", titulo.encode("ascii", "ignore").decode())[:60].strip("_") or "informe"
+            datos = pdfreport.html_to_pdf(html, titulo) if quiere == "pdf" else pdfreport.html_to_xlsx(html, titulo)
+        elif resp.mimetype == XLSX_MIME and quiere == "pdf":
+            titulo = (nombre or "Reporte").replace("_", " ").strip()
+            datos = pdfreport.xlsx_to_pdf(resp.get_data(), titulo)
+        else:
+            return resp  # ya está en el formato pedido (o no se puede convertir)
+    except Exception:  # noqa: BLE001 - si no se puede convertir, se entrega lo que había
+        current_app.logger.exception("V146: no se pudo convertir a %s", quiere)
+        return resp
+    from flask import Response
+    from datetime import date as _date
+    ext = "pdf" if quiere == "pdf" else "xlsx"
+    nuevo = Response(datos, mimetype="application/pdf" if quiere == "pdf" else XLSX_MIME)
+    nuevo.headers["Content-Disposition"] = f'attachment; filename="{nombre or "reporte"}_{_date.today():%Y%m%d}.{ext}"'
+    for k, v in resp.headers.items():
+        if k.lower() == "set-cookie":
+            nuevo.headers.add(k, v)
+    return nuevo

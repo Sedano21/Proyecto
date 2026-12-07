@@ -121,9 +121,10 @@ def _limpio(t):
 
 
 class _PDF:
-    def __init__(self, titulo, subtitulo=""):
+    def __init__(self, titulo, subtitulo="", orientacion="P"):
         from fpdf import FPDF
-        self.pdf = FPDF(orientation="P", unit="mm", format="A4")  # V12: los informes se exportan en vertical
+        # V12: los informes se exportan en vertical; V146: las tablas anchas (de un Excel) en horizontal
+        self.pdf = FPDF(orientation=orientacion, unit="mm", format="A4")
         self.pdf.set_auto_page_break(True, margin=12)
         self.pdf.set_margins(12, 12, 12)
         self.titulo = titulo
@@ -427,3 +428,47 @@ def _num_o_texto(t):
         except ValueError:
             return s
     return s
+
+
+def _celda_txt(v):
+    from datetime import date, datetime as _dt
+    if v is None:
+        return ""
+    if isinstance(v, _dt):
+        return v.strftime("%d/%m/%Y %H:%M") if (v.hour or v.minute) else v.strftime("%d/%m/%Y")
+    if isinstance(v, date):
+        return v.strftime("%d/%m/%Y")
+    if isinstance(v, float):
+        return f"{v:,.4f}".rstrip("0").rstrip(".") if abs(v) < 1e15 else str(v)
+    return str(v)
+
+
+def xlsx_to_pdf(data, titulo, subtitulo="Corporación Productiva · Módulo de Operaciones"):
+    """V146 («todo lo que son reportes e informes que permita descarga en Excel y PDF»): el mismo contenido de un
+    Excel del sistema, en PDF: cada hoja como tabla (sin filas ni columnas vacías), en horizontal si es ancha."""
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(data), data_only=True)
+    hojas = []
+    for ws in wb.worksheets:
+        filas = [[_celda_txt(v) for v in fila] for fila in ws.iter_rows(values_only=True)]
+        filas = [f for f in filas if any(x.strip() for x in f)]
+        if not filas:
+            continue
+        usadas = [j for j in range(max(len(f) for f in filas)) if any(j < len(f) and f[j].strip() for f in filas)]
+        filas = [[f[j] if j < len(f) else "" for j in usadas] for f in filas]
+        hojas.append((ws.title, filas))
+    ancho = max((len(f[0]) for _, f in hojas), default=1)
+    pdf = _PDF(titulo, subtitulo, "L" if ancho > 7 else "P")
+    pdf.titulo_bloque(titulo, 1)
+    if not hojas:
+        pdf.parrafo("Sin datos.", 9)
+    for nombre, filas in hojas:
+        if len(hojas) > 1:
+            pdf.titulo_bloque(nombre, 2)
+        # la primera fila con varios datos es la cabecera; lo de antes (título, fecha) va como texto
+        k = next((i for i, f in enumerate(filas) if sum(1 for x in f if x.strip()) >= max(2, len(f) // 2)), 0)
+        for f in filas[:k]:
+            pdf.parrafo(" · ".join(x for x in f if x.strip()), 8.5)
+        tabla = [[(x, 1, i == 0) for x in f] for i, f in enumerate(filas[k:])]
+        pdf.tabla(tabla)
+    return pdf.salida()
