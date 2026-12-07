@@ -76,7 +76,9 @@
     if (inp.dataset.v14 || inp.hasAttribute('data-plain')) return;
     inp.dataset.v14 = '1';
     var multi = inp.multiple;
-    inp.multiple = false;  // una por fila; «+ Añadir otro» suma filas con el mismo nombre
+    // V151: «he cargado 2 fotos, de las cuales solo 1 se subió»: si el campo acepta varias, en cada fila se pueden elegir
+    // varias a la vez (galería) y «+ Añadir otro» suma más filas
+
     inp.removeAttribute('capture');
     var box = document.createElement('div');
     box.className = 'fu';
@@ -96,9 +98,10 @@
     if (multi) box.insertAdjacentHTML('beforeend', '<button type="button" class="sec small fu-add" data-fu="add" hidden>+ Añadir otro</button>');
   }
   function refresh(row) {
-    var inp = row.querySelector('.fu-in'), f = inp.files && inp.files[0];
+    var inp = row.querySelector('.fu-in'), f = inp.files && inp.files[0], n = inp.files ? inp.files.length : 0;
     var nm = row.querySelector('.fu-name'), pv = row.querySelector('.fu-prev'), del = row.querySelector('.fu-del');
-    nm.textContent = f ? f.name : 'Ningún archivo';
+    nm.textContent = n > 1 ? n + ' archivos: ' + Array.prototype.map.call(inp.files, function (x) { return x.name; }).join(', ')
+                           : (f ? f.name : 'Ningún archivo');
     del.hidden = !f;
     if (f && /^image\//.test(f.type) && window.URL) { pv.src = URL.createObjectURL(f); pv.hidden = false; } else { pv.hidden = true; pv.removeAttribute('src'); }
     var box = row.closest('.fu'), add = box.querySelector('.fu-add');

@@ -412,10 +412,15 @@ def open_merma_validation(report, user=None):
     db().add(mv)
     db().flush()
     fuera = mv.merma_pct is not None and mv.merma_pct > mv.limite_pct
+    from ..models import Product
+    prod = db().get(Product, report.product_code) if report.product_code else None
+    lote = report.lote_pt or report.lote or "-"
+    # V151: «para el caso de merma Cimbria sería bueno que se detalle producto y lote para un mejor seguimiento»
     alerts.emit("MERMA_VALIDAR", f"Validar merma de {report.linea} (OF {report.of or '-'}): {report.desmedro_pct or 0} %"
-                + (" ▲ sobre el límite" if fuera else ""),
-                f"Producto {report.product_code}. Límite de Gerencia {mv.limite_pct:g} %. Registre grano bueno y dañado y dé "
-                "conformidad o pida reproceso.", "MermaValidation", mv.id, prioridad="ALTA" if fuera else "MEDIA",
+                + f" · {report.product_code} lote {lote}" + (" ▲ sobre el límite" if fuera else ""),
+                f"Producto {report.product_code}{' · ' + prod.descripcion if prod and prod.descripcion else ''}, lote {lote}"
+                + (f" (MP {report.mp_codigo})" if report.mp_codigo else "")
+                + f". Límite de Gerencia {mv.limite_pct:g} %. Registre grano bueno y dañado y dé conformidad o pida reproceso.", "MermaValidation", mv.id, prioridad="ALTA" if fuera else "MEDIA",
                 dedup_key=f"MERMA_VAL:{mv.id}", creado_por=user)
     return mv
 

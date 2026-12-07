@@ -440,16 +440,24 @@ def picking_de_certificado(c):
 
 
 # ------------------------------------------------------------------ V103: Jefatura y Supervisión de Calidad corrigen
-def _puede_editar(user):
-    if not has_perm(user, "calidad.editar_registros"):
-        raise BusinessError("Corrigen lo registrado la Jefatura y la Supervisión de Calidad.")
+def puede_corregir(user, rec=None):
+    """V151: «Calidad debería poder modificar sus registros, porque pueden equivocarse»: la Jefatura y la Supervisión
+    corrigen cualquier registro; quien lo registró (con permiso de registrar en Calidad) corrige el suyo."""
+    if has_perm(user, "calidad.editar_registros"):
+        return True
+    return rec is not None and rec.user_id == user.id and has_perm(user, "calidad.registrar")
 
 
-def editar_registro(user, rec, f):
-    """Corrige un registro de Calidad (p. ej. lo que registró el Asistente): datos del formato, resultado y observaciones.
-    Guarda lo anterior en el historial del registro y en auditoría."""
+def _puede_editar(user, rec=None):
+    if not puede_corregir(user, rec):
+        raise BusinessError("Corrigen lo registrado la Jefatura y la Supervisión de Calidad, o quien lo registró.")
+
+
+def editar_registro(user, rec, f, fotos_nuevas=None):
+    """Corrige un registro de Calidad (p. ej. lo que registró el Asistente): datos del formato, resultado, observaciones
+    y (V151) fotos: se agregan las nuevas y se quitan las marcadas. Guarda lo anterior en el historial y en auditoría."""
     from . import quality
-    _puede_editar(user)
+    _puede_editar(user, rec)
     motivo = (f.get("motivo") or "").strip()
     if not motivo:
         raise BusinessError("Indique el motivo de la corrección.")
@@ -475,6 +483,12 @@ def editar_registro(user, rec, f):
     if obs is not None and obs.strip() != (rec.observaciones or ""):
         cambios["observaciones"] = [rec.observaciones, obs.strip()]
         rec.observaciones = obs.strip()
+    quitar = set(f.getlist("quitar_adjunto")) if hasattr(f, "getlist") else set()
+    adj_antes = list(rec.adjuntos or [])
+    adj = [a for a in adj_antes if a not in quitar] + [a for a in (fotos_nuevas or []) if a]
+    if adj != adj_antes:  # V151: agregar o quitar fotos también es una corrección
+        cambios["fotos"] = [len(adj_antes), len(adj)]
+        rec.adjuntos = adj
     if not cambios:
         raise BusinessError("No hay cambios.")
     datos["_ediciones"] = list(antes.get("_ediciones") or []) + [

@@ -4562,3 +4562,23 @@ ALERT_TYPES += [
      f"{V148}: «claro, pero sí o sí el jefe comercial lo va a tener que asignar»",
      "Aviso diario al Jefe Comercial mientras haya ejecutivos sin canal (mientras tanto ven todos los clientes).", False),
 ]
+
+
+# --- V151 (07-dic-2026): merma de RAUMAK y Famipack, alertas de merma y registros de Calidad
+V151 = "Observaciones del usuario del 07-dic-2026 (V151)"
+PARAMS_AGREGAR += [("lineas_sin_merma", ["R3", "FAMIPACK"],
+                    f"{V151}: «sigue apareciendo la merma R1, R2, R3, Famipack y estos no tienen merma»")]
+PARAMS += [
+    ("merma_tolerancia_lineas_sin_merma_pct", 0.0, "float", "Producción",
+     "En las líneas que no botan merma (RAUMAK, Famipack), a partir de qué merma (%) del parte se avisa a la Jefatura de "
+     "Operaciones y a Producción que revisen el proceso (0 = cualquier merma).", "PROPUESTO",
+     f"{V151}: «la merma que se genera es netamente por un mal manejo del proceso de fraccionado»"),
+]
+ALERT_TYPES += [
+    ("MERMA_MAL_MANEJO", "Merma en una línea que no debe botar merma", "Producción", "Merma", "ALTA",
+     ["JEFE_OPERACIONES", "JEFE_PRODUCCION"], "DEFINIDO",
+     f"{V151}: «el único responsable es el jefe de producción y supervisor de producción. En realidad esta alerta debería "
+     "llegarle a ud. para que lo revise con su personal a cargo»",
+     "Un parte de RAUMAK o Famipack (líneas que no botan merma) dejó merma: es por el manejo del proceso. No va a Calidad.",
+     False),
+]

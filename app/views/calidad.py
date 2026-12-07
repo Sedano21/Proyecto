@@ -157,12 +157,18 @@ def new_record(formato):
 
 
 @bp.route("/registro/<int:rid>/corregir", methods=["POST"])
-@perm_required("calidad.editar_registros")
+@perm_required("calidad.editar_registros", "calidad.registrar")
 def record_edit(rid):
-    """V103: la Jefatura y la Supervisión de Calidad corrigen lo que registró el Asistente (con historial)."""
+    """V103: la Jefatura y la Supervisión de Calidad corrigen lo que registró el Asistente (con historial). V151: quien
+    lo registró también corrige el suyo, y se pueden agregar o quitar fotos."""
     from ..services import calidad_v74 as c74
+    from ..services.distribution import save_upload
     r = db().get(QualityRecord, rid) or abort(404)
-    return act(lambda: c74.editar_registro(g.user, r, request.form),
+
+    def _fotos():
+        return [n for n in (save_upload(fs, current_app.config["UPLOAD_DIR"], f"cal_{(r.formato or '').lower()}")
+                            for fs in request.files.getlist("adjuntos") if fs and fs.filename) if n]
+    return act(lambda: c74.editar_registro(g.user, r, request.form, _fotos()),
                lambda c: f"Registro corregido ({len(c)} dato(s)).", url_for("cal.record_detail", rid=rid))
 
 
@@ -178,7 +184,9 @@ def record_detail(rid):
         fdef = (CHECKLIST_CALIDAD[r.formato][0], CHECKLIST_CALIDAD[r.formato][1], [])
     else:
         abort(404)
-    return render_template("cal_record.html", r=r, fdef=fdef, enc=qsvc.ENCABEZADOS.get(r.formato))
+    from ..services.calidad_v74 import puede_corregir
+    return render_template("cal_record.html", r=r, fdef=fdef, enc=qsvc.ENCABEZADOS.get(r.formato),
+                           puede_corregir=puede_corregir(g.user, r))
 
 
 @bp.route("/certificados", methods=["GET", "POST"])

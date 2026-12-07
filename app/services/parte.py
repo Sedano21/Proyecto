@@ -457,8 +457,18 @@ def finish(user, r, datos):
 
 
 def sin_merma(linea):
-    """V113: líneas que no botan merma (solo dejan remanente de MP): RAUMAK 1 y 2 por defecto."""
-    return (linea or "").upper() in [str(x).upper() for x in (param("lineas_sin_merma", ["R1", "R2"]) or [])]
+    """V113: líneas que no botan merma (solo dejan remanente de MP): RAUMAK 1 y 2 por defecto. V151: también RAUMAK 3 y
+    Famipack; el parámetro se compara con el código y con el nombre de la línea (Famipack se agregó desde el módulo)."""
+    claves = [str(x).strip().upper() for x in (param("lineas_sin_merma", ["R1", "R2"]) or []) if str(x).strip()]
+    cod = (linea or "").strip().upper()
+    if not cod:
+        return False
+    if cod in claves:
+        return True
+    from ..models import ProductionLine
+    pl = db().get(ProductionLine, linea)
+    nombre = " ".join((getattr(pl, "nombre", "") or "").upper().split()) if pl is not None else ""
+    return any(k == cod or (len(k) > 2 and (k in nombre or k in cod)) for k in claves)
 
 
 def start_combinada(user, datos):
@@ -481,6 +491,25 @@ def start_combinada(user, datos):
     return r1, r2
 
 
+def avisar_merma_mal_manejo(r, merma_kg, user=None):
+    """V151: «la merma que se genera [en RAUMAK] es netamente por un mal manejo del proceso de fraccionado y el único
+    responsable es el jefe de producción… esta alerta debería llegarle a la Jefatura de Operaciones para que lo revise
+    con su personal a cargo». En las líneas que no botan merma no se abre la validación de Calidad: si el parte igual
+    deja merma, avisa a Operaciones y a Producción (tipo MERMA_MAL_MANEJO)."""
+    pct = r.desmedro_pct or 0
+    tol = float(param("merma_tolerancia_lineas_sin_merma_pct", 0) or 0)
+    if (merma_kg or 0) <= 0 or pct <= tol:
+        return None
+    from ..models import Product
+    p = db().get(Product, r.product_code) if r.product_code else None
+    lote = r.lote_pt or r.lote or "-"
+    return alerts.emit("MERMA_MAL_MANEJO", f"Merma de {pct:g} % en {r.linea} (OF {r.of or '-'}): revisar el proceso",
+                       f"Producto {r.product_code}{' · ' + p.descripcion if p and p.descripcion else ''}, lote {lote}. "
+                       f"Merma {merma_kg:,.1f} kg en una línea que no debe botar merma: es por el manejo del proceso de "
+                       f"fraccionado. Revisarlo con Producción.", "ProductionReport", r.id, prioridad="ALTA",
+                       dedup_key=f"MERMA_MAL_MANEJO:{r.id}", creado_por=user)
+
+
 def _alert_merma(r, user):
     umbral = param("umbral_merma_pct")
     if sin_merma(r.linea):
@@ -492,6 +521,7 @@ def _alert_merma(r, user):
     # V12: la merma y el remanente de MP de cada parte necesitan un destino: deciden Calidad, Operaciones y Logística
     merma = r.desmedro_kg or ((r.desmedro_pct or 0) * (r.peso_entrada_kg or 0) / 100)
     if sin_merma(r.linea):
+        avisar_merma_mal_manejo(r, merma, user)  # V151: si igual sale merma, es por el manejo del proceso
         merma = 0  # V113: RAUMAK 1 y 2 no botan merma, solo dejan remanente
     rem = r.sobrante_kg or 0
     if merma > 0 or rem > 0:
