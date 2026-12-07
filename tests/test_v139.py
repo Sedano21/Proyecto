@@ -44,7 +44,7 @@ def test_rows_clientes_trae_las_direcciones_de_entrega():
     from app.services import sap_sl
     sl = _SL(BPS)
     filas = sap_sl.rows_clientes(sl)
-    assert "BPAddresses" in sl.llamadas[0][1]["$select"]
+    assert "BPAddresses" in next(p for path, p in sl.llamadas if path == "BusinessPartners")["$select"]
     uno = [f for f in filas if f["RUC"] == "20999000111"]
     assert [(f["Lugar de entrega"], f["Dirección de entrega"], f["Distrito de entrega"]) for f in uno] == [
         ("ALMACEN NORTE", "CALLE DEMO 1 URB. PRUEBA", "COMAS"), ("ALMACEN SUR", "CALLE DEMO 2", "LURIN")]

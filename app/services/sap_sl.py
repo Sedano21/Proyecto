@@ -325,20 +325,66 @@ def _direcciones_entrega(bp):
     return out
 
 
+def _grupos_bp(sl):
+    """V148: {código: nombre} de los grupos de socios de negocio de SAP (vacío si no se pueden leer)."""
+    try:
+        return {g.get("Code"): (g.get("Name") or "").strip().upper()
+                for g in sl.get_all("BusinessPartnerGroups", {"$select": "Code,Name"})}
+    except Exception:  # noqa: BLE001 - sin grupos, el cliente se trae igual
+        return {}
+
+
+def canales_clientes(sl=None, muestra=200):
+    """V148 (solo lectura): «¿estás seguro que en SAP no está registrado un cliente para un canal?». Lee los grupos de
+    clientes de SAP (cuántos clientes hay en cada uno) y, en una muestra de clientes, los campos propios de la empresa
+    (U_…) con sus valores, para ver si alguno guarda el canal. No escribe nada en SAP."""
+    from collections import Counter
+    from .core import set_param
+    propio = sl is None
+    sl = sl or ServiceLayer()
+    if propio:
+        sl.login()
+    try:
+        grupos = _grupos_bp(sl)
+        r = sl._req("GET", "BusinessPartners?" + urllib.parse.urlencode(
+            {"$filter": "CardType eq 'cCustomer'", "$top": int(muestra)}, safe="$,'() "))
+    finally:
+        if propio:
+            sl.logout()
+    bps = r.get("value", []) if isinstance(r, dict) else []
+    por_grupo = Counter(grupos.get(b.get("GroupCode"), str(b.get("GroupCode") or "")) for b in bps)
+    campos = {}
+    for b in bps:
+        for k, v in b.items():
+            if k.startswith("U_") and v not in (None, "", 0):
+                campos.setdefault(k, Counter())[str(v)[:40]] += 1
+    res = {"ts": datetime.now().isoformat(timespec="seconds"), "muestra": len(bps),
+           "grupos": [{"grupo": g, "clientes": n} for g, n in por_grupo.most_common()],
+           "campos": [{"campo": k, "con_valor": sum(c.values()), "valores": [v for v, _ in c.most_common(6)]}
+                      for k, c in sorted(campos.items(), key=lambda x: -sum(x[1].values()))]}
+    try:
+        set_param("sap_canales_clientes", res)
+    except BusinessError:
+        pass
+    return res
+
+
 def rows_clientes(sl):
     """Una fila por cliente; V139: si el cliente tiene direcciones de entrega en SAP, una fila por cada una (con los
     mismos datos del cliente), y la carga crea en su ficha el lugar de entrega que aún no exista."""
     out = []
+    grupos = _grupos_bp(sl)  # V148: el grupo de SAP del cliente (el canal se deduce del grupo)
     for bp in sl.get_all("BusinessPartners", {"$filter": "CardType eq 'cCustomer'",
                                               "$select": "CardCode,CardName,FederalTaxID,Address,City,County,Phone1,"
-                                                         "EmailAddress,ContactPerson,Country,BPAddresses"}):
+                                                         "EmailAddress,ContactPerson,Country,BPAddresses,GroupCode"}):
         pais = (bp.get("Country") or "").strip().upper()
         extranjero = pais not in ("", "PE")
         fila = {"RUC": _doc_extranjero(bp) if extranjero else _ruc_de(bp), "País": pais if extranjero else "",
                 "Nombre de cliente": bp.get("CardName"), "Código de cliente": bp.get("CardCode"),
                 "Dirección": bp.get("Address") or "", "Distrito": bp.get("County") or "", "Provincia": bp.get("City") or "",
                 "Teléfono": bp.get("Phone1") or "", "Correo electrónico": bp.get("EmailAddress") or "",
-                "Persona de contacto": bp.get("ContactPerson") or ""}
+                "Persona de contacto": bp.get("ContactPerson") or "",
+                "Grupo de cliente": grupos.get(bp.get("GroupCode"), "")}
         for d in _direcciones_entrega(bp) or [{}]:
             out.append(dict(fila, **d))
     return out

@@ -187,6 +187,12 @@ def sap_excel_upload():
 def order_new():
     # V30: los clientes excluidos por falta de movimiento no se ofrecen al registrar (se incluyen en Clientes sin movimiento)
     customers = list(db().execute(select(Customer).where(Customer.excluido.is_(False)).order_by(Customer.nombre)).scalars())
+    from ..services import canales_ejecutivo as _ce
+    customers = _ce.filtrar(g.user, customers)  # V148: solo los clientes de sus canales
+    if request.method == "POST" and str(request.form.get("customer_id") or "").isdigit():
+        _cli = db().get(Customer, int(request.form.get("customer_id")))
+        if _cli is not None and not _ce.ve_cliente(g.user, _cli):
+            abort(403)
     vendedores = list(db().execute(select(User).where(User.role_code == "EJECUTIVO_VENTAS")).scalars())
     products = list(db().execute(select(Product).where(__import__("app.services.orders", fromlist=["x"]).condicion_vendible()).order_by(Product.code)).scalars())
     if request.method == "POST":
@@ -709,7 +715,10 @@ def customer_list():
     a = request.args
     f = {"q": a.get("q", ""), "grupo": a.get("grupo", ""), "canal": a.get("canal", ""), "vendedor_id": a.get("vendedor_id", "")}
     # V19: solo se trae de la base la página pedida (25 por defecto)
-    rows = paginate(csv_.search_query(f["q"], f["grupo"], f["canal"], f["vendedor_id"] or None))
+    from ..services import canales_ejecutivo as _ce
+    q = csv_.search_query(f["q"], f["grupo"], f["canal"], f["vendedor_id"] or None)
+    # V148: el ejecutivo con canales asignados ve solo los clientes de sus canales
+    rows = paginate(q if _ce.canales_que_limitan(g.user) is None else _ce.filtrar(g.user, db().execute(q).scalars()))
     vendedores = list(db().execute(select(User).where(User.role_code.in_(("EJECUTIVO_VENTAS", "COORD_VENTAS", "JEFE_VENTAS")))
                                    .order_by(User.nombre)).scalars())
     grupos = sorted({x for x in db().execute(select(Customer.grupo).distinct()).scalars() if x})
@@ -728,8 +737,14 @@ def customer_card(cid):
     from ..services.core import param
     from ..services.customer_conditions import TIPO_TXT, for_customer
     c = db().get(Customer, cid) or abort(404)
+    from ..services import canales_ejecutivo as _ce
+    if not _ce.ve_cliente(g.user, c):  # V148: cliente de un canal que no es del ejecutivo
+        abort(403)
     if request.method == "POST":
         acc = request.form.get("accion")
+        if acc == "canales_cliente":  # V148: canales del cliente (Jefe o Coordinador Comercial)
+            return act(lambda: _ce.asignar_canales_cliente(g.user, c, request.form.getlist("canales")),
+                       "Canales del cliente guardados.", url_for("com.customer_card", cid=cid))
         if acc == "lugar":
             sid = request.form.get("site_id")
             site = db().get(CustomerSite, int(sid)) if sid else None
@@ -788,7 +803,7 @@ def customer_card(cid):
     return render_template("customer_card.html", c=c, p=csv_.profile(c), fin=fin, docs_nombres=rules.get("documentos") or {},
                            tramos=rules.get("tramos") or [], todos_plazos=rules.get("plazos_todos_los_documentos") or [],
                            opps=opps, acciones=acciones, cotiz=cotiz, grupos=csv_.customer_groups(), cond=for_customer(c), canal=psvc.channel_of(c),
-                           canales=canales, editable="clientes.editar" in g.perms,
+                           canales=canales, editable="clientes.editar" in g.perms, canales_cliente=_ce.canales_cliente,
                            tipo_txt=TIPO_TXT, penal_ind=_pen_indicator(c.id), vendedores=list(db().execute(select(User).where(User.role_code.in_(
                                ("EJECUTIVO_VENTAS", "COORD_VENTAS", "JEFE_VENTAS"))).order_by(User.nombre)).scalars()))
 
@@ -1010,11 +1025,17 @@ def executive_channels():
     from ..services import canales_ejecutivo as ce
     from ..services.prices import canales
     if request.method == "POST":
+        if request.form.get("accion") == "clientes":  # V148: clientes sin canal, en bloque
+            return act(lambda: ce.asignar_en_bloque(g.user, request.form.getlist("cliente_id"), request.form.getlist("canales")),
+                       lambda n: f"Canales asignados a {n} cliente(s).", url_for("com.executive_channels") + "#sin-canal")
         u = db().get(User, int(request.form.get("user_id") or 0)) or abort(404)
         return act(lambda: ce.asignar(g.user, u, request.form.getlist("canales")), f"Canales de {u.nombre} guardados.",
                    url_for("com.executive_channels"))
+    sin_canal = ce.clientes_sin_canal()
     return render_template("v140_canales_ejecutivos.html", usuarios=ce.usuarios(), canales=canales(),
-                           por_canal=ce.por_canal(), puede="canales.asignar" in g.perms, canales_de=ce.canales_de)
+                           por_canal=ce.por_canal(), puede="canales.asignar" in g.perms, canales_de=ce.canales_de,
+                           ejecutivos_sin=ce.ejecutivos_sin_canal(), sin_canal=sin_canal[:200], n_sin_canal=len(sin_canal),
+                           puede_clientes=ce.PERMISO_CLIENTES in g.perms)
 
 
 # ------------------------------ V64: carga masiva de OV con plantilla ------

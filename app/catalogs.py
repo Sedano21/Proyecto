@@ -4539,3 +4539,26 @@ ALERT_TYPES += [
      "fumigación, o lo restringió para algunos clientes. No pickear, despachar ni usar en producción hasta que lo libere.",
      False),
 ]
+
+
+# --- V148 (07-dic-2026): el ejecutivo ve solo los clientes de sus canales; clientes con varios canales
+V148 = "Respuestas del área Comercial del 07-dic-2026 (V148)"
+PERMISSIONS += [
+    ("clientes.canales", "Asignar los canales comerciales de los clientes (un cliente puede tener varios)", "Comercial",
+     "edicion"),
+]
+for _r in ("JEFE_VENTAS", "COORD_VENTAS"):
+    if not any(x[0] == "clientes.canales" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("clientes.canales", "DEFINIDO", f"{V148}: «en caso que SAP no traiga esa información, "
+                                                                     "que el jefe comercial o coordinador comercial lo asignen»"))
+PARAMS += [
+    ("sap_canales_clientes", {}, "dict", "Integración SAP",
+     "Última revisión (solo lectura) del canal de los clientes en SAP: grupos y campos propios con valor (la escribe el "
+     "sistema al pulsar «Revisar canal de clientes en SAP»).", "DEFINIDO",
+     f"{V148}: «¿estás seguro que en SAP no está registrado un cliente para un canal?»"),
+]
+ALERT_TYPES += [
+    ("EJECUTIVO_SIN_CANAL", "Ejecutivos sin canal asignado", "Comercial", "Canales", "MEDIA", ["JEFE_VENTAS"], "DEFINIDO",
+     f"{V148}: «claro, pero sí o sí el jefe comercial lo va a tener que asignar»",
+     "Aviso diario al Jefe Comercial mientras haya ejecutivos sin canal (mientras tanto ven todos los clientes).", False),
+]

@@ -745,7 +745,8 @@ def entries():
 
 # ------------------- conexión SAP Service Layer (ronda 26-oct-2026) -------------------
 @bp.route("/cargas/sap", methods=["GET", "POST"])
-@perm_required("stock.cargar", "ov.importar", "config.editar", "produccion.liquidar", "distribucion.documentos", "precios.editar")
+@perm_required("stock.cargar", "ov.importar", "config.editar", "produccion.liquidar", "distribucion.documentos", "precios.editar",
+               "clientes.canales")
 def sap_sync():
     """Traer datos de SAP (solo lectura) y pasarlos por el flujo de cargas: validación, revisión y autorización."""
     from flask import current_app
@@ -754,6 +755,11 @@ def sap_sync():
     if request.method == "POST":
         if request.form.get("accion") == "probar":
             return act(lambda: sap_sl.test_connection(), lambda r: f"Conexión con SAP correcta (versión {r['version'] or '-'}).",
+                       url_for("alm.sap_sync"))
+        if request.form.get("accion") == "canales_clientes":  # V148: solo lectura: ¿SAP guarda el canal del cliente?
+            if not g.perms & {"precios.editar", "config.editar", "clientes.canales"}:
+                abort(403)
+            return act(lambda: sap_sl.canales_clientes(), lambda r: f"Se revisaron {r['muestra']} clientes de SAP.",
                        url_for("alm.sap_sync"))
         if request.form.get("accion") == "listas_precios":  # V139: solo lectura, para ver si el precio mínimo está en SAP
             if not g.perms & {"precios.editar", "config.editar"}:
@@ -811,7 +817,9 @@ def sap_sync():
                            cola=[o for o in ovs if sap_sl.pending_action(o)],
                            conflictos=[o for o in ovs if (o.sap_envio or {}).get("conflicto")],
                            ver_precios=bool(g.perms & {"precios.editar", "config.editar"}),
-                           listas_precios=__import__("app.services.core", fromlist=["x"]).param("sap_listas_precios", {}) or {})
+                           listas_precios=__import__("app.services.core", fromlist=["x"]).param("sap_listas_precios", {}) or {},
+                           ver_canales="clientes.canales" in g.perms or bool(g.perms & {"precios.editar", "config.editar"}),
+                           canales_sap=__import__("app.services.core", fromlist=["x"]).param("sap_canales_clientes", {}) or {})
 
 
 @bp.route("/conteos/<int:cid>/excel")

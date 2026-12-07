@@ -45,7 +45,8 @@ def opportunities():
                    redirect_fn=lambda o: url_for("com.opportunity_detail", oid=o.id))
     a = request.args
     rows = opsvc.listing(g.user, a.get("estado", ""), a.get("vendedor_id") or None)
-    clientes = list(db().execute(select(Customer).order_by(Customer.es_prospecto.desc(), Customer.nombre)).scalars())
+    from ..services import canales_ejecutivo as _ce
+    clientes = _ce.filtrar(g.user, db().execute(select(Customer).order_by(Customer.es_prospecto.desc(), Customer.nombre)).scalars())  # V148
     products = list(db().execute(select(Product).where(__import__("app.services.orders", fromlist=["x"]).condicion_vendible()).order_by(Product.code)).scalars())
     return render_template("opportunities.html", rows=paginate(rows), fun=opsvc.funnel(g.user, f_date("desde"), f_date("hasta")), products=products,
                            estados=opsvc.ESTADOS, clientes=clientes, sel=a.get("customer_id", ""),

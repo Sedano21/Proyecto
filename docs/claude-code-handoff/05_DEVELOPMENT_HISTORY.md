@@ -86,6 +86,7 @@ documentos y se marcan como tales.
 | V145 | `tickets.destinos_de`; «Pendientes» en el filtro; `services/fotos_heic.py` + ruta de evidencias con HEIC→JPEG (pillow-heif opcional, no agregado) | — | 151 |
 | V146 | `_otro_formato` (after_request ?pdf=1/?xls=1), `pdfreport.xlsx_to_pdf`, `_PDF(orientacion)`; `static/v146.js` agrega el botón que falta; `data-solo` en documentos | — | 152 |
 | V147 | alerta `LOTE_BLOQUEADO_CALIDAD` (roles de Almacén, Distribución, Producción, Logística y Jefe de Operaciones); `services/lote_bloqueado.avisar` desde `change_lot_state` y `restringir_clientes` | — | 153 |
+| V148 | `customers.canales` + `canales_ejecutivo` (canales_cliente, canales_que_limitan, filtrar, asignar_canales_cliente, avisar_pendientes); filtro en lista/ficha/nueva OV/oportunidades; alerta `EJECUTIVO_SIN_CANAL`; `sap_sl._grupos_bp`/`canales_clientes` | 0087 | 154 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

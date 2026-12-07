@@ -78,6 +78,8 @@ def _pasos(user, today):
         ("ov_programacion_vinculadas", lambda: __import__("app.services.rutas_excel", fromlist=["x"]).seguimiento_programacion()),
         ("alertas_resueltas", lambda: __import__("app.services.alertas_vigencia", fromlist=["x"]).revalidar(today)),
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
+        # V148: el Jefe Comercial tiene que asignar los canales de cada ejecutivo
+        ("ejecutivos_sin_canal", lambda: __import__("app.services.canales_ejecutivo", fromlist=["x"]).avisar_pendientes(today)),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),
         ("lotes_observados", lambda: quality_v13.check_observed(today)),

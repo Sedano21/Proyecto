@@ -193,6 +193,9 @@ class Customer(Base):
     requiere_cita: Mapped[bool] = mapped_column(Boolean, default=False)
     vida_util_min_dias: Mapped[int | None] = mapped_column(Integer, nullable=True)  # condición del cliente
     canal_precio: Mapped[str] = mapped_column(String(60), default="")  # canal de la lista de precios (lo asigna el Jefe Comercial)
+    # V148: canales comerciales del cliente (puede tener varios); los asignan el Jefe o el Coordinador Comercial. El
+    # canal de precios (o el de su grupo de SAP) también cuenta como canal del cliente.
+    canales: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # Ficha de cliente (observaciones al demo v0.5, 13-oct)
     contacto: Mapped[str] = mapped_column(String(120), default="")
     telefono: Mapped[str] = mapped_column(String(60), default="")

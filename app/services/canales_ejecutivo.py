@@ -52,3 +52,99 @@ def por_canal():
         for c in canales_de(u):
             out.setdefault(c, []).append(u)
     return out
+
+
+
+# ------------------------------------------------------------------ V148: qué clientes ve cada ejecutivo
+# Respuestas de Comercial (07-dic-2026): 1) el ejecutivo sin canales asignados sigue viendo lo de hoy, pero el Jefe
+# Comercial sí o sí tiene que asignarlos (aviso diario); 2) un cliente puede tener varios canales; si SAP no los trae,
+# los asignan el Jefe o el Coordinador Comercial; 3) el ejecutivo solo ve los clientes de su canal o canales;
+# 5) el Coordinador Comercial ve todos (hace seguimiento) aunque también tenga un canal.
+PERMISO_CLIENTES = "clientes.canales"
+
+
+def canales_cliente(c):
+    """Canales del cliente: los asignados más el de precios (o el de su grupo de SAP)."""
+    from .prices import channel_of
+    out = {str(x).strip().upper() for x in (c.canales or []) if str(x).strip()}
+    cp = (channel_of(c) or "").strip().upper()
+    if cp:
+        out.add(cp)
+    return out
+
+
+def canales_que_limitan(user):
+    """Los canales que limitan lo que ve el usuario, o None si ve todos los clientes (Jefe, Coordinador, otras áreas y
+    el ejecutivo que aún no tiene canales asignados)."""
+    if user is None or user.role_code != "EJECUTIVO_VENTAS":
+        return None
+    propios = set(canales_de(user))
+    return propios or None
+
+
+def ve_cliente(user, c):
+    lim = canales_que_limitan(user)
+    return lim is None or bool(canales_cliente(c) & lim)
+
+
+def filtrar(user, clientes):
+    lim = canales_que_limitan(user)
+    return list(clientes) if lim is None else [c for c in clientes if canales_cliente(c) & lim]
+
+
+def asignar_canales_cliente(user, c, canales):
+    from .prices import canales as todos
+    if not has_perm(user, PERMISO_CLIENTES):
+        raise BusinessError("Los canales del cliente los asignan el Jefe o el Coordinador Comercial.")
+    validos = set(todos())
+    limpios = sorted({str(x).strip().upper() for x in canales or [] if str(x).strip()})
+    otros = [x for x in limpios if x not in validos]
+    if otros:
+        raise BusinessError(f"Canal no registrado: {', '.join(otros)}.")
+    antes = list(c.canales or [])
+    c.canales = limpios
+    audit(user, "CLIENTE_CANALES", "Customer", c.id, {"antes": antes, "despues": limpios})
+    return limpios
+
+
+def asignar_en_bloque(user, cliente_ids, canales):
+    from ..models import Customer
+    n = 0
+    for i in cliente_ids or []:
+        if str(i).isdigit():
+            c = db().get(Customer, int(i))
+            if c is not None:
+                asignar_canales_cliente(user, c, sorted(set(c.canales or []) | {str(x).strip().upper() for x in canales or []}))
+                n += 1
+    if not n:
+        raise BusinessError("Marque al menos un cliente.")
+    if not [x for x in canales or [] if str(x).strip()]:
+        raise BusinessError("Marque al menos un canal.")
+    return n
+
+
+def clientes_sin_canal(limite=None):
+    from ..models import Customer
+    q = select(Customer).where(Customer.es_prospecto.is_(False), Customer.excluido.is_(False)).order_by(Customer.nombre)
+    out = [c for c in db().execute(q).scalars() if not canales_cliente(c)]
+    return out[:limite] if limite else out
+
+
+def ejecutivos_sin_canal():
+    return [u for u in usuarios() if u.role_code == "EJECUTIVO_VENTAS" and not canales_de(u)]
+
+
+def avisar_pendientes(hoy=None):
+    """Aviso diario al Jefe Comercial mientras haya ejecutivos sin canal (y cuántos clientes aún no tienen canal)."""
+    from datetime import date
+    from . import alerts
+    hoy = hoy or date.today()
+    ej = ejecutivos_sin_canal()
+    if not ej:
+        return 0
+    sin = len(clientes_sin_canal())
+    alerts.emit("EJECUTIVO_SIN_CANAL", f"{len(ej)} ejecutivo(s) sin canal asignado",
+                "Asigne sus canales en Comercial → Canales por ejecutivo: " + ", ".join(u.nombre for u in ej)
+                + (f". Además hay {sin} cliente(s) sin canal." if sin else "."), "User", "",
+                dedup_key=f"EJEC_SIN_CANAL:{hoy.isoformat()}")
+    return len(ej)

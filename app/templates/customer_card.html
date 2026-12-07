@@ -30,6 +30,12 @@
 <label>Penalidades establecidas</label><textarea name="penalidades" {{ ro }}>{{ c.penalidades }}</textarea>
 <label>Observaciones</label><textarea name="observaciones" {{ ro }}>{{ c.observaciones }}</textarea>
 {% if editable %}<p><button>Guardar ficha</button></p>{% endif %}</form>
+{% set cc = canales_cliente(c) %}<section class="card" id="canales-cliente"><h3>Canales del cliente</h3>
+<p class="small">{% for k in cc|sort %}<span class="chip">{{ k }}</span> {% else %}<span class="muted">Sin canal: solo lo ven el Jefe y el Coordinador Comercial (y los ejecutivos que aún no tienen canal).</span>{% endfor %}</p>
+<p class="small muted">El canal de precios (o el de su grupo de SAP) cuenta como canal. El ejecutivo con canales asignados solo ve los clientes de sus canales.</p>
+{% if can('clientes.canales') %}<form method="post">{{ csrf() }}<input type="hidden" name="accion" value="canales_cliente">
+<div class="pk-personas">{% for k in canales %}<label class="pk-persona"><input type="checkbox" name="canales" value="{{ k }}" {{ 'checked' if k in (c.canales or []) }}><span><b>{{ k }}</b></span></label>{% endfor %}</div>
+<button class="small">{{ ic('check') }} Guardar canales</button></form>{% endif %}</section>
 <div class="card"><h3>Condiciones y penalidades</h3>{% if cond %}<table class="kv small">
 <tr><td>Ejecutivo / canal comercial</td><td>{{ cond.ejecutivo }} · {{ cond.canal_comercial }}</td></tr><tr><td>Solicitud</td><td>{{ cond.solicitud }}</td></tr>
 <tr><td>Lotes por SKU</td><td><b>{{ cond.lotes_texto }}</b></td></tr><tr><td>Vida útil restante mínima al despacho</td><td><b>{{ cond.vida_util_texto }}</b></td></tr>

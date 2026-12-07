@@ -3,6 +3,7 @@
 {% block content %}<div class="page-head"><div><h1>Canales por ejecutivo</h1>
 <p class="sub">Canales comerciales a cargo de cada ejecutivo, coordinador y jefe comercial. Una persona puede tener varios canales. {% if puede %}Marque los canales y guarde.{% else %}Solo el Jefe Comercial los asigna o cambia.{% endif %}</p></div></div>
 {% set libres = por_canal|dictsort|selectattr('1', 'equalto', [])|map(attribute='0')|list %}
+{% if ejecutivos_sin %}<div class="note warn small"><b>Ejecutivos sin canal:</b> {% for u in ejecutivos_sin %}<span class="chip">{{ u.nombre }}</span> {% endfor %} · mientras no tengan canal ven todos los clientes. Asígnelos abajo.</div>{% endif %}
 {% if libres %}<div class="note warn small"><b>Canales sin responsable:</b> {% for c in libres %}<span class="chip">{{ c }}</span> {% endfor %}</div>{% endif %}
 {% if not canales %}{{ empty('Aún no hay canales registrados (se agregan en Configuración o con la lista de precios).', 'users') }}{% endif %}
 {% for u in usuarios %}{% set mios = canales_de(u) %}<section class="card"><div class="card-head"><div><b>{{ u.nombre }}</b> <span class="small muted">{{ u.role.nombre if u.role else u.role_code }}</span></div>
@@ -11,4 +12,15 @@
 <div class="pk-personas">{% for c in canales %}<label class="pk-persona"><input type="checkbox" name="canales" value="{{ c }}" {{ 'checked' if c in mios }}><span><b>{{ c }}</b>{% set otros = por_canal.get(c, [])|rejectattr('id', 'equalto', u.id)|map(attribute='nombre')|list %}{% if otros %}<small>también: {{ otros|join(', ') }}</small>{% endif %}</span></label>{% endfor %}</div>
 <button class="small">{{ ic('check') }} Guardar canales de {{ u.nombre }}</button></form>{% endif %}</section>
 {% else %}{{ empty('No hay ejecutivos, coordinadores ni jefes comerciales activos.', 'users') }}{% endfor %}
+<section class="card" id="sin-canal"><div class="card-head"><h3>Clientes sin canal ({{ n_sin_canal }})</h3></div>
+<p class="small muted">Un cliente puede tener varios canales. El canal de precios (o el de su grupo de SAP) cuenta como canal. El ejecutivo con canales asignados solo ve los clientes de sus canales; los clientes sin canal los ven el Jefe y el Coordinador Comercial hasta que se les asigne.</p>
+{% if sin_canal %}{% if puede_clientes %}<form method="post">{{ csrf() }}<input type="hidden" name="accion" value="clientes">
+<div class="tw" style="max-height:420px"><table class="small"><tr><th><input type="checkbox" data-todos aria-label="Marcar todos"></th><th>Cliente</th><th>RUC</th><th>Grupo</th></tr>
+{% for c in sin_canal %}<tr><td><input type="checkbox" name="cliente_id" value="{{ c.id }}" aria-label="Marcar {{ c.nombre }}"></td><td><a href="{{ url_for('com.customer_card', cid=c.id) }}">{{ c.nombre }}</a></td><td class="mono">{{ c.ruc }}</td><td>{{ c.grupo or '—' }}</td></tr>{% endfor %}</table></div>
+<label>Canales para los clientes marcados</label><div class="pk-personas">{% for k in canales %}<label class="pk-persona"><input type="checkbox" name="canales" value="{{ k }}"><span><b>{{ k }}</b></span></label>{% endfor %}</div>
+<button class="small">{{ ic('check') }} Asignar a los marcados</button></form>
+<script>document.querySelectorAll('[data-todos]').forEach(function(t){t.addEventListener('change',function(){t.closest('table').querySelectorAll('input[name=cliente_id]').forEach(function(x){x.checked=t.checked;});});});</script>
+{% else %}<ul class="small">{% for c in sin_canal[:30] %}<li>{{ c.nombre }}</li>{% endfor %}</ul>{% endif %}
+{% if n_sin_canal > sin_canal|length %}<p class="small muted">Se muestran los primeros {{ sin_canal|length }}.</p>{% endif %}
+{% else %}<p class="small">Todos los clientes tienen canal.</p>{% endif %}</section>
 {% endblock %}
