@@ -601,6 +601,9 @@ def change_lot_state(lot, nuevo, user, motivo, _calidad=False):
         lot.motivo_estado = motivo.strip()
     audit(user, "LOTE_ESTADO", "StockLot", lot.id, {"de": anterior, "a": nuevo, "motivo": motivo,
                                                      "producto": lot.product_code, "lote": lot.lote})
+    if anterior not in BLOQUEADOS and nuevo in BLOQUEADOS:  # V147: Calidad bloqueó un lote: aviso a toda Operaciones
+        from .lote_bloqueado import avisar
+        avisar(user, lot, f"pasó a «{ESTADOS_LABEL[nuevo].lower()}»", motivo)
     if nuevo == "NO_UTILIZABLE":
         alerts.emit("STOCK_NO_UTILIZABLE", f"Lote {lot.lote} de {lot.product_code} no utilizable",
                     f"Almacén {lot.warehouse_code}. Motivo: {motivo}", "StockLot", lot.id, creado_por=user)

@@ -83,6 +83,9 @@ documentos y se marcan como tales.
 | V142 | campos numéricos de Calidad `type=text` + `data-guion`; `static/v142.js` (botón «–»); `quality.es_no_aplica`/`sin_guion` en ficha de granos, pesos, merma, inspección, fechas, fumigación e ingresos | — | 148 |
 | V143 | `services/chofer_v143.py` (cargadores sugeridos del picking, marcar quiénes cargan, `validacion_chofer`, `requisitos_salida`); `registrar_checklist(no_sale, extras)`; Mi ruta con pasos previos, guía como botón y visto bueno del chofer; `alm.loading` redirige al chofer; CSS de casillas en `form.pila` | — | 149 |
 | V144 | `estiba_reports.lineas` + `estibas.lineas_de`/`kg_linea`; Excel con una fila por mercadería; `estibas.pdf`/`pdf_lista` y vista `alm.estiba_pdf`; `PARAMS_AGREGAR` de `estibas_cuadrillas` (autorizado) | 0086 | 150 |
+| V145 | `tickets.destinos_de`; «Pendientes» en el filtro; `services/fotos_heic.py` + ruta de evidencias con HEIC→JPEG (pillow-heif opcional, no agregado) | — | 151 |
+| V146 | `_otro_formato` (after_request ?pdf=1/?xls=1), `pdfreport.xlsx_to_pdf`, `_PDF(orientacion)`; `static/v146.js` agrega el botón que falta; `data-solo` en documentos | — | 152 |
+| V147 | alerta `LOTE_BLOQUEADO_CALIDAD` (roles de Almacén, Distribución, Producción, Logística y Jefe de Operaciones); `services/lote_bloqueado.avisar` desde `change_lot_state` y `restringir_clientes` | — | 153 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

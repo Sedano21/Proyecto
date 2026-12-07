@@ -97,6 +97,11 @@ def restringir_clientes(user, lot, modo, cliente_ids, motivo=""):
         s.restriccion_clientes = regla
     audit(user, "LOTE_REGLA_CLIENTES", "StockLot", lot.id, regla or {"quitada": True})
     db().flush()
+    if regla:  # V147: Calidad bloqueó el lote para algunos clientes: aviso a toda Operaciones
+        from .lote_bloqueado import avisar
+        nombres = ", ".join(c["nombre"] for c in regla["clientes"])
+        avisar(user, lot, ("solo se despacha a " if regla["modo"] == "SOLO" else "quedó bloqueado para ") + nombres,
+               regla["motivo"])
     # las reservas activas que la regla ya no permite se liberan y la OV se reevalúa
     if regla:
         from .stock import ORDEN_ESTADOS_CERRADOS, _release, evaluate_order, lot_usable

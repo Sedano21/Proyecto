@@ -4524,3 +4524,18 @@ V144 = "Observaciones del usuario del 07-dic-2026 (V144)"
 # escribir el nombre»). Se agregan a lo ya registrado (no se quita ninguna, p. ej. las escritas en «Otros»).
 PARAMS_AGREGAR += [("estibas_cuadrillas", ["ELIAS QUISPE", "ANIBAL PEREZ", "PANDA", "PELAYO", "JUNIOR", "MONTACARGAS J & R"],
                     f"{V144}: lista de cuadrillas / proveedores de estiba")]
+
+
+# --- V147 (07-dic-2026): Calidad bloqueó un lote: aviso a todas las áreas de Operaciones
+V147 = "Observaciones del usuario del 07-dic-2026 (V147)"
+_ROLES_OPERACIONES_V147 = [r[0] for r in ROLES if r[2] in ("Almacén", "Distribución", "Producción", "Logística", "Operaciones")
+                           and r[0] not in ROLES_FUSIONADOS] + ["JEFE_OPERACIONES"]
+ALERT_TYPES += [
+    ("LOTE_BLOQUEADO_CALIDAD", "Calidad bloqueó un lote", "Calidad", "Stock", "ALTA",
+     sorted(set(_ROLES_OPERACIONES_V147)), "DEFINIDO",
+     f"{V147}: «cuando Calidad bloquea un lote, debería salir alerta a todas las áreas de Operaciones, Almacén, "
+     "Distribución y Producción»",
+     "Alguien de Calidad pasó un lote disponible a observado, no utilizable, dañado, pendiente de revisión o en "
+     "fumigación, o lo restringió para algunos clientes. No pickear, despachar ni usar en producción hasta que lo libere.",
+     False),
+]
