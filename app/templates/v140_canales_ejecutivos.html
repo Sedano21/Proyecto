@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_m.html" import csrf, ic, empty %}
+{# V140: canales comerciales a cargo de cada ejecutivo, coordinador y jefe comercial #}
+{% block content %}<div class="page-head"><div><h1>Canales por ejecutivo</h1>
+<p class="sub">Canales comerciales a cargo de cada ejecutivo, coordinador y jefe comercial. Una persona puede tener varios canales. {% if puede %}Marque los canales y guarde.{% else %}Solo el Jefe Comercial los asigna o cambia.{% endif %}</p></div></div>
+{% set libres = por_canal|dictsort|selectattr('1', 'equalto', [])|map(attribute='0')|list %}
+{% if libres %}<div class="note warn small"><b>Canales sin responsable:</b> {% for c in libres %}<span class="chip">{{ c }}</span> {% endfor %}</div>{% endif %}
+{% if not canales %}{{ empty('Aún no hay canales registrados (se agregan en Configuración o con la lista de precios).', 'users') }}{% endif %}
+{% for u in usuarios %}{% set mios = canales_de(u) %}<section class="card"><div class="card-head"><div><b>{{ u.nombre }}</b> <span class="small muted">{{ u.role.nombre if u.role else u.role_code }}</span></div>
+<div class="small">{% for c in mios %}<span class="chip">{{ c }}</span> {% else %}<span class="muted">sin canales</span>{% endfor %}</div></div>
+{% if puede %}<form method="post">{{ csrf() }}<input type="hidden" name="user_id" value="{{ u.id }}">
+<div class="pk-personas">{% for c in canales %}<label class="pk-persona"><input type="checkbox" name="canales" value="{{ c }}" {{ 'checked' if c in mios }}><span><b>{{ c }}</b>{% set otros = por_canal.get(c, [])|rejectattr('id', 'equalto', u.id)|map(attribute='nombre')|list %}{% if otros %}<small>también: {{ otros|join(', ') }}</small>{% endif %}</span></label>{% endfor %}</div>
+<button class="small">{{ ic('check') }} Guardar canales de {{ u.nombre }}</button></form>{% endif %}</section>
+{% else %}{{ empty('No hay ejecutivos, coordinadores ni jefes comerciales activos.', 'users') }}{% endfor %}
+{% endblock %}

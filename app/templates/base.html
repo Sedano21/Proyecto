@@ -213,6 +213,7 @@
       {% if ve('config.ver') %}{{ nl(url_for('main.config'), 'settings', 'Configuración') }}{% endif %}
       {% if can('canales.gestionar') %}{{ nl(url_for('main.channels'), 'tag', 'Canales y grupos') }}{% endif %}
       {% if ve('usuarios.administrar') or ve('comercial.configurar') %}{{ nl(url_for('com.sap_sellers'), 'users', 'Vendedores de SAP') }}{% endif %}
+      {% if ve('canales.asignar') or ve('comercial.configurar') or ve('precios.ver') %}{{ nl(url_for('com.executive_channels'), 'users', 'Canales por ejecutivo') }}{% endif %}
       {% if ve('config.editar') %}{{ nl(url_for('alm.uploads', area='Configuración'), 'database', 'Cargas de configuración') }}
       {{ nl(url_for('alm.sap_sync'), 'refresh', 'Integración SAP (estado y cola)') }}
       {{ nl(url_for('main.system_errors'), 'alert', 'Errores del sistema') }}{% endif %}

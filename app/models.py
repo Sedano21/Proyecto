@@ -70,6 +70,8 @@ class User(Base):
     # V64 (marcha blanca comercial, 20-nov-2026): nombres de vendedor de SAP cuyas OV también ve y gestiona este usuario
     # (p. ej. una ejecutiva cuyas OV salen en SAP a nombre de otro vendedor)
     vendedores_sap: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # V140: canales comerciales a cargo del usuario (ejecutivo, coordinador o jefe comercial); los asigna el Jefe Comercial
+    canales: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     role = relationship("Role")
 
 

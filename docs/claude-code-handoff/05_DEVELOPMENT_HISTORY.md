@@ -78,6 +78,7 @@ documentos y se marcan como tales.
 | V137 | `moves.html`: listas por prefijo, `data-no-search`, «Asignar a» en casillas; `v130.js` en captura (conflicto con v76); comentario de la OV (`comentarios`, actualizado desde SAP) en `_v128_tabla` y consolidado | — | 143 |
 | V138 | `chat.enviar_masivo` (permiso `chat.masivo` JEFE_*/COORD_*); «recordar» → `session.permanent` (`sesion_recordar_dias`); `v14.js`: soltar archivos y cámara con campo nuevo; panel de Seguridad solo `distribucion.seguridad`/`checklist_validar` | — | 144 |
 | V139 | `sap_sl.rows_clientes` con `BPAddresses` (una fila por dirección `bo_ShipTo` → `CustomerSite`); `sap_sl.listas_precios` (solo lectura, param `sap_listas_precios`) con botón en Datos de SAP para `precios.editar`/`config.editar` | — | 145 |
+| V140 | `users.canales` + `services/canales_ejecutivo.py` (`asignar` solo con `canales.asignar` = JEFE_VENTAS; `por_canal`); pantalla `com.executive_channels` | 0084 | 146 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

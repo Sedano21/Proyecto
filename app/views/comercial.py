@@ -1002,6 +1002,21 @@ def sap_sellers():
                            nombres_usuarios=nombres_usuarios)
 
 
+# ------------------------------ V140: canales a cargo de cada ejecutivo ----
+@bp.route("/canales-ejecutivos", methods=["GET", "POST"])
+@perm_required("canales.asignar", "comercial.configurar", "precios.ver")
+def executive_channels():
+    """Canales comerciales a cargo de cada ejecutivo, coordinador y jefe comercial; solo el Jefe Comercial los cambia."""
+    from ..services import canales_ejecutivo as ce
+    from ..services.prices import canales
+    if request.method == "POST":
+        u = db().get(User, int(request.form.get("user_id") or 0)) or abort(404)
+        return act(lambda: ce.asignar(g.user, u, request.form.getlist("canales")), f"Canales de {u.nombre} guardados.",
+                   url_for("com.executive_channels"))
+    return render_template("v140_canales_ejecutivos.html", usuarios=ce.usuarios(), canales=canales(),
+                           por_canal=ce.por_canal(), puede="canales.asignar" in g.perms, canales_de=ce.canales_de)
+
+
 # ------------------------------ V64: carga masiva de OV con plantilla ------
 @bp.route("/carga-plantilla", methods=["GET", "POST"])
 @perm_required("ov.crear")

@@ -4470,3 +4470,13 @@ PARAMS += [
      "una muestra tienen precio en cada una (la escribe el sistema al pulsar «Revisar listas de precios en SAP»).",
      "DEFINIDO", f"{V139}: «el precio mínimo… lo manejan en ese excel… no sé si lo suben al SAP, tendrías que fijarte»"),
 ]
+
+# --- V140 (07-dic-2026): canales comerciales a cargo de cada ejecutivo
+V140 = "Respuestas del área Comercial del 07-dic-2026 (V140)"
+PERMISSIONS += [
+    ("canales.asignar", "Asignar o cambiar los canales comerciales a cargo de cada ejecutivo, coordinador o jefe comercial "
+     "(solo Jefe Comercial)", "Comercial", "exclusivo"),
+]
+ROLE_PERMISSIONS.setdefault("JEFE_VENTAS", []).append(
+    ("canales.asignar", "DEFINIDO", f"{V140}: «cada ejecutivo debe tener asignado su canal en el sistema por el jefe comercial, "
+                                    "solo el jefe comercial lo puede cambiar»"))
