@@ -3387,3 +3387,37 @@ class ContainerReport(Base):
     actualizado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     actualizado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     user = relationship("User", foreign_keys=[user_id])
+
+
+class EstibaReport(Base):
+    """V141 (07-dic-2026): informe de trabajos de externos – estiba (formato CP-LOG-002 de Logística): servicio, cantidad
+    y peso, costo por tonelada, cuadrilla, tipo de operación, motivo, almacén, cliente o proveedor, estado y documento
+    (factura: neto + IGV; recibo: con o sin retención del impuesto a la renta). Lo registran todos los perfiles de
+    Almacén, el Jefe de Logística, el Jefe de Operaciones y el Coordinador y el Asistente de Distribución."""
+    __tablename__ = "estiba_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    numero: Mapped[str] = mapped_column(String(20), default="", index=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)  # fecha del servicio
+    product_code: Mapped[str] = mapped_column(String(30), default="")
+    descripcion: Mapped[str] = mapped_column(String(200), default="")  # producto o servicio
+    cantidad: Mapped[float | None] = mapped_column(Float, nullable=True)  # sacos o paquetes
+    peso_presentacion: Mapped[float | None] = mapped_column(Float, nullable=True)  # kg por saco o paquete
+    costo_tn: Mapped[float | None] = mapped_column(Float, nullable=True)  # S/ por tonelada
+    cuadrilla: Mapped[str] = mapped_column(String(120), default="")  # cuadrilla o proveedor
+    tipo_operacion: Mapped[str] = mapped_column(String(80), default="")
+    motivo: Mapped[str] = mapped_column(String(80), default="")
+    warehouse_code: Mapped[str] = mapped_column(String(20), default="")
+    responsable: Mapped[str] = mapped_column(String(120), default="")
+    cliente_proveedor: Mapped[str] = mapped_column(String(160), default="")
+    estado: Mapped[str] = mapped_column(String(20), default="REGISTRADO", index=True)
+    documento_numero: Mapped[str] = mapped_column(String(40), default="")  # número de guía o factura
+    tipo_documento: Mapped[str] = mapped_column(String(20), default="")  # FACTURA o RECIBO
+    con_retencion: Mapped[bool] = mapped_column(Boolean, default=False)  # recibo con retención del impuesto a la renta
+    igv_pct: Mapped[float] = mapped_column(Float, default=18.0)  # tasa vigente al registrar
+    retencion_pct: Mapped[float] = mapped_column(Float, default=8.0)  # tasa vigente al registrar
+    observacion: Mapped[str] = mapped_column(Text, default="")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    actualizado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    actualizado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    user = relationship("User", foreign_keys=[user_id])

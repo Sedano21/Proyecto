@@ -16,7 +16,7 @@ Revisión 2: ampliación de `03`, `04` y `06` y revalidación de todo el paquete
 | `00_MASTER_CONTEXT.md` | Propósito, estado, arquitectura, reglas, orden de lectura, índice | 1 | Completo · revisado en esta pasada |
 | `01_PROJECT_ARCHITECTURE.md` | Carpetas, capas, petición, autenticación, integraciones, procesos | 4 | Completo |
 | `02_BUSINESS_LOGIC.md` | Reglas por módulo | 1 | Completo |
-| `03_DATABASE_AND_DATA_MODEL.md` | 147 tablas (clase, PK, FK), ER, 285 FK, unicidad, cascadas ORM, tablas críticas, relaciones frágiles, precauciones, cadena 0001→0079 con dependencias | 2 | Completo · **ampliado** |
+| `03_DATABASE_AND_DATA_MODEL.md` | 149 tablas (clase, PK, FK), ER, 285 FK, unicidad, cascadas ORM, tablas críticas, relaciones frágiles, precauciones, cadena 0001→0079 con dependencias | 2 | Completo · **ampliado** |
 | `04_API_AND_INTEGRATIONS.md` | 307 rutas con método, funcionalidad, acceso/permisos, parámetros, respuesta, errores, archivo:línea; autenticación/validaciones; errores HTTP; SAP (lecturas, escrituras y candados, parámetros, dependencias); no verificado contra servicios reales | 1 | Completo · **ampliado** |
 | `05_DEVELOPMENT_HISTORY.md` | Etapas, rondas V7–V103, errores, decisiones descartadas | 0 | Completo con límites (§5) |
 | `06_AUDIT_AND_SECURITY.md` | Auditorías previas, controles, H1–H7 con ficha completa, permisos × roles | 0 | Completo · **ampliado** |
@@ -33,14 +33,14 @@ Revisión 2: ampliación de `03`, `04` y `06` y revalidación de todo el paquete
 | Existencia de los 13 documentos y del índice de `00` | `ls` + comparación con la tabla §9 de `00` | Coinciden; todos dentro de `docs/claude-code-handoff/` |
 | Rutas de archivos citadas (`app/…`, `tests/…`, `deploy/…`, `migrations/…`, `docs/NN…`, nombres de documentos del paquete) | Script sobre los 13 documentos | Sin referencias rotas (solo 2 falsos positivos esperados: la plantilla `migrations/versions/NNNN_vNN.py` y el símbolo `tests/test_v64._cliente`, que existe como función `_cliente` en `tests/test_v64.py:27`) |
 | Relaciones del diagrama ER de `03` | Cada arista contrastada con las FK de `Base.metadata` | Las 20 aristas son FK reales; no se añadieron relaciones no confirmadas |
-| Conteos de esquema | `Base.metadata` + migraciones | 147 tablas = 147 `op.create_table` en migraciones; 285 FK; 1 `ondelete` (`SET NULL`); cadena lineal de 79 revisiones; ninguna elimina tablas/columnas en `upgrade()` |
+| Conteos de esquema | `Base.metadata` + migraciones | 149 tablas = 147 `op.create_table` en migraciones; 285 FK; 1 `ondelete` (`SET NULL`); cadena lineal de 79 revisiones; ninguna elimina tablas/columnas en `upgrade()` |
 | Rutas | `app.url_map` | 307 (116 GET, 144 GET+POST, 47 POST); acceso: 270 `perm_required`, 29 `login_required`, 8 públicas (3 con condición verificada en el código) |
 | Prefijos de blueprints | `Blueprint(..., url_prefix=...)` | Coinciden con `00` §4 |
 | Evidencias de H1–H7 | `grep` con número de línea, sin reproducir valores | Confirmadas; ninguna con evidencia de corrección |
 | Sin secretos | `grep` de asignaciones de clave/token, prefijos de claves conocidas, llaves privadas y del nombre de la base de SAP | Ninguno |
 | Sin datos reales | `grep` de placas, RUC, correos y de la contraseña demo | Ninguno (solo datos demo ficticios `DEM-…` y códigos de formato) |
 | Sin identificadores de modelo | `grep` | Ninguno |
-| Consistencia de cifras entre documentos | `grep` de «147 tablas», «307 rutas», «170 servicios», «249 permisos», «913 funciones», «285 claves foráneas» | Consistentes |
+| Consistencia de cifras entre documentos | `grep` de «149 tablas», «307 rutas», «170 servicios», «249 permisos», «913 funciones», «285 claves foráneas» | Consistentes |
 
 ### Correcciones hechas en esta revisión
 1. `04` y `00`: decían que había un «enlace público de seguimiento de OV (`seg.*`)». **Es falso**: todas las rutas

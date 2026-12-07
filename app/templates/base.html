@@ -95,6 +95,7 @@
       {% if ve('stock.ver') and not ve('calidad.ver') %}{{ nl(url_for('cal.fumigated'), 'shield', 'Producto fumigado almacenado') }}{% endif %}
       {% if ve('ingresos.ver') %}{{ nl(url_for('alm.entries'), 'download', 'Ingresos a almacén') }}{% endif %}
       {% if ve('contenedores.registrar') %}{{ nl(url_for('alm.containers'), 'box', 'Informe de recepción de contenedores') }}{% endif %}{# V133 #}
+      {% if ve('estibas.registrar') %}{{ nl(url_for('alm.estibas'), 'truck', 'Informe de estibas (trabajos de externos)') }}{% endif %}{# V141 #}
       {% if ve('almacen.indicadores') %}{{ nl(url_for('alm.indicators'), 'gauge', 'Indicadores de pedidos y operación') }}{% endif %}
       {% if ve('produccion.materiales_plan') and user.role.area == 'Almacén' %}{{ nl(url_for('prod.plan_materials'), 'factory', 'Materiales para Producción') }}{% endif %}
       {% if (ve('picking.asignar') or ve('tareas.ejecutar')) and user.role.area == 'Almacén' %}{{ nl(url_for('alm.loading'), 'truck', 'Carga de unidades') }}{% endif %}
@@ -188,6 +189,7 @@
       {% if ve('distribucion.guia_modificar') %}{{ nl(url_for('dist.preguias'), 'file', 'Pre-guías') }}{% endif %}
       {% if ve('terceros.ver') %}{{ nl(url_for('dist.terceros'), 'truck', 'Transporte tercero') }}{% endif %}
       {% if ve('presupuesto.ver') %}{{ nl(url_for('dist.presupuesto'), 'chart', 'Presupuesto') }}{% endif %}
+      {% if ve('estibas.registrar') %}{{ nl(url_for('alm.estibas'), 'truck', 'Informe de estibas (trabajos de externos)') }}{% endif %}{# V141 #}
     </div>{% endif %}
     {% if not ve('distribucion.ver') and ve('checklist.ver') %}<div class="grp" data-grupo="Flota"><h4><span class="lbl">Flota</span></h4>{{ nl(url_for('dist.checklists'), 'check', 'Checklists vehiculares') }}</div>{% endif %}
     {% if not ve('distribucion.ver') and (ve('terceros.ver') or ve('presupuesto.ver')) %}<div class="grp" data-grupo="Distribución"><h4><span class="lbl">Distribución</span></h4>

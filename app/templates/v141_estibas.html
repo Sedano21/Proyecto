@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_m.html" import empty, paginacion, ic %}
+{# V141: informes de trabajos de externos – estiba (CP-LOG-002) #}
+{% block content %}<div class="page-head"><div><h1>Informe de estibas (trabajos de externos)</h1>
+<p class="sub">Formato CP-LOG-002: servicio, cuadrilla, tipo de operación, motivo, costo por tonelada y documento (factura con IGV o recibo con o sin retención). Cada informe se descarga en Excel con el mismo diseño.</p></div>
+<div class="row noprint"><a class="btn" href="{{ url_for('alm.estiba_form') }}">{{ ic('plus') }} Nuevo informe</a>
+<a class="btn sec" href="?{{ request.query_string.decode() }}{{ '&' if request.query_string }}formato=xlsx">{{ ic('download') }} Relación en Excel</a></div></div>
+<form class="row card noprint filters" method="get">
+<div><label>Desde</label><input type="date" name="desde" value="{{ f.desde or '' }}"></div>
+<div><label>Hasta</label><input type="date" name="hasta" value="{{ f.hasta or '' }}"></div>
+<div><label>Estado</label><select name="estado" data-no-search><option value="">(todos)</option>{% for e in listas.estados %}<option {{ 'selected' if f.estado == e }}>{{ e }}</option>{% endfor %}</select></div>
+<div><label>Almacén</label><select name="almacen" data-no-search><option value="">(todos)</option>{% for w in almacenes %}<option value="{{ w.code }}" {{ 'selected' if f.almacen == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select></div>
+<div class="grow"><label>Buscar</label><input name="q" type="search" value="{{ f.q or '' }}" placeholder="producto, cuadrilla, cliente o proveedor, documento"></div>
+<div><button>Ver</button></div></form>
+<section class="card">{% if filas.total %}<p class="small">Total del filtro: <b>{{ '{:,.3f}'.format(tot.tn) }} TN</b> · <b>S/ {{ '{:,.2f}'.format(tot.total) }}</b> <span class="muted">(sin anulados)</span></p>
+<div class="tw"><table class="small apilable"><tr><th>N°</th><th>Fecha</th><th>Producto o servicio</th><th>Cuadrilla</th><th>Operación</th><th>Motivo</th><th>Almacén</th><th class="r">TN</th><th>Documento</th><th class="r">Total</th><th>Estado</th><th></th></tr>
+{% for r in filas %}{% set c = calc[r.id] %}<tr><td data-label="N°"><a href="{{ url_for('alm.estiba_form', eid=r.id) }}"><b>{{ r.numero }}</b></a></td><td data-label="Fecha">{{ r.fecha|d }}</td>
+<td data-label="Producto o servicio">{{ r.product_code }} {{ r.descripcion }}</td><td data-label="Cuadrilla">{{ r.cuadrilla or '—' }}</td><td data-label="Operación">{{ r.tipo_operacion or '—' }}</td><td data-label="Motivo">{{ r.motivo or '—' }}</td><td data-label="Almacén">{{ r.warehouse_code or '—' }}</td>
+<td class="r" data-label="TN">{{ '{:,.3f}'.format(c.tn) if c.tn is not none else '—' }}</td><td data-label="Documento">{{ r.tipo_documento|capitalize or '—' }}{% if r.con_retencion %} con retención{% endif %}{% if r.documento_numero %} · {{ r.documento_numero }}{% endif %}</td>
+<td class="r" data-label="Total">{{ 'S/ {:,.2f}'.format(c.total) if c.total is not none else '—' }}</td><td data-label="Estado"><span class="b {{ 'ok' if r.estado == 'PAGADO' else ('warn' if r.estado == 'OBSERVADO' else '') }}">{{ r.estado }}</span></td>
+<td class="nowrap"><a class="ibtn" href="{{ url_for('alm.estiba_form', eid=r.id) }}" title="Ver o editar" aria-label="Ver informe {{ r.numero }}">{{ ic('edit') }}</a><a class="ibtn" href="{{ url_for('alm.estiba_excel', eid=r.id) }}" title="Descargar el informe en Excel" aria-label="Excel del informe {{ r.numero }}">{{ ic('download') }}</a></td></tr>{% endfor %}</table></div>
+{{ paginacion(filas, 'informes') }}{% else %}{{ empty('Aún no hay informes de estiba con ese filtro.', 'truck') }}{% endif %}</section>
+{% endblock %}

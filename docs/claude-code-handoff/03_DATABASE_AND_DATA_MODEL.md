@@ -1,6 +1,6 @@
 # 03 · Base de datos y modelo de datos
 
-Todo **[Verificado]** en el código actual salvo indicación. El apéndice con las 147 tablas se generó automáticamente
+Todo **[Verificado]** en el código actual salvo indicación. El apéndice con las 149 tablas se generó automáticamente
 desde `app/models.py` (SQLAlchemy `Base.metadata`) durante esta transferencia.
 
 ## 1. Motor y conexión
@@ -16,8 +16,8 @@ desde `app/models.py` (SQLAlchemy `Base.metadata`) durante esta transferencia.
 
 ## 2. Migraciones (Alembic)
 - `alembic.ini` + `migrations/env.py` (usa `DATABASE_URL`, `compare_type=True`). Revisiones en
-  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0084**
-  (cadena lineal; cabeza actual **0084** `0084_v140.py`).
+  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0085**
+  (cadena lineal; cabeza actual **0085** `0085_v141.py`).
 - En el servidor: `SCHEMA_AUTO_CREATE=0` (la app no crea tablas) y `deploy/actualizar.sh` ejecuta
   `alembic upgrade head` (con respaldo `pg_dump` previo), luego `python -m app.cli init` (catálogos nuevos) y
   `python -m app.cli esquema` (compara base vs modelo).
@@ -132,7 +132,7 @@ Relaciones relevantes **sin clave foránea** (por código o por referencia gené
 
 ## 5.4 Precauciones antes de modificar el esquema
 - Todo cambio en `app/models.py` → nueva migración `migrations/versions/NNNN_vNN.py` con `revision` siguiente y
-  `down_revision` = cabeza actual (`0084`), usando `op.batch_alter_table` para compatibilidad con SQLite.
+  `down_revision` = cabeza actual (`0085`), usando `op.batch_alter_table` para compatibilidad con SQLite.
 - Igualar exactamente tipo, `nullable`, defaults e índices entre modelo y migración; `tests/test_migraciones.py`
   (`upgrade head` + `command.check`) debe pasar. Errores previos por diferencias de `nullable` (0064, 0075).
 - Columnas nuevas `NOT NULL` en tablas con datos necesitan `server_default` o un relleno de datos en la migración.
@@ -153,7 +153,7 @@ No hay SQL crudo relevante: se usa SQLAlchemy `select(...)`. Consultas de negoci
 `stock.free_qty`, `distribution.orders_in_active_route`, `rutas_excel.ov_por_programar`, `plan_semanal.filas`,
 `alerts.visible_alerts/inbox`. Rendimiento: caché por solicitud en `core._cache` (params, permisos, bandeja).
 
-## 8. Apéndice · Las 147 tablas (generado del código)
+## 8. Apéndice · Las 149 tablas (generado del código)
 
 | Clase (app/models.py) | Tabla | Columnas | Claves foráneas (columna → tabla) |
 |---|---|---|---|
@@ -305,16 +305,16 @@ No hay SQL crudo relevante: se usa SQLAlchemy `select(...)`. Consultas de negoci
 | `Worker` | `workers` | 13 (PK: id) | user_id→users |
 | `ZoneEquipment` | `zone_equipment` | 10 (PK: id) | user_id→users, zone_id→sanitation_zones |
 
-## 9. Apéndice · Cadena de migraciones 0001 → 0084 (generado de `migrations/versions/`)
+## 9. Apéndice · Cadena de migraciones 0001 → 0085 (generado de `migrations/versions/`)
 Cadena **lineal verificada**: cada `down_revision` es la revisión inmediatamente anterior (sin ramas ni *merges*);
-84 archivos; cabeza `0084`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
+85 archivos; cabeza `0085`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
 verdad es cada archivo). «Toca datos» = la migración ejecuta SQL/escrituras de datos además de cambios de esquema
 (detectado por patrón: **revisar el archivo antes de suponer su efecto**). Ninguna migración elimina tablas o columnas
 en `upgrade()`.
 
 ```mermaid
 flowchart LR
-  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109] --> J[0081 V111] --> K[0082 V113] --> L[0083 V133] --> M[0084 V140 cabeza]
+  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109] --> J[0081 V111] --> K[0082 V113] --> L[0083 V133] --> M[0084 V140] --> N[0085 V141 cabeza]
 ```
 | Rev. | Depende de | Archivo | Tablas creadas | Columnas añadidas | Columnas alteradas | Índices/únicos | Eliminaciones | Toca datos | Tablas nuevas |
 |---|---|---|---|---|---|---|---|---|---|
@@ -402,4 +402,5 @@ flowchart LR
 | `0082` | `0081` | `0082_v113.py` | 0 | 1 | 0 | 0 | 0 |  | `production_reports.velocidad_maquina` (columna opcional) |
 | `0083` | `0082` | `0083_v133.py` | 1 | 0 | 0 | 0 | 0 |  | tabla nueva `container_reports` (informe de recepción de contenedores) |
 | `0084` | `0083` | `0084_v140.py` | 0 | 1 | 0 | 0 | 0 |  | `users.canales` (canales a cargo del usuario comercial) |
+| `0085` | `0084` | `0085_v141.py` | 1 | 0 | 0 | 0 | 0 |  | tabla nueva `estiba_reports` (informe de trabajos de externos – estiba) |
 

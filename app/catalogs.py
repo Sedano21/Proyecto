@@ -4480,3 +4480,40 @@ PERMISSIONS += [
 ROLE_PERMISSIONS.setdefault("JEFE_VENTAS", []).append(
     ("canales.asignar", "DEFINIDO", f"{V140}: «cada ejecutivo debe tener asignado su canal en el sistema por el jefe comercial, "
                                     "solo el jefe comercial lo puede cambiar»"))
+
+# --- V141 (07-dic-2026): informe de trabajos de externos – estiba (formato CP-LOG-002)
+V141 = "Observaciones del usuario del 07-dic-2026 (V141)"
+_V141_FUENTE = f"{V141}: «para la parte de almacén y distribución agrega ese formato… la lista de desplegables que debe tener cada cosa»"
+PERMISSIONS += [
+    ("estibas.registrar", "Ver y registrar el informe de trabajos de externos – estiba (CP-LOG-002) y descargar su reporte",
+     "Almacén", "edicion"),
+]
+# «en almacén (todos los perfiles más jefe de logística y jefe de operaciones), Distribución (asistente de distribución y
+# coordinador de distribución)»
+for _r in [r[0] for r in ROLES if r[2] == "Almacén"] + ["JEFE_LOGISTICA", "JEFE_OPERACIONES", "ASIST_DISTRIBUCION",
+                                                        "COORD_DISTRIBUCION"]:
+    if not any(x[0] == "estibas.registrar" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("estibas.registrar", "DEFINIDO", _V141_FUENTE))
+PARAMS += [
+    ("estibas_costos_tn", [10.0, 12.0, 14.0, 15.0], "list", "Almacén",
+     "Costos por tonelada (S/) que se eligen en el informe de estibas; con «Otros» se escribe otro monto.", "DEFINIDO",
+     _V141_FUENTE),
+    ("estibas_cuadrillas", [], "list", "Almacén",
+     "Cuadrillas o proveedores de estiba que se eligen en el informe. La que se escribe en «Otros» se agrega sola a la lista.",
+     "DEFINIDO", _V141_FUENTE),
+    ("estibas_tipos_operacion", ["ESTIBA - CARGA", "ESTIBA - DESCARGA", "ESTIBA - TRASEGADO", "ESTIBA - REPALETIZADO",
+                                 "ESTIBA - INICIO DE FUMIGACIÓN", "ESTIBA - SALIDA DE FUMIGACIÓN",
+                                 "ESTIBA - INGRESO Y SALIDA DE FUMIGACIÓN", "ESTIBA - CARGA Y DESCARGA",
+                                 "FLETE - CARGA, TRASLADO, DESCARGA", "TRASBORDO", "MONTACARGAS - DESCARGA",
+                                 "MONTACARGAS - CARGA"], "list", "Almacén",
+     "Tipos de operación del informe de estibas.", "DEFINIDO", _V141_FUENTE),
+    ("estibas_motivos", ["IMPORTACIONES", "COMPRA NACIONAL", "TRASLADO ENTRE ALMACENES", "VENTA", "DEVOLUCIÓN",
+                         "INGRESO O SALIDA DE FUMIGACIÓN", "ORDEN Y ACOMODO"], "list", "Almacén",
+     "Motivos (utilización de estibas o servicio) del informe de estibas.", "DEFINIDO", _V141_FUENTE),
+    ("estibas_estados", ["REGISTRADO", "ENTREGADO", "OBSERVADO", "PAGADO", "ANULADO", "OTROS"], "list", "Almacén",
+     "Estados del informe de estibas.", "DEFINIDO", _V141_FUENTE),
+    ("estibas_retencion_renta_pct", 8.0, "float", "Almacén",
+     "Retención del impuesto a la renta (%) que se descuenta del recibo cuando se marca «con retención» en el informe de "
+     "estibas (total a pagar = costo − retención).", "PROPUESTO",
+     f"{V141}: «si es recibo seleccionar si incluye retención por impuesto a la renta o no, y el monto total»"),
+]

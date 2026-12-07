@@ -10,7 +10,7 @@ apéndice de `04` o por tabla en `03`.
 | `run.py` | 9 | Punto de entrada (`run:app` para gunicorn) | `app` | — |
 | `app/__init__.py` | 92 | Fábrica `create_app`: configuración desde variables de entorno, zona horaria, registro de blueprints, hilo de verificaciones | `db`, `views`, `services.scheduler` | Alto impacto: afecta todo el arranque |
 | `app/db.py` | 69 | Motor y sesión SQLAlchemy; `_recorta_textos` (evita textos más largos que la columna en PostgreSQL) | SQLAlchemy | No quitar el recorte |
-| `app/models.py` | 3 332 | Las 147 tablas | `db` | Todo cambio requiere migración + `tests/test_migraciones.py` |
+| `app/models.py` | 3 332 | Las 149 tablas | `db` | Todo cambio requiere migración + `tests/test_migraciones.py` |
 | `app/catalogs.py` | 4 221 | Roles, permisos, rol-permiso, tipos de alerta, parámetros (bloques por ronda) | — | Solo agregar bloques; no renombrar códigos (viven en la base del servidor) |
 | `app/seed.py` | 473 | `sync_catalogs`, demo ficticia, renombrado/fusión de roles, retiro de permisos | `catalogs`, `models` | Debe ser idempotente: corre en cada despliegue (`app.cli init`) |
 | `app/cli.py` | 345 | Comandos `python -m app.cli …` (ver `08` §4) | servicios | `reset-demo` y `depurar --aplicar` son destructivos |
