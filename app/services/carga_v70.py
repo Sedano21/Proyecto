@@ -179,10 +179,14 @@ PUEDEN_REPORTAR = ("distribucion.carga", "picking.asignar", "distribucion.visto_
                    "distribucion.visto_bueno_calidad", "tareas.ejecutar", "distribucion.entrega")
 
 
-def items_carga(route):
-    """SKU de la pre-guía de la ruta para elegir el que falta o sobra: [(order_line_id, texto)]."""
+def items_carga(route, sin_ov=False):
+    """SKU de la pre-guía de la ruta para elegir el que falta o sobra: [(order_line_id, texto)]. V143: el chofer ve la
+    guía y el cliente en lugar de la OV (sin_ov)."""
     from .despacho import preguia
-    return [(it["order_line_id"], f"OV {g['order'].numero} · {it['codigo']} {it['descripcion']} · pre-guía {it['cantidad']:g}")
+    from .ruta_chofer_v73 import guia_de
+    def _ref(g):
+        return f"Guía {guia_de(g['stop'])} · {g['order'].customer.nombre}" if sin_ov else f"OV {g['order'].numero}"
+    return [(it["order_line_id"], f"{_ref(g)} · {it['codigo']} {it['descripcion']} · guía {it['cantidad']:g}")
             for g in preguia(route) for it in g["items"]]
 
 

@@ -740,12 +740,32 @@ def my_route():
                 return _rp.marcar_libre(g.user, r, f.get("ref"), acc[6:], f.get("desc"), fotos)
             return act(_li, "Llegada registrada." if acc == "libre_llegada" else "Entrega registrada.",
                        back + f"#parada-L{f.get('ref')}")
+        if acc in ("unidad_lista", "quienes_cargan", "vb_chofer"):  # V143: todo el paso de la carga desde «Mi ruta»
+            r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
+            from ..services import carga_v70 as _cv, chofer_v143 as _ch
+            if acc == "unidad_lista":
+                return act(lambda: _cv.unidad_lista(g.user, r, f.get("limpia") == "1", f.get("ubicacion"), f.get("otra", ""),
+                                                    f.get("nota", "")), "Aviso enviado: Almacén ya sabe que la unidad está lista.",
+                           back + f"#ruta{r.id}")
+            if acc == "quienes_cargan":
+                return act(lambda: _ch.marcar_quienes_cargan(g.user, r, f.getlist("asignados"), f.get("nota", "")),
+                           "Registrado quiénes están cargando.", back + f"#ruta{r.id}")
+
+            def _vb():
+                req = _ch.requisitos_salida(r, g.user)
+                if not req["puede_vb"]:
+                    raise BusinessError("Antes de su visto bueno falta: " + ", ".join(req["falta"] or ["nada pendiente suyo"]) + ".")
+                from ..services import despacho as _dsp
+                return _dsp.give_exit_ok(r, g.user, "Desde Mi ruta", "CHOFER")
+            return act(_vb, "Visto bueno de salida registrado: falta la autorización del Líder Operativo.", back + f"#ruta{r.id}")
         if acc in ("checklist", "gasto"):
             r = db().get(Route, int(f.get("rid") or 0)) or abort(404)
             if acc == "checklist":
                 lineas = {k[3:]: {"ok": f.get(f"ok_{k[3:]}") == "1", "cantidad": v} for k, v in f.items() if k.startswith("ca_")}
+                extras = [{"producto": p, "cantidad": c} for p, c in zip(f.getlist("extra_producto"), f.getlist("extra_cantidad"))]
                 return act(lambda: rc.registrar_checklist(g.user, r, f.get("oid"), lineas, f.get("observacion", ""),
-                                                          f.get("mal_paletizado") == "1", f.get("obs_calidad", "")),
+                                                          f.get("mal_paletizado") == "1", f.get("obs_calidad", ""),
+                                                          no_sale=f.get("no_sale") == "1", extras=extras),
                            lambda res: "Checklist de la guía guardado: todo conforme." if res[0]["conforme"]
                            else "Checklist guardado: se avisó a Almacén lo que no cuadra.", back + f"#ruta{r.id}")
             foto = save_upload(request.files.get("foto"), up, f"gasto_ruta{r.id}") if request.files.get("foto") else ""
@@ -773,8 +793,11 @@ def my_route():
     from ..services.ov_sap import guias_de
     from ..services import carga_v70
     # V79: pantalla rediseñada para el chofer y el auxiliar (un paso a la vez, guía desplegable)
+    from ..services import chofer_v143 as ch
+    carga = {r.id: {"personal": ch.personal_para_marcar(r), "sugeridos": ch.cargadores_sugeridos(r),
+                    "req": ch.requisitos_salida(r, g.user)} for r in rutas}  # V143
     return render_template("v79_mi_ruta.html", vistas=[rc.vista_ruta(r, g.user) for r in rutas], pasos=rc.PASOS,
-                           carga_v70=carga_v70, tipos_gasto=rc.TIPOS_GASTO, practica=False,
+                           carga_v70=carga_v70, tipos_gasto=rc.TIPOS_GASTO, practica=False, carga=carga, guia_de=rc.guia_de,
                            guias=guias_de([st.order for r in rutas for st in r.stops]), certs_ov=rc.certificados_de(rutas))
 
 

@@ -1044,6 +1044,8 @@ def loading():
     from ..models import Route, User
     from ..services import carga_v70 as cv
     from ..services.distribution import save_evidences
+    if request.method == "GET" and g.user.role_code == "CONDUCTOR":  # V143: el chofer usa una sola pantalla
+        return redirect(url_for("dist.my_route"))
     if request.method == "POST":
         f = request.form
         r = db().get(Route, int(f.get("rid") or 0)) or abort(404)

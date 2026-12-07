@@ -12,19 +12,38 @@
   {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg{{ ' (el viaje más cargado)' if v.viajes }}</div>{% if v.viajes %}<div class="small">{% for vj in v.viajes %}{{ vj.texto|capitalize }}: {{ vj.kg|n }} kg{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}<div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad:</b> avise a Distribución antes de salir.</div>{% endif %}</div>{% endif %}
 </header>
 <ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ paso_estado(v, k) }}" data-paso="{{ k }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
-{% if v.puntos %}{% set puntos_bol = v.puntos %}{% include "_v99_bolitas.html" %}{% endif %}
+{% if v.puntos %}{% set puntos_bol = v.puntos %}{% set sin_ov = true %}{% include "_v99_bolitas.html" %}{% endif %}
 
 {# ---------------- 1. Cargar: guía por guía ---------------- #}
 <div class="mr-bloque" data-bloque="CARGA" {{ 'hidden' if v.paso != 'CARGA' }}>
 <div class="mr-bloque-h"><h2>Revise la carga, guía por guía</h2><span class="mr-cuenta"><b data-validadas>{{ v.validadas }}</b> de {{ v.guias|length }} listas</span></div>
 <p class="mr-ayuda">Abra cada guía y compare lo que sube a la unidad con la lista. Si todo está bien, confirme. Si falta o sobra algo, toque «Cambiar cantidad».</p>
+{% if not practica %}{% set cg = carga[v.id] %}{% set ac = v.r.aviso_carga or {} %}{% set al = ac.lista %}{% set rs = ac.respuesta %}
+<ol class="mr-pre">
+<li class="mr-pre-p {{ 'ok' if al }}"><span class="mr-dot">{{ ic('check') if al else 'a' }}</span><div class="mr-pre-c"><b>Avisar que la unidad está lista para cargar</b>
+{% if al %}<p class="small">Avisó a las {{ al.ts[11:16] }}: limpia, en <b>{{ al.ubicacion }}</b>{{ ' · ' ~ al.nota if al.nota }}</p>
+{% elif v.es_chofer or can('distribucion.programar') %}<form method="post" class="mr-form">{{ csrf() }}<input type="hidden" name="accion" value="unidad_lista"><input type="hidden" name="rid" value="{{ v.id }}">
+<label class="mr-switch"><input type="checkbox" name="limpia" value="1" required><span></span> La unidad está limpia</label>
+<div class="mr-seg mr-seg3" role="group" aria-label="¿Dónde está la unidad?"><label><input type="radio" name="ubicacion" value="Almacén 1560" required><span>Dentro del 1560</span></label><label><input type="radio" name="ubicacion" value="Almacén 1524"><span>Dentro del 1524</span></label><label><input type="radio" name="ubicacion" value="OTRO"><span>Otro lugar</span></label></div>
+<input name="otra" placeholder="si es otro lugar, escríbalo"><button class="btn mr-grande">{{ ic('truck') }} Avisar a Almacén</button></form>{% endif %}</div></li>
+<li class="mr-pre-p {{ 'ok' if rs }}"><span class="mr-dot">{{ ic('check') if rs else 'b' }}</span><div class="mr-pre-c"><b>Quiénes cargan</b>
+{% if rs %}<p class="small">{{ rs.asignados|map(attribute='nombre')|join(', ') }}{{ ' · marcado por usted' if rs.por_chofer else ' · lo registró Almacén (' ~ rs.user ~ ')' }}</p>{% endif %}
+{% if al and (v.es_chofer or can('picking.asignar') or can('distribucion.carga')) %}<details class="mr-quienes" {{ 'open' if not rs }}><summary>{{ 'Corregir quiénes cargan' if rs else 'Almacén aún no lo registró: marque quiénes están cargando' }}</summary>
+<form method="post" class="mr-form">{{ csrf() }}<input type="hidden" name="accion" value="quienes_cargan"><input type="hidden" name="rid" value="{{ v.id }}">
+{% set marcados = (rs.asignados|map(attribute='id')|list) if rs else cg.sugeridos %}
+{% if cg.sugeridos and not rs %}<p class="small muted">Ya vienen marcados los que Almacén asignó al picking de su carga.</p>{% endif %}
+<div class="pk-personas">{% for u in cg.personal %}<label class="pk-persona"><input type="checkbox" name="asignados" value="{{ u.id }}" {{ 'checked' if u.id in marcados }}><span><b>{{ u.nombre }}</b><small>{{ u.role.nombre if u.role }}</small></span></label>{% else %}<p class="small muted">No hay personal de Almacén registrado para este almacén.</p>{% endfor %}</div>
+<button class="btn sec">{{ ic('check') }} Guardar quiénes cargan</button></form></details>
+{% elif not al %}<p class="small muted">Primero avise que la unidad está lista.</p>{% endif %}</div></li>
+</ol>{% endif %}
 {% set primera = v.guias|rejectattr('hecho')|first %}
 {% for gx in v.guias %}
 <details class="mr-guia {{ 'lista' if gx.hecho }}" {{ 'open' if primera and gx.oid == primera.oid }} data-guia="{{ gx.oid }}">
 <summary><span class="mr-dot">{{ ic('check') if gx.hecho else loop.index }}</span><span class="mr-guia-t"><b>{{ gx.cliente }}</b><small>Guía {{ gx.guia }} · {{ loop.index }} de {{ v.guias|length }} · {{ gx['items']|length }} producto(s)</small></span>
 <span class="mr-estado" data-estado>{% if gx.hecho %}{{ 'Conforme' if gx.hecho.conforme else 'Con observaciones' }}{% else %}Por revisar{% endif %}</span></summary>
 <form method="post" class="mr-form" {{ 'data-practica' if practica }}>{{ csrf() }}<input type="hidden" name="accion" value="checklist"><input type="hidden" name="rid" value="{{ v.id }}"><input type="hidden" name="oid" value="{{ gx.oid }}">
-{% if not practica %}<a class="btn sec small mr-doc" href="{{ url_for('dist.folio', rid=v.id, tipo='preguia', volver=url_for('dist.my_route')) }}">{{ ic('file') }} Ver la guía completa</a>{% endif %}
+{% if not practica %}<div class="mr-docs">{% for gd in guias.get(gx.oid, []) %}{% if gd.docentry %}<a class="btn mr-doc-btn" href="{{ url_for('com.sap_guide', docentry=gd.docentry) }}" target="_blank" rel="noopener">{{ ic('file') }} Ver guía {{ gd.documento }}</a>{% elif gd.archivo %}<a class="btn mr-doc-btn" href="{{ url_for('main.evidence', name=gd.archivo) }}" target="_blank" rel="noopener">{{ ic('file') }} Ver guía {{ gd.documento }}</a>{% endif %}{% endfor %}
+<a class="btn sec mr-doc-btn" href="{{ url_for('dist.folio', rid=v.id, tipo='preguia', volver=url_for('dist.my_route')) }}">{{ ic('file') }} Ver guía de la carga (todas)</a></div>{% endif %}
 {% for it in gx['items'] %}<div class="mr-item" data-item>
   <div class="mr-item-d"><b>{{ it.descripcion }}</b><span class="mr-cod">{{ it.codigo }}</span>
   <div class="mr-lotes">{% for x in it.lotes %}<span>Lote <b>{{ x.lote }}</b></span>{% if x.fp %}<span>FP {{ x.fp|d }}</span>{% endif %}{% if x.fv %}<span>FV {{ x.fv|d }}</span>{% endif %}{% else %}<span>sin lote reservado</span>{% endfor %}</div></div>
@@ -36,18 +55,28 @@
   <input type="hidden" name="ok_{{ it.order_line_id }}" value="1" data-okval>
   <div class="mr-cant" hidden><button type="button" class="mr-mas" data-delta="-1" aria-label="Uno menos">−</button><input type="number" step="any" min="0" name="ca_{{ it.order_line_id }}" value="{{ '%g'|format(it.cantidad) }}" inputmode="decimal" aria-label="Cantidad que sube"><button type="button" class="mr-mas" data-delta="1" aria-label="Uno más">+</button><small>lo que realmente sube</small></div>
 </div>{% endfor %}
+<label class="mr-switch mr-nosale"><input type="checkbox" name="no_sale" value="1" data-nosale><span></span> No sale nada de esta guía (el cliente no sale)</label>
+<details class="mr-problema"><summary>{{ ic('plus') }} Sube un producto que no está en la guía</summary>
+<div class="mr-dos"><div><label>Producto</label><input name="extra_producto" data-sug="productos" autocomplete="off" placeholder="código o nombre"></div><div><label>Cantidad</label><input name="extra_cantidad" inputmode="decimal" placeholder="cuánto sube"></div></div>
+<p class="small muted">Almacén recibe el aviso del sobrante y lo corrige antes de salir.</p></details>
 <details class="mr-problema"><summary>{{ ic('alert') }} ¿Algo no está bien con esta guía?</summary>
 <label class="mr-switch"><input type="checkbox" name="mal_paletizado" value="1"><span></span> La mercadería va mal paletizada</label>
 <label>Calidad del producto (sacos húmedos, rotos, con plaga…)</label><input name="obs_calidad" placeholder="Calidad revisa y aprueba la salida">
 <label>Otra observación</label><input name="observacion" placeholder="opcional"></details>
 <button class="btn mr-grande">{{ ic('check') }} Confirmar esta guía</button>
 </form></details>{% endfor %}
-{% if not practica %}{% set r = v.r %}{% set accion_url = url_for('alm.loading') %}{% set cv = carga_v70 %}<div class="mr-extra">{% include "_novedades_carga.html" %}</div>{% endif %}
+{% if not practica %}{% set r = v.r %}{% set accion_url = url_for('alm.loading') %}{% set cv = carga_v70 %}{% set sin_ov = true %}<div class="mr-extra">{% include "_novedades_carga.html" %}</div>{% endif %}
 </div>
 
 {# ---------------- 2. Salir ---------------- #}
 <div class="mr-bloque" data-bloque="SALIDA" {{ 'hidden' if v.paso != 'SALIDA' }}>
-<div class="mr-aviso ok">{{ ic('check') }} <div><b>Carga revisada.</b> Espere el visto bueno de salida (Seguridad y Distribución). Cuando la ruta salga, aquí aparecen sus clientes en orden.</div></div>
+{% if practica %}<div class="mr-aviso ok">{{ ic('check') }} <div><b>Carga revisada.</b> Espere el visto bueno de salida (Seguridad y Distribución). Cuando la ruta salga, aquí aparecen sus clientes en orden.</div></div>
+{% else %}{% set rq = carga[v.id].req %}<div class="mr-bloque-h"><h2>Lo que falta para salir</h2></div>
+<ol class="mr-req">{% for x in rq['items'] %}<li class="{{ 'ok' if x.ok }}"><span class="mr-dot">{{ ic('check') if x.ok else loop.index }}</span><div><b>{{ x.texto }}</b><small>{{ 'Listo' if x.ok else x.quien }}</small></div></li>{% endfor %}</ol>
+{% if v.es_chofer and v.r.estado == 'CONFIRMADA' and not rq.vb_dado %}<form method="post">{{ csrf() }}<input type="hidden" name="accion" value="vb_chofer"><input type="hidden" name="rid" value="{{ v.id }}">
+<button class="btn mr-grande" {{ 'disabled' if not rq.puede_vb }}>{{ ic('truck') }} Dar mi visto bueno de salida</button></form>
+{% if not rq.puede_vb %}<p class="small muted">Se habilita cuando esté: {{ rq.falta|join(', ') }}.</p>{% endif %}
+{% elif rq.vb_dado %}<div class="mr-aviso ok">{{ ic('check') }} <div><b>Dio su visto bueno de salida.</b> Cuando el Líder Operativo autorice la salida, aquí aparecen sus clientes en orden.</div></div>{% endif %}{% endif %}
 {% if not practica and v.r.estado == 'CONFIRMADA' %}{% set zl = (v.r.fotos or {}).get('zona_limpia') or [] %}<div class="mr-aviso {{ 'ok' if zl else 'warn' }}">{{ ic('check') if zl else ic('alert') }} <div><b>Zona de carga limpia.</b> {{ 'Foto registrada (' ~ zl|length ~ ').' if zl else 'Antes de salir, deje limpia la zona donde cargó y tómele foto.' }}
 <form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="accion" value="zona_limpia"><input type="hidden" name="rid" value="{{ v.r.id }}"><input type="file" name="fotos" accept="image/*" multiple required aria-label="Fotos de la zona de carga limpia"><button class="btn sec">{{ ic('upload') }} Subir foto de la zona limpia</button></form></div></div>{% endif %}
 {% if practica %}<button type="button" class="btn mr-grande" data-ir="ENTREGA">{{ ic('truck') }} Simular la salida de la unidad</button>{% endif %}
@@ -59,7 +88,7 @@
 <ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
 {% if p.nuevo_viaje %}<li class="v109-corte mr-viaje">{% if not loop.first %}{{ ic('truck') }} Vuelve a la base, cargue y salga con el {% endif %}<b>{{ p.texto_viaje }}</b></li>{% endif %}
 <li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if (p.verde if p.verde is defined else (not p.siguiente and v.paso != 'CARGA')) }} {{ 'cancelado' if p.tipo == 'CANCELADO' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
-<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div><b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{{ ' · OV ' ~ p.ov if p.ov }}{% else %}Guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div><b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{% else %}Guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
 {% if p.tipo == 'CANCELADO' %}<p class="small err">{{ ic('alert') }} Distribución canceló esta visita{{ ': ' ~ p.motivo if p.motivo }}{{ ' (' ~ p.cuando|replace('T', ' ') ~ ')' if p.cuando }}. No vaya a este cliente.</p>
 {% elif p.tipo == 'LIBRE' %}<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.entrega }}">Entregado <b>{{ p.entrega }}</b></li></ol>
 {% if p.siguiente and not practica %}<div class="mr-accion"><form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="rid" value="{{ p.rid }}"><input type="hidden" name="ref" value="{{ p.ref }}"><input type="hidden" name="desc" value="{{ p.desc }}">
@@ -113,6 +142,11 @@
     it.querySelector('[data-okval]').value = cambiar ? '' : '1';
     it.classList.toggle('cambia', cambiar);
     if (cambiar) { var q = it.querySelector('.mr-cant input'); q.focus(); q.select && q.select(); }
+  });
+  mr.addEventListener('change', function (e) {  // V143: el cliente no sale: la guía queda en cero
+    if (!e.target.matches('[data-nosale]')) return;
+    var f = e.target.closest('form');
+    f.querySelectorAll('[data-item]').forEach(function (it) { it.classList.toggle('nosale', e.target.checked); });
   });
   mr.addEventListener('click', function (e) {
     var b = e.target.closest('[data-delta]'); if (!b) return;

@@ -64,8 +64,11 @@ def checklist_guia(route, order_id):
     return None
 
 
-def registrar_checklist(user, route, order_id, lineas, observacion="", mal_paletizado=False, obs_calidad=""):
-    """lineas: {order_line_id: {"ok": bool, "cantidad": cargado}}. Lo que no cuadra se reporta como faltante o sobrante."""
+def registrar_checklist(user, route, order_id, lineas, observacion="", mal_paletizado=False, obs_calidad="", no_sale=False,
+                        extras=None):
+    """lineas: {order_line_id: {"ok": bool, "cantidad": cargado}}. Lo que no cuadra se reporta como faltante o sobrante.
+    V143: no_sale = el cliente de esta guía no sale (todo queda como faltante); extras = [{producto, cantidad}] que suben
+    y no están en la guía (se reportan como sobrante)."""
     from .carga_v70 import PUEDEN_REPORTAR, reportar_novedad
     if not any(has_perm(user, p) for p in PUEDEN_REPORTAR):
         raise BusinessError("Validan la carga Almacén, el Auxiliar de Despacho, el chofer, Seguridad o Calidad.")
@@ -78,7 +81,9 @@ def registrar_checklist(user, route, order_id, lineas, observacion="", mal_palet
     for it in g["items"]:
         v = lineas.get(str(it["order_line_id"])) or {}
         ok = v.get("ok") in (True, "1", "on", 1)
-        if ok or v.get("cantidad") in (None, ""):
+        if no_sale:  # V143: el cliente de esta guía no sale
+            q = 0.0
+        elif ok or v.get("cantidad") in (None, ""):
             q = it["cantidad"]
         else:
             try:
@@ -94,9 +99,21 @@ def registrar_checklist(user, route, order_id, lineas, observacion="", mal_palet
         elif dif > 1e-9:
             novedades.append(reportar_novedad(user, route, "SOBRANTE", dif, it["order_line_id"],
                                               nota=f"Checklist de la guía. {observacion}".strip()))
+    extras_ok = []
+    for x in extras or []:  # V143: sube un producto que no está en la guía
+        prod = str(x.get("producto") or "").strip().upper().split(" ")[0]
+        cant = str(x.get("cantidad") or "").strip()
+        if not prod and not cant:
+            continue
+        if not prod or not cant:
+            raise BusinessError("Producto de más: indique el producto y la cantidad.")
+        novedades.append(reportar_novedad(user, route, "SOBRANTE", cant, None, producto=prod,
+                                          nota=f"Sube y no está en la guía. {observacion}".strip()))
+        extras_ok.append({"producto": novedades[-1]["producto"], "cantidad": novedades[-1]["cantidad"]})
     ac = dict(route.aviso_carga or {})
     chk = dict(ac.get("checklists") or {})
     chk[str(order_id)] = {"ov": g["order"].numero, "user": user.nombre, "ts": now().isoformat(timespec="minutes"),
+                          "no_sale": bool(no_sale), "extras": extras_ok,
                           "lineas": detalle, "observacion": (observacion or "").strip()[:300],
                           "mal_paletizado": bool(mal_paletizado), "obs_calidad": (obs_calidad or "").strip()[:300],
                           "conforme": not novedades and not mal_paletizado and not (obs_calidad or "").strip()}
@@ -113,6 +130,10 @@ def registrar_checklist(user, route, order_id, lineas, observacion="", mal_palet
         alerts.emit("CARGA_INCONGRUENCIA", f"Ruta #{route.id}: mercadería mal paletizada (OV {g['order'].numero})",
                     (observacion or "").strip() or "Revisar y volver a paletizar antes de salir.", "Route", route.id,
                     extra_users=[u.id for k in almacenes_de(route) for u in personal_de(k)], creado_por=user)
+    from .carga_v70 import _es_chofer
+    if _es_chofer(route, user):  # V143: revisar todas las guías es la validación de la carga del chofer
+        from .chofer_v143 import validacion_chofer
+        validacion_chofer(route, user)
     audit(user, "CARGA_CHECKLIST_GUIA", "Route", route.id, chk[str(order_id)])
     return chk[str(order_id)], novedades
 

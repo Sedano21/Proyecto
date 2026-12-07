@@ -1372,3 +1372,21 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 .guion-campo{display:inline-flex;align-items:center;gap:4px;max-width:100%}
 .guion-campo input{min-width:0}
 .guion-campo .guion-btn{flex:0 0 auto;min-width:36px;height:36px;font-size:1.2rem;font-weight:700;line-height:1}
+
+/* V143: casillas dentro de formularios en pila (antes el ancho 100 % apretaba el texto: «todo machucado») */
+form.pila input[type=checkbox],form.pila input[type=radio],.multi-lista input[type=checkbox]{width:20px!important;height:20px;flex:none;margin:0}
+.multi-lista label{line-height:1.3;word-break:normal;overflow-wrap:anywhere}
+/* V143: Mi ruta: avisar unidad lista y quiénes cargan, guía como botón, lo que falta para salir */
+.mr-pre,.mr-req{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:10px}
+.mr-pre-p,.mr-req li{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--line,#d5dbde);border-radius:14px;padding:14px}
+.mr-pre-p.ok,.mr-req li.ok{border-color:#b7dcc0;background:#f4fbf6}
+.mr-pre-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.mr-pre-c .pk-personas{grid-template-columns:1fr;max-height:none}
+.mr-req li div{display:flex;flex-direction:column;gap:2px}.mr-req li small{color:var(--muted,#5f6b70)}
+.mr-seg3{display:grid;grid-template-columns:1fr;gap:8px}
+.mr-docs{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
+.mr-doc-btn{display:flex!important;justify-content:center;align-items:center;gap:8px;min-height:52px;font-size:1.05rem;width:100%}
+.mr-nosale{margin:10px 0;padding:12px;border:1px dashed #e0a33b;border-radius:12px;background:#fffaf1}
+.mr-item.nosale{opacity:.45}.mr-item.nosale .mr-seg,.mr-item.nosale .mr-cant{pointer-events:none}
+.mr-quienes>summary{cursor:pointer;font-weight:600;color:var(--cp-verde,#1f7a3a);padding:6px 0}
+button.mr-grande[disabled]{opacity:.5;cursor:not-allowed}
