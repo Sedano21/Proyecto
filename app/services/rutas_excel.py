@@ -691,6 +691,14 @@ def procesar(user, path, fecha_defecto=None, aplicar=False, nombre_archivo=""):
                         aviso_soat = f"Registre el SOAT de {r.vehicle.placa} en Flota ({txt_soat})."
                         if aviso_soat not in res["avisos"]:
                             res["avisos"].append(aviso_soat)
+                if reemplazadas:  # V150: lo que el chofer y Almacén ya registraron pasa a la ruta nueva
+                    from .rutas_traspaso import elegir_anterior, traspasar
+                    anterior = elegir_anterior(reemplazadas, r)
+                    if anterior is not None:
+                        pasado = traspasar(user, anterior, r)
+                        if pasado:
+                            res["avisos"].append(f"Se conservó lo registrado en la ruta #{anterior.id}: "
+                                                 + ", ".join(pasado) + ".")
                 _marcar_libres(r, g.get("libre") or [])  # V123: por qué va sin OV y qué OV esperar
                 res["peso"] = round(r.peso_total or 0, 1)
                 res["avisos"] += [a for a in (r.advertencias or []) if a not in res["avisos"]]

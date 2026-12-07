@@ -88,6 +88,7 @@ documentos y se marcan como tales.
 | V147 | alerta `LOTE_BLOQUEADO_CALIDAD` (roles de Almacén, Distribución, Producción, Logística y Jefe de Operaciones); `services/lote_bloqueado.avisar` desde `change_lot_state` y `restringir_clientes` | — | 153 |
 | V148 | `customers.canales` + `canales_ejecutivo` (canales_cliente, canales_que_limitan, filtrar, asignar_canales_cliente, avisar_pendientes); filtro en lista/ficha/nueva OV/oportunidades; alerta `EJECUTIVO_SIN_CANAL`; `sap_sl._grupos_bp`/`canales_clientes` | 0087 | 154 |
 | V149 | `estibas.pdf`/`excel`: logo `logo_corporacion_productiva_formato.png`, N° en rojo en el recuadro, barra azul del bloque 1-4, logos de Cosecha Andina y Cantaclaro en el pie | — | 155 |
+| V150 | `services/rutas_traspaso.py` (`elegir_anterior`, `traspasar`) llamado desde `rutas_excel.procesar` al reemplazar rutas: conserva aviso de carga, guías revisadas, novedades, fotos, gastos, checklist vehicular, combustible e incidencias; validaciones y vistos buenos si la carga no cambió | — | 156 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
