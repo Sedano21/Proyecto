@@ -309,8 +309,10 @@
       d.querySelector('.v-title').textContent = (a.textContent || 'Documento').trim() || 'Documento';
       d.querySelector('.v-open').href = url;
       var body = d.querySelector('.v-body');
-      if (['jpg', 'jpeg', 'png', 'webp', 'gif'].indexOf(ext) >= 0) {
-        var img = document.createElement('img'); img.src = url; img.alt = d.querySelector('.v-title').textContent; body.appendChild(img);
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].indexOf(ext) >= 0) {  // V145: HEIC llega como JPEG
+        var img = document.createElement('img'); img.src = url; img.alt = d.querySelector('.v-title').textContent;
+        img.onerror = function () { body.innerHTML = '<p class="small">Esta foto está en un formato que el navegador no muestra (HEIC de iPhone). Use «Abrir en otra pestaña» para descargarla.</p>'; };
+        body.appendChild(img);
       } else if (ext === 'pdf') {
         var f = document.createElement('iframe'); f.src = url; f.title = 'Documento'; body.appendChild(f);
       } else {

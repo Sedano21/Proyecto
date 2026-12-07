@@ -1373,7 +1373,13 @@ def export(entidad):
 @login_required
 def evidence(name):
     from flask import current_app
-    return send_from_directory(current_app.config["UPLOAD_DIR"], os.path.basename(name))
+    carpeta, base = current_app.config["UPLOAD_DIR"], os.path.basename(name)
+    if base.lower().endswith((".heic", ".heif")):  # V145: foto de iPhone: se entrega en JPEG para que se vea
+        from ..services.fotos_heic import jpeg_de
+        jpg = jpeg_de(carpeta, base)
+        if jpg:
+            return send_from_directory(carpeta, jpg, mimetype="image/jpeg")
+    return send_from_directory(carpeta, base)
 
 
 # ------------------------------- V27: días no laborables por área ----------------------------------------------

@@ -1396,3 +1396,6 @@ button.mr-grande[disabled]{opacity:.5;cursor:not-allowed}
 .v144-fila{align-items:flex-end;border-bottom:1px dashed var(--line,#d5dbde);padding-bottom:8px}
 .v144-kg span{display:block;padding:9px 0;font-weight:600;min-width:70px}
 .v144-quitar{align-self:flex-end;padding-bottom:4px}
+
+/* V145: campo fijo (un solo valor posible) en los filtros */
+.campo-fijo{padding:9px 12px;border:1px solid var(--line,#d5dbde);border-radius:8px;background:#f6f8f7;font-weight:600;min-width:140px}

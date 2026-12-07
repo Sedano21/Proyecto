@@ -247,12 +247,16 @@ def tickets():
         return act(lambda: tk.set_state(g.user, t, f.get("estado"), f.get("nota", ""),
                                         save_evidences(request.files.getlist("evidencias"), _up(), f"ticket{t.id}")),
                    "Ticket actualizado.", back)
-    destino = request.args.get("destino") or None
+    destinos = tk.destinos_de(g.user)  # V145: solo los destinos que atiende el perfil
+    destino = request.args.get("destino") or (destinos[0] if len(destinos) == 1 else None)
+    if destino and destino not in destinos:
+        destino = destinos[0] if len(destinos) == 1 else None
     estado = request.args.get("estado") or "ABIERTOS"
     rows = tk.visible(g.user, destino, None if estado == "TODOS" else estado)
     from ..services.mant_trabajos import technicians
     hoy = date.today()
     return render_template("v22_tickets.html", rows=paginate(rows), destino=destino or "", estado=estado, estados=tk.ESTADOS,
+                           destinos=[(d, tk.DESTINOS[d]) for d in destinos],
                            tecnicos=technicians(), atiende=lambda t: tk.can_attend(g.user, t),
                            tiempos=tk.response_times(hoy - timedelta(days=30), hoy, destino))
 

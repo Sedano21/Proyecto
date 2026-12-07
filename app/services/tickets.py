@@ -54,6 +54,18 @@ def can_attend(user, t):
     return has_perm(user, PERM[t.destino])
 
 
+def destinos_de(user):
+    """V145: «en vista de los de Mantenimiento, en Para solo debería filtrarse por Mantenimiento, no le debe salir
+    Sistemas»: los destinos que el usuario atiende (todos si ve todos los tickets). Sin ninguno (p. ej. un técnico sin el
+    permiso), los de los tickets que le asignaron."""
+    if has_perm(user, "tickets.ver_todos"):
+        return list(DESTINOS)
+    propios = [d for d in DESTINOS if has_perm(user, PERM.get(d, ""))]
+    if propios:
+        return propios
+    return sorted({t.destino for t in visible(user)} & set(DESTINOS)) or list(DESTINOS)
+
+
 def visible(user, destino=None, estado=None):
     q = select(Ticket).order_by(Ticket.urgente.desc(), Ticket.ts.desc())
     if destino:
