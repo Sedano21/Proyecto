@@ -254,23 +254,25 @@ def excel(r, static_dir):
             c.number_format = fmt
         return c
 
-    ws.merge_cells("A1:A4")
-    ws.merge_cells("B1:C4")
+    ws.merge_cells("A1:A5")
+    ws.merge_cells("B1:C5")
     celda("B1", "INFORME DE TRABAJOS DE EXTERNOS - ESTIBA", bold=True, size=12)
     for i, t in enumerate((CODIGO, VERSION, "Pagina 1 de 1", f"Fecha: {r.fecha:%d-%m-%y}"), start=1):
         celda(f"D{i}", t)
-    for fila in ws["A1:D4"]:
+    celda("D5", f"N° {r.numero}", bold=True, color="FFC00000")  # V149: el N° en rojo dentro del recuadro
+    for fila in ws["A1:D5"]:
         for c in fila:
             c.border = borde
-    logo = os.path.join(static_dir, "img", "logo_corporacion_productiva.png")
+    logo = os.path.join(static_dir, "img", "logo_corporacion_productiva_formato.png")
+    if not os.path.exists(logo):
+        logo = os.path.join(static_dir, "img", "logo_corporacion_productiva.png")
     if os.path.exists(logo):
         try:
             im = XLImage(logo)
-            im.width, im.height = 150, 60
-            ws.add_image(im, "A1")
+            im.width, im.height = 150, 58
+            ws.add_image(im, "A2")
         except Exception:  # noqa: BLE001 - sin el logo el reporte sale igual
             pass
-    celda("E1", f"N° {r.numero}", size=9)
     c = calculo(r)
     w = db().get(Warehouse, r.warehouse_code) if r.warehouse_code else None
     lins = lineas_de(r) or [{}]
@@ -283,13 +285,13 @@ def excel(r, static_dir):
         t15 = "15. COSTO TOTAL"
     for col, t in zip("ABCD", ("1. FECHA DE SERVICIO", "2. DESCRIPCION DE PRODUCTO O SERVICIO",
                                "3. CANTIDAD DE SACOS / PAQUETES", "4. PESO POR PRESENTACION (Kg)")):
-        celda(f"{col}7", t)
+        celda(f"{col}7", t, bold=True, fill=azul, color="FFFFFFFF", al=izq)  # V149: con su barra azul
     for i, x in enumerate(lins):
         prod = (f"{x.get('product_code')} · " if x.get("product_code") else "") + (x.get("descripcion") or "")
-        celda(f"A{8 + i}", r.fecha if i == 0 else None, fmt="dd/mm/yyyy")
-        celda(f"B{8 + i}", prod)
-        celda(f"C{8 + i}", x.get("cantidad"), fmt="#,##0.##")
-        celda(f"D{8 + i}", x.get("peso_presentacion"), fmt="#,##0.00")
+        celda(f"A{8 + i}", r.fecha if i == 0 else None, fmt="dd/mm/yyyy", fill=celeste)
+        celda(f"B{8 + i}", prod, fill=celeste)
+        celda(f"C{8 + i}", x.get("cantidad"), fmt="#,##0.##", fill=celeste)
+        celda(f"D{8 + i}", x.get("peso_presentacion"), fmt="#,##0.00", fill=celeste)
     bloques = (
         (11, ("5. COSTO * TN", "6. CUADRILLA", "7. TIPO DE OPERACION", "8. MOTIVO"),
          (r.costo_tn, r.cuadrilla, r.tipo_operacion, r.motivo), ('"S/ "#,##0.00', None, None, None), True),
@@ -324,7 +326,17 @@ def excel(r, static_dir):
                            " - ".join(direccion) if isinstance(direccion, list) else str(direccion)), start=33 + extra):
         ws.merge_cells(f"B{i}:C{i}")
         celda(f"B{i}", t, size=9)
-    ws.print_area = f"A1:E{35 + extra}"
+    for nombre, ancla in (("logo_cosecha_andina.png", f"A{32 + extra}"), ("logo_cantaclaro.png", f"D{32 + extra}")):
+        ruta = os.path.join(static_dir, "img", nombre)  # V149: logos del pie, como el formato
+        if os.path.exists(ruta):
+            try:
+                im = XLImage(ruta)
+                esc = 70 / max(im.height, 1)
+                im.width, im.height = int(im.width * esc), 70
+                ws.add_image(im, ancla)
+            except Exception:  # noqa: BLE001 - sin el logo el reporte sale igual
+                pass
+    ws.print_area = f"A1:D{36 + extra}"
     ws.page_setup.orientation = "landscape"
     ws.sheet_properties.pageSetUpPr.fitToPage = True  # todo el formato en una hoja, como el original
     ws.page_setup.fitToWidth = 1
@@ -398,27 +410,31 @@ def pdf(r, static_dir):
     doc.add_page()
     W = doc.w - 24
     cw = [W * 0.17, W * 0.33, W * 0.27, W * 0.23]
-    x0, y0 = 12, 10
-    # encabezado: logo | título | código, versión, página y fecha
+    x0, y0, alto_cab = 12, 10, 30
+    # V149: encabezado como el formato: logo | título | código, versión, página, fecha y N° (en rojo), todo en recuadro
     doc.set_draw_color(0, 0, 0)
-    doc.rect(x0, y0, cw[0], 24)
-    doc.rect(x0 + cw[0], y0, cw[1] + cw[2], 24)
-    logo = os.path.join(static_dir, "img", "logo_corporacion_productiva.png")
+    doc.rect(x0, y0, cw[0], alto_cab)
+    doc.rect(x0 + cw[0], y0, cw[1] + cw[2], alto_cab)
+    logo = os.path.join(static_dir, "img", "logo_corporacion_productiva_formato.png")
+    if not os.path.exists(logo):
+        logo = os.path.join(static_dir, "img", "logo_corporacion_productiva.png")
     if os.path.exists(logo):
         try:
-            doc.image(logo, x=x0 + 3, y=y0 + 4, h=16)
+            doc.image(logo, x=x0 + 3, y=y0 + 7, w=cw[0] - 6)
         except Exception:  # noqa: BLE001 - sin el logo el PDF sale igual
             pass
     doc.set_font(fuente, "B", 12)
     doc.set_xy(x0 + cw[0], y0)
-    doc.cell(cw[1] + cw[2], 24, t("INFORME DE TRABAJOS DE EXTERNOS - ESTIBA"), align="C")
-    doc.set_font(fuente, "", 9)
-    for i, txt in enumerate((CODIGO, VERSION, "Pagina 1 de 1", f"Fecha: {r.fecha:%d-%m-%y}")):
+    doc.cell(cw[1] + cw[2], alto_cab, t("INFORME DE TRABAJOS DE EXTERNOS - ESTIBA"), align="C")
+    for i, txt in enumerate((CODIGO, VERSION, "Pagina 1 de 1", f"Fecha: {r.fecha:%d-%m-%y}", f"N° {r.numero}")):
         doc.set_xy(x0 + cw[0] + cw[1] + cw[2], y0 + 6 * i)
+        if i == 4:
+            doc.set_font(fuente, "B", 9)
+            doc.set_text_color(192, 0, 0)
+        else:
+            doc.set_font(fuente, "", 9)
         doc.cell(cw[3], 6, t(txt), border=1, align="C")
-    doc.set_font(fuente, "", 8)
-    doc.set_xy(x0, y0 + 25)
-    doc.cell(W, 4, t(f"N° {r.numero}"), align="R")
+        doc.set_text_color(0, 0, 0)
     c = calculo(r)
     lins = lineas_de(r) or [{}]
 
@@ -441,13 +457,13 @@ def pdf(r, static_dir):
         doc.set_xy(x0, y + alto)
 
     celeste = (217, 225, 242)
-    doc.set_y(y0 + 32)
+    doc.set_y(y0 + alto_cab + 8)
     fila(("1. FECHA DE SERVICIO", "2. DESCRIPCION DE PRODUCTO O SERVICIO", "3. CANTIDAD DE SACOS / PAQUETES",
-          "4. PESO POR PRESENTACION (Kg)"), titulo=False)
+          "4. PESO POR PRESENTACION (Kg)"), titulo=True)  # V149: con su barra azul, como el formato
     for i, x in enumerate(lins):
         prod = ((x.get("product_code") + " · ") if x.get("product_code") else "") + (x.get("descripcion") or "")
         fila((f"{r.fecha:%d/%m/%Y}" if i == 0 else "", prod[:70], num(x.get("cantidad"), "{:,.10g}"),
-              num(x.get("peso_presentacion"))))
+              num(x.get("peso_presentacion"))), fondo=celeste)
     w = db().get(Warehouse, r.warehouse_code) if r.warehouse_code else None
     if r.tipo_documento == "RECIBO":
         t15 = "15. TOTAL A PAGAR" + (f" (RET. {r.retencion_pct:g} %)" if r.con_retencion else " (SIN RET.)")
@@ -490,7 +506,20 @@ def pdf(r, static_dir):
     doc.cell(cw[1], 7, t(r.tipo_documento + (" CON RETENCIÓN" if r.con_retencion else "")), fill=True, align="C")
     doc.multi_cell(cw[2] + cw[3], 7, t(obs), fill=True)
     direccion = param("empresa_direccion", []) or []
-    doc.set_y(max(doc.get_y() + 14, doc.h - 30))
+    y_pie = max(doc.get_y() + 14, doc.h - 36)
+    # V149: pie como el formato: logo de Cosecha Andina a la izquierda y de Cantaclaro a la derecha
+    for nombre, izquierda in (("logo_cosecha_andina.png", True), ("logo_cantaclaro.png", False)):
+        ruta = os.path.join(static_dir, "img", nombre)
+        if os.path.exists(ruta):
+            try:
+                from PIL import Image as _Img
+                with _Img.open(ruta) as _im:
+                    ancho = min(40, 22 * _im.width / max(_im.height, 1))  # 22 mm de alto, máx. 40 mm de ancho
+                alto = ancho * _im.height / max(_im.width, 1)
+                doc.image(ruta, x=x0 + 2 if izquierda else x0 + W - ancho - 2, y=y_pie - 2, w=ancho, h=alto)
+            except Exception:  # noqa: BLE001 - sin el logo el PDF sale igual
+                pass
+    doc.set_y(y_pie + 6)
     doc.set_font(fuente, "", 8)
     for txt in (param("empresa_razon_social", "") or "", f"RUC: {param('empresa_ruc', '') or ''}",
                 " - ".join(direccion) if isinstance(direccion, list) else str(direccion)):

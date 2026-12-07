@@ -87,6 +87,7 @@ documentos y se marcan como tales.
 | V146 | `_otro_formato` (after_request ?pdf=1/?xls=1), `pdfreport.xlsx_to_pdf`, `_PDF(orientacion)`; `static/v146.js` agrega el botón que falta; `data-solo` en documentos | — | 152 |
 | V147 | alerta `LOTE_BLOQUEADO_CALIDAD` (roles de Almacén, Distribución, Producción, Logística y Jefe de Operaciones); `services/lote_bloqueado.avisar` desde `change_lot_state` y `restringir_clientes` | — | 153 |
 | V148 | `customers.canales` + `canales_ejecutivo` (canales_cliente, canales_que_limitan, filtrar, asignar_canales_cliente, avisar_pendientes); filtro en lista/ficha/nueva OV/oportunidades; alerta `EJECUTIVO_SIN_CANAL`; `sap_sl._grupos_bp`/`canales_clientes` | 0087 | 154 |
+| V149 | `estibas.pdf`/`excel`: logo `logo_corporacion_productiva_formato.png`, N° en rojo en el recuadro, barra azul del bloque 1-4, logos de Cosecha Andina y Cantaclaro en el pie | — | 155 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
