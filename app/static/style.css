@@ -1367,3 +1367,8 @@ table.apilada tr.v128-tit td::before{display:none!important}table.apilada tr.v12
 .fu{border:1px dashed transparent;border-radius:10px;padding:2px;transition:background .15s,border-color .15s}
 .fu.fu-drop,.fu-drop{border-color:var(--cp-verde-600,#1e8449)!important;background:#eef8f1!important}
 .fu-arr{display:none}@media (hover:hover) and (pointer:fine){.fu-arr{display:inline}.fu-in[value=""]~.fu-arr{display:inline}}
+
+/* V142: campo numérico de Calidad con botón «–» (no aplica) al lado */
+.guion-campo{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.guion-campo input{min-width:0}
+.guion-campo .guion-btn{flex:0 0 auto;min-width:36px;height:36px;font-size:1.2rem;font-weight:700;line-height:1}

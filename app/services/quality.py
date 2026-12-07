@@ -295,6 +295,17 @@ def auto_evaluate(formato, datos, product=None):
 NO_APLICA = ("-", "–", "—", "--")
 
 
+def es_no_aplica(v):
+    """V142: «-» (o N/A) en un campo numérico de Calidad = no aplica."""
+    t = str(v if v is not None else "").strip()
+    return t in NO_APLICA or t.upper().replace(" ", "") in ("N/A", "NA")
+
+
+def sin_guion(v):
+    """V142: el valor numérico tal cual, o vacío si es «-» (no aplica)."""
+    return "" if es_no_aplica(v) else v
+
+
 def parse_form(formato, form):
     """Convierte un formulario HTML a datos tipados según la definición del formato."""
     from datetime import date as _d
@@ -304,7 +315,7 @@ def parse_form(formato, form):
         raw = (form.get(key) or "").strip()
         if tipo == "number":
             # V115: «la normativa pide colocar guion cuando no aplica»: «-» (o N/A) se guarda como «no aplica»
-            if raw in NO_APLICA or raw.upper().replace(" ", "") in ("N/A", "NA"):
+            if es_no_aplica(raw):
                 datos[key] = None
                 no_aplica.append(key)
                 continue
@@ -354,7 +365,7 @@ def fumigation_lines(form):
         lid = (lots[i] if i < len(lots) else "") or ""
         prod = ((prods[i] if i < len(prods) else "") or "").strip().upper().split(" ")[0]
         lote = ((lotes[i] if i < len(lotes) else "") or "").strip()
-        cant = ((cants[i] if i < len(cants) else "") or "").strip().replace(",", ".")
+        cant = str(sin_guion((cants[i] if i < len(cants) else "") or "")).strip().replace(",", ".")  # V142
         if lid:
             lot = db().get(StockLot, int(lid))
             if lot is None:

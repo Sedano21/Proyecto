@@ -133,8 +133,10 @@ def close_inspection(user, i, resultado, puntaje=None, n_hallazgos=None, fotos_r
     _g(user)
     if i.fase != "EN_PROCESO":
         raise BusinessError("Primero inicie la inspección.")
+    from .quality import sin_guion
+    puntaje, n_hallazgos = sin_guion(puntaje), sin_guion(n_hallazgos)  # V142: «-» = no aplica
     try:
-        pt = float(puntaje) if puntaje not in (None, "") else None
+        pt = float(str(puntaje).replace(",", ".")) if puntaje not in (None, "") else None
     except ValueError:
         raise BusinessError("Puntaje inválido.")
     if pt is not None and not 0 <= pt <= 100:

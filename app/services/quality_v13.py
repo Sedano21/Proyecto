@@ -223,7 +223,9 @@ def add_production_dates(user, lot, filas):
         if est not in ESTADOS_FECHA:
             raise BusinessError("Estado de la fecha no válido.")
         try:
-            cant = float(x["cantidad"]) if x.get("cantidad") not in (None, "") else None
+            from .quality import sin_guion
+            c0 = str(sin_guion(x.get("cantidad")) or "").strip().replace(",", ".")  # V142: «-» = sin cantidad
+            cant = float(c0) if c0 else None
         except ValueError:
             raise BusinessError("Cantidad inválida.")
         nuevas.append({"fecha": f.isoformat(), "cantidad": cant, "estado": est, "nota": (x.get("nota") or "").strip(),
@@ -422,13 +424,15 @@ def validate_merma(user, mv, conforme, grano_bueno=None, grano_danado=None, foto
     _cal(user, "Valida la merma Calidad.")
     if mv.estado != "PENDIENTE":
         raise BusinessError("La merma ya fue validada.")
+    from .quality import es_no_aplica, sin_guion
     try:
-        gb = float(grano_bueno) if grano_bueno not in (None, "") else None
-        gd = float(grano_danado) if grano_danado not in (None, "") else None
+        gb = float(str(sin_guion(grano_bueno)).replace(",", ".")) if str(sin_guion(grano_bueno) or "").strip() else None
+        gd = float(str(sin_guion(grano_danado)).replace(",", ".")) if str(sin_guion(grano_danado) or "").strip() else None
     except ValueError:
         raise BusinessError("Kilos inválidos.")
-    if gb is None or gd is None:
-        raise BusinessError("Registre los kg de grano bueno y de grano dañado.")
+    # V142: «-» = no aplica (p. ej. no hubo grano dañado); vacío sigue siendo obligatorio
+    if (gb is None and not es_no_aplica(grano_bueno)) or (gd is None and not es_no_aplica(grano_danado)):
+        raise BusinessError("Registre los kg de grano bueno y de grano dañado (o «-» si no aplica).")
     if not conforme and not (observacion or "").strip():
         raise BusinessError("Indique qué debe reprocesarse.")
     mv.grano_bueno_kg, mv.grano_danado_kg = gb, gd

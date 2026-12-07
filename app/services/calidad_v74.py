@@ -179,7 +179,8 @@ def leer_ingresos(fechas, cantidades):
     out = []
     for i in range(max(len(fechas or []), len(cantidades or []))):
         f = str((fechas[i] if i < len(fechas) else "") or "").strip()
-        q = str((cantidades[i] if i < len(cantidades) else "") or "").strip().replace(",", "")
+        from .quality import sin_guion
+        q = str(sin_guion((cantidades[i] if i < len(cantidades) else "") or "")).strip().replace(",", "")
         if not f and not q:
             continue
         if not f or not q:
@@ -278,6 +279,9 @@ def registrar_control(user, rep, parametro, valor="", conforme=True, observacion
 
 # ------------------------------------------------------------------ V102: 4 pesos y ficha de control de calidad de granos
 def _num(v):
+    from .quality import es_no_aplica
+    if es_no_aplica(v):  # V142: «-» = no aplica
+        return None
     try:
         return float(str(v).replace(",", ".")) if str(v or "").strip() != "" else None
     except ValueError:
@@ -389,13 +393,17 @@ def registrar_ficha_granos(user, rep, f):
              "cantidad_muestra_kg": _num(f.get("cantidad_muestra_kg")),
              "lugar_muestra": (f.get("lugar_muestra") or "").strip()[:80],
              "producto_presentacion": (f.get("producto") or "").strip()[:200]}
+    from .quality import es_no_aplica
+    no_aplica = [k for k, _ in FICHA_GRANOS_COLS if es_no_aplica(f.get(k))]  # V142: «-» = no aplica
     for k, _ in FICHA_GRANOS_COLS:
         v = _num(f.get(k))
         if v is not None and not (0 <= v <= 100):
             raise BusinessError(f"{dict(FICHA_GRANOS_COLS)[k]}: debe estar entre 0 y 100.")
         datos[k] = v
-    if not any(datos[k] is not None for k, _ in FICHA_GRANOS_COLS):
-        raise BusinessError("Registre al menos un resultado (humedad o algún grano).")
+    if not any(datos[k] is not None for k, _ in FICHA_GRANOS_COLS) and not no_aplica:
+        raise BusinessError("Registre al menos un resultado (humedad o algún grano), o «-» si no aplica.")
+    if no_aplica or es_no_aplica(f.get("cantidad_muestra_kg")):
+        datos["_no_aplica"] = no_aplica + (["cantidad_muestra_kg"] if es_no_aplica(f.get("cantidad_muestra_kg")) else [])
     from . import quality
     rec = quality.register(user, "CONTROL_GRANOS", datos, rep.product_code, (f.get("lote") or rep.lote_pt or rep.lote or "").strip(),
                            observaciones=(f.get("observacion") or "").strip(), referencia_tipo="PARTE",
