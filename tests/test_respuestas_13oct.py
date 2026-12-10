@@ -195,7 +195,8 @@ def test_q5_almacenes_virtuales_los_manejan_coord_1560_y_logistica(s, U):
     change_lot_state(l001, "DANADO", U("coord.logistica"), "V17: también maneja el 1560")
 
 
-def test_q6_lote_nuevo_en_carga_posterior_queda_pendiente_de_revision(s, U, tmp_path, today):
+def test_q6_lote_nuevo_en_carga_posterior_entra_disponible(s, U, tmp_path, today):
+    # V156: regla cambiada por el usuario: la liberación de Calidad es solo tras la fumigación
     from app.demo_data import write_stock
     p = os.path.join(tmp_path, "s2.xlsx")
     write_stock(p, today, extra_rows=[("PT-905", "L905N", "ALM-001", 50, today + timedelta(days=300), None, None)])
@@ -203,7 +204,7 @@ def test_q6_lote_nuevo_en_carga_posterior_queda_pendiente_de_revision(s, U, tmp_
     up.confirm(b, U("coord.almacen"))
     s.commit()
     nuevo = s.query(StockLot).filter_by(lote="L905N").one()
-    assert nuevo.estado == "PENDIENTE_REVISION"
+    assert nuevo.estado == "DISPONIBLE"
     assert s.query(StockLot).filter_by(lote="L905A", warehouse_code="ALM-001").first().estado == "DISPONIBLE"
 
 

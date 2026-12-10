@@ -94,6 +94,7 @@ documentos y se marcan como tales.
 | V153 | `views/almacen._asignar_consolidado` + modal en `v66_consolidado.html` (misma acción `alm.picking_customer` asignar, vuelve al consolidado) | — | 159 |
 | V154 | `picking.asignar_consolidado` + ruta `alm.consolidated_assign`; `_asignar_consolidado` para todos los clientes (personal por almacén, almacén para OV sin reserva) | — | 160 |
 | V155 | `_v155_escaneo.html` (OCR local tesseract.js en `static/ocr/`), pestañas ESCANEADO/MANUAL en el paso 2 de `picking_task.html`, `almacen._datos_escaneo` con `lotes_info` | — | 161 |
+| V156 | `estado_lote_nuevo_carga` → DISPONIBLE (`PARAMS_CAMBIO`); Calidad libera solo tras fumigación | — | 162 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

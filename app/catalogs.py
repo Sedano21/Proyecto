@@ -4601,3 +4601,16 @@ ALERT_TYPES += [
      "La merma del parte superó el límite de Gerencia: el Jefe de Producción y quien ingresó el parte registran la acción "
      "correctiva o el motivo (Calidad valida la merma por su lado).", False),
 ]
+
+
+# --- V156 (10-dic-2026): los lotes nuevos que trae SAP entran disponibles; Calidad libera solo tras la fumigación
+V156 = "Observación del usuario del 10-dic-2026 (V156)"
+_F156 = (f"{V156}: «eso de que Calidad lo libere es en cuanto a fumigación, porque no tiene caso; si seguimos así no se "
+         "va a poder hacer el picking»")
+PARAMS_CAMBIO += [("estado_lote_nuevo_carga", "PENDIENTE_REVISION", "DISPONIBLE", _F156)]
+PARAMS = [(k, "DISPONIBLE",
+           t, area,
+           "Estado de los lotes nuevos que trae una carga SAP posterior a la base inicial: entran Disponibles (se pueden "
+           "reservar y pickear). La liberación de Calidad («Pendiente de revisión») aplica solo al terminar una fumigación.",
+           "DEFINIDO", _F156) if k == "estado_lote_nuevo_carga" else (k, v, t, area, d, e, f)
+          for k, v, t, area, d, e, f in PARAMS]

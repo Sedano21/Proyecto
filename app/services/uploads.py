@@ -1100,7 +1100,13 @@ def _c_stock(b, user, opciones):
     afectadas = set()
     nuevos = actualizados = puestos_cero = 0
     advertencias = []
+    # V156: un lote con una fila excluida que ya existe en el módulo conserva lo que tenía (V120): no se crea otro lote
+    # con la cantidad de la fila que quedó (antes se duplicaba como «Pendiente de revisión»)
+    ya_existen = {k for k in excluidos if k in sap and s.execute(select(StockLot.id).where(
+        StockLot.product_code == k[0], StockLot.lote == k[1], StockLot.warehouse_code == k[2])).first()}
     for k in set(sap) | set(segs):
+        if k in ya_existen:
+            continue
         total = sap.get(k, 0.0)
         lots = segs.get(k, [])
         otros = sum(l.cantidad for l in lots if l.estado != "DISPONIBLE")
