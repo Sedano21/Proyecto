@@ -557,7 +557,9 @@ def alert_detail(aid):
                    "OVChangeRequest": "Solicitud de modificación", "PhysicalCount": "Conteo", "Alert": "Tarea", "Vehicle": "Vehículo",
                    "Customer": "Cliente", "Incident": "Incidencia", "MarketPrice": "Precio de mercado", "Product": "Producto",
                    "ProductionOrderSAP": "Orden de fabricación de SAP"}
+    from ..services.produccion_obs import parte_de_alerta  # V152: «Ir al parte» para levantar lo reportado
     return render_template("alert_detail.html", a=a, users=users, roles=roles, todos=todos, svc=alert_svc,
+                           parte_id=parte_de_alerta(a),
                            roles_nombre=roles_nombre, entidad_txt=entidad_txt,
                            puede_decidir=alert_actions.can_decide(a) and alert_actions.user_can_decide(g.user, a),
                            motivo_aprobar=alert_actions.motivo_obligatorio(a),

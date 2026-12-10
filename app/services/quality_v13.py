@@ -365,9 +365,12 @@ def observe_line(user, linea, descripcion, pallets=None, report=None, fotos=None
         raise BusinessError("Indique la línea.")
     db().add(o)
     db().flush()
+    from .produccion_obs import autores  # V152: tarea para el Jefe de Producción y quien ingresó el proceso
     alerts.emit("OBS_LINEA", f"Observación de Calidad en {o.linea}" + (f" ({len(pls)} pallet(s))" if pls else ""),
-                descripcion.strip() + ("" if not pls else " · Pallets: " + ", ".join(p["pallet"] for p in pls)),
-                "LineObservation", o.id, prioridad="ALTA", dedup_key=f"OBS_LINEA:{o.id}", creado_por=user)
+                descripcion.strip() + ("" if not pls else " · Pallets: " + ", ".join(p["pallet"] for p in pls))
+                + " · Producción: registre la acción tomada para levantar la observación.",
+                "LineObservation", o.id, prioridad="ALTA", dedup_key=f"OBS_LINEA:{o.id}",
+                extra_users=autores(report, o.linea) or None, creado_por=user)
     audit(user, "OBS_LINEA", "LineObservation", o.id, {"linea": o.linea, "pallets": len(pls)})
     return o
 
@@ -375,16 +378,18 @@ def observe_line(user, linea, descripcion, pallets=None, report=None, fotos=None
 def advance_observation(user, o, fase, motivo=""):
     if fase not in ("EN_ATENCION", "CERRADA"):
         raise BusinessError("Fase no válida.")
-    if not (has_perm(user, "calidad.registrar") or has_perm(user, "produccion.liquidar")):
-        raise BusinessError("Atienden la observación Producción y Calidad.")
+    # V152: «Calidad no resuelve, solo cumple con alertar»: la atiende y la levanta Producción
+    from .produccion_obs import puede_levantar
+    rep = o.report if getattr(o, "report", None) is not None else None
+    if not puede_levantar(user, rep):
+        raise BusinessError("La observación la atiende y la levanta Producción (Jefe de Producción o quien ingresó el "
+                            "proceso). Calidad solo la reporta.")
     orden = ["NOTIFICADA", "EN_ATENCION", "CERRADA"]
     if orden.index(fase) <= orden.index(o.fase):
         raise BusinessError("La observación ya pasó esa fase.")
     if fase == "CERRADA":
-        if not has_perm(user, "calidad.registrar"):
-            raise BusinessError("Cierra la observación Calidad.")
         if not (motivo or "").strip():
-            raise BusinessError("Indique el motivo del cierre.")
+            raise BusinessError("Indique la acción tomada para levantar la observación.")
         o.motivo_cierre = motivo.strip()
         alerts.close_by_system(f"OBS_LINEA:{o.id}", f"Cerrada: {motivo}")
     o.fase = fase
@@ -422,6 +427,9 @@ def open_merma_validation(report, user=None):
                 + (f" (MP {report.mp_codigo})" if report.mp_codigo else "")
                 + f". Límite de Gerencia {mv.limite_pct:g} %. Registre grano bueno y dañado y dé conformidad o pida reproceso.", "MermaValidation", mv.id, prioridad="ALTA" if fuera else "MEDIA",
                 dedup_key=f"MERMA_VAL:{mv.id}", creado_por=user)
+    if fuera:  # V152: Producción indica la acción correctiva o el motivo de la merma alta
+        from .produccion_obs import avisar_merma_fuera
+        avisar_merma_fuera(mv, report, user)
     return mv
 
 

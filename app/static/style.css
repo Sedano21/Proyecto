@@ -1399,3 +1399,9 @@ button.mr-grande[disabled]{opacity:.5;cursor:not-allowed}
 
 /* V145: campo fijo (un solo valor posible) en los filtros */
 .campo-fijo{padding:9px 12px;border:1px solid var(--line,#d5dbde);border-radius:8px;background:#f6f8f7;font-weight:600;min-width:140px}
+
+/* V152: visor de fotos con todas las del grupo */
+.viewer .v-nav{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:10px}
+.viewer .v-nav .ibtn{font-size:1.6rem;min-width:44px;min-height:44px}
+.viewer .v-cuenta{font-weight:600}
+.v152-item{border-left:3px solid #e0a33b;padding:6px 10px;margin:8px 0}.v152-item.ok{border-left-color:#2f7d32}

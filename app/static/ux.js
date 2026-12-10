@@ -301,18 +301,58 @@
       dlg.addEventListener('close', function () { dlg.querySelector('.v-body').innerHTML = ''; });
       return dlg;
     }
+    /* V152: «cuando suben varias fotos el sistema solo muestra una, cuando debe mostrar todas»: el visor pasa por todas
+       las fotos del mismo grupo (‹ ›, flechas del teclado o deslizar) y dice cuál es de cuántas. */
+    var IMG = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'];
+    function extDe(u) { return (u.split('?')[0].split('.').pop() || '').toLowerCase(); }
+    function grupoDe(a) {
+      var c = a.closest('.galeria, .ev-list, .lq-fotos, .v133-fotos, .mr-fotos, td, li, figure, .card, section') || a.parentNode;
+      var xs = Array.prototype.filter.call(c.querySelectorAll('a[href*="/evidencias/"]'), function (x) {
+        return IMG.indexOf(extDe(x.getAttribute('href'))) >= 0;
+      });
+      var vistos = {}, out = [];
+      xs.forEach(function (x) { var h = x.getAttribute('href'); if (!vistos[h]) { vistos[h] = 1; out.push(x); } });
+      return out;
+    }
     document.addEventListener('click', function (e) {
       var a = e.target.closest('a[href*="/evidencias/"]');
       if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute('download')) return;
       e.preventDefault();
-      var d = viewer(), url = a.getAttribute('href'), ext = (url.split('?')[0].split('.').pop() || '').toLowerCase();
+      var d = viewer(), url = a.getAttribute('href'), ext = extDe(url);
+      var grupo = IMG.indexOf(ext) >= 0 ? grupoDe(a) : [], pos = Math.max(0, grupo.indexOf(a));
+      if (grupo.length > 1 && pos < 0) pos = 0;
       d.querySelector('.v-title').textContent = (a.textContent || 'Documento').trim() || 'Documento';
       d.querySelector('.v-open').href = url;
       var body = d.querySelector('.v-body');
-      if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].indexOf(ext) >= 0) {  // V145: HEIC llega como JPEG
-        var img = document.createElement('img'); img.src = url; img.alt = d.querySelector('.v-title').textContent;
-        img.onerror = function () { body.innerHTML = '<p class="small">Esta foto está en un formato que el navegador no muestra (HEIC de iPhone). Use «Abrir en otra pestaña» para descargarla.</p>'; };
-        body.appendChild(img);
+      if (IMG.indexOf(ext) >= 0) {  // V145: HEIC llega como JPEG
+        var mostrar = function (k) {
+          pos = (k + grupo.length) % (grupo.length || 1);
+          var u = grupo.length ? grupo[pos].getAttribute('href') : url;
+          body.innerHTML = '';
+          var img = document.createElement('img'); img.src = u; img.alt = d.querySelector('.v-title').textContent;
+          img.onerror = function () { body.insertAdjacentHTML('beforeend', '<p class="small">Esta foto está en un formato que el navegador no muestra (HEIC de iPhone). Use «Abrir en otra pestaña» para descargarla.</p>'); };
+          body.appendChild(img);
+          d.querySelector('.v-open').href = u;
+          if (grupo.length > 1) {
+            body.insertAdjacentHTML('beforeend', '<div class="v-nav"><button type="button" class="ibtn v-prev" aria-label="Foto anterior">‹</button>' +
+              '<span class="v-cuenta">' + (pos + 1) + ' de ' + grupo.length + '</span><button type="button" class="ibtn v-next" aria-label="Foto siguiente">›</button></div>');
+            body.querySelector('.v-prev').onclick = function () { mostrar(pos - 1); };
+            body.querySelector('.v-next').onclick = function () { mostrar(pos + 1); };
+          }
+        };
+        d.onkeydown = function (ev) {
+          if (grupo.length < 2) return;
+          if (ev.key === 'ArrowLeft') { ev.preventDefault(); mostrar(pos - 1); }
+          if (ev.key === 'ArrowRight') { ev.preventDefault(); mostrar(pos + 1); }
+        };
+        var x0 = null;
+        body.ontouchstart = function (ev) { x0 = ev.touches[0].clientX; };
+        body.ontouchend = function (ev) {
+          if (x0 === null || grupo.length < 2) return;
+          var dx = ev.changedTouches[0].clientX - x0; x0 = null;
+          if (Math.abs(dx) > 40) mostrar(pos + (dx < 0 ? 1 : -1));
+        };
+        mostrar(pos);
       } else if (ext === 'pdf') {
         var f = document.createElement('iframe'); f.src = url; f.title = 'Documento'; body.appendChild(f);
       } else {

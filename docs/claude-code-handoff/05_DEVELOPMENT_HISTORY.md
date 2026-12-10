@@ -90,6 +90,7 @@ documentos y se marcan como tales.
 | V149 | `estibas.pdf`/`excel`: logo `logo_corporacion_productiva_formato.png`, N° en rojo en el recuadro, barra azul del bloque 1-4, logos de Cosecha Andina y Cantaclaro en el pie | — | 155 |
 | V150 | `services/rutas_traspaso.py` (`elegir_anterior`, `traspasar`) llamado desde `rutas_excel.procesar` al reemplazar rutas: conserva aviso de carga, guías revisadas, novedades, fotos, gastos, checklist vehicular, combustible e incidencias; validaciones y vistos buenos si la carga no cambió | — | 156 |
 | V151 | `lineas_sin_merma` + R3/FAMIPACK (código o nombre); alerta `MERMA_MAL_MANEJO` (Jefe de Operaciones y Producción); `MERMA_VALIDAR` con producto y lote; `calidad_v74.puede_corregir` (autor) y fotos en la corrección; `v14.js` varias fotos por fila | — | 157 |
+| V152 | `services/produccion_obs.py` (avisar/levantar control, merma fuera de rango, al_completar, pendientes_del_parte); `OBS_LINEA` y `CALIDAD_CONTROL_PROCESO` para Jefe de Producción + autor del parte; alerta `MERMA_ACCION_PRODUCCION`; `merma_validations.accion_produccion`; visor de fotos con navegación | 0088 | 158 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

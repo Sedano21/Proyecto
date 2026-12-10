@@ -2322,6 +2322,8 @@ class MermaValidation(Base):
     validado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     validado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reproceso: Mapped[dict] = mapped_column(JSON, default=dict)  # {solicitado_ts, atendido_ts, user, nota}
+    # V152: merma fuera de rango: acción correctiva o motivo que registra Producción {texto, user, user_id, ts}
+    accion_produccion: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     report = relationship("ProductionReport")
 

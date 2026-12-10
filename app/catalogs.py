@@ -4582,3 +4582,22 @@ ALERT_TYPES += [
      "Un parte de RAUMAK o Famipack (líneas que no botan merma) dejó merma: es por el manejo del proceso. No va a Calidad.",
      False),
 ]
+
+
+# --- V152 (10-dic-2026): lo que Calidad observa del proceso lo levanta Producción
+V152 = "Observaciones del usuario del 10-dic-2026 (V152)"
+_F152 = (f"{V152}: «la alerta debe llegarle como tarea al Jefe de Producción y asistente que ingresó el proceso para que "
+         "pueda levantar la observación; Calidad no resuelve, solo cumple con alertar»")
+# a quien ingresó el proceso le llega por usuario (no a todos los asistentes); Calidad ya no la recibe ni la resuelve
+ALERTAS_ROLES_CAMBIO += [
+    ("OBS_LINEA", list(_CAL) + ["ASIST_CALIDAD", "ASIST_PRODUCCION"], ["JEFE_PRODUCCION"]),
+    ("CALIDAD_CONTROL_PROCESO", ["ASIST_PRODUCCION", "JEFE_CALIDAD", "SUPERV_CALIDAD"], ["JEFE_PRODUCCION"]),
+]
+ALERT_TYPES += [
+    ("MERMA_ACCION_PRODUCCION", "Merma fuera de rango: acción correctiva de Producción", "Producción", "Merma", "ALTA",
+     ["JEFE_PRODUCCION"], "DEFINIDO",
+     f"{V152}: «cuando se trate de merma fuera de rango, Producción debe indicar acción correctiva o el motivo de la "
+     "merma alta»",
+     "La merma del parte superó el límite de Gerencia: el Jefe de Producción y quien ingresó el parte registran la acción "
+     "correctiva o el motivo (Calidad valida la merma por su lado).", False),
+]

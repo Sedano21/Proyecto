@@ -121,6 +121,20 @@ def part_detail(pid):
             wids = f.getlist("worker_id") if f.get("con_personas") == "1" else None
             return act(lambda: ptsvc.corregir(g.user, r, datos, f.get("motivo", ""), wids),
                        lambda x: f"Corrección registrada ({len(x['cambios'])} dato(s)).", back + "#correcciones")
+        if acc in ("levantar_control", "levantar_obs", "accion_merma"):  # V152: Producción levanta lo que reportó Calidad
+            from ..models import LineObservation, MermaValidation
+            from ..services import produccion_obs as pobs
+            from ..services import quality_v13 as _q13
+            if acc == "levantar_control":
+                return act(lambda: pobs.levantar_control(g.user, r, f.get("n"), f.get("accion_correctiva", "")),
+                           "Observación levantada.", back + "#controles-calidad" + str(r.id))
+            if acc == "levantar_obs":
+                o = db().get(LineObservation, int(f.get("oid") or 0)) or abort(404)
+                return act(lambda: _q13.advance_observation(g.user, o, "CERRADA", f.get("motivo", "")),
+                           "Observación levantada.", back + f"#levantar{r.id}")
+            mv = db().get(MermaValidation, int(f.get("mid") or 0)) or abort(404)
+            return act(lambda: pobs.registrar_accion_merma(g.user, mv, f.get("texto", "")),
+                       "Acción correctiva registrada.", back + f"#levantar{r.id}")
         if acc == "control_calidad":  # V74: Jefatura, Supervisión y Asistente de Calidad, en tiempo real (V102: 4 pesos)
             from ..services import calidad_v74 as c74
             return act(lambda: c74.registrar_desde_form(g.user, r, f),
@@ -142,7 +156,9 @@ def part_detail(pid):
             return act(lambda: ptsvc.release(g.user, r, f.get("motivo", ""), f.get("estado") or "REPROCESO"), "Parte liberado.", back)
         abort(400)
     ideal = ptsvc.ideal_output(r.linea, r.peso_entrada_kg, r.presentacion_kg)
+    from ..services import produccion_obs as _pobs  # V152
     return render_template("part_detail.html", r=r, causas=ptsvc.causes(r.tipo), defectos=param("causas_defecto", []) or [],
+                           pend=_pobs.pendientes_del_parte(r), puede_levantar=_pobs.puede_levantar(g.user, r),
                            estados=ptsvc.ESTADOS_PARTE, ideal=ideal,
                            destinos=["DESPACHO", "ENVASADO", "PRODUCCION", "ALMACÉN PT", "ALMACÉN MP", "SERV. EXTERNO",
                                      "OBSERVADO", "SEL. MANUAL", "CALIDAD 3", "DESMEDRO"],

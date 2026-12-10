@@ -139,11 +139,12 @@ def test_observacion_en_linea_por_pallet_con_fases(s, U):
     s.flush()
     assert len(o.pallets) == 2 and alerts_of(s, "OBS_LINEA", o.id)
     q.advance_observation(U("jefe.produccion"), o, "EN_ATENCION")
+    # V152: «Calidad no resuelve, solo cumple con alertar»: la levanta Producción, con la acción tomada
     with pytest.raises(BusinessError):
-        q.advance_observation(U("jefe.produccion"), o, "CERRADA", "listo")  # cierra Calidad
+        q.advance_observation(U("asist.calidad"), o, "CERRADA", "listo")
     with pytest.raises(BusinessError):
-        q.advance_observation(U("asist.calidad"), o, "CERRADA", "")
-    q.advance_observation(U("asist.calidad"), o, "CERRADA", "se reajustó la máquina")
+        q.advance_observation(U("jefe.produccion"), o, "CERRADA", "")
+    q.advance_observation(U("jefe.produccion"), o, "CERRADA", "se reajustó la máquina")
     assert o.fase == "CERRADA" and [h["fase"] for h in o.historial] == ["NOTIFICADA", "EN_ATENCION", "CERRADA"]
 
 

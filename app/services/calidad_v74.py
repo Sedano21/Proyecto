@@ -269,10 +269,9 @@ def registrar_control(user, rep, parametro, valor="", conforme=True, observacion
          "ts": now().isoformat(timespec="minutes")}
     lst.append(c)
     rep.controles_calidad = lst
-    if not conforme:
-        alerts.emit("CALIDAD_CONTROL_PROCESO", f"Control de Calidad no conforme: {rep.linea} {rep.product_code}",
-                    f"{parametro}{(' = ' + c['valor']) if c['valor'] else ''}: {observacion} ({user.nombre}).",
-                    "ProductionReport", rep.id, prioridad="ALTA", creado_por=user)
+    if not conforme:  # V152: tarea para Producción (Jefe y quien ingresó el parte); Calidad solo reporta
+        from .produccion_obs import avisar_control
+        avisar_control(user, rep, c)
     audit(user, "CALIDAD_CONTROL_PROCESO", "ProductionReport", rep.id, c)
     return c
 

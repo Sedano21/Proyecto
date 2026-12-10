@@ -463,6 +463,9 @@ def complete(alert, user, motivo, accion, evidencia="", proceso_pendiente=""):
     mark_derived(alert, desde, user)
     alert.evidencia = evidencia or alert.evidencia
     alert.proceso_pendiente = (proceso_pendiente or "").strip()
+    if alert.type_code in ("CALIDAD_CONTROL_PROCESO", "MERMA_ACCION_PRODUCCION", "OBS_LINEA"):
+        from .produccion_obs import al_completar  # V152: lo hecho queda también en el parte
+        al_completar(alert, user, motivo, accion)
     audit(user, "ALERTA_COMPLETADA", "Alert", alert.id, {"motivo": motivo, "accion": accion, "evidencia": evidencia,
                                                         "proceso_pendiente": alert.proceso_pendiente})
 

@@ -1,0 +1,13 @@
+{# V152: lo que Calidad reportó del proceso y Producción tiene que levantar. Necesita: r, pend (produccion_obs.pendientes_del_parte), puede_levantar #}
+{% if pend and (pend.obs or pend.merma) %}<div class="card" id="levantar{{ r.id }}"><h3>{{ ic('alert') }} Reportado por Calidad: lo levanta Producción</h3>
+<p class="small muted">Calidad solo reporta. El Jefe de Producción o quien ingresó el parte registra la acción tomada y la tarea se cierra.</p>
+{% for o in pend.obs %}<div class="v152-item {{ 'ok' if o.fase == 'CERRADA' }}"><p><b>Observación de Calidad #{{ o.id }}</b> · {{ o.ts.strftime('%d/%m %H:%M') }} · {{ o.descripcion }}{% for p in o.pallets %} · pallet {{ p.pallet }}{{ ': ' ~ p.detalle if p.detalle }}{% endfor %}</p>
+{% if o.fotos %}{% from "_cal.html" import galeria %}{{ galeria(o.fotos) }}{% endif %}
+{% if o.fase == 'CERRADA' %}<p class="small ok">✓ Levantada: {{ o.motivo_cierre }}</p>
+{% elif puede_levantar %}<form method="post" class="row noprint">{{ csrf() }}<input type="hidden" name="accion" value="levantar_obs"><input type="hidden" name="oid" value="{{ o.id }}"><div class="grow"><input name="motivo" required placeholder="acción tomada para levantar la observación" aria-label="Acción tomada"></div><div><button class="small">Levantar observación</button></div></form>
+{% else %}<p class="small"><span class="b warn">Pendiente: la levanta Producción</span></p>{% endif %}</div>{% endfor %}
+{% if pend.merma %}{% set mv = pend.merma %}<div class="v152-item {{ 'ok' if mv.accion_produccion }}"><p><b>Merma fuera de rango:</b> {{ '%g'|format(mv.merma_pct) }} % (límite {{ '%g'|format(mv.limite_pct) }} %)</p>
+{% if mv.accion_produccion %}<p class="small ok">✓ {{ mv.accion_produccion.texto }} · {{ mv.accion_produccion.user }} {{ mv.accion_produccion.ts|replace('T', ' ') }}</p>
+{% elif puede_levantar %}<form method="post" class="row noprint">{{ csrf() }}<input type="hidden" name="accion" value="accion_merma"><input type="hidden" name="mid" value="{{ mv.id }}"><div class="grow"><input name="texto" required placeholder="acción correctiva o motivo de la merma alta" aria-label="Acción correctiva o motivo"></div><div><button class="small">Registrar</button></div></form>
+{% else %}<p class="small"><span class="b warn">Pendiente: Producción indica la acción correctiva o el motivo</span></p>{% endif %}</div>{% endif %}
+</div>{% endif %}
