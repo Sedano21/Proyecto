@@ -940,7 +940,39 @@ def consolidated():
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     clientes = list(db().execute(select(Customer).order_by(Customer.nombre)).scalars())
     almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
-    return render_template("v66_consolidado.html", d=d, f=a, clientes=clientes, almacenes=almacenes)
+    return render_template("v66_consolidado.html", d=d, f=a, clientes=clientes, almacenes=almacenes,
+                           asignar=_asignar_consolidado(d) if "picking.asignar" in g.perms else {})
+
+
+def _asignar_consolidado(d):
+    """V153: «en el consolidado de picking debe haber un botón para asignar auxiliares de picking como el modal»: por
+    cada cliente y fecha, sus tareas de picking por almacén, quiénes ya están asignados y el personal que se puede
+    asignar (lo mismo que el modal de Programación de picking)."""
+    from collections import OrderedDict
+    from ..models import PickingTask
+    from ..services import picking as pk
+    if d.get("agrupar") != "cliente":
+        return {}
+    por_numero = {f["o"].numero: f["o"] for f in d["filas"]}
+    out = {}
+    for i, gr in enumerate(d["grupos"]):
+        ords = [por_numero[n] for n in sorted(gr["ovs"]) if n in por_numero]
+        if not ords:
+            continue
+        tareas = list(db().execute(select(PickingTask).where(PickingTask.order_id.in_([o.id for o in ords]))).scalars())
+        por_alm = OrderedDict()
+        for t in sorted(tareas, key=lambda t: t.warehouse_code or ""):
+            por_alm.setdefault(t.warehouse_code, []).append(t)
+        bloques = []
+        for alm, ts in por_alm.items():
+            pend = [t for t in ts if t.estado != "LISTO"]
+            if not pend:
+                continue
+            bloques.append({"almacen": alm, "ovs": [t.order.numero for t in ts], "ya": list(pend[0].asignados or []),
+                            "personal": pk.staff(alm)})
+        if bloques:
+            out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "bloques": bloques}
+    return out
 
 
 @bp.route("/pedidos-ultima-hora", methods=["GET", "POST"])
