@@ -945,34 +945,56 @@ def consolidated():
 
 
 def _asignar_consolidado(d):
-    """V153: «en el consolidado de picking debe haber un botón para asignar auxiliares de picking como el modal»: por
-    cada cliente y fecha, sus tareas de picking por almacén, quiénes ya están asignados y el personal que se puede
-    asignar (lo mismo que el modal de Programación de picking)."""
+    """V153/V154: «en el consolidado de picking un botón para asignar auxiliares de picking como el modal… en todos»:
+    por cada cliente y fecha, sus OV, los almacenes del picking (tareas o reservas), quiénes ya están asignados y el
+    personal que se puede asignar. Las OV sin tarea ni reserva piden el almacén del picking."""
     from collections import OrderedDict
-    from ..models import PickingTask
     from ..services import picking as pk
     if d.get("agrupar") != "cliente":
         return {}
     por_numero = {f["o"].numero: f["o"] for f in d["filas"]}
+    defecto = (g.user.almacen or "").strip() or "ALM-001"
     out = {}
     for i, gr in enumerate(d["grupos"]):
         ords = [por_numero[n] for n in sorted(gr["ovs"]) if n in por_numero]
         if not ords:
             continue
-        tareas = list(db().execute(select(PickingTask).where(PickingTask.order_id.in_([o.id for o in ords]))).scalars())
-        por_alm = OrderedDict()
-        for t in sorted(tareas, key=lambda t: t.warehouse_code or ""):
-            por_alm.setdefault(t.warehouse_code, []).append(t)
-        bloques = []
-        for alm, ts in por_alm.items():
-            pend = [t for t in ts if t.estado != "LISTO"]
-            if not pend:
-                continue
-            bloques.append({"almacen": alm, "ovs": [t.order.numero for t in ts], "ya": list(pend[0].asignados or []),
-                            "personal": pk.staff(alm)})
-        if bloques:
-            out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "bloques": bloques}
+        whs, ya, pend, sin_alm = [], [], 0, False
+        for o in ords:
+            ts = pk.tasks_of(o)
+            for t in ts:
+                if t.warehouse_code not in whs:
+                    whs.append(t.warehouse_code)
+                if t.estado != "LISTO":
+                    pend += 1
+                    ya += [x for x in (t.asignados or []) if x not in ya]
+            if not ts:
+                rw = pk._warehouses(o)
+                whs += [w for w in rw if w not in whs]
+                sin_alm = sin_alm or not rw
+                pend += 1
+        personal = OrderedDict((w, pk.staff(w)) for w in (whs or [defecto]))
+        if sin_alm and defecto not in personal:
+            personal[defecto] = pk.staff(defecto)
+        out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],
+                  "personal": personal, "ya": ya, "pendientes": pend, "sin_almacen": sin_alm, "defecto": defecto}
     return out
+
+
+@bp.route("/consolidado/asignar", methods=["POST"])
+@perm_required("picking.asignar")
+def consolidated_assign():
+    """V154: asigna el picking de las OV de un cliente desde el consolidado (crea la tarea si aún no tiene)."""
+    from ..models import SalesOrder
+    from ..services import picking as pk
+    f = request.form
+    ords = [o for o in (db().execute(select(SalesOrder).where(SalesOrder.numero == n)).scalars().first()
+                        for n in f.getlist("ov")) if o is not None]
+    volver = f.get("volver") or ""
+    dest = volver if volver.startswith("/") and not volver.startswith("//") else url_for("alm.consolidated")
+    return act(lambda: pk.asignar_consolidado(g.user, ords, f.getlist("persona"), f.get("almacen", "")),
+               lambda r: f"Picking asignado ({r['tareas']} tarea(s)" + (f", {r['creadas']} nueva(s)" if r["creadas"] else "")
+               + ").", dest)
 
 
 @bp.route("/pedidos-ultima-hora", methods=["GET", "POST"])

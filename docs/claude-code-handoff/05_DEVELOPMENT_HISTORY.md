@@ -92,6 +92,7 @@ documentos y se marcan como tales.
 | V151 | `lineas_sin_merma` + R3/FAMIPACK (código o nombre); alerta `MERMA_MAL_MANEJO` (Jefe de Operaciones y Producción); `MERMA_VALIDAR` con producto y lote; `calidad_v74.puede_corregir` (autor) y fotos en la corrección; `v14.js` varias fotos por fila | — | 157 |
 | V152 | `services/produccion_obs.py` (avisar/levantar control, merma fuera de rango, al_completar, pendientes_del_parte); `OBS_LINEA` y `CALIDAD_CONTROL_PROCESO` para Jefe de Producción + autor del parte; alerta `MERMA_ACCION_PRODUCCION`; `merma_validations.accion_produccion`; visor de fotos con navegación | 0088 | 158 |
 | V153 | `views/almacen._asignar_consolidado` + modal en `v66_consolidado.html` (misma acción `alm.picking_customer` asignar, vuelve al consolidado) | — | 159 |
+| V154 | `picking.asignar_consolidado` + ruta `alm.consolidated_assign`; `_asignar_consolidado` para todos los clientes (personal por almacén, almacén para OV sin reserva) | — | 160 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

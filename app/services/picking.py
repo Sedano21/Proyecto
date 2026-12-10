@@ -491,3 +491,38 @@ def _ubic_txt(lot):
 
 def users_by_id():
     return {u.id: u for u in db().execute(select(User)).scalars()}
+
+
+def asignar_consolidado(user, ordenes, user_ids, almacen_defecto=""):
+    """V154: «¿por qué solo algunos tienen el botón? te dije en todos»: desde el consolidado del picking se asigna el
+    picking de todas las OV del cliente, aunque aún no tengan tarea (p. ej. las que van sin reserva): se crea la tarea en
+    el almacén de su reserva o, si no tiene, en el almacén elegido; cada persona marcada queda en las tareas de su
+    almacén."""
+    if not has_perm(user, "picking.asignar"):
+        raise BusinessError("El picking lo asigna el Líder Operativo o el Supervisor de Almacén.")
+    ids = sorted({int(x) for x in user_ids or [] if str(x).strip().isdigit()})
+    if not ids:
+        raise BusinessError("Seleccione al menos una persona.")
+    tareas, creadas = [], 0
+    for o in ordenes:
+        todas = tasks_of(o)
+        if not todas:  # nunca se programó: se crea su tarea de picking
+            whs = _warehouses(o) or ([almacen_defecto] if almacen_defecto else [])
+            if not whs:
+                raise BusinessError(f"OV {o.numero} va sin reserva: elija el almacén del picking.")
+            for wh in whs:
+                t = PickingTask(order_id=o.id, warehouse_code=wh, fecha=_fecha_programada(o), asignados=[])
+                db().add(t)
+                db().flush()
+                todas.append(t)
+                creadas += 1
+        tareas += [t for t in todas if t.estado != "LISTO"]
+    if not tareas:
+        raise BusinessError("El picking de estas OV ya está listo para despacho.")
+    for t in tareas:
+        validos = {u.id for u in staff(t.warehouse_code)}
+        sel = [i for i in ids if i in validos]
+        if not sel:
+            raise BusinessError(f"Para el almacén {t.warehouse_code} (OV {t.order.numero}) marque a alguien de ese almacén.")
+        assign(t, user, sel)
+    return {"tareas": len(tareas), "creadas": creadas}
