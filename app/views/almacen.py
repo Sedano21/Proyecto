@@ -645,8 +645,9 @@ def picking_task(tid):
     kg_t = order_weight_kg(t.order, "solicitado")[0] or 0
     por_p = float(_param("picking_kg_por_persona", 3000) or 0)
     sugeridos = {"kg": kg_t, "personas": max(1, int(-(-kg_t // por_p)))} if por_p and kg_t else None
+    lineas_esc, foto_ok, formatos = _datos_escaneo(t)  # V155: el escaneo va dentro del paso 2
     return render_template("picking_task.html", t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
-                           sugeridos=sugeridos,
+                           sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
@@ -1282,20 +1283,42 @@ def picking_scan(tid):
     t = db().get(PickingTask, tid) or abort(404)
     if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
         abort(403)
+    lineas, foto_ok, formatos = _datos_escaneo(t)
+    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas, foto_ok=foto_ok, formatos=formatos)
+
+
+def _datos_escaneo(t):
+    """V155: lo que necesita el escaneo (también dentro del paso 2 del picking): líneas de la OV con sus lotes
+    reservados y válidos y sus EAN, y si está configurada la lectura de la etiqueta con foto."""
+    from ..services import picking as pk
     lineas = []
     for l in t.order.lines:
         if not l.activa:
             continue
         lotes = sorted({r.lot.lote for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None})
-        validos = sorted({x["lot"].lote for x in pk.lot_options(t, l, todos=True) if x.get("ok")}) if hasattr(pk, "lot_options") else []
+        opciones = pk.lot_options(t, l, todos=True)
+        validos = sorted({x["lot"].lote for x in opciones if x.get("ok")})
+        # V155: FP, FV y condición de cada lote del producto, para comparar con lo que se lee del sticker
+        info = {}
+        for r in l.reservations:
+            if r.estado == "ACTIVA" and r.lot is not None:
+                info[r.lot.lote] = {"fp": _iso(r.lot.fecha_fab), "fv": _iso(r.lot.fecha_venc), "estado": "RESERVADO",
+                                    "motivo": ""}
+        for x in opciones:
+            info.setdefault(x["lot"].lote, {"fp": _iso(x["lot"].fecha_fab), "fv": _iso(x["lot"].fecha_venc),
+                                            "estado": "VALIDO" if x.get("ok") else "NO", "motivo": x.get("motivo") or ""})
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
-                       "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos})
+                       "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos,
+                       "lotes_info": info})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
     for x in lineas:
         x["gtins"] = gt.get(x["sku"], [])
-    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas, foto_ok=et.configurado(),
-                           formatos=et.FORMATOS)
+    return lineas, et.configurado(), et.FORMATOS
+
+
+def _iso(d):
+    return d.isoformat() if d else ""
 
 
 def _lineas_escaneo(t):

@@ -82,4 +82,5 @@ def test_sin_clave_de_api_se_usa_el_modo_semimanual(app, s, U, new_order, monkey
         et.leer("x.jpg", "UNIDAD", LINEAS)
     o, t = _tarea(s, U, new_order)
     html = _cliente(app, "lider.almacen").get(f"/almacen/picking/{t.id}/escanear").get_data(as_text=True)
-    assert "no está configurada en el servidor" in html
+    # V155: sin la clave del servidor, el mismo celular lee LOTE, FP y FV del sticker
+    assert "Leer LOTE, FP y FV del sticker" in html and "data-ocr" in html

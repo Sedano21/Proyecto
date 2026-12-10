@@ -1,0 +1,110 @@
+{# V155: picking con escaneo dentro del paso 2 (antes era otra pantalla). Necesita: t, lineas, foto_ok, formatos #}
+{% if not t.inicio_ts %}<div class="note warn">Primero inicie el picking (paso 1, con su foto); luego escanee aquí.</div>{% endif %}
+{# V116: foto de la etiqueta real (PT unidad, PT paquete, GR o MP): se lee lote, FP y FV y se valida antes de registrar #}
+<section class="card"><h3>Leer la etiqueta con una foto</h3>
+{% if foto_ok %}<p class="small muted">Elija el formato de la etiqueta y tómele una foto de cerca: el módulo lee el producto, el lote, la FP y la FV. Revise lo leído antes de registrar (por si se leyó mal).</p>
+<div class="esc-formatos">{% for k, n in formatos.items() %}<label class="esc-fmt" data-fmt="{{ k }}"><input type="file" accept="image/*" capture="environment" hidden data-foto="{{ k }}"><b>{{ {'UNIDAD': 'Formato unidad', 'PAQUETE': 'Formato paquete', 'GR_MP': 'Formato GR o MP'}[k] }}</b><span class="small muted">{{ n }}</span>{{ ic('camera') }}</label>{% endfor %}</div>
+{% endif %}
+{# V155: «que solo escanee el lote, FP y FV»: el celular lee el texto del sticker (sin servicios externos de pago ni claves) #}
+<div class="esc-ocr"><label class="btn esc-ocr-btn">{{ ic('camera') }} Leer LOTE, FP y FV del sticker<input type="file" accept="image/*" capture="environment" hidden data-ocr></label>
+<p class="small muted">Tome la foto de cerca, con el texto «LOTE · FP · FV» derecho y bien iluminado. La primera vez tarda unos segundos en preparar la lectura.</p>
+<div id="esc-ocr" class="esc-res" role="status" aria-live="polite" hidden></div></div>
+<div id="esc-leido" class="esc-res" role="status" aria-live="polite" hidden></div></section>
+<section class="card esc-card">
+<div class="esc-cam"><video id="esc-video" playsinline muted hidden></video><div id="esc-msg" class="small muted">Pulse «Escanear con la cámara» o escriba/lea el código abajo.</div>
+<p><button type="button" class="btn" id="esc-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="esc-parar" hidden>Detener cámara</button></p></div>
+<div class="row"><div class="grow"><label for="esc-texto">Código leído (SKU|LOTE)</label><input id="esc-texto" autocomplete="off" placeholder="Ej.: PT-901|260104HA" inputmode="text"></div><div><button type="button" class="sec" id="esc-validar">Validar</button></div></div>
+<div id="esc-res" class="esc-res" role="status" aria-live="polite"></div>
+<form method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" id="esc-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="registrar"><input type="hidden" name="line_id">
+<div class="row"><div><label class="req" for="esc-lote">Lote (valide lo leído)</label><input id="esc-lote" name="lote" list="esc-lotes" required autocomplete="off"><datalist id="esc-lotes"></datalist></div><div class="small muted" id="esc-fechas"></div></div>
+<div class="row"><div><label class="req">Cantidad picada</label><input name="cantidad" type="number" step="any" min="0" inputmode="decimal" required></div><div><label>Bultos</label><input name="bultos" type="number" step="any" min="0" inputmode="decimal"></div><div><button>{{ ic('check') }} Registrar lo picado</button></div></div></form>
+</section>
+<section class="card"><h3>Lo que pide la OV</h3><div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lotes reservados</th></tr>
+{% for l in lineas %}<tr id="esc-l{{ l.id }}"><td data-label="Producto"><b>{{ l.sku }}</b> {{ l.descripcion }}</td><td class="r" data-label="Pedido">{{ l.pedido|n }}</td><td class="r" data-label="Picado">{{ l.picado|n }}</td><td data-label="Lotes reservados">{{ l.reservados|join(', ') or '—' }}</td></tr>{% endfor %}</table></div></section>
+<script id="esc-datos" type="application/json">{{ lineas|tojson }}</script>
+<script>
+(function () {  // V155: lectura del sticker (LOTE, FP, FV) en el mismo celular
+  var inp = document.querySelector('input[data-ocr]'); if (!inp) return;
+  var L = JSON.parse(document.getElementById('esc-datos').textContent || '[]');
+  var out = document.getElementById('esc-ocr'), form = document.getElementById('esc-form');
+  var BASE = '{{ url_for('static', filename='ocr/') }}', worker = null;  // copia local: no depende de páginas externas
+  function aviso(tipo, html) { out.hidden = false; out.className = 'esc-res ' + tipo; out.innerHTML = html; if (navigator.vibrate) navigator.vibrate(tipo === 'ok' ? 80 : [120, 60, 120]); }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function cargar() {
+    if (window.Tesseract) return Promise.resolve();
+    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = BASE + 'tesseract.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  }
+  function preparar(file) {  // reduce, pasa a gris y sube el contraste (el sticker térmico se lee mejor)
+    return createImageBitmap(file).then(function (img) {
+      var k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      var x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+      var d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (var i = 0; i < p.length; i += 4) { var gr = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; gr = gr > 140 ? 255 : (gr < 90 ? 0 : (gr - 90) * 5.1); p[i] = p[i + 1] = p[i + 2] = gr; }
+      x.putImageData(d, 0, 0); return c;
+    }).catch(function () { return file; });
+  }
+  var norm = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var o0 = function (s) { return norm(s).replace(/O/g, '0').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2').replace(/[IL]/g, '1'); };  // confusiones típicas al leer
+  function fecha(t, et) {  // «FP:25-11-26» → 2026-11-25
+    var m = new RegExp(et + '\\s*[:;.]?\\s*(\\d{1,2})\\s*[-/.]\\s*(\\d{1,2})\\s*[-/.]\\s*(\\d{2,4})').exec(t);
+    if (!m) return '';
+    var a = m[3].length === 2 ? '20' + m[3] : m[3];
+    return a + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  }
+  function ver(iso) { return iso ? iso.split('-').reverse().join('/') : '—'; }
+  function analizar(texto) {
+    var t = texto.toUpperCase().replace(/\r/g, '');
+    var m = /L[O0]T[E3]\s*[:;.]?\s*([A-Z0-9]{4,16})/.exec(t);
+    return {lote: m ? m[1] : '', fp: fecha(t, 'F\\s*P'), fv: fecha(t, 'F\\s*V'), texto: t};
+  }
+  function buscar(lote) {  // la línea de la OV (y el lote del sistema) que corresponde a lo leído
+    var preferida = form && form.line_id.value ? L.filter(function (l) { return String(l.id) === String(form.line_id.value); }) : [];
+    var orden = preferida.concat(L.filter(function (l) { return preferida.indexOf(l) < 0; }));
+    for (var i = 0; i < orden.length; i++) {
+      var info = orden[i].lotes_info || {};
+      for (var k in info) { if (norm(k) === norm(lote) || o0(k) === o0(lote)) return {linea: orden[i], lote: k, info: info[k]}; }
+    }
+    return null;
+  }
+  inp.addEventListener('change', function () {
+    var f = inp.files && inp.files[0]; if (!f) return;
+    aviso('warn', 'Leyendo el sticker…');
+    cargar().then(function () {
+      return preparar(f);
+    }).then(function (img) {
+      var w = worker ? Promise.resolve(worker) : Tesseract.createWorker('eng', 1, {workerPath: BASE + 'worker.min.js', corePath: BASE, langPath: BASE + 'lang', workerBlobURL: false}).then(function (wk) {
+        return wk.setParameters({tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-/. '}).then(function () { worker = wk; return wk; });
+      });
+      return w.then(function (wk) { return wk.recognize(img); });
+    }).then(function (r) {
+      inp.value = '';
+      var d = analizar(r.data && r.data.text || '');
+      var leido = 'Leído: LOTE <b>' + esc(d.lote || '¿?') + '</b> · FP <b>' + ver(d.fp) + '</b> · FV <b>' + ver(d.fv) + '</b>';
+      if (!d.lote) { aviso('err', '✗ No se pudo leer el LOTE. Tome la foto más de cerca y derecha, o escriba el lote abajo. <br><span class="small muted">' + esc(d.texto.slice(0, 160)) + '</span>'); return; }
+      var h = buscar(d.lote);
+      if (!h) { aviso('err', '✗ ' + leido + '<br>Ese lote no es de los productos de esta OV o no está en este almacén. No lo pique.'); return; }
+      var difs = [];
+      if (d.fp && h.info.fp && d.fp !== h.info.fp) difs.push('FP del sistema ' + ver(h.info.fp));
+      if (d.fv && h.info.fv && d.fv !== h.info.fv) difs.push('FV del sistema ' + ver(h.info.fv));
+      var prod = h.linea.sku + ' ' + h.linea.descripcion;
+      if (h.info.estado === 'RESERVADO') {
+        aviso(difs.length ? 'warn' : 'ok', (difs.length ? '⚠ ' : '✓ ') + leido + ' · ' + esc(prod) + ' (lote reservado para esta OV)'
+              + (difs.length ? '<br>No coincide: ' + difs.join(', ') + '. Revise el sticker antes de registrar.' : ''));
+        if (form) {
+          form.line_id.value = h.linea.id; form.lote.value = h.lote; form.hidden = false;
+          form.cantidad.value = Math.max(h.linea.pedido - h.linea.picado, 0) || ''; form.cantidad.focus();
+          var fe = document.getElementById('esc-fechas'); if (fe) fe.textContent = 'FP ' + ver(h.info.fp) + ' · FV ' + ver(h.info.fv);
+        }
+      } else if (h.info.estado === 'VALIDO') {
+        aviso('warn', '⚠ ' + leido + ' · ' + esc(prod) + '<br>El lote se puede usar pero no es el reservado (' + esc(h.linea.reservados.join(', ') || 'ninguno') + '). Use «Cambiar lote» en MANUAL para registrar este lote.');
+      } else {
+        aviso('err', '✗ ' + leido + ' · ' + esc(prod) + '<br>Este lote no se puede picar: ' + esc(h.info.motivo || 'no cumple las condiciones') + '.');
+      }
+    }).catch(function () {
+      inp.value = '';
+      aviso('err', '✗ No se pudo leer el sticker (revise la conexión la primera vez). Escriba el lote abajo o use MANUAL.');
+    });
+  });
+})();
+</script>
