@@ -599,6 +599,7 @@ def picking_task(tid):
     from ..models import PickingTask
     from ..services import picking as pk
     from ..services.distribution import save_upload
+    from ..services import picking_validacion as pv
     t = db().get(PickingTask, tid) or abort(404)
     solo_ver = _solo_ver_picking()
     if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []) and "picking.ver" not in g.perms:
@@ -627,9 +628,16 @@ def picking_task(tid):
                                        f.get("observacion", "")),
             # V18: la validación de la planificación también desde esta misma pantalla
             "validar_plan": lambda: __import__("app.services.orders", fromlist=["x"]).validate_picking_plan(t.order, g.user),
+            # V157: validación final de lo picado (cuando no coincide con lo asignado)
+            "validar_final": lambda: pv.validar(t, g.user, f_date("fecha_saldo"), f.get("comentario", "")),
+            "devolver": lambda: pv.devolver(t, g.user, f.get("motivo", "")),
+            "reprogramar": lambda: pv.reprogramar(t, g.user, f_date("fecha"), f.get("motivo", "")),
         }.get(acc) or abort(400)
         destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote") else "")
         msg = {"iniciar": "Picking iniciado: complete el formato de control de despacho.", "cambiar_lote": "Lote cambiado: formato y stock actualizados.",
+               "listo": "Listo: si lo picado coincide con lo asignado pasa al despacho; si no, queda por validar por el Líder Operativo.",
+               "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
+               "reprogramar": "OV reprogramada: se avisó al ejecutivo.",
                "agregar_lote": "Lote adicional agregado: complete lo picado de ese lote.",
                "asignar": "Asignación guardada."}.get(acc, "Picking actualizado.")
         return act(fn, msg, destino)
@@ -651,7 +659,8 @@ def picking_task(tid):
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
-                           etiquetas=__import__("app.services.etiquetas", fromlist=["x"]).para_orden(t.order))
+                           etiquetas=__import__("app.services.etiquetas", fromlist=["x"]).para_orden(t.order),
+                           hoy=__import__("datetime").date.today())
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
@@ -692,7 +701,8 @@ def picking_customer(cid, fecha, almacen):
                                           f.get("observacion", "")),
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
-               "registrar": "Registrado y repartido entre las OV.", "listo": "Todas las OV listas para el despacho."}[acc]
+               "registrar": "Registrado y repartido entre las OV.",
+               "listo": "Listo: las OV que coinciden con lo asignado pasan al despacho; las que no, quedan por validar por el Líder Operativo."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back + ("#lista" if acc in ("iniciar", "registrar") else "")
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
@@ -1284,13 +1294,41 @@ def picking_scan(tid):
     if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
         abort(403)
     lineas, foto_ok, formatos = _datos_escaneo(t)
-    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas, foto_ok=foto_ok, formatos=formatos)
+    return render_template("v86_picking_escaneo.html", t=t, o=t.order, lineas=lineas, foto_ok=foto_ok, formatos=formatos,
+                           motivos=pk.MOTIVOS_CAMBIO_LOTE)
+
+
+@bp.route("/picking/<int:tid>/buscar-lote")
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
+def picking_find_lot(tid):
+    """V157: al escanear un lote (o un código) que no es de esta OV: de qué producto es, para avisar en grande que se
+    está picando otra presentación. Solo lectura."""
+    from ..models import PickingTask, Product, StockLot
+    from sqlalchemy import func
+    t = db().get(PickingTask, tid) or abort(404)
+    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []) and "picking.ver" not in g.perms:
+        abort(403)
+    lote = (request.args.get("lote") or "").strip().upper()[:60]
+    sku = (request.args.get("sku") or "").strip().upper()[:40]
+    out = {"lotes": [], "producto": None}
+    if lote:
+        for x in db().execute(select(StockLot).where(func.upper(StockLot.lote) == lote, StockLot.cantidad > 0)
+                              .order_by(StockLot.id).limit(10)).scalars():
+            out["lotes"].append({"sku": x.product_code, "descripcion": x.product.descripcion if x.product else "",
+                                 "lote": x.lote, "almacen": x.warehouse_code, "estado": x.estado})
+    if sku:
+        p = db().get(Product, sku)
+        if p is not None:
+            out["producto"] = {"sku": p.code, "descripcion": p.descripcion}
+    return out
 
 
 def _datos_escaneo(t):
     """V155: lo que necesita el escaneo (también dentro del paso 2 del picking): líneas de la OV con sus lotes
     reservados y válidos y sus EAN, y si está configurada la lectura de la etiqueta con foto."""
+    from ..models import PickingRecord
     from ..services import picking as pk
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id)).scalars())
     lineas = []
     for l in t.order.lines:
         if not l.activa:
@@ -1307,9 +1345,18 @@ def _datos_escaneo(t):
         for x in opciones:
             info.setdefault(x["lot"].lote, {"fp": _iso(x["lot"].fecha_fab), "fv": _iso(x["lot"].fecha_venc),
                                             "estado": "VALIDO" if x.get("ok") else "NO", "motivo": x.get("motivo") or ""})
+        for x in opciones:  # V157: el id del lote, para «Cambiar de lote» desde el escaneo
+            info[x["lot"].lote]["lot_id"] = x["lot"].id
+        # V157: reservas de este almacén con lo que falta picar de cada una (para cambiar de lote desde el escaneo)
+        hechos = {}
+        for rec in recs:
+            if rec.line_id == l.id:
+                hechos[rec.lote.upper()] = hechos.get(rec.lote.upper(), 0) + (rec.cantidad or 0)
+        reservas = [{"id": r.id, "lote": r.lot.lote, "pendiente": round(max((r.cantidad or 0) - hechos.get(r.lot.lote.upper(), 0), 0), 6)}
+                    for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code]
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
-                       "pedido": l.cantidad, "picado": l.despachado or 0, "reservados": lotes, "validos": validos,
-                       "lotes_info": info})
+                       "pedido": l.cantidad, "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
+                       "lotes_info": info, "reservas": reservas})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
     for x in lineas:

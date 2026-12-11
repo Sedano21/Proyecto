@@ -251,6 +251,7 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
         raise BusinessError("Inicie el picking con su foto antes de registrar.")
     if t.estado == "LISTO":
         raise BusinessError("El picking ya está listo para despacho.")
+    _no_por_validar(t)
     order = t.order
     line = next((l for l in order.lines if l.id == int(line_id)), None)
     if line is None:
@@ -322,6 +323,7 @@ def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observac
         raise BusinessError("Elija el motivo del cambio de lote.")
     if not (observacion or "").strip():
         raise BusinessError("Indique la observación del cambio de lote.")
+    _no_por_validar(t)
     res = db().get(Reservation, int(reservation_id or 0))
     if res is None or res.estado != "ACTIVA" or res.line.order_id != t.order_id or res.lot.warehouse_code != t.warehouse_code:
         raise BusinessError("Reserva no encontrada en este picking.")
@@ -369,6 +371,12 @@ def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observac
     return cambio
 
 
+def _no_por_validar(t):
+    """V157: mientras el líder revisa lo picado no se registra ni se cambia nada."""
+    if (t.validacion_final or {}).get("estado") == "POR_VALIDAR":
+        raise BusinessError("Lo picado está por validar por el Líder Operativo: espere su revisión.")
+
+
 def falta_reservar(t, line):
     """Lo que la línea aún no tiene reservado (no alcanzó un solo lote): se completa con otro lote."""
     from .stock import line_reserved
@@ -385,6 +393,7 @@ def add_lot(t, user, line_id, lot_id, cantidad, observacion=""):
         raise BusinessError("Este picking no le fue asignado.")
     if t.estado != "EN_PROCESO":
         raise BusinessError("El lote se agrega durante el picking (iniciado con su foto).")
+    _no_por_validar(t)
     line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
     if line is None:
         raise BusinessError("Línea no encontrada.")
@@ -421,24 +430,10 @@ def add_lot(t, user, line_id, lot_id, cantidad, observacion=""):
 
 
 def finish(t, user, foto, observacion=""):
-    """Todo listo para trasladar al despacho (con foto)."""
-    from .orders import prep_progress
-    if not _es_asignado(t, user):
-        raise BusinessError("Este picking no le fue asignado.")
-    if t.estado != "EN_PROCESO":
-        raise BusinessError("El picking no está en proceso.")
-    if prep_progress(t.order) < 100 - 1e-9:
-        raise BusinessError("Aún hay líneas pendientes de picking.")
-    if not foto:
-        raise BusinessError("Tome la foto de la mercadería lista.")
-    t.estado, t.fin_ts, t.foto_listo = "LISTO", now(), foto
-    cerrar_asignacion(t, "Picking terminado")  # V115: la tarea «Picking asignado» se cumplió
-    if observacion:
-        t.observacion = (t.observacion + "\n" if t.observacion else "") + observacion
-    alerts.emit("MONTACARGUISTA_DESPACHO", f"Picking listo: trasladar OV {t.order.numero} a la zona de despacho",
-                f"Almacén {t.warehouse_code}. {observacion}".strip(), "SalesOrder", t.order_id, creado_por=user,
-                dedup_key=f"PICK_LISTO:{t.id}")
-    audit(user, "PICKING_LISTO", "SalesOrder", t.order.numero, {"tarea": t.id})
+    """Todo listo para trasladar al despacho (con foto). V157: compara lo picado con lo asignado; si coincide queda
+    listo; si no (lote cambiado o agregado, o incompleto), queda por validar por el Líder Operativo."""
+    from .picking_validacion import marcar_listo
+    return marcar_listo(t, user, foto, observacion)
 
 
 def schedule(user, desde, hasta, warehouse=None, solo_mios=False):

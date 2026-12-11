@@ -63,7 +63,8 @@ def resumen(ts):
     return {"n": len(ts), "estado": "LISTO" if estados == {"LISTO"} else ("EN_PROCESO" if "EN_PROCESO" in estados or
                                                                           "LISTO" in estados else "PROGRAMADO"),
             "asignados": sorted({i for t in ts for i in (t.asignados or [])}),
-            "sin_validar": [t.order.numero for t in ts if not t.order.plan_picking_validado and t.estado != "LISTO"]}
+            "sin_validar": [t.order.numero for t in ts if not t.order.plan_picking_validado and t.estado != "LISTO"],
+            "por_validar": [t for t in ts if (t.validacion_final or {}).get("estado") == "POR_VALIDAR"]}
 
 
 def _activas(ts):
@@ -119,10 +120,10 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None):
 
 
 def finalizar(user, ts, foto, observacion=""):
-    from .orders import prep_progress
-    xs = _activas(ts)
-    faltan = [t.order.numero for t in xs if prep_progress(t.order) < 100 - 1e-9]
-    if faltan:
-        raise BusinessError("Aún hay productos pendientes en las OV " + ", ".join(faltan) + ".")
-    for t in xs:
-        pk.finish(t, user, foto, observacion)
+    """V157: cada OV se compara con lo asignado: las que coinciden quedan listas; las que no (lote cambiado, incompleta o
+    sin picar) quedan por validar por el Líder Operativo, que decide si salen, se corrigen o se reprograman."""
+    from .picking_validacion import por_validar
+    xs = [t for t in _activas(ts) if t.estado == "EN_PROCESO" and not por_validar(t)]
+    if not xs:
+        raise BusinessError("No hay OV en proceso para marcar listas (las demás están por validar).")
+    return {t.order.numero: pk.finish(t, user, foto, observacion) for t in xs}

@@ -4614,3 +4614,31 @@ PARAMS = [(k, "DISPONIBLE",
            "reservar y pickear). La liberación de Calidad («Pendiente de revisión») aplica solo al terminar una fumigación.",
            "DEFINIDO", _F156) if k == "estado_lote_nuevo_carga" else (k, v, t, area, d, e, f)
           for k, v, t, area, d, e, f in PARAMS]
+
+
+# --- V157 (11-dic-2026): el Líder Operativo valida al final lo que realmente se picó
+V157 = "Respuestas del usuario del 11-dic-2026 (V157)"
+_F157 = (f"{V157}: «vamos a realizar 2 validaciones, uno al inicio para que revise cuál lote está asignando el sistema y "
+         "ya al último para comparar lo que realizó el auxiliar con lo asignado por el sistema; si coincide le debe decir "
+         "coincide… si no coincide entonces lo debe revisar»")
+PERMISSIONS += [
+    ("picking.validar_final", "Validar al final lo picado cuando no coincide con lo asignado (lote cambiado, incompleto)",
+     "Almacén", "edicion"),
+]
+# el Asistente de Almacén tiene todo lo del Líder Operativo (V66), así que también valida
+for _r in ("LIDER_ALMACEN", "COORD_ALMACEN", "JEFE_LOGISTICA", "ASIST_ALMACEN"):
+    if not any(x[0] == "picking.validar_final" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("picking.validar_final", "DEFINIDO", f"{V157}: «sí, todos esos pueden realizar esa validación»"))
+ALERT_TYPES += [
+    ("PICKING_POR_VALIDAR", "Picking que no coincide con lo asignado: validar", "Almacén", "Picking", "ALTA",
+     ["LIDER_ALMACEN", "COORD_ALMACEN", "JEFE_LOGISTICA"], "DEFINIDO", _F157,
+     "Lo picado no coincide con lo asignado por el sistema (lote cambiado, lote adicional o cantidad incompleta): el Líder "
+     "Operativo, el Coordinador de Almacén o el Jefe de Logística lo revisa y valida, lo devuelve o reprograma la OV.", False),
+    ("PICKING_OBSERVADO", "Picking devuelto para corregir", "Almacén", "Picking", "ALTA", [], "DEFINIDO", _F157,
+     "Quien validó devolvió el picking con un motivo: los auxiliares asignados lo corrigen y vuelven a marcar listo.", False),
+    ("PICKING_OV_REPROGRAMADA", "OV que no sale en el despacho: reprogramada", "Almacén", "Picking", "ALTA",
+     ["JEFE_VENTAS", "COORD_VENTAS"], "DEFINIDO",
+     f"{V157}: «puede haber casos graves donde no salgan algunas OV por completo… eso lo deciden los encargados»",
+     "No se picó nada de la OV: el encargado la reprogramó a otra fecha (le llega también al ejecutivo).", False),
+]
+ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"PICKING_OV_REPROGRAMADA"}

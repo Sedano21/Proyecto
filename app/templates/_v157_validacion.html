@@ -1,0 +1,33 @@
+{# V157: validación final del picking: lo picado frente a lo asignado por el sistema. Necesita: t #}
+{% set vf = t.validacion_final or {} %}
+{% if vf.estado == 'POR_VALIDAR' %}
+<div class="card v157-por-validar" id="validacion-final"><h3>{{ ic('alert') }} Lo picado no coincide con lo asignado: por validar</h3>
+<p class="small">Marcó listo {{ vf.user }} el {{ vf.ts[:16]|replace('T', ' ') }}.{% if vf.foto %} <a href="{{ url_for('main.evidence', name=vf.foto) }}">Foto de la mercadería</a>.{% endif %}{% if vf.observacion %} Observación: <b>{{ vf.observacion }}</b>{% endif %}</p>
+<div class="tw"><table class="small apilable"><tr><th>Qué no coincide</th><th>Producto</th><th>Detalle</th></tr>
+{% for d in vf.diferencias %}<tr><td data-label="Qué no coincide"><span class="b {{ 'ALTA' if d.tipo == 'INCOMPLETO' else 'MEDIA' }}">{{ {'LOTE_CAMBIADO': 'Lote cambiado', 'LOTE_AGREGADO': 'Lote agregado', 'INCOMPLETO': 'Incompleto'}[d.tipo] }}</span></td><td data-label="Producto"><b>{{ d.producto }}</b> {{ pd(d.producto) }}</td><td data-label="Detalle">{{ d.detalle }}</td></tr>{% endfor %}</table></div>
+{% if can('picking.validar_final') %}
+{% set incompleto = vf.diferencias|selectattr('tipo', 'equalto', 'INCOMPLETO')|list %}
+{% set nada = (t.order.lines|selectattr('activa')|map(attribute='preparado')|sum) <= 0.0001 %}
+<div class="v157-acciones">
+{% if not nada %}<form method="post" class="stack-form" data-confirm="¿Validar lo picado y pasarlo al despacho?">{{ csrf() }}<input type="hidden" name="accion" value="validar_final"><h4>Validar: sale con lo picado</h4>
+{% if incompleto %}<p class="small muted">Lo que no se picó se libera y se reprograma como saldo (una OV de saldo a la fecha que indique, al confirmar la salida del despacho), igual que un despacho parcial. Se avisa al ejecutivo.</p>
+<label class="req" for="v157-fs">Fecha a la que se reprograma el saldo</label><input id="v157-fs" type="date" name="fecha_saldo" required min="{{ hoy.isoformat() }}">{% endif %}
+<label for="v157-com">Comentario</label><input id="v157-com" name="comentario"><p><button>{{ ic('check') }} Validar</button></p></form>{% endif %}
+<form method="post" class="stack-form">{{ csrf() }}<input type="hidden" name="accion" value="devolver"><h4>Devolver para corregir</h4>
+<label class="req" for="v157-mot">Qué deben corregir</label><input id="v157-mot" name="motivo" required placeholder="Ej.: buscar el lote reservado en el rack B"><p><button class="sec">Devolver a los auxiliares</button></p></form>
+{% if nada %}<form method="post" class="stack-form" data-confirm="¿Reprogramar la OV? No sale en este despacho.">{{ csrf() }}<input type="hidden" name="accion" value="reprogramar"><h4>No sale en este despacho: reprogramar la OV</h4>
+<p class="small muted">No se picó nada de esta OV. Pasa a otra fecha con sus reservas; se avisa al ejecutivo y a Comercial.</p>
+<div class="row"><div><label class="req" for="v157-f">Nueva fecha</label><input id="v157-f" type="date" name="fecha" required min="{{ hoy.isoformat() }}"></div><div class="grow"><label class="req" for="v157-m2">Motivo</label><input id="v157-m2" name="motivo" required></div></div><p><button class="sec">Reprogramar la OV</button></p></form>{% endif %}
+</div>
+{% else %}<p class="small muted">Lo revisa el Líder Operativo, el Coordinador de Almacén o el Jefe de Logística. Mientras tanto no se registra ni se cambia nada.</p>{% endif %}
+</div>
+{% elif vf.estado == 'OBSERVADO' %}
+<div class="note warn" id="validacion-final">{{ ic('alert') }} <b>Devuelto para corregir</b> por {{ vf.devuelto_por }}: {{ vf.motivo }}. Corrija y vuelva a marcar «Todo listo».</div>
+{% elif vf.estado == 'COINCIDE' %}
+<div class="note ok" id="validacion-final">{{ ic('check') }} <b>Coincide</b>: lo picado es lo que asignó el sistema (mismos lotes y cantidades). No necesita otra revisión.</div>
+{% elif vf.estado == 'VALIDADO' %}
+<div class="note ok" id="validacion-final">{{ ic('check') }} <b>Validado</b> por {{ vf.validado_por }} ({{ vf.validado_ts[:16]|replace('T', ' ') }}){% if vf.incompleto %}: salió incompleto; saldo reprogramado al {{ vf.fecha_saldo }}{% endif %}{% if vf.comentario %} · {{ vf.comentario }}{% endif %}.
+<details class="small"><summary>Qué no coincidía ({{ vf.diferencias|length }})</summary>{% for d in vf.diferencias %}<div>{{ d.producto }}: {{ d.detalle }}</div>{% endfor %}</details></div>
+{% elif vf.estado == 'REPROGRAMADO' %}
+<div class="note warn" id="validacion-final">{{ ic('calendar') }} OV reprogramada del {{ vf.fecha_anterior }} al {{ vf.fecha_nueva }} por {{ vf.user }}: {{ vf.motivo }}</div>
+{% endif %}

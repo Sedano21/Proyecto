@@ -1154,7 +1154,9 @@ def register_picking(order, user, line_id, cantidad, lote):
                     f"Cliente {order.customer.nombre}. Fecha comprometida {order.fecha_compromiso:%d/%m/%Y}.",
                     "SalesOrder", order.id, extra_users=[order.vendedor_id] if order.vendedor_id else None, creado_por=user)
     if avance >= 100 - 1e-9:
-        finish_preparation(order, user)
+        from .picking_validacion import espera_validacion
+        if not espera_validacion(order):  # V157: con lote cambiado o agregado, espera la validación final del líder
+            finish_preparation(order, user)
     return avance
 
 

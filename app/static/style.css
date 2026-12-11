@@ -1411,3 +1411,21 @@ button.mr-grande[disabled]{opacity:.5;cursor:not-allowed}
 .seg button.on{background:var(--cp-verde-700);color:#fff}
 @media (max-width:640px){.seg button{flex:1 1 auto;text-align:center}}
 #formato .esc-modo{margin:6px 0 12px}
+
+/* V157: aviso grande del escaneo (lote que no es el reservado, otra presentación) y validación final del picking */
+.v157-modal{position:fixed;inset:0;z-index:2000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.v157-modal[hidden],#v157-cambio[hidden]{display:none}
+.v157-caja{background:var(--card,#fff);color:var(--text,#111);border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:22px 20px;border-top:12px solid #d97706;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.v157-modal.err .v157-caja{border-top-color:#c0392b}
+.v157-ico{font-size:64px;line-height:1;text-align:center;color:#d97706;font-weight:700}
+.v157-modal.err .v157-ico{color:#c0392b}
+.v157-caja h2{font-size:1.6rem;line-height:1.2;text-align:center;margin:8px 0 12px;text-transform:uppercase;color:#b45309}
+.v157-modal.err .v157-caja h2{color:#c0392b}
+.v157-cuerpo{font-size:1.1rem;line-height:1.45}
+.v157-botones{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.v157-botones button{font-size:1.1rem;padding:14px 16px;width:100%}
+body.v157-abierto{overflow:hidden}
+.v157-por-validar{border-left:6px solid #d97706}
+.v157-acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px}
+.v157-acciones form{border:1px solid var(--line,#e3e8ef);border-radius:10px;padding:12px}
+.v157-acciones h4{margin:0 0 6px}

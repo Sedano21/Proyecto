@@ -543,6 +543,8 @@ class PickingTask(Base):
     verificador: Mapped[str] = mapped_column(String(120), default="")  # verificador del pedido (formato)
     # obs. demo v0.7: cambios de lote durante el picking [{ts, user, lote_anterior, lote_nuevo, cantidad, motivo, ...}]
     cambios_lote: Mapped[list] = mapped_column(JSON, default=list)
+    # V157: validación final del picking {estado: COINCIDE|POR_VALIDAR|OBSERVADO|VALIDADO|REPROGRAMADO, diferencias, ...}
+    validacion_final: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     order = relationship("SalesOrder")
 
