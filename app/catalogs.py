@@ -4642,3 +4642,16 @@ ALERT_TYPES += [
      "No se picó nada de la OV: el encargado la reprogramó a otra fecha (le llega también al ejecutivo).", False),
 ]
 ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"PICKING_OV_REPROGRAMADA"}
+
+
+# --- V158 (11-dic-2026): liberar una sola vez los lotes de SAP que quedaron pendientes de revisión (autorizado)
+V158 = "Autorización del usuario del 11-dic-2026 (V158)"
+ALERT_TYPES += [
+    ("LOTES_SAP_LIBERADOS", "Lotes traídos de SAP liberados (una sola vez)", "Almacén", "Stock", "MEDIA",
+     ["JEFE_CALIDAD", "COORD_ALMACEN", "LIDER_ALMACEN", "JEFE_LOGISTICA"], "DEFINIDO",
+     f"{V158}: «sí, los lotes que se traen o actualizan del SAP al módulo sí libéralo, pero fíjate si están pasando por "
+     "algún proceso dentro del módulo»",
+     "Resumen de los lotes de carga SAP que estaban «Pendiente de revisión» y se liberaron, y de los que se dejaron "
+     "pendientes porque están en algún proceso del módulo (fumigación, reempaque, revisión de Calidad…).", False),
+]
+ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"LOTES_SAP_LIBERADOS"}

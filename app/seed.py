@@ -211,6 +211,8 @@ def sync_catalogs():
     n += _rename_roles()
     n += _rename_demo_users()
     n += _merge_roles()
+    from .services.liberar_lotes_sap import aplicar_una_vez  # V158: una sola vez, autorizado por el usuario
+    n += aplicar_una_vez()
     return n
 
 
