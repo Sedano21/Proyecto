@@ -1172,12 +1172,84 @@ def emparejar_gtin(marca, descripcion, contenido="", unidad="", nombre_generico=
             mejores.append(p.code)
     if len(mejores) == 1:
         return mejores[0]
+    # V160: misma marca, mismo tamaño (de «Contenido» o de la descripción: «X 500 GR») y el mismo producto
+    code = _emparejar_por_presentacion(marca, descripcion, contenido, unidad, productos)
+    if code:
+        return code
     # V103: si no hay una coincidencia exacta, la descripción más parecida (GS1 registra por unidad y SAP puede tener el
     # paquete, o al revés): solo si es clara (bastante parecida y sin empate)
     sug = sugerencias_gtin(marca, descripcion, contenido, unidad, productos, limite=2)
     if sug and sug[0][1] >= 0.6 and (len(sug) == 1 or sug[0][1] - sug[1][1] >= 0.15):
         return sug[0][0]
     return None
+
+
+_TAM_RE = None
+
+
+def _kg_texto(t):
+    """V160: el tamaño escrito en la descripción («X 500 GR», «500 GRBOLSA», «X 1 KG», «85 G») en kg."""
+    import re as _re
+    global _TAM_RE
+    _TAM_RE = _TAM_RE or _re.compile(r"(\d+(?:[.,]\d+)?)\s*(KILOS?|KGS?|GRAMOS|GRS|GR|G(?![A-Z]))")
+    m = _TAM_RE.search(str(t or "").upper())
+    if not m:
+        return None
+    v = float(m.group(1).replace(",", "."))
+    return v if m.group(2).startswith("K") else v / 1000
+
+
+def _und_texto(t):
+    """V160: unidades por paquete escritas en el texto («X 12 UDS», «PAQUETE 4 UNID», «6 UNIDADES»)."""
+    import re as _re
+    t = str(t or "").upper()
+    m = _re.search(r"PAQUETE\s*(?:X\s*)?(\d+)", t) or _re.search(r"(\d+)\s*(?:UNIDADES|UNIDAD|UNID|UNDS?|UDS?)\b", t)
+    return int(m.group(1)) if m else None
+
+
+def _emparejar_por_presentacion(marca, descripcion, contenido, unidad, productos):
+    """V160: empareja una fila de GS1 sin código SAP cuando hay un solo PT de la misma marca, del mismo tamaño y cuyo
+    nombre (sin marca ni tamaño) está contenido en la descripción de GS1 (QUINUA * 500 G - CANTACLARO ↔ «QUINUA
+    CANTACLARO BLANCA BOLSA PLASTICA X 500 GR»). Si existe una variedad más específica del mismo producto en otro tamaño
+    (p. ej. «QUINUA ROJA»), no se asigna (queda para asignar a mano). En un paquete (EAN-14) se prefiere el PT del
+    paquete con esas unidades; si no existe, el de la unidad."""
+    import re as _re
+    u = _norm_txt(unidad)
+    kg = _kg_contenido(contenido, unidad) or _kg_texto(descripcion)
+    und = None
+    if u.startswith(("UNID", "UND", "UD")):
+        try:
+            und = int(float(str(contenido).replace(",", ".")))
+        except ValueError:
+            und = None
+    und = und or _und_texto(descripcion)
+    marca_n = _norm_txt(marca)
+    if kg is None or not marca_n:
+        return None
+    marca_t = set(marca_n.split())
+    q = _tokens(descripcion) - marca_t
+
+    def nombre(p):
+        return {w for w in _tokens(p.descripcion) - marca_t if not _re.fullmatch(r"\d+[A-Z]*", w)}
+    de_marca = [p for p in productos if marca_n in _norm_txt(f"{p.descripcion} {p.marca}")]
+    cands = []
+    for p in de_marca:
+        pk = presentacion_maestra(p)
+        n = nombre(p)
+        if pk and abs(pk - kg) < 1e-6 and n and n <= q:
+            cands.append((len(n), p))
+    if not cands:
+        return None
+    mejor = max(c[0] for c in cands)
+    top = [p for k, p in cands if k == mejor]
+    # una variedad más específica (que también calza con la descripción) existe en otro tamaño: no es seguro
+    if any(len(nombre(p)) > mejor and nombre(p) <= q for p in de_marca):
+        return None
+    if len(top) > 1:  # la unidad y su paquete: según las unidades del EAN
+        con = [p for p in top if _und_texto(p.descripcion) == und] if und else []
+        sin = [p for p in top if not _und_texto(p.descripcion)]
+        top = con if len(con) == 1 else (sin if len(sin) == 1 else top)
+    return top[0].code if len(top) == 1 else None
 
 
 def _multiplo(a, b):
