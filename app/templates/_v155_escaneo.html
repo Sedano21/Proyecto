@@ -1,7 +1,21 @@
 {# V155: picking con escaneo dentro del paso 2 (antes era otra pantalla). Necesita: t, lineas, foto_ok, formatos #}
 {% if not t.inicio_ts %}<div class="note warn">Primero inicie el picking (paso 1, con su foto); luego escanee aquí.</div>{% endif %}
+<section class="card esc-card"><h3>1. Escanee el código de barras de la unidad (EAN-13) o del paquete (EAN-14)</h3>
+<p class="small muted">El código de barras dice el producto y la presentación. Luego elija el lote que dice el sticker: el sistema le muestra los lotes de ese producto en este almacén, al momento.</p>
+<div class="esc-cam"><video id="esc-video" playsinline muted hidden></video><div id="esc-msg" class="small muted">Pulse «Escanear con la cámara», use la pistola lectora o escriba el código abajo.</div>
+<p><button type="button" class="btn" id="esc-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="esc-parar" hidden>Detener cámara</button></p></div>
+<div class="row"><div class="grow"><label for="esc-texto">Código de barras leído (EAN)</label><input id="esc-texto" autocomplete="off" placeholder="Ej.: 7750000000000" inputmode="numeric"></div><div><button type="button" class="sec" id="esc-validar">Validar</button></div></div>
+<div id="esc-res" class="esc-res" role="status" aria-live="polite"></div>
+{# V159: después del EAN se elige el lote del sticker (lotes en vivo del producto en este almacén) #}
+<div id="v159-lotes" class="v159-lotes" hidden><h3 id="v159-tit">2. ¿Qué lote dice el sticker?</h3><div id="v159-prod" class="v159-prod"></div>
+<div id="v159-lista" class="v159-lista" role="list"></div>
+<div class="row"><div class="grow"><label for="v159-fin">O escriba los últimos caracteres del lote</label><input id="v159-fin" autocomplete="off" autocapitalize="characters" placeholder="Ej.: 17VG"></div><div><button type="button" class="sec" id="v159-buscar">Buscar lote</button></div></div></div>
+<form method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" id="esc-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="registrar"><input type="hidden" name="line_id">
+<div class="row"><div><label class="req" for="esc-lote">Lote (valide lo leído)</label><input id="esc-lote" name="lote" list="esc-lotes" required autocomplete="off"><datalist id="esc-lotes"></datalist></div><div class="small muted" id="esc-fechas"></div></div>
+<div class="row"><div><label class="req">Cantidad picada</label><input name="cantidad" type="number" step="any" min="0" inputmode="decimal" required></div><div><label>Bultos</label><input name="bultos" type="number" step="any" min="0" inputmode="decimal"></div><div><button>{{ ic('check') }} Registrar lo picado</button></div></div></form>
+</section>
 {# V116: foto de la etiqueta real (PT unidad, PT paquete, GR o MP): se lee lote, FP y FV y se valida antes de registrar #}
-<section class="card"><h3>Leer la etiqueta con una foto</h3>
+<details class="card"><summary><b>Ayuda: leer el sticker con una foto</b> <span class="small muted">(puede fallar con stickers brillantes o arrugados; use primero el código de barras)</span></summary>
 {% if foto_ok %}<p class="small muted">Elija el formato de la etiqueta y tómele una foto de cerca: el módulo lee el producto, el lote, la FP y la FV. Revise lo leído antes de registrar (por si se leyó mal).</p>
 <div class="esc-formatos">{% for k, n in formatos.items() %}<label class="esc-fmt" data-fmt="{{ k }}"><input type="file" accept="image/*" capture="environment" hidden data-foto="{{ k }}"><b>{{ {'UNIDAD': 'Formato unidad', 'PAQUETE': 'Formato paquete', 'GR_MP': 'Formato GR o MP'}[k] }}</b><span class="small muted">{{ n }}</span>{{ ic('camera') }}</label>{% endfor %}</div>
 {% endif %}
@@ -9,16 +23,7 @@
 <div class="esc-ocr"><label class="btn esc-ocr-btn">{{ ic('camera') }} Leer LOTE, FP y FV del sticker<input type="file" accept="image/*" capture="environment" hidden data-ocr></label>
 <p class="small muted">Tome la foto de cerca, con el texto «LOTE · FP · FV» derecho y bien iluminado. La primera vez tarda unos segundos en preparar la lectura.</p>
 <div id="esc-ocr" class="esc-res" role="status" aria-live="polite" hidden></div></div>
-<div id="esc-leido" class="esc-res" role="status" aria-live="polite" hidden></div></section>
-<section class="card esc-card">
-<div class="esc-cam"><video id="esc-video" playsinline muted hidden></video><div id="esc-msg" class="small muted">Pulse «Escanear con la cámara» o escriba/lea el código abajo.</div>
-<p><button type="button" class="btn" id="esc-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="esc-parar" hidden>Detener cámara</button></p></div>
-<div class="row"><div class="grow"><label for="esc-texto">Código leído (SKU|LOTE)</label><input id="esc-texto" autocomplete="off" placeholder="Ej.: PT-901|260104HA" inputmode="text"></div><div><button type="button" class="sec" id="esc-validar">Validar</button></div></div>
-<div id="esc-res" class="esc-res" role="status" aria-live="polite"></div>
-<form method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" id="esc-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="registrar"><input type="hidden" name="line_id">
-<div class="row"><div><label class="req" for="esc-lote">Lote (valide lo leído)</label><input id="esc-lote" name="lote" list="esc-lotes" required autocomplete="off"><datalist id="esc-lotes"></datalist></div><div class="small muted" id="esc-fechas"></div></div>
-<div class="row"><div><label class="req">Cantidad picada</label><input name="cantidad" type="number" step="any" min="0" inputmode="decimal" required></div><div><label>Bultos</label><input name="bultos" type="number" step="any" min="0" inputmode="decimal"></div><div><button>{{ ic('check') }} Registrar lo picado</button></div></div></form>
-</section>
+<div id="esc-leido" class="esc-res" role="status" aria-live="polite" hidden></div></details>
 <section class="card"><h3>Lo que pide la OV</h3><div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lotes reservados</th></tr>
 {% for l in lineas %}<tr id="esc-l{{ l.id }}"><td data-label="Producto"><b>{{ l.sku }}</b> {{ l.descripcion }}</td><td class="r" data-label="Pedido">{{ l.pedido|n }}</td><td class="r" data-label="Picado">{{ l.picado|n }}</td><td data-label="Lotes reservados">{{ l.reservados|join(', ') or '—' }}</td></tr>{% endfor %}</table></div></section>
 {# V157: aviso grande en la cara del auxiliar (lote que no es el reservado, otra presentación, lote que no se puede picar) #}
@@ -120,18 +125,81 @@
   });
   // ---- código de barras (cámara o pistola lectora) ----
   function leer(t) { t = (t || '').trim(); var seps = ['|', ';', '\t', ' ']; for (var i = 0; i < seps.length; i++) { var k = t.indexOf(seps[i]); if (k > 0) return [t.slice(0, k).trim().toUpperCase(), t.slice(k + 1).trim()]; } return [t.toUpperCase(), '']; }
+  // ---- V159: EAN-13 (unidad) / EAN-14 (paquete) → producto; luego se elige el lote del sticker de la lista en vivo ----
+  var P = document.getElementById('v159-lotes'), lista = document.getElementById('v159-lista'), fin = document.getElementById('v159-fin');
+  var actual = null, paquete = false;
+  function soloEan(code) {  // GS1-128 «(01)17757786001896…» o «0117757786001896…» → el GTIN de 14
+    var d = String(code || '').replace(/\(01\)/, '01').replace(/[^0-9]/g, '');
+    if (/^01\d{14}/.test(d) && d.length > 14) return d.slice(2, 16);
+    return d;
+  }
+  function eanDe(l, code) { var c = code.replace(/^0+/, ''); return (l.gtins || []).some(function (g) { return g.replace(/^0+/, '') === c; }); }
+  function porEan(code) {
+    if (form) form.hidden = true; P.hidden = true;
+    var l = L.find(function (x) { return eanDe(x, code); });
+    if (l) { mostrarLotes(l, code.length === 14); return; }
+    fetch(BUSCAR + '?ean=' + encodeURIComponent(code), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
+      var e = d && d.ean;
+      if (e && e.sku) {
+        modal('err', 'Está picando OTRA PRESENTACIÓN', 'Lo que está picando: <b>' + esc(e.sku) + '</b> ' + esc(e.descripcion) + ' (' + esc(code.length === 14 ? 'paquete' : 'unidad') + ')<br><br>La OV pide:<br>' + pedido() + '<br><br>No lo pique. Solo se puede cambiar de lote, no de producto.', [{t: 'Volver', cls: 'sec', fn: cerrar}]);
+      } else if (e) {
+        modal('err', 'Código sin producto asignado', 'El código ' + esc(code) + ' (' + esc(e.descripcion) + ') está en la tabla de EAN pero sin código SAP. Avise al encargado (Configuración → tabla GS1) y use MANUAL mientras tanto.', [{t: 'Volver', cls: 'sec', fn: cerrar}]);
+      } else {
+        modal('err', 'Código de barras no registrado', 'El código ' + esc(code) + ' no está en la tabla de EAN ↔ SAP del módulo. Revise que sea el código de la unidad o del paquete. La OV pide:<br>' + pedido(), [{t: 'Volver', cls: 'sec', fn: cerrar}]);
+      }
+    });
+  }
+  function mostrarLotes(l, esPaquete) {
+    actual = l; paquete = esPaquete; marcar(l);
+    document.getElementById('v159-prod').innerHTML = '✓ <b>' + esc(l.sku) + '</b> ' + esc(l.descripcion) + ' · <b>' + (esPaquete ? 'paquete' + (l.upb ? ' de ' + l.upb + ' unidades' : '') : 'unidad') + '</b> · pedido ' + l.pedido + ', picado ' + l.picado;
+    var info = l.lotes_info || {}, ks = Object.keys(info);
+    var orden = {RESERVADO: 0, VALIDO: 1, NO: 2};
+    ks.sort(function (a, b) { return (orden[info[a].estado] - orden[info[b].estado]) || String(info[a].fv).localeCompare(String(info[b].fv)); });
+    lista.innerHTML = '';
+    ks.forEach(function (k) {
+      var i = info[k], b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem');
+      b.className = 'v159-lote ' + (i.estado === 'RESERVADO' ? 'res' : (i.estado === 'VALIDO' ? 'val' : 'no'));
+      b.innerHTML = '<span class="v159-l">' + esc(k) + '</span><span>FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + '</span>'
+        + (i.ubicacion ? '<span>📍 ' + esc(i.ubicacion) + '</span>' : '')
+        + '<span class="v159-e">' + (i.estado === 'RESERVADO' ? '✓ Este es el que debe picar' : (i.estado === 'VALIDO' ? 'No es el reservado' : 'No se puede: ' + esc(i.motivo || ''))) + '</span>';
+      b.onclick = function () { elegir(k); };
+      lista.appendChild(b);
+    });
+    if (!ks.length) lista.innerHTML = '<p class="small muted">No hay lotes de este producto en {{ t.warehouse_code }}.</p>';
+    P.hidden = false; fin.value = ''; P.scrollIntoView({behavior: 'smooth', block: 'start'});
+    mostrar(true, '✓ Código de ' + l.sku + ': ahora elija el lote que dice el sticker.');
+  }
+  function elegir(lote) {
+    if (!actual) return;
+    P.hidden = true;
+    resolver(lote, actual.sku);
+    if (form && !form.hidden && paquete && actual.upb) {  // EAN-14: se cuenta por paquetes
+      var falta = Math.max(actual.pedido - actual.picado, 0);
+      form.bultos.value = Math.ceil(falta / actual.upb); form.cantidad.value = Math.min(falta, form.bultos.value * actual.upb);
+      form.bultos.oninput = function () { var b = parseFloat(form.bultos.value); if (!isNaN(b)) form.cantidad.value = b * actual.upb; };
+      document.getElementById('esc-fechas').textContent += ' · paquete de ' + actual.upb + ' unidades';
+    } else if (form && !form.hidden && paquete) {
+      document.getElementById('esc-fechas').textContent += ' · paquete: no se sabe cuántas unidades trae; indique la cantidad en UNIDADES';
+    }
+  }
+  function buscarFin() {
+    if (!actual) return;
+    var q = norm(fin.value), q0 = o0(fin.value); if (!q) return;
+    var ks = Object.keys(actual.lotes_info || {}).filter(function (k) { return norm(k).endsWith(q) || o0(k).endsWith(q0); });
+    if (ks.length === 1) { elegir(ks[0]); return; }
+    if (!ks.length) { otraPresentacion(fin.value, actual.sku); return; }
+    lista.querySelectorAll('.v159-lote').forEach(function (b) { var k = b.querySelector('.v159-l').textContent; b.hidden = ks.indexOf(k) < 0; });
+    mostrar(null, 'Hay ' + ks.length + ' lotes que terminan así: toque el que dice el sticker.');
+  }
+  document.getElementById('v159-buscar').onclick = buscarFin;
+  fin.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); buscarFin(); } });
   function validar(t) {
     var p = leer(t), sku = p[0], lote = p[1];
     if (form) form.hidden = true;
     if (!sku) { mostrar(false, 'No se leyó ningún código.'); return; }
+    var ean = soloEan(t);
+    if (/^\d{8,14}$/.test(ean) && !lote) { porEan(ean); return; }  // V159: el código de barras de la unidad o del paquete
     var l = L.find(function (x) { return x.sku === sku; });
-    if (!l && /^\d{8,14}$/.test(sku)) {  // V116: código de barras EAN del producto (el lote va en texto)
-      l = L.find(function (x) { return (x.gtins || []).some(function (g) { return g.replace(/^0+/, '') === sku.replace(/^0+/, ''); }); });
-      if (!l) { modal('err', 'Está picando OTRA PRESENTACIÓN', 'El código de barras ' + esc(sku) + ' no es de ningún producto de esta OV. La OV pide:<br>' + pedido() + '<br><br>No lo pique.', [{t: 'Volver', cls: 'sec', fn: cerrar}]); return; }
-      mostrar(true, '✓ ' + l.sku + ' ' + l.descripcion + ' (código de barras). Elija o escriba el lote de la etiqueta y valide.');
-      abrir(l, l.reservados.length === 1 ? l.reservados[0] : '', 'El código de barras no trae el lote: elija el reservado que dice la etiqueta.');
-      return;
-    }
     if (!l) { otraPresentacion(lote, sku); return; }
     if (!lote) { mostrar(false, '✗ La etiqueta no trae el lote: escanee la etiqueta del lote o lea el sticker con foto.'); return; }
     resolver(lote, sku);

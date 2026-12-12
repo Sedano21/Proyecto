@@ -1429,3 +1429,19 @@ body.v157-abierto{overflow:hidden}
 .v157-acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px}
 .v157-acciones form{border:1px solid var(--line,#e3e8ef);border-radius:10px;padding:12px}
 .v157-acciones h4{margin:0 0 6px}
+
+/* V159: después del EAN, elegir el lote del sticker */
+.v159-lotes{margin-top:12px;border:2px solid var(--cp-verde,#0a7a3d);border-radius:12px;padding:12px}
+.v159-lotes h3{margin:0 0 6px}
+.v159-prod{font-size:1.05rem;margin-bottom:10px}
+.v159-lista{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.v159-lote{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;border-radius:10px;border:2px solid var(--line,#d5dbe3);background:var(--card,#fff);color:var(--text,#111);font-size:1rem}
+.v159-lote[hidden]{display:none}
+.v159-lote .v159-l{font-size:1.4rem;font-weight:700;letter-spacing:.5px}
+.v159-lote .v159-e{font-weight:600}
+.v159-lote.res{border-color:#0a7a3d;background:rgba(10,122,61,.12)}
+.v159-lote.res .v159-e{color:#0a7a3d}
+.v159-lote.val{border-color:#d97706}
+.v159-lote.val .v159-e{color:#b45309}
+.v159-lote.no{opacity:.7}
+.v159-lote.no .v159-e{color:#c0392b}

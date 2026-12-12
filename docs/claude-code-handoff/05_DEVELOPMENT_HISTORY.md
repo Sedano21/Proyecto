@@ -97,6 +97,7 @@ documentos y se marcan como tales.
 | V156 | `estado_lote_nuevo_carga` → DISPONIBLE (`PARAMS_CAMBIO`); Calidad libera solo tras fumigación | — | 162 |
 | V157 | `services/picking_validacion.py` (coincide / por validar / validar / devolver / reprogramar), permiso `picking.validar_final`, alertas `PICKING_POR_VALIDAR`/`PICKING_OBSERVADO`/`PICKING_OV_REPROGRAMADA`; escaneo con aviso grande y ruta `alm.picking_find_lot` | 0089 | 163 |
 | V158 | `services/liberar_lotes_sap.aplicar_una_vez` (desde `seed`, una vez): libera lotes CARGA_SAP pendientes sin procesos; alerta `LOTES_SAP_LIBERADOS` | — | 164 |
+| V159 | `_v155_escaneo.html`: EAN-13/14 → producto, lote de la lista en vivo (`lotes_info` con ubicación y stock, `upb`); `alm.picking_find_lot?ean=`; `parte.import_gtins` busca la hoja con el EAN | — | 165 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

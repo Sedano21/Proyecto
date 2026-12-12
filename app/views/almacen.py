@@ -1310,7 +1310,16 @@ def picking_find_lot(tid):
         abort(403)
     lote = (request.args.get("lote") or "").strip().upper()[:60]
     sku = (request.args.get("sku") or "").strip().upper()[:40]
-    out = {"lotes": [], "producto": None}
+    ean = "".join(ch for ch in (request.args.get("ean") or "") if ch.isdigit())[:14]
+    out = {"lotes": [], "producto": None, "ean": None}
+    if ean:  # V159: de qué producto es un EAN-13 / EAN-14 (tabla GS1 ↔ SAP de Configuración)
+        from ..models import ProductGTIN
+        gt = db().get(ProductGTIN, ean) or next((x for x in db().execute(select(ProductGTIN)).scalars()
+                                                 if x.gtin.lstrip("0") == ean.lstrip("0")), None)
+        if gt is not None:
+            p = db().get(Product, gt.product_code) if gt.product_code else None
+            out["ean"] = {"gtin": gt.gtin, "tipo": gt.tipo, "sku": gt.product_code,
+                          "descripcion": p.descripcion if p else f"{gt.marca} {gt.descripcion} {gt.contenido} {gt.unidad}".strip()}
     if lote:
         for x in db().execute(select(StockLot).where(func.upper(StockLot.lote) == lote, StockLot.cantidad > 0)
                               .order_by(StockLot.id).limit(10)).scalars():
@@ -1354,9 +1363,18 @@ def _datos_escaneo(t):
                 hechos[rec.lote.upper()] = hechos.get(rec.lote.upper(), 0) + (rec.cantidad or 0)
         reservas = [{"id": r.id, "lote": r.lot.lote, "pendiente": round(max((r.cantidad or 0) - hechos.get(r.lot.lote.upper(), 0), 0), 6)}
                     for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code]
+        # V159: ubicación de cada lote (para elegir el lote del sticker después de escanear el EAN)
+        from ..services.picking_cliente import _ubic
+        lotes_obj = {r.lot.lote: r.lot for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None}
+        lotes_obj.update({x["lot"].lote: x["lot"] for x in opciones})
+        for k, lo in lotes_obj.items():
+            if k in info:
+                info[k]["ubicacion"] = _ubic(lo)
+                info[k]["stock"] = lo.cantidad
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                        "pedido": l.cantidad, "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
-                       "lotes_info": info, "reservas": reservas})
+                       "lotes_info": info, "reservas": reservas,
+                       "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
     for x in lineas:

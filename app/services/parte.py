@@ -1259,17 +1259,21 @@ def import_gtins(user, path):
     from openpyxl import load_workbook
     from .stock import product_kind
     _gs1_perm(user)
-    ws = load_workbook(path, data_only=True, read_only=True).active
-    filas = list(ws.iter_rows(values_only=True))
+    wb = load_workbook(path, data_only=True, read_only=True)
 
     def norm(x):
         return " ".join(_norm_txt(x).lower().split())
-    hdr = None
-    for i, r in enumerate(filas[:15]):
-        cols = [norm(v) for v in r]
-        if any(c in ("gtin", "ean", "codigo gtin", "gtin13", "gtin14", "ean13", "ean14", "codigo de barras") for c in cols) \
-                or ("estandar" in cols and "codigo" in cols):
-            hdr = i
+    hdr, filas = None, []
+    # V159: el Excel puede traer muchas hojas (p. ej. «EANS» entre otras): se usa la primera que tenga la columna del EAN
+    for ws in [wb.active] + [w for w in wb.worksheets if w is not wb.active]:
+        filas = list(ws.iter_rows(values_only=True))
+        for i, r in enumerate(filas[:15]):
+            cols = [norm(v) for v in r]
+            if any(c in ("gtin", "ean", "codigo gtin", "gtin13", "gtin14", "ean13", "ean14", "codigo de barras") for c in cols) \
+                    or ("estandar" in cols and "codigo" in cols):
+                hdr = i
+                break
+        if hdr is not None:
             break
     if hdr is None:
         raise BusinessError("No se encontró la columna GTIN / EAN (o «Estándar» y «Código» de GS1).")
