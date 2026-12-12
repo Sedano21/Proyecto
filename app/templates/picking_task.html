@@ -58,7 +58,18 @@
 <div><label>Cantidad</label><input type="number" step="any" min="0.0001" max="{{ falta_reservar(l) }}" name="cantidad" value="{{ falta_reservar(l) }}" required style="width:100px"></div>
 <div class="grow"><label>Observación</label><input name="observacion"></div><div><button>Agregar lote</button></div></form>
 {% else %}<p class="small muted">No hay otro lote utilizable con saldo libre del producto en {{ t.warehouse_code }}.</p>{% endif %}</details>{% endfor %}
-<form class="card" method="post" enctype="multipart/form-data" data-confirm="¿Marcar el picking como listo para trasladar al despacho?">{{ csrf() }}<input type="hidden" name="accion" value="listo"><h3>3. Todo listo para trasladar al despacho</h3><p class="small muted">El sistema compara lo picado con lo asignado: si coincide, pasa solo al despacho; si cambió un lote o falta algo, lo revisa el Líder Operativo. Si falta algo, indique el motivo en la observación.</p><label>Foto de la mercadería lista</label><input type="file" name="foto" accept="image/*" capture="environment" required><label>Observación</label><input name="observacion" style="width:100%"><p><button>Marcar listo</button></p></form>
+{% set picado_total = o.lines|selectattr('activa')|map(attribute='preparado')|sum %}
+{% if avance >= 99.999 %}<form class="card" method="post" enctype="multipart/form-data" data-confirm="¿Marcar el picking como listo para trasladar al despacho?">{{ csrf() }}<input type="hidden" name="accion" value="listo"><h3>3. Todo listo para trasladar al despacho</h3><p class="small muted">El sistema compara lo picado con lo asignado: si coincide, pasa solo al despacho; si cambió un lote, lo revisa el Líder Operativo.</p><label class="req">Foto de la mercadería lista</label><input type="file" name="foto" accept="image/*" capture="environment" required><label>Observación</label><input name="observacion" style="width:100%"><p><button>Marcar listo</button></p></form>
+{% else %}{# V162: con algo pendiente, «Marcar listo» está bloqueado: se declara si sale con menos o si la OV no sale #}
+<div class="card v162-listo"><h3>3. Todo listo para trasladar al despacho</h3>
+<p><button type="button" disabled>Marcar listo</button> <span class="small"><b>Bloqueado:</b> aún falta picar (avance {{ avance|round|int }} %). Se habilita al registrar todo lo pedido.</span></p>
+<details class="v162-falta"><summary><b>¿Falta producto?</b> Declárelo para que el Líder Operativo decida</summary>
+<form method="post" enctype="multipart/form-data" class="stack-form" data-confirm="¿Enviar al Líder Operativo para que valide lo que falta?">{{ csrf() }}<input type="hidden" name="accion" value="listo">
+{% if picado_total > 0.0001 %}<input type="hidden" name="declarado" value="INCOMPLETO"><p class="note warn"><b>La OV sale con menos productos de lo pedido.</b> Lo que no se picó se reprograma como saldo si el líder lo valida.</p>
+<label class="req">Foto de la mercadería lista</label><input type="file" name="foto" accept="image/*" capture="environment" required>
+{% else %}<input type="hidden" name="declarado" value="NO_SALE"><p class="note warn"><b>Esta OV no sale:</b> no se picó nada. El líder la reprograma a otra fecha y se avisa al ejecutivo.</p>{% endif %}
+<label class="req">Motivo (por qué falta)</label><input name="observacion" required placeholder="Ej.: no se encontró en el rack, producto dañado, sin stock físico" style="width:100%">
+<p><button>Enviar al Líder Operativo para validar</button></p></form></details></div>{% endif %}
 {% endif %}{% endif %}
 
 {% if t.cambios_lote %}<div class="card"><h3>Cambios de lote</h3><table class="small"><tr><th>Fecha</th><th>Usuario</th><th>Producto</th><th>Lote anterior</th><th>Lote picado</th><th class="r">Cantidad</th><th>Motivo</th><th>Observación</th><th>Lote anterior queda</th></tr>
@@ -84,7 +95,7 @@
 <script>document.querySelectorAll('input[data-bultos]').forEach(function(i){var o=document.getElementById(i.dataset.bultos),u=parseFloat(o.dataset.upb);if(!u)return;function c(){var v=parseFloat(i.value);o.textContent=isNaN(v)?'—':(Math.round(v/u*100)/100);}i.addEventListener('input',c);c();});</script>
 <script>/* V26: al elegir otro lote, la fecha de producción y la de vencimiento se completan solas con las del lote */
 document.querySelectorAll('select[data-lote-fechas]').forEach(function(sel){var f=sel.closest('form');function u(){var o=sel.selectedOptions[0];
-f.querySelector('[data-fp]').value=o&&o.dataset.fp||'';f.querySelector('[data-fv]').value=o&&o.dataset.fv||'';}sel.addEventListener('change',u);u();});</script>
+f.querySelector('input[data-fp]').value=o&&o.dataset.fp||'';f.querySelector('input[data-fv]').value=o&&o.dataset.fv||'';}sel.addEventListener('change',u);u();});</script>
 <script>
 (function () {  // V155: ESCANEADO / MANUAL dentro del paso 2, sin cambiar de pantalla
   var card = document.getElementById('formato'); if (!card) return;

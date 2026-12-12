@@ -81,8 +81,13 @@ def _cerrar_tarea(t, user, foto, observacion=""):
     audit(user, "PICKING_LISTO", "SalesOrder", t.order.numero, {"tarea": t.id})
 
 
-def marcar_listo(t, user, foto, observacion=""):
-    """«Todo listo» del auxiliar: compara lo picado con lo asignado. Devuelve COINCIDE o POR_VALIDAR."""
+DECLARADOS = {"INCOMPLETO": "Sale con menos productos de lo pedido", "NO_SALE": "La OV no sale (no se picó nada)"}
+
+
+def marcar_listo(t, user, foto, observacion="", declarado=None):
+    """«Todo listo» del auxiliar: compara lo picado con lo asignado. Devuelve COINCIDE o POR_VALIDAR.
+    V162: si falta picar, el botón está bloqueado y el auxiliar declara si la OV sale con menos productos (INCOMPLETO) o
+    si no sale (NO_SALE), con el motivo; el Líder Operativo decide al validar."""
     from .orders import finish_preparation, prep_progress
     from .picking import _es_asignado
     if not _es_asignado(t, user):
@@ -91,7 +96,20 @@ def marcar_listo(t, user, foto, observacion=""):
         raise BusinessError("El picking no está en proceso.")
     if por_validar(t):
         raise BusinessError("Lo picado ya está por validar por el Líder Operativo.")
-    if not foto:
+    picado = sum(l.preparado or 0 for l in t.order.lines if l.activa)
+    falta = prep_progress(t.order) < 100 - 1e-9
+    if falta:
+        if declarado not in DECLARADOS:
+            raise BusinessError("Aún falta picar: termine de picar o indique si la OV sale con menos productos o si no sale.")
+        if declarado == "NO_SALE" and picado > 1e-9:
+            raise BusinessError("Ya se picó parte de esta OV: elija «Sale con menos productos de lo pedido».")
+        if declarado == "INCOMPLETO" and picado <= 1e-9:
+            raise BusinessError("No se picó nada de esta OV: elija «La OV no sale».")
+        if not (observacion or "").strip():
+            raise BusinessError("Indique el motivo: por qué falta (no se encontró, dañado, sin stock físico…).")
+    else:
+        declarado = None
+    if not foto and declarado != "NO_SALE":
         raise BusinessError("Tome la foto de la mercadería lista.")
     difs = diferencias(t)
     if not difs:
@@ -103,7 +121,8 @@ def marcar_listo(t, user, foto, observacion=""):
     if any(d["tipo"] == "INCOMPLETO" for d in difs) and not (observacion or "").strip():
         raise BusinessError("Salió incompleto: indique en la observación por qué falta (no se encontró, dañado, etc.).")
     t.validacion_final = {"estado": "POR_VALIDAR", "diferencias": difs, "foto": foto, "observacion": (observacion or "").strip(),
-                          "ts": now().isoformat(), "user": user.nombre, "user_id": user.id}
+                          "ts": now().isoformat(), "user": user.nombre, "user_id": user.id, "declarado": declarado or "",
+                          "declarado_txt": DECLARADOS.get(declarado, "")}
     resumen = "; ".join(f"{d['producto']}: {d['detalle']}" for d in difs)
     alerts.emit("PICKING_POR_VALIDAR", f"Picking de la OV {t.order.numero} no coincide con lo asignado: validar",
                 f"Cliente {t.order.customer.nombre} · almacén {t.warehouse_code}. {resumen}."

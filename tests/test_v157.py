@@ -66,9 +66,11 @@ def test_lote_cambiado_lo_valida_el_lider_al_final(s, U, new_order):
 def test_incompleto_pide_motivo_y_al_validar_el_saldo_se_reprograma(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     pk.record(t, U("aux.almacen2"), line.id, 6, res.lot.lote)
-    with pytest.raises(BusinessError, match="observación"):
+    with pytest.raises(BusinessError, match="falta picar"):  # V162: con algo pendiente hay que declararlo
         pk.finish(t, U("aux.almacen2"), "fin.jpg")
-    assert pk.finish(t, U("aux.almacen2"), "fin.jpg", "solo había 6 en el rack") == "POR_VALIDAR"
+    with pytest.raises(BusinessError, match="motivo"):
+        pk.finish(t, U("aux.almacen2"), "fin.jpg", "", "INCOMPLETO")
+    assert pk.finish(t, U("aux.almacen2"), "fin.jpg", "solo había 6 en el rack", "INCOMPLETO") == "POR_VALIDAR"
     with pytest.raises(BusinessError, match="fecha"):
         pv.validar(t, U("lider.almacen"))
     pv.validar(t, U("lider.almacen"), date.today() + timedelta(days=2))
@@ -80,7 +82,7 @@ def test_incompleto_pide_motivo_y_al_validar_el_saldo_se_reprograma(s, U, new_or
 
 def test_ov_sin_picar_se_reprograma_y_se_avisa_al_ejecutivo(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order)
-    assert pk.finish(t, U("aux.almacen2"), "fin.jpg", "no se encontró el producto") == "POR_VALIDAR"
+    assert pk.finish(t, U("aux.almacen2"), "", "no se encontró el producto", "NO_SALE") == "POR_VALIDAR"
     with pytest.raises(BusinessError, match="Reprogramar"):
         pv.validar(t, U("lider.almacen"), date.today() + timedelta(days=2))
     nueva = date.today() + timedelta(days=5)
@@ -94,7 +96,7 @@ def test_ov_sin_picar_se_reprograma_y_se_avisa_al_ejecutivo(s, U, new_order):
 def test_devolver_para_corregir_avisa_a_los_auxiliares(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     pk.record(t, U("aux.almacen2"), line.id, 4, res.lot.lote)
-    pk.finish(t, U("aux.almacen2"), "fin.jpg", "faltó")
+    pk.finish(t, U("aux.almacen2"), "fin.jpg", "faltó", "INCOMPLETO")
     pv.devolver(t, U("lider.almacen"), "busque el resto en el rack C")
     s.commit()
     assert t.validacion_final["estado"] == "OBSERVADO"
@@ -114,7 +116,7 @@ def test_pantalla_y_busqueda_de_otra_presentacion(app, s, U, new_order):
     d = c.get(f"/almacen/picking/{t.id}/buscar-lote?lote={otro.lote}").get_json()
     assert any(x["sku"] == otro.product_code for x in d["lotes"])
     pk.record(t, U("aux.almacen2"), line.id, 1, res.lot.lote)
-    pk.finish(t, U("aux.almacen2"), "fin.jpg", "faltó")
+    pk.finish(t, U("aux.almacen2"), "fin.jpg", "faltó", "INCOMPLETO")
     s.commit()
     html = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
     assert "por validar" in html and 'name="accion" value="validar_final"' in html and 'name="fecha_saldo"' in html

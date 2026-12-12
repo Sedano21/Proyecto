@@ -625,7 +625,7 @@ def picking_task(tid):
             "agregar_lote": lambda: pk.add_lot(t, g.user, f.get("line_id"), f.get("lot_id"), f_float("cantidad"),
                                                f.get("observacion", "")),
             "listo": lambda: pk.finish(t, g.user, save_upload(request.files.get("foto"), up, f"picking{t.id}_fin"),
-                                       f.get("observacion", "")),
+                                       f.get("observacion", ""), f.get("declarado") or None),
             # V18: la validación de la planificación también desde esta misma pantalla
             "validar_plan": lambda: __import__("app.services.orders", fromlist=["x"]).validate_picking_plan(t.order, g.user),
             # V157: validación final de lo picado (cuando no coincide con lo asignado)
@@ -660,7 +660,8 @@ def picking_task(tid):
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
                            etiquetas=__import__("app.services.etiquetas", fromlist=["x"]).para_orden(t.order),
-                           hoy=__import__("datetime").date.today())
+                           hoy=__import__("datetime").date.today(),
+                           avance=__import__("app.services.orders", fromlist=["x"]).prep_progress(t.order))
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
@@ -698,7 +699,7 @@ def picking_customer(cid, fecha, almacen):
             "registrar": lambda: pc.registrar(g.user, ts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
                                               f_float("bultos")),
             "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
-                                          f.get("observacion", "")),
+                                          f.get("observacion", ""), f.get("falta") == "1"),
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",

@@ -119,11 +119,18 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None):
     return cantidad
 
 
-def finalizar(user, ts, foto, observacion=""):
+def finalizar(user, ts, foto, observacion="", falta=False):
     """V157: cada OV se compara con lo asignado: las que coinciden quedan listas; las que no (lote cambiado, incompleta o
     sin picar) quedan por validar por el Líder Operativo, que decide si salen, se corrigen o se reprograman."""
     from .picking_validacion import por_validar
     xs = [t for t in _activas(ts) if t.estado == "EN_PROCESO" and not por_validar(t)]
     if not xs:
         raise BusinessError("No hay OV en proceso para marcar listas (las demás están por validar).")
-    return {t.order.numero: pk.finish(t, user, foto, observacion) for t in xs}
+    from .orders import prep_progress
+    out = {}
+    for t in xs:  # V162: si falta producto, cada OV se declara sola: con algo picado sale con menos; sin nada, no sale
+        declarado = None
+        if falta and prep_progress(t.order) < 100 - 1e-9:
+            declarado = "INCOMPLETO" if sum(l.preparado or 0 for l in t.order.lines if l.activa) > 1e-9 else "NO_SALE"
+        out[t.order.numero] = pk.finish(t, user, foto, observacion, declarado)
+    return out

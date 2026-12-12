@@ -100,6 +100,7 @@ documentos y se marcan como tales.
 | V159 | `_v155_escaneo.html`: EAN-13/14 → producto, lote de la lista en vivo (`lotes_info` con ubicación y stock, `upb`); `alm.picking_find_lot?ean=`; `parte.import_gtins` busca la hoja con el EAN | — | 165 |
 | V160 | `parte._emparejar_por_presentacion` (marca + tamaño de contenido o descripción + nombre ⊆ descripción; paquete ↔ unidad) en `emparejar_gtin` | — | 166 |
 | V161 | permiso `gs1.corregir`; `parte.corregir_gtin` / `historial_gtin`; buscador y «Corregir enlace» en la tabla GS1 de `prod_config.html` | — | 167 |
+| V162 | script `data-lote-fechas` usa `input[data-fp]`; `marcar_listo(declarado=INCOMPLETO/NO_SALE)`, `pc.finalizar(falta)`; paso «Todo listo» bloqueado con declaración | — | 168 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

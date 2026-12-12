@@ -429,11 +429,11 @@ def add_lot(t, user, line_id, lot_id, cantidad, observacion=""):
     return cambio
 
 
-def finish(t, user, foto, observacion=""):
+def finish(t, user, foto, observacion="", declarado=None):
     """Todo listo para trasladar al despacho (con foto). V157: compara lo picado con lo asignado; si coincide queda
     listo; si no (lote cambiado o agregado, o incompleto), queda por validar por el Líder Operativo."""
     from .picking_validacion import marcar_listo
-    return marcar_listo(t, user, foto, observacion)
+    return marcar_listo(t, user, foto, observacion, declarado)
 
 
 def schedule(user, desde, hasta, warehouse=None, solo_mios=False):
