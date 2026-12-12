@@ -261,7 +261,7 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                           StockLot.warehouse_code == t.warehouse_code)).scalars()
                           if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
-    avance = register_picking(order, user, line_id, cantidad, lote)
+    avance = register_picking(order, user, line_id, cantidad, lote, auto_preparar=False)
     db().add(PickingRecord(order_id=order.id, line_id=line.id, task_id=t.id, lote=lote, cantidad=cantidad,
                            bultos=bultos if bultos is not None else bultos_de(line.product, cantidad),
                            fecha_produccion=fecha_produccion or (lot.fecha_fab if lot else None),
@@ -369,6 +369,83 @@ def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observac
     audit(user, "PICKING_CAMBIO_LOTE", "SalesOrder", t.order.numero, cambio)
     db().flush()
     return cambio
+
+
+def escaneo_sumar(t, user, line_id, lote, unidades):
+    """V163: picking como en el supermercado. Cada escaneo del código de barras suma al lote confirmado: la unidad
+    (EAN-13) suma 1 y el paquete (EAN-14) suma sus unidades. No se pasa de lo reservado del lote ni de lo pedido. Se
+    acumula en un solo registro por tarea, línea y lote."""
+    from . import lotes as _lotes
+    q = float(unidades or 0)
+    if q <= 0:
+        raise BusinessError("Cantidad inválida.")
+    line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
+    if line is None:
+        raise BusinessError("Línea no encontrada.")
+    res = [r for r in line.reservations if r.estado == "ACTIVA" and r.lot is not None and _lotes.misma(r.lot.lote, lote)
+           and r.lot.warehouse_code == t.warehouse_code]
+    if not res:
+        raise BusinessError(f"El lote {lote} no está reservado para esta OV: cambie de lote primero.")
+    recs = [x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id,
+                                                                 PickingRecord.line_id == line.id)).scalars()
+            if _lotes.misma(x.lote, lote)]
+    reservado = sum(r.cantidad or 0 for r in res)
+    hecho = sum(x.cantidad or 0 for x in recs)
+    if hecho + q > reservado + 1e-9:
+        falta = max(reservado - hecho, 0)
+        raise BusinessError(f"Del lote {res[0].lot.lote} solo faltan {falta:g} y este código suma {q:g}: "
+                            + ("ya completó este lote." if falta <= 1e-9 else "abra el paquete y escanee las unidades."))
+    record(t, user, line.id, q, res[0].lot.lote, comentario="Escaneo")
+    db().flush()
+    mios = [x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id, PickingRecord.line_id == line.id,
+                                                                 PickingRecord.comentario == "Escaneo")
+                                    .order_by(PickingRecord.id)).scalars() if _lotes.misma(x.lote, lote)]
+    if len(mios) > 1:  # un solo registro por lote: se suma al primero
+        base = mios[0]
+        for x in mios[1:]:
+            base.cantidad = (base.cantidad or 0) + (x.cantidad or 0)
+            db().delete(x)
+        base.bultos = bultos_de(line.product, base.cantidad)
+    db().flush()
+    return _estado_escaneo(t, line)
+
+
+def escaneo_quitar(t, user, line_id, lote, unidades):
+    """V163: deshacer el último escaneo (código leído dos veces o producto devuelto al rack)."""
+    from . import lotes as _lotes
+    if not _es_asignado(t, user):
+        raise BusinessError("Este picking no le fue asignado.")
+    if t.estado != "EN_PROCESO":
+        raise BusinessError("El picking no está en proceso.")
+    _no_por_validar(t)
+    q = float(unidades or 0)
+    line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
+    if line is None or q <= 0:
+        raise BusinessError("Nada que quitar.")
+    rec = next((x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id, PickingRecord.line_id == line.id,
+                                                                     PickingRecord.comentario == "Escaneo")
+                                        .order_by(PickingRecord.id.desc())).scalars() if _lotes.misma(x.lote, lote)), None)
+    if rec is None or (rec.cantidad or 0) + 1e-9 < q:
+        raise BusinessError("No hay ese escaneo para quitar.")
+    if t.order.estado not in ("EVALUADA", "EN_PREPARACION"):
+        raise BusinessError("La OV ya pasó a preparada: pida al Líder Operativo que lo corrija.")
+    rec.cantidad -= q
+    line.preparado = max((line.preparado or 0) - q, 0)
+    if rec.cantidad <= 1e-9:
+        db().delete(rec)
+    else:
+        rec.bultos = bultos_de(line.product, rec.cantidad)
+    audit(user, "PICKING_ESCANEO_QUITADO", "SalesOrder", t.order.numero, {"producto": line.product_code, "lote": lote,
+                                                                          "cantidad": q})
+    db().flush()
+    return _estado_escaneo(t, line)
+
+
+def _estado_escaneo(t, line):
+    from .orders import prep_progress
+    from .stock import line_reserved
+    return {"ok": True, "line_id": line.id, "picado": line.preparado or 0, "pedido": line_reserved(line),
+            "avance": prep_progress(t.order)}
 
 
 def _no_por_validar(t):

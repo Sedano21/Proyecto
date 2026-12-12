@@ -1445,3 +1445,16 @@ body.v157-abierto{overflow:hidden}
 .v159-lote.val .v159-e{color:#b45309}
 .v159-lote.no{opacity:.7}
 .v159-lote.no .v159-e{color:#c0392b}
+
+/* V163: contador del escaneo (como en el supermercado) */
+.v163-panel{margin-top:12px;border:2px solid var(--line,#d5dbe3);border-radius:12px;padding:12px}
+.v163-panel h3{margin:0 0 8px}
+.v163-linea{padding:10px 0;border-top:1px solid var(--line,#e3e8ef)}
+.v163-linea:first-child{border-top:0}
+.v163-cuenta{font-size:1.6rem;line-height:1.2;margin:4px 0}
+.v163-barra{height:10px;border-radius:6px;background:var(--line,#e3e8ef);overflow:hidden;margin-bottom:6px}
+.v163-barra span{display:block;height:100%;background:#0a7a3d}
+.v163-linea.ok .v163-cuenta{color:#0a7a3d}
+.v157-modal.ok .v157-caja{border-top-color:#0a7a3d}
+.v157-modal.ok .v157-ico,.v157-modal.ok .v157-caja h2{color:#0a7a3d}
+button.linkish{background:none;border:0;padding:0;color:var(--cp-verde,#0a7a3d);text-decoration:underline;cursor:pointer;width:auto}

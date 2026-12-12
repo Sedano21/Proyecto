@@ -1378,8 +1378,10 @@ def _datos_escaneo(t):
                        "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
+    und = et.unidades_por_codigo({x["sku"] for x in lineas})  # V163: cuánto suma cada escaneo
     for x in lineas:
         x["gtins"] = gt.get(x["sku"], [])
+        x["por_codigo"] = und.get(x["sku"], {})
     return lineas, et.configurado(), et.FORMATOS
 
 
@@ -1401,6 +1403,29 @@ def _lineas_escaneo(t):
     for x in lineas:
         x["gtins"] = gt.get(x["sku"], [])
     return lineas
+
+
+@bp.route("/picking/<int:tid>/escaneo", methods=["POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+def picking_scan_add(tid):
+    """V163: cada escaneo suma (o el último se quita) al lote confirmado, como en el supermercado. Devuelve el avance."""
+    from flask import jsonify
+    from ..models import PickingTask
+    from ..services import picking as pk
+    t = db().get(PickingTask, tid) or abort(404)
+    if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []):
+        abort(403)
+    if _solo_ver_picking():
+        abort(403)
+    f = request.form
+    try:
+        fn = pk.escaneo_quitar if f.get("accion") == "quitar" else pk.escaneo_sumar
+        r = fn(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True))
+        db().commit()
+        return jsonify(r)
+    except BusinessError as e:
+        db().rollback()
+        return jsonify({"ok": False, "error": str(e)}), 400
 
 
 @bp.route("/picking/<int:tid>/leer-etiqueta", methods=["POST"])

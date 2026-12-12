@@ -6,6 +6,10 @@
 <p><button type="button" class="btn" id="esc-iniciar">{{ ic('search') }} Escanear con la cámara</button> <button type="button" class="sec" id="esc-parar" hidden>Detener cámara</button></p></div>
 <div class="row"><div class="grow"><label for="esc-texto">Código de barras leído (EAN)</label><input id="esc-texto" autocomplete="off" placeholder="Ej.: 7750000000000" inputmode="numeric"></div><div><button type="button" class="sec" id="esc-validar">Validar</button></div></div>
 <div id="esc-res" class="esc-res" role="status" aria-live="polite"></div>
+{# V163: contador como en el supermercado: cada escaneo suma; el lote queda bloqueado y la cantidad no se escribe #}
+<div id="v163-panel" class="v163-panel">{{ csrf() }}<h3>Lo picado con el escaneo</h3><div id="v163-lineas"></div>
+<p class="small muted">Cada código de la unidad suma 1 y el del paquete suma sus unidades. Al completar todo se habilita el paso 3.</p>
+<p><button type="button" class="sec small" id="v163-quitar">Quitar el último escaneo</button></p></div>
 {# V159: después del EAN se elige el lote del sticker (lotes en vivo del producto en este almacén) #}
 <div id="v159-lotes" class="v159-lotes" hidden><h3 id="v159-tit">2. ¿Qué lote dice el sticker?</h3><div id="v159-prod" class="v159-prod"></div>
 <div id="v159-lista" class="v159-lista" role="list"></div>
@@ -51,7 +55,7 @@
   var M = document.getElementById('v157-modal'), MC = document.getElementById('v157-cambio');
   function cerrar() { M.hidden = true; MC.hidden = true; document.body.classList.remove('v157-abierto'); }
   function modal(tipo, titulo, html, botones) {
-    M.className = 'v157-modal ' + tipo; M.querySelector('.v157-ico').textContent = tipo === 'err' ? '✗' : '⚠';
+    M.className = 'v157-modal ' + tipo; M.querySelector('.v157-ico').textContent = tipo === 'err' ? '✗' : (tipo === 'ok' ? '✓' : '⚠');
     document.getElementById('v157-mt').textContent = titulo; document.getElementById('v157-mb').innerHTML = html;
     var b = document.getElementById('v157-mbtn'); b.innerHTML = ''; MC.hidden = true;
     botones.forEach(function (x) { var e = document.createElement('button'); e.type = 'button'; e.className = x.cls || ''; e.textContent = x.t; e.onclick = x.fn; b.appendChild(e); });
@@ -67,7 +71,7 @@
     document.getElementById('v157-mt').textContent = 'Cambiar al lote ' + lote;
     document.getElementById('v157-mb').innerHTML = linea(l) + '<br>Lote reservado: <b>' + esc(r.lote) + '</b> → lote que está picando: <b>' + esc(lote) + '</b>';
     MC.hidden = false; var b = document.getElementById('v157-mbtn'); b.innerHTML = '';
-    [{t: 'Registrar el cambio de lote', fn: function () { if (MC.reportValidity()) MC.submit(); }}, VOLVER].forEach(function (x) { var e = document.createElement('button'); e.type = 'button'; e.className = x.cls || ''; e.textContent = x.t; e.onclick = x.fn; b.appendChild(e); });
+    [{t: 'Registrar el cambio de lote', fn: function () { if (MC.reportValidity()) { var m = activo(); m[l.sku] = lote; guardar(m); MC.submit(); } }}, VOLVER].forEach(function (x) { var e = document.createElement('button'); e.type = 'button'; e.className = x.cls || ''; e.textContent = x.t; e.onclick = x.fn; b.appendChild(e); });
     MC.motivo.focus();
   }
   function enLinea(l, lote) { var info = l.lotes_info || {}; for (var k in info) { if (norm(k) === norm(lote) || o0(k) === o0(lote)) return {lote: k, info: info[k]}; } return null; }
@@ -92,7 +96,7 @@
       if (fp && i.fp && fp !== i.fp) difs.push('FP del sistema ' + ver(i.fp));
       if (fv && i.fv && fv !== i.fv) difs.push('FV del sistema ' + ver(i.fv));
       mostrar(difs.length ? null : true, (difs.length ? '⚠ ' : '✓ ') + leido + ' · ' + l.sku + ' ' + l.descripcion + ' (lote reservado para esta OV)' + (difs.length ? '. No coincide: ' + difs.join(', ') + '. Revise el sticker.' : ''), el);
-      abrir(l, h.lote, 'FP ' + ver(i.fp) + ' · FV ' + ver(i.fv));
+      confirmarLote(l, h.lote);  // V163: el lote queda bloqueado y la cantidad la suman los escaneos
       return;
     }
     if (form) form.hidden = true;
@@ -134,10 +138,17 @@
     return d;
   }
   function eanDe(l, code) { var c = code.replace(/^0+/, ''); return (l.gtins || []).some(function (g) { return g.replace(/^0+/, '') === c; }); }
+  function unidadesDe(l, code) { var c = code.replace(/^0+/, ''), pc = l.por_codigo || {}; for (var g in pc) { if (g.replace(/^0+/, '') === c) return pc[g]; } return code.length === 14 ? null : 1; }
   function porEan(code) {
     if (form) form.hidden = true; P.hidden = true;
     var l = L.find(function (x) { return eanDe(x, code); });
-    if (l) { mostrarLotes(l, code.length === 14); return; }
+    if (l) {
+      var n = unidadesDe(l, code);
+      if (!n) { modal('err', 'No se sabe cuántas unidades trae este paquete', esc(l.sku) + ' ' + esc(l.descripcion) + '<br>El código ' + esc(code) + ' es de paquete, pero la tabla de EAN no dice cuántas unidades trae y el producto no tiene unidades por bulto. Escanee las unidades una por una y avise a Sistemas o Producción para completar la tabla.', [{t: 'Volver', cls: 'sec', fn: cerrar}]); return; }
+      var lote = activo()[l.sku];
+      if (lote && pendienteLote(l, lote) > 0) { sumar(l, lote, n); return; }
+      espera = {l: l, n: n}; mostrarLotes(l, code.length === 14); return;
+    }
     fetch(BUSCAR + '?ean=' + encodeURIComponent(code), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
       var e = d && d.ean;
       if (e && e.sku) {
@@ -173,15 +184,62 @@
     if (!actual) return;
     P.hidden = true;
     resolver(lote, actual.sku);
-    if (form && !form.hidden && paquete && actual.upb) {  // EAN-14: se cuenta por paquetes
-      var falta = Math.max(actual.pedido - actual.picado, 0);
-      form.bultos.value = Math.ceil(falta / actual.upb); form.cantidad.value = Math.min(falta, form.bultos.value * actual.upb);
-      form.bultos.oninput = function () { var b = parseFloat(form.bultos.value); if (!isNaN(b)) form.cantidad.value = b * actual.upb; };
-      document.getElementById('esc-fechas').textContent += ' · paquete de ' + actual.upb + ' unidades';
-    } else if (form && !form.hidden && paquete) {
-      document.getElementById('esc-fechas').textContent += ' · paquete: no se sabe cuántas unidades trae; indique la cantidad en UNIDADES';
-    }
   }
+  // ---- V163: como en el supermercado: cada escaneo suma al lote confirmado; la cantidad no se escribe ----
+  var CLAVE = 'v163:{{ t.id }}', espera = null, ultimo = null;
+  var SUMAR = '{{ url_for('alm.picking_scan_add', tid=t.id) }}';
+  function activo() { try { return JSON.parse(sessionStorage.getItem(CLAVE) || '{}'); } catch (e) { return {}; } }
+  function guardar(m) { try { sessionStorage.setItem(CLAVE, JSON.stringify(m)); } catch (e) {} }
+  function pendienteLote(l, lote) { var r = (l.reservas || []).filter(function (x) { return norm(x.lote) === norm(lote); }); return r.reduce(function (a, x) { return a + x.pendiente; }, 0); }
+  function confirmarLote(l, lote) {
+    var m = activo(); m[l.sku] = lote; guardar(m); pintar();
+    if (espera && espera.l === l) { var n = espera.n; espera = null; sumar(l, lote, n); return; }
+    espera = null;
+    mostrar(true, '✓ Lote ' + lote + ' confirmado para ' + l.sku + ': ahora escanee el código de barras de cada unidad o paquete.');
+  }
+  function enviar(accion, l, lote, n) {
+    var fd = new FormData(); fd.append('accion', accion); fd.append('line_id', l.id); fd.append('lote', lote); fd.append('unidades', n);
+    var c = document.querySelector('#v163-panel input[name=_csrf]'); if (c) fd.append('_csrf', c.value);
+    return fetch(SUMAR, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); });
+  }
+  function aplicar(l, lote, d, delta) {
+    l.picado = d.picado; (l.reservas || []).forEach(function (x) { if (norm(x.lote) === norm(lote)) x.pendiente = Math.max(x.pendiente - delta, 0); });
+    var c = document.querySelector('#esc-l' + l.id + ' [data-label=Picado]'); if (c) c.textContent = d.picado;
+    pintar();
+  }
+  function sumar(l, lote, n) {
+    enviar('sumar', l, lote, n).then(function (d) {
+      if (!d.ok) { modal('err', 'No se sumó', esc(d.error || 'No se pudo registrar.'), [{t: 'Volver', cls: 'sec', fn: cerrar}]); return; }
+      ultimo = {l: l, lote: lote, n: n}; aplicar(l, lote, d, n);
+      mostrar(true, '+' + n + ' · ' + l.sku + ' · lote ' + lote + ' → ' + d.picado + ' de ' + d.pedido);
+      if (d.avance >= 99.999) {
+        modal('ok', '¡Completo!', 'Ya se picó todo lo pedido de la OV. Ahora marque «Todo listo» con la foto (paso 3).', [{t: 'Ir al paso 3', fn: function () { location.hash = 'paso3'; location.reload(); }}]);
+      } else if (d.picado >= d.pedido - 1e-9) {
+        mostrar(true, '✓ ' + l.sku + ' completo (' + d.picado + ' de ' + d.pedido + '). Siga con el siguiente producto.');
+      }
+    }).catch(function () { modal('err', 'Sin conexión', 'No se pudo registrar el escaneo: revise la señal y vuelva a escanear.', [{t: 'Volver', cls: 'sec', fn: cerrar}]); });
+  }
+  document.getElementById('v163-quitar').onclick = function () {
+    if (!ultimo) { mostrar(false, 'No hay un escaneo para quitar.'); return; }
+    var u = ultimo; ultimo = null;
+    enviar('quitar', u.l, u.lote, u.n).then(function (d) {
+      if (!d.ok) { mostrar(false, '✗ ' + (d.error || 'No se pudo quitar.')); return; }
+      aplicar(u.l, u.lote, d, -u.n); mostrar(null, 'Se quitó el último escaneo (−' + u.n + ' de ' + u.l.sku + ').');
+    });
+  };
+  function pintar() {
+    var m = activo(), box = document.getElementById('v163-lineas'); if (!box) return; box.innerHTML = '';
+    L.forEach(function (l) {
+      var tot = l.pedido || 0, pct = tot ? Math.min(100, Math.round(100 * l.picado / tot)) : 0;
+      var d = document.createElement('div'); d.className = 'v163-linea' + (l.picado >= tot - 1e-9 ? ' ok' : '');
+      d.innerHTML = '<div><b>' + esc(l.sku) + '</b> ' + esc(l.descripcion) + '</div>'
+        + '<div class="v163-cuenta"><b>' + l.picado + '</b> de ' + tot + '</div><div class="v163-barra"><span style="width:' + pct + '%"></span></div>'
+        + '<div class="small">' + (m[l.sku] ? '🔒 Lote <b>' + esc(m[l.sku]) + '</b> <button type="button" class="linkish small" data-otro="' + esc(l.sku) + '">usar otro lote</button>' : 'Lote: se confirma con el primer escaneo') + '</div>';
+      box.appendChild(d);
+    });
+    box.querySelectorAll('[data-otro]').forEach(function (b) { b.onclick = function () { var m2 = activo(); delete m2[b.dataset.otro]; guardar(m2); pintar(); mostrar(null, 'Escanee el producto: se le pedirá el lote.'); }; });
+  }
+  pintar();
   function buscarFin() {
     if (!actual) return;
     var q = norm(fin.value), q0 = o0(fin.value); if (!q) return;
@@ -216,8 +274,9 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'La cámara no está disponible en este dispositivo.'; return; }
     det = new window.BarcodeDetector({formats: ['code_128', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'itf', 'code_39']});
     navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}).then(function (s) {
-      stream = s; video.srcObject = s; video.hidden = false; video.play(); bPar.hidden = false; bIni.hidden = true; msg.textContent = 'Apunte al código de barras…';
-      timer = setInterval(function () { det.detect(video).then(function (c) { if (c && c.length) { txt.value = c[0].rawValue; parar(); validar(c[0].rawValue); } }).catch(function () {}); }, 400);
+      stream = s; video.srcObject = s; video.hidden = false; video.play(); bPar.hidden = false; bIni.hidden = true; msg.textContent = 'Apunte al código de barras de cada unidad o paquete: cada lectura suma.';
+      var visto = '', cuando = 0;  // V163: la cámara sigue encendida; el mismo código no se cuenta dos veces seguidas (1,5 s)
+      timer = setInterval(function () { if (!M.hidden) return; det.detect(video).then(function (c) { if (c && c.length) { var v = c[0].rawValue, ahora = Date.now(); if (v === visto && ahora - cuando < 1500) return; visto = v; cuando = ahora; txt.value = v; validar(v); } }).catch(function () {}); }, 350);
     }).catch(function () { msg.textContent = 'No se pudo abrir la cámara: revise el permiso del navegador.'; });
   };
   // ---- V116: foto de la etiqueta con lectura en el servidor (solo si está configurada) ----

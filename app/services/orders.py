@@ -1114,7 +1114,7 @@ def reassign_pick_lot(order, user, reservation_id, new_lot_id, cantidad=None):
         autogenerate_for_order(order, user)
 
 
-def register_picking(order, user, line_id, cantidad, lote):
+def register_picking(order, user, line_id, cantidad, lote, auto_preparar=True):
     if not has_perm(user, "preparacion.registrar"):
         raise BusinessError("Su rol no registra preparación.")
     if not ready_for_preparation(order):
@@ -1155,7 +1155,9 @@ def register_picking(order, user, line_id, cantidad, lote):
                     "SalesOrder", order.id, extra_users=[order.vendedor_id] if order.vendedor_id else None, creado_por=user)
     if avance >= 100 - 1e-9:
         from .picking_validacion import espera_validacion
-        if not espera_validacion(order):  # V157: con lote cambiado o agregado, espera la validación final del líder
+        # V157: con lote cambiado o agregado, espera la validación final del líder. V163: en el picking por tarea la OV pasa
+        # a «Preparada» (pre-guía) recién al marcar listo si coincide, o cuando el líder valida
+        if auto_preparar and not espera_validacion(order):
             finish_preparation(order, user)
     return avance
 

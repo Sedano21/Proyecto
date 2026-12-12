@@ -163,3 +163,28 @@ def gtins_de(product_codes):
     for g in db().execute(select(ProductGTIN).where(ProductGTIN.product_code.in_(list(product_codes) or [""]))).scalars():
         out.setdefault(g.product_code, []).append(g.gtin)
     return out
+
+
+def unidades_por_codigo(product_codes):
+    """V163: cuántas unidades del producto SAP suma cada escaneo de su código de barras.
+    - EAN-13 (unidad): 1.
+    - EAN-14 (paquete): si el producto SAP ya es el paquete («… PAQUETE 4 UNID»), 1; si no, las unidades del paquete según
+      la tabla GS1 («Contenido» en UNIDADES) o, si no, las unidades por bulto del producto. Si no se sabe: None."""
+    from ..models import Product, ProductGTIN
+    from .parte import _und_texto
+    out = {}
+    for x in db().execute(select(ProductGTIN).where(ProductGTIN.product_code.in_(list(product_codes) or [""]))).scalars():
+        p = db().get(Product, x.product_code)
+        paquete = len(x.gtin) == 14 or (x.tipo or "").upper() == "EAN14"
+        n = 1
+        if paquete and not (p is not None and _und_texto(p.descripcion)):
+            n = None
+            if (x.unidad or "").strip().upper().startswith(("UNID", "UND", "UD")):
+                try:
+                    n = int(float(str(x.contenido).replace(",", "."))) or None
+                except ValueError:
+                    n = None
+            if n is None and p is not None and p.unidades_por_bulto:
+                n = int(p.unidades_por_bulto)
+        out.setdefault(x.product_code, {})[x.gtin] = n
+    return out

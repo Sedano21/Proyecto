@@ -101,6 +101,7 @@ documentos y se marcan como tales.
 | V160 | `parte._emparejar_por_presentacion` (marca + tamaño de contenido o descripción + nombre ⊆ descripción; paquete ↔ unidad) en `emparejar_gtin` | — | 166 |
 | V161 | permiso `gs1.corregir`; `parte.corregir_gtin` / `historial_gtin`; buscador y «Corregir enlace» en la tabla GS1 de `prod_config.html` | — | 167 |
 | V162 | script `data-lote-fechas` usa `input[data-fp]`; `marcar_listo(declarado=INCOMPLETO/NO_SALE)`, `pc.finalizar(falta)`; paso «Todo listo» bloqueado con declaración | — | 168 |
+| V163 | `picking.escaneo_sumar/escaneo_quitar`, ruta `alm.picking_scan_add`, `etiquetas_rf.unidades_por_codigo`; panel contador en `_v155_escaneo.html`; `register_picking(auto_preparar)` | — | 169 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
