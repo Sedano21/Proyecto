@@ -99,6 +99,7 @@ documentos y se marcan como tales.
 | V158 | `services/liberar_lotes_sap.aplicar_una_vez` (desde `seed`, una vez): libera lotes CARGA_SAP pendientes sin procesos; alerta `LOTES_SAP_LIBERADOS` | — | 164 |
 | V159 | `_v155_escaneo.html`: EAN-13/14 → producto, lote de la lista en vivo (`lotes_info` con ubicación y stock, `upb`); `alm.picking_find_lot?ean=`; `parte.import_gtins` busca la hoja con el EAN | — | 165 |
 | V160 | `parte._emparejar_por_presentacion` (marca + tamaño de contenido o descripción + nombre ⊆ descripción; paquete ↔ unidad) en `emparejar_gtin` | — | 166 |
+| V161 | permiso `gs1.corregir`; `parte.corregir_gtin` / `historial_gtin`; buscador y «Corregir enlace» en la tabla GS1 de `prod_config.html` | — | 167 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

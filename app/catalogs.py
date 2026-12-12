@@ -4655,3 +4655,15 @@ ALERT_TYPES += [
      "pendientes porque están en algún proceso del módulo (fumigación, reempaque, revisión de Calidad…).", False),
 ]
 ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"LOTES_SAP_LIBERADOS"}
+
+
+# --- V161 (12-dic-2026): corregir el enlace EAN ↔ SAP (solo Sistemas y la Jefatura de Producción)
+V161 = "Pedido del usuario del 12-dic-2026 (V161)"
+PERMISSIONS += [
+    ("gs1.corregir", "Corregir o quitar el enlace de un EAN ya asignado a un producto SAP", "Producción", "edicion"),
+]
+for _r in ("SISTEMAS", "JEFE_PRODUCCION"):
+    if not any(x[0] == "gs1.corregir" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("gs1.corregir", "DEFINIDO", f"{V161}: «debe haber una parte donde corregir el enlace del "
+                                                               "EAN porque quizá nos equivocamos, y eso que lo haga sistemas "
+                                                               "y producción»"))

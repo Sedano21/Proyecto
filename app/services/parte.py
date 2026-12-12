@@ -1419,6 +1419,38 @@ def asignar_gtin(user, gtin, product_code):
     return x
 
 
+def corregir_gtin(user, gtin, product_code, motivo):
+    """V161: corrige el enlace de un EAN ya asignado (otro PT) o lo quita (queda sin código para asignarlo después).
+    Solo Sistemas y la Jefatura de Producción; con motivo; queda en el historial."""
+    from .stock import product_kind
+    if not has_perm(user, "gs1.corregir"):
+        raise BusinessError("La corrección del enlace EAN ↔ SAP la hacen Sistemas y la Jefatura de Producción.")
+    x = db().get(ProductGTIN, str(gtin or "").strip())
+    if x is None:
+        raise BusinessError("GTIN no encontrado.")
+    if not (motivo or "").strip():
+        raise BusinessError("Indique el motivo de la corrección.")
+    code = (product_code or "").strip().upper().split(" ")[0]
+    if code:
+        p = db().get(Product, code)
+        if p is None or ((p.tipo or "").upper() or product_kind(p)) != "PT":
+            raise BusinessError("Elija un producto terminado (PT): el EAN es solo de PT.")
+    if code == (x.product_code or ""):
+        raise BusinessError("El EAN ya está enlazado a ese producto.")
+    anterior = x.product_code or ""
+    x.product_code = code
+    audit(user, "GS1_CORREGIDO", "ProductGTIN", x.gtin, {"anterior": anterior, "nuevo": code, "motivo": motivo.strip(),
+                                                          "descripcion": x.descripcion})
+    return x
+
+
+def historial_gtin(limite=50):
+    """V161: las últimas correcciones del enlace EAN ↔ SAP."""
+    from ..models import AuditLog
+    return list(db().execute(select(AuditLog).where(AuditLog.accion == "GS1_CORREGIDO")
+                             .order_by(AuditLog.id.desc()).limit(limite)).scalars())
+
+
 # ------------------------------------------------------------------ Control de producción (formato de Producción)
 def control_report(periodo="DIA", fecha=None):
     """Reporte diario, semanal o mensual con el formato enviado por Producción: producción real vs plan y capacidad por

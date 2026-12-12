@@ -373,6 +373,9 @@ def prod_config():
                        + (f" Errores: {' | '.join(r[1][:5])}" if r[1] else ""), back + "#gs1")
         if f.get("accion") == "gtin_asignar":
             return act(lambda: ptsvc.asignar_gtin(g.user, f.get("gtin"), f.get("product_code")), "Código SAP asignado.", back + "#gs1")
+        if f.get("accion") == "gtin_corregir":  # V161: corregir o quitar el enlace de un EAN ya asignado
+            return act(lambda: ptsvc.corregir_gtin(g.user, f.get("gtin"), f.get("product_code", ""), f.get("motivo", "")),
+                       "Enlace del EAN corregido.", back + "?ver=asignados#gs1-asignados")
         if f.get("accion") == "gtin_reemparejar":  # V103: cruzar de nuevo con SAP por la descripción
             return act(lambda: ptsvc.reemparejar_gtins(g.user),
                        lambda r: f"{r[0]} EAN emparejado(s) con su producto SAP; {r[1]} siguen sin código.", back + "#gs1")
@@ -386,7 +389,7 @@ def prod_config():
     from ..services.lineas_prod import lineas as _lineas_v88
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     vel, seleccion = _speed_rows()
-    return render_template("prod_config.html", sugerir_gtin=sugerir_gtin, params=[p for p in params if p], json=json, velocidades=vel, seleccion=seleccion,
+    return render_template("prod_config.html", sugerir_gtin=sugerir_gtin, historial_gtin=ptsvc.historial_gtin(), params=[p for p in params if p], json=json, velocidades=vel, seleccion=seleccion,
                            tolerancias=param("tolerancia_rendimiento", []) or [], lineas=PRODUCTION_LINES,
                            pv=db().get(Param, "velocidad_nominal"), pt=db().get(Param, "tolerancia_rendimiento"),
                            gtins=list(db().execute(select(ProductGTIN).order_by(ProductGTIN.product_code != "", ProductGTIN.product_code)
