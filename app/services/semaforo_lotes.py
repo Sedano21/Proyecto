@@ -401,3 +401,36 @@ def excel_gerencia(d, cap, con_costo=False, hoy=None):
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def lotes_antiguos(hoy=None, meses=None):
+    """V170: lotes con existencias y más de N meses desde su producción (parámetro «lotes_antiguos_meses», 6): ya no
+    salen para la mayoría de clientes; Inventarios decide qué hacer con ellos."""
+    from .customer_conditions import add_months
+    hoy = hoy or date.today()
+    meses = int(meses or param("lotes_antiguos_meses", 6) or 6)
+    habilitados = {w.code for w in db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True))).scalars()}
+    out = []
+    for lot in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.fecha_fab.isnot(None),
+                                                   StockLot.estado != "AGOTADO")).scalars():
+        if lot.warehouse_code not in habilitados or es_cero(lot):
+            continue
+        if hoy > add_months(lot.fecha_fab, meses):
+            out.append(lot)
+    return sorted(out, key=lambda l: (l.fecha_fab, l.product_code))
+
+
+def avisar_lotes_antiguos(hoy=None):
+    """V170: aviso diario a Inventarios (Supervisores de Almacén, Líder Operativo, Coordinador de Logística)."""
+    from . import alerts
+    hoy = hoy or date.today()
+    xs = lotes_antiguos(hoy)
+    if not xs:
+        return 0
+    meses = int(param("lotes_antiguos_meses", 6) or 6)
+    det = "; ".join(f"{l.product_code} lote {l.lote} ({l.warehouse_code}) FP {l.fecha_fab:%d/%m/%Y}" for l in xs[:30])
+    alerts.emit("LOTES_FUERA_DE_PLAZO", f"{len(xs)} lote(s) con más de {meses} meses desde su producción",
+                f"Ya no salen para la mayoría de clientes: decidan qué hacer (promoción, reproceso, cliente que lo acepte…). "
+                f"{det}{' …' if len(xs) > 30 else ''}. Ver Semáforo de inventarios.", "StockLot", "",
+                dedup_key=f"LOTES_ANTIGUOS:{hoy.isoformat()}")
+    return len(xs)

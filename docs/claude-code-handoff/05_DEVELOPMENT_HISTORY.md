@@ -108,6 +108,7 @@ documentos y se marcan como tales.
 | V167 | `semaforo_lotes.es_cero`, `lotes(ver_cero)`, `sin_peso`; `capacidad` con `adicionales` (param `capacidad_almacenes_adicionales`) | — | 173 |
 | V168 | `_v155_escaneo.html`: lote completo → lista de lotes con el siguiente reservado | — | 174 |
 | V169 | `picking.tomar_lote/tomable/_blanda`; `orders.puede_picar`; `picking_validacion._objetivo/avance` (meta = lo pedido); escaneo usa otro lote directo | — | 175 |
+| V170 | `customer_conditions.plazo_produccion_meses/fuera_de_plazo` en `lot_usable`; máx. lotes por despacho (`stock._lotes_mismo_despacho`, `picking.lotes_del_despacho`); alerta `LOTES_FUERA_DE_PLAZO` | — | 176 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

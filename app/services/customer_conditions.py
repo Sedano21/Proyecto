@@ -173,6 +173,42 @@ def min_shelf_months(customer, product=None):
     return general or c.vida_util_meses
 
 
+def plazo_produccion_meses(customer, product=None):
+    """V170: meses máximos desde la fecha de producción que el cliente acepta para el lote (la «vida útil» de la lista de
+    clientes: PT 6 meses, algunos 1 mes; MP 12 o 14 meses). Si el cliente no la tiene, la del tipo de producto
+    (parámetro «plazo_produccion_por_tipo», p. ej. PT 6). None si no aplica."""
+    if not param("aplicar_vida_util_cliente", False):
+        return None
+    meses = None
+    c = for_customer(customer) if customer is not None else None
+    if c is not None and (c.vida_util_texto or c.vida_util_meses):
+        general, excep = shelf_rule(c.vida_util_texto) if c.vida_util_texto else (c.vida_util_meses, {})
+        meses = general or c.vida_util_meses
+        if product is not None and excep:
+            nombre = f"{product.descripcion or ''} {product.producto_base or ''}".upper()
+            for fam, m in excep.items():
+                if fam in nombre:
+                    meses = m
+                    break
+    if meses is None and product is not None:
+        from .stock import product_kind
+        tipo = (product.tipo or "").upper() or product_kind(product)
+        meses = (param("plazo_produccion_por_tipo", {}) or {}).get(tipo)
+    return int(meses) if meses else None
+
+
+def fuera_de_plazo(lot, customer, ref):
+    """V170: (bool, texto) si el lote pasó el plazo desde su producción que acepta el cliente a la fecha ref."""
+    meses = plazo_produccion_meses(customer, lot.product)
+    if not meses or not lot.fecha_fab:
+        return False, ""
+    limite = add_months(lot.fecha_fab, meses)
+    if ref > limite:
+        return True, (f"Más de {meses} mes(es) desde su producción (FP {lot.fecha_fab:%d/%m/%Y}; el cliente acepta hasta "
+                      f"el {limite:%d/%m/%Y})")
+    return False, ""
+
+
 def min_shelf_date(customer, product, ref):
     """Fecha mínima de vencimiento aceptable para despachar en 'ref' (meses calendario)."""
     meses = min_shelf_months(customer, product)
@@ -192,7 +228,7 @@ def summary(customer):
     if c.max_lotes_por_sku:
         partes.append(f"máx. {c.max_lotes_por_sku} lote(s) por SKU")
     if c.vida_util_texto:
-        partes.append(f"vida útil restante mín. al despacho {c.vida_util_texto.lower()}")
+        partes.append(f"lotes de hasta {c.vida_util_texto.lower()} desde su producción")
     if c.penalidad_tipos:
         partes.append("penalidades: " + ", ".join(TIPO_TXT.get(t, t) for t in c.penalidad_tipos))
     return "; ".join(partes)

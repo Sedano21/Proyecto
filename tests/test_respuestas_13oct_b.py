@@ -238,6 +238,8 @@ def test_prioridad_por_penalidad_a_igual_fecha(s, U, new_order):
 
 
 def test_aviso_fill_rate_en_decision_de_parcial(s, U, new_order):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba es del aviso de fill rate, no del plazo desde la producción
     o = new_order([("PT-901", 450)], ruc="20000000002")  # restaurantes: penaliza fill rate < 95 %
     a = alerts_of(s, "OV_DECISION_PARCIAL", o.id)[0]
     assert "fill rate < 95%" in a.mensaje

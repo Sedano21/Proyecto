@@ -38,7 +38,7 @@
 <button class="small">{{ ic('check') }} Guardar canales</button></form>{% endif %}</section>
 <div class="card"><h3>Condiciones y penalidades</h3>{% if cond %}<table class="kv small">
 <tr><td>Ejecutivo / canal comercial</td><td>{{ cond.ejecutivo }} · {{ cond.canal_comercial }}</td></tr><tr><td>Solicitud</td><td>{{ cond.solicitud }}</td></tr>
-<tr><td>Lotes por SKU</td><td><b>{{ cond.lotes_texto }}</b></td></tr><tr><td>Vida útil restante mínima al despacho</td><td><b>{{ cond.vida_util_texto }}</b></td></tr>
+<tr><td>Lotes por SKU</td><td><b>{{ cond.lotes_texto }}</b></td></tr><tr><td>Plazo máx. para despacho desde su F. producción (vida útil)</td><td><b>{{ cond.vida_util_texto }}</b></td></tr>
 <tr><td>Penalidades</td><td style="white-space:pre-line">{{ cond.penalidades or '—' }}</td></tr><tr><td>Origen</td><td>{{ cond.origen }}</td></tr></table>
 {% else %}<p class="muted">Sin condiciones importadas (lista de clientes con penalidades y lotes). Puede registrarlas en «Penalidades del cliente».</p>{% endif %}
 <h3>Productos más comprados</h3><table class="small"><tr><th>Producto</th><th class="r">Cantidad</th><th class="r">S/</th></tr>{% for k, q, so in p.top %}<tr><td>{{ k }}</td><td class="r">{{ q|n }}</td><td class="r">{{ so|n }}</td></tr>{% else %}<tr><td colspan="3" class="muted">Sin compras</td></tr>{% endfor %}</table></div></div>

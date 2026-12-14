@@ -26,11 +26,13 @@ def meses_restantes(fecha_venc, ref):
 
 
 def _vida(lot, order):
-    from .customer_conditions import min_shelf_months
-    m = meses_restantes(lot.fecha_venc, order.fecha_compromiso)
-    exige = min_shelf_months(order.customer, lot.product)
-    return {"meses": m, "exige": exige, "cumple": None if m is None or exige is None else m >= exige,
-            "vence": lot.fecha_venc}
+    """V170: meses del lote desde su producción a la fecha comprometida frente al plazo que acepta el cliente."""
+    from .customer_conditions import plazo_produccion_meses
+    ref = order.fecha_compromiso
+    m = round((ref - lot.fecha_fab).days / 30.44, 1) if lot.fecha_fab and ref else None
+    exige = plazo_produccion_meses(order.customer, lot.product)
+    return {"meses": m, "exige": exige, "cumple": None if m is None or exige is None else m <= exige,
+            "vence": lot.fecha_venc, "fab": lot.fecha_fab}
 
 
 def _plazo(clave, defecto):
@@ -129,8 +131,8 @@ def _recomendar(ops, pendiente, order):
         partes.append(f"disponible el {r['fecha']:%d/%m/%Y} ({'cumple' if r['cumple'] else 'NO cumple'} la fecha comprometida "
                       f"{order.fecha_compromiso:%d/%m/%Y})")
     if r["vida"] and r["vida"]["meses"] is not None:
-        partes.append(f"vida útil restante {r['vida']['meses']} meses"
-                      + (f" (el cliente exige {r['vida']['exige']})" if r["vida"]["exige"] else ""))
+        partes.append(f"{r['vida']['meses']} meses desde su producción"
+                      + (f" (el cliente acepta hasta {r['vida']['exige']})" if r["vida"]["exige"] else ""))
     if not r["cubre_todo"]:
         partes.append("no cubre todo: el saldo requiere otra opción")
     if r["cumple"] is False:

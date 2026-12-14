@@ -80,6 +80,8 @@ def _pasos(user, today):
         ("avisos_ejecutivo", lambda: __import__("app.services.seguimiento", fromlist=["x"]).check_seller_delays(today)),
         # V148: el Jefe Comercial tiene que asignar los canales de cada ejecutivo
         ("ejecutivos_sin_canal", lambda: __import__("app.services.canales_ejecutivo", fromlist=["x"]).avisar_pendientes(today)),
+        # V170: lotes con más de 6 meses desde su producción: aviso diario a Inventarios
+        ("lotes_fuera_de_plazo", lambda: __import__("app.services.semaforo_lotes", fromlist=["x"]).avisar_lotes_antiguos(today)),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),
         ("lotes_observados", lambda: quality_v13.check_observed(today)),

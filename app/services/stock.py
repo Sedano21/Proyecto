@@ -90,16 +90,33 @@ def lot_usable(lot, fecha_compromiso=None, customer=None):
     if lot.fecha_venc and lot.fecha_venc < ref:
         return False, f"Vencido a la fecha comprometida ({lot.fecha_venc:%d/%m/%Y})"
     if customer is not None and lot.fecha_venc:
-        from .customer_conditions import min_shelf_date, min_shelf_months
         minimo = customer.vida_util_min_dias or 0
         restante = (lot.fecha_venc - ref).days
         if minimo and restante < minimo:
             return False, f"Vida útil restante {restante} d < mínimo del cliente {minimo} d"
-        fmin = min_shelf_date(customer, lot.product, ref)  # R1 (13-oct): vida útil restante mínima, meses calendario
-        if fmin and lot.fecha_venc < fmin:
-            return False, (f"Vida útil restante insuficiente: vence {lot.fecha_venc:%d/%m/%Y}; el cliente exige "
-                           f"{min_shelf_months(customer, lot.product)} meses (vencimiento desde {fmin:%d/%m/%Y})")
+    if customer is not None:
+        # V170: la «vida útil» de la lista de clientes es el plazo máximo desde la producción (PT 6 meses, MP 12-14)
+        from .customer_conditions import fuera_de_plazo
+        fuera, porque = fuera_de_plazo(lot, customer, ref)
+        if fuera:
+            return False, porque
     return True, ""
+
+
+def _lotes_mismo_despacho(order, line):
+    """V170: lotes del mismo producto ya reservados en las otras OV del cliente con la misma fecha comprometida."""
+    s = db()
+    otras = s.execute(select(SalesOrder).where(SalesOrder.customer_id == order.customer_id,
+                                               SalesOrder.fecha_compromiso == order.fecha_compromiso,
+                                               SalesOrder.id != order.id)).scalars()
+    out = set()
+    for o in otras:
+        if o.estado in ORDEN_ESTADOS_CERRADOS:
+            continue
+        for l in o.lines:
+            if l.activa and l.product_code == line.product_code:
+                out |= {r.lot_id for r in l.reservations if r.estado == "ACTIVA"}
+    return out
 
 
 def _sort_lots(lots):
@@ -375,6 +392,8 @@ def evaluate_order(order, user=None, motivo="CREACION", hoy=None):
             from .customer_conditions import max_lots
             maxl = max_lots(customer)
             usados = {r.lot_id for r in line.reservations if r.estado == "ACTIVA"}
+            if maxl:  # V170: el máximo de lotes por producto cuenta en todo el despacho del cliente (misma fecha)
+                usados |= _lotes_mismo_despacho(order, line)
             candidatos = [lot for lot in _sort_lots(lots_of(line.product_code, principales))
                           if lot_usable(lot, order.fecha_compromiso, customer)[0] and free_qty(lot) > 1e-9]
             if maxl:

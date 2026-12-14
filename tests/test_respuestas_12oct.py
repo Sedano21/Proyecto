@@ -98,6 +98,8 @@ def test_q8_corregir_y_validar_de_nuevo_desbloquea(s, U, new_order):
 
 
 def test_q2_otif_por_salida_y_fill_rate(s, U, new_order, today):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba no es del plazo desde la producción (lote de demostración de casi un año)
     o1 = new_order([("PT-905", 40)])
     dist.confirm_departure(_ready_route(s, U, o1), U("lider.almacen"), CHECK)
     o2 = new_order([("PT-901", 450)])  # salida parcial (400 de 450)
@@ -120,6 +122,8 @@ def test_q2_otif_por_salida_y_fill_rate(s, U, new_order, today):
 
 
 def test_q15_presolicitudes_en_orden_producir_reempaque_traslado_compra(s, U, new_order):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba no es del plazo desde la producción (lote de demostración de casi un año)
     # 1) producir: PT-901 tiene lista de materiales con materiales disponibles
     o = new_order([("PT-901", 450)])
     pr = s.query(ProductionRequest).filter_by(order_id=o.id).one()

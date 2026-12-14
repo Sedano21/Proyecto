@@ -687,8 +687,8 @@ PARAMS = [
      "Peso de cada tipo de penalidad del cliente para la prioridad (suma). Validados el 13-oct (R3).",
      "DEFINIDO", f"{R14}; respuesta del 13-oct (R3)"),
     ("aplicar_vida_util_cliente", True, "bool", "Almacén",
-     "La vida útil de la lista de clientes es la vida útil RESTANTE mínima al despacho (meses calendario; admite excepciones "
-     "como '6 MESES HARINAS'): la reserva excluye lotes que no la cumplen.", "DEFINIDO",
+     "V170: la «vida útil» de la lista de clientes es el plazo MÁXIMO desde la producción (PT 6 meses, MP 12-14; admite excepciones "
+     "como '6 MESES HARINAS'): la reserva y el picking excluyen lotes que lo pasan.", "DEFINIDO",
      f"{R14}; respuesta del 13-oct (R1)"),
     ("almacen_transito_produccion", "ALM-003", "str", "Producción",
      "Almacén virtual de tránsito donde Producción deja el producto terminado hasta la validación de Almacén.",
@@ -4697,4 +4697,24 @@ PARAMS += [
      "Almacenes que se muestran en «Capacidad por almacén» junto a los externos (con su stock aunque aún no tengan "
      "capacidad registrada); no suman al total de los externos.", "DEFINIDO",
      f"{V167}: «añade también cuánto tengo en almacén 001, aunque todavía no tengamos la capacidad»"),
+]
+
+
+# --- V170 (14-dic-2026): plazo máximo desde la producción por cliente y aviso de lotes antiguos a Inventarios
+V170 = "Respuestas del usuario del 14-dic-2026 (V170)"
+_F170 = (f"{V170}: «el lote no puede tener más de 12 o 14 meses desde su producción (MP), al igual con PT que es 6 meses y "
+         "Sodexo 1; debe recomendar el más antiguo pero dentro del rango… los que ya pasaron de los 6 meses deberían salir "
+         "a los de inventarios: supervisores de almacén, líder operativo, coordinador de logística»")
+PARAMS += [
+    ("plazo_produccion_por_tipo", {"PT": 6}, "dict", "Almacén",
+     "Meses máximos desde la fecha de producción para despachar un lote cuando el cliente no tiene su plazo en la lista de "
+     "clientes (columna «vida útil»), por tipo de producto.", "DEFINIDO", _F170),
+    ("lotes_antiguos_meses", 6, "int", "Almacén",
+     "Meses desde la producción a partir de los cuales un lote con existencias se avisa a Inventarios.", "DEFINIDO", _F170),
+]
+ALERT_TYPES += [
+    ("LOTES_FUERA_DE_PLAZO", "Lotes con más de 6 meses desde su producción", "Almacén", "Stock", "ALTA",
+     ["SUPERV_ALMACEN", "LIDER_ALMACEN", "COORD_LOGISTICA"], "DEFINIDO", _F170,
+     "Aviso diario: lotes con existencias y más de 6 meses desde su producción (ya no salen para la mayoría de clientes).",
+     False),
 ]

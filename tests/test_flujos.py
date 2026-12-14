@@ -120,6 +120,7 @@ def test_pedido_completo_flujo_hasta_entrega(s, U, new_order, today):
 
 # 2. Faltante ---------------------------------------------------------------
 def test_faltante_cobertura_alertas_y_alternativas(s, U, new_order):
+    _sin_plazo_produccion(s)
     o = new_order([("PT-901", 450), ("PT-905", 10)])
     # FEFO: primero L901B (vence antes) y luego L901A
     l1 = o.lines[0]
@@ -144,6 +145,7 @@ def test_faltante_cobertura_alertas_y_alternativas(s, U, new_order):
 
 def test_despacho_parcial_aprobacion_y_saldo(s, U, new_order, today):
     """Q3 (12-oct-2026): aprueba Gerencia de Operaciones o Jefatura de Logística; el saldo se reprograma."""
+    _sin_plazo_produccion(s)
     o = new_order([("PT-901", 450)])
     assert dist.active_stop(o) is None  # incompleta: aún no se programa ruta
     for quien in ("vendedor1", "coord.ventas", "jefe.ventas", "sistemas", "coord.logistica"):
@@ -196,7 +198,11 @@ def test_vencimiento_y_vida_util_cliente(s, U, new_order):
     assert line_reserved(o.lines[0]) == 50  # L904V vencido no se reserva
     assert all(r.lot.lote != "L904V" for r in o.lines[0].reservations)
     o2 = new_order([("PT-901", 50)], ruc="20000000002")  # cliente con vida útil mínima 120 días
-    assert [r.lot.lote for r in o2.lines[0].reservations] == ["L901A"]
+    # V170: su lista dice «4 meses» = acepta lotes de hasta 4 meses desde su producción; L901A tiene 4 meses y 3 días
+    assert [r.lot.lote for r in o2.lines[0].reservations] == []
+    from app.services.stock import lot_usable
+    l901a = s.query(StockLot).filter_by(lote="L901A").first()
+    assert "desde su producción" in lot_usable(l901a, o2.fecha_compromiso, o2.customer)[1]
     o3 = new_order([("PT-901", 400)], ruc="20000000002")
     alts = alternatives_for_order(o3)
     assert any(x["tipo"] == "ACTUALIZACION_FECHA" and x["lot"].lote == "L901B" for x in alts[0]["reempaque"])
@@ -496,3 +502,12 @@ def test_renegociar_fecha_ov(s, U, new_order, today):
     assert o.fecha_compromiso == today + timedelta(days=10)
     from app.models import OVDecision
     assert s.query(OVDecision).filter_by(order_id=o.id, tipo="RENEGOCIAR_FECHA").count() == 1
+
+
+def _sin_plazo_produccion(s):
+    """V170: estas pruebas son de faltantes y despacho parcial, no del plazo desde la producción (los lotes de demostración
+    tienen hasta un año): se desactiva esa regla solo aquí."""
+    from app.models import Param
+    s.get(Param, "plazo_produccion_por_tipo").valor = {"v": {}}
+    s.get(Param, "aplicar_vida_util_cliente").valor = {"v": False}
+    s.commit()

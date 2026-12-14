@@ -175,6 +175,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [173_RONDA_V167_SEMAFORO_SIN_CEROS_Y_ALM001](docs/173_RONDA_V167_SEMAFORO_SIN_CEROS_Y_ALM001.md) | Ronda V167: semáforo sin lotes en cero (se pueden mostrar al final), lotes sin peso marcados y ALM-001 en la capacidad |
 | [174_RONDA_V168_SIGUIENTE_LOTE_AL_COMPLETAR](docs/174_RONDA_V168_SIGUIENTE_LOTE_AL_COMPLETAR.md) | Ronda V168: al completar un lote, el escaneo lleva al siguiente lote del producto |
 | [175_RONDA_V169_RESERVA_AL_PICAR](docs/175_RONDA_V169_RESERVA_AL_PICAR.md) | Ronda V169: la reserva se confirma al picar; el auxiliar ve el lote recomendado y puede usar cualquier lote válido del producto |
+| [176_RONDA_V170_PLAZO_DESDE_PRODUCCION_Y_LOTES_ANTIGUOS](docs/176_RONDA_V170_PLAZO_DESDE_PRODUCCION_Y_LOTES_ANTIGUOS.md) | Ronda V170: plazo máximo desde la producción por cliente (PT 6 meses, MP 12-14), máximo de lotes por despacho y aviso de lotes antiguos |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

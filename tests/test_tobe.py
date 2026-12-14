@@ -48,6 +48,8 @@ def test_ov_completa_avisa_certifica_y_programa_ruta(s, U, new_order):
 
 
 def test_modificar_plan_de_picking_cambia_lote(s, U, new_order):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba no es del plazo desde la producción (lote de demostración de casi un año)
     o = new_order([("PT-901", 50)])
     res = o.lines[0].reservations[0]
     assert res.lot.lote == "L901B"  # FEFO

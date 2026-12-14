@@ -34,6 +34,8 @@ def test_movimiento_con_varios_productos_y_dos_montacarguistas(s, U):
 
 
 def test_lote_adicional_cuando_uno_no_alcanza(s, U, new_order):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba no es del plazo desde la producción (lote de demostración de casi un año)
     from app.services.stock import line_reserved
     o = new_order([("PT-901", 50)])
     line = o.lines[0]

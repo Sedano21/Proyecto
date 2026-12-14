@@ -26,6 +26,8 @@ def test_alerta_aprobada_queda_derivada_al_area_destino(s, U):
 
 
 def test_picking_cambio_de_lote_por_motivo(s, U, new_order):
+    from .test_flujos import _sin_plazo_produccion
+    _sin_plazo_produccion(s)  # V170: la prueba no es del plazo desde la producción (lote de demostración de casi un año)
     from app.services import orders as osvc
     from app.services.stock import line_reserved
     o = new_order([("PT-901", 50)])
