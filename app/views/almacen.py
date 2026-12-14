@@ -718,10 +718,29 @@ def picking_customer(cid, fecha, almacen):
     filas = pc.consolidado(ts)
     from ..services.orders import prep_progress
     lineas_esc, foto_ok, formatos = _datos_escaneo_cliente(ts, filas, back)  # V164: escaneo de todas las OV juntas
+
+    def otro_lote(f):
+        """V165: para completar una fila con otro lote del mismo producto: la OV y la reserva donde se cambia, lo que falta
+        de esa reserva y los lotes que se pueden usar."""
+        from ..services import lotes as _lotes
+        for d in f["detalle"]:
+            if d["cantidad"] - d["hecho"] <= 1e-9:
+                continue
+            tk = d["tarea"]
+            line = next((l for l in tk.order.lines if l.id == d["line_id"]), None)
+            r = next((r for r in (line.reservations if line else []) if r.estado == "ACTIVA" and r.lot is not None
+                      and _lotes.misma(r.lot.lote, f["lote"])), None)
+            if r is None:
+                continue
+            alt = [x for x in pk.lot_options(tk, line, todos=True) if x["lot"].id != r.lot_id]
+            return {"tid": tk.id, "ov": tk.order.numero, "reservation_id": r.id, "pendiente": round(d["cantidad"] - d["hecho"], 6),
+                    "alt": alt}
+        return None
     return render_template("picking_cliente.html", cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen),
                            esc_clave=f"c{cid}-{fecha}-{almacen}",
+                           otro_lote=otro_lote, volver_url=back + "?modo=manual#formato",
                            res=pc.resumen(ts), asigna=asigna, personal=pk.staff(almacen), usuarios=pk.users_by_id(),
                            avance={t.id: prep_progress(t.order) for t in ts})
 

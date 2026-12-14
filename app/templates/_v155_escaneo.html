@@ -103,7 +103,7 @@
     if (form) form.hidden = true;
     if (i.estado === 'VALIDO') {
       modal('warn', 'Está picando un lote que NO es el reservado',
-            linea(l) + '<br>Lote que está picando: <b>' + esc(h.lote) + '</b> (FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + ')<br>Lote reservado por el sistema: <b>' + esc(l.reservados.join(', ') || 'ninguno') + '</b><br><br>Vuelva y busque el lote reservado, o cambie de lote (lo revisa el Líder Operativo al final).',
+            linea(l) + '<br>Lote que está picando: <b>' + esc(h.lote) + '</b> (FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + ')<br>Lote reservado por el sistema: <b>' + esc(l.reservados.join(', ') || 'ninguno') + '</b><br><br>Vuelva y busque el lote reservado. Si el reservado se acabó o no alcanza, complete con este lote con «Cambiar de lote» (lo revisa el Líder Operativo al final).',
             [VOLVER, {t: 'Cambiar de lote', fn: function () { cambiarDeLote(l, h.lote, i); }}]);
     } else {
       modal('err', 'Este lote NO se puede picar', linea(l) + '<br>Lote: <b>' + esc(h.lote) + '</b><br>' + esc(i.motivo || 'no cumple las condiciones') + '.', [VOLVER]);

@@ -28,6 +28,8 @@ MOTIVOS_CAMBIO_LOTE = {
     "INFESTACION": ("Infestación", "OBSERVADO"),
     "CONTAMINACION": ("Contaminación", "OBSERVADO"),
     "DIFICIL_ACCESO": ("Difícil acceso (lote en buen estado, no se picó)", None),
+    # V165: lo ideal es un solo lote por producto, pero se puede completar con otro lote del mismo producto
+    "LOTE_AGOTADO": ("Se acabó el lote reservado: se completa con otro lote del mismo producto", None),
 }
 
 
