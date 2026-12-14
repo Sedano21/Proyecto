@@ -151,7 +151,8 @@ def escaneo_sumar(user, ts, producto, lote, unidades):
     q = float(unidades or 0)
     if q <= 0:
         raise BusinessError("Cantidad inválida.")
-    pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO"]
+    from .picking_validacion import por_validar
+    pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO" and not por_validar(t)]
     if not pares:
         raise BusinessError(f"{producto} no está en estas OV.")
     falta = sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for _, l in pares)

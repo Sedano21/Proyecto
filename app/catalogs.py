@@ -4718,3 +4718,32 @@ ALERT_TYPES += [
      "Aviso diario: lotes con existencias y más de 6 meses desde su producción (ya no salen para la mayoría de clientes).",
      False),
 ]
+
+
+# --- V171 (14-dic-2026): validan el picking también el Asistente de Almacén y el Coordinador de Logística
+V171 = "Observaciones del usuario del 14-dic-2026 (V171)"
+for _r in ("COORD_LOGISTICA",):
+    if not any(x[0] == "picking.validar_final" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("picking.validar_final", "DEFINIDO", f"{V171}: «líder operativo o coordinador de "
+                                     "almacén o asistente de almacén o jefe de logística o coordinador de logística»"))
+ALERTAS_ROLES_CAMBIO += [("PICKING_POR_VALIDAR", [], ["ASIST_ALMACEN", "COORD_LOGISTICA"])]
+ALERT_TYPES = [(c, n, a, g, p, (r + ["ASIST_ALMACEN", "COORD_LOGISTICA"]) if c == "PICKING_POR_VALIDAR" else r, *rest)
+               for c, n, a, g, p, r, *rest in ALERT_TYPES]
+
+
+# --- V174 (14-dic-2026): cada perfil ve solo las alertas que involucran su área; la pre-guía en «Mis tareas»
+V174 = "Observaciones del usuario del 14-dic-2026 (V174)"
+_F174 = (f"{V174}: «al asistente de distribución no le debe salir alertas de sistemas o de otras áreas, solo las que "
+         "comprometen su área; además en sus tareas debe salir justo la pre-guía que se generó»")
+PARAMS += [
+    ("alertas_tecnicas_grupos", ["Conciliación SAP", "Integración SAP"], "list", "Alertas",
+     "Grupos de alertas técnicas (SAP y sistemas) que solo ven los perfiles de «alertas_tecnicas_roles» (o a quien se "
+     "le designen por nombre).", "DEFINIDO", _F174),
+    ("alertas_tecnicas_roles", ["SISTEMAS", "JEFE_", "COORD_", "SUPERV_", "GERENTE", "GERENCIA", "FACTURACION"], "list", "Alertas",
+     "Perfiles (código o comienzo del código) que ven las alertas técnicas.", "DEFINIDO", _F174),
+    ("alertas_ocultas_por_rol", {}, "dict", "Alertas",
+     "Tipos de alerta que un perfil no ve aunque vayan a su rol: {«ROL»: [«TIPO», …]}.", "DEFINIDO", _F174),
+    ("tareas_del_cargo", {"GUIA_POR_VALIDAR": ["ASIST_DISTRIBUCION", "COORD_DISTRIBUCION"]}, "dict", "Alertas",
+     "Tareas que aparecen en «Mis tareas» de estos perfiles sin designarlas (p. ej. la pre-guía generada al validar el "
+     "picking).", "DEFINIDO", _F174),
+]

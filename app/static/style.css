@@ -1462,3 +1462,28 @@ button.linkish{background:none;border:0;padding:0;color:var(--cp-verde,#0a7a3d);
 /* V167: semáforo de inventarios */
 tr.v167-cero{opacity:.55}
 tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
+
+/* V171: stock del lote al costado y lotes picados debajo de la barra */
+.v159-lote{position:relative;padding-right:84px}
+.v171-stock{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:1.25rem;font-weight:700;text-align:right;line-height:1.1}
+.v171-stock small{display:block;font-size:.7rem;font-weight:500;opacity:.75}
+.v171-picados{margin:2px 0 4px}
+
+/* V172: vista de quien valida el picking */
+.v172-val{border-left:6px solid #d97706}
+.v172-val.urgente{border-left-color:#c0392b}
+.v172-cab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.v172-cab h3{margin:0}
+.v172-resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+.v172-resumen>div,.v172-foto{background:var(--bg-soft,rgba(0,0,0,.03));border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.v172-resumen span{font-size:.8rem;opacity:.75}
+.v172-resumen small{opacity:.75}
+.v172-foto{align-items:flex-start;text-decoration:none}
+.v172-foto img{width:100%;max-width:220px;max-height:160px;object-fit:cover;border-radius:8px}
+.v172-tabla tr.v172-FALTA td{background:rgba(192,57,43,.08)}
+.v172-tabla tr.v172-OTRO_LOTE td{background:rgba(217,119,6,.08)}
+.v172-acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
+.v172-accion{border:1px solid var(--line,#e3e8ef);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.v172-accion.ok{border-color:#0a7a3d}
+.v172-accion h4{margin:0}
+.v172-btn{margin-top:6px;width:100%;padding:12px;font-size:1.05rem}

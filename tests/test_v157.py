@@ -119,4 +119,4 @@ def test_pantalla_y_busqueda_de_otra_presentacion(app, s, U, new_order):
     pk.finish(t, U("aux.almacen2"), "fin.jpg", "faltó", "INCOMPLETO")
     s.commit()
     html = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
-    assert "por validar" in html and 'name="accion" value="validar_final"' in html and 'name="fecha_saldo"' in html
+    assert "Revisar el picking" in html and 'name="accion" value="validar_final"' in html and 'name="fecha_saldo"' in html

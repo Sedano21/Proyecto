@@ -668,7 +668,8 @@ def picking_task(tid):
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
                            etiquetas=__import__("app.services.etiquetas", fromlist=["x"]).para_orden(t.order),
                            hoy=__import__("datetime").date.today(),
-                           avance=__import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order))
+                           avance=__import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order),
+                           comparar=__import__("app.services.picking_validacion", fromlist=["x"]).comparar)
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
@@ -1394,6 +1395,10 @@ def _datos_escaneo(t):
         for rec in recs:
             if rec.line_id == l.id:
                 hechos[rec.lote.upper()] = hechos.get(rec.lote.upper(), 0) + (rec.cantidad or 0)
+        picados = {}  # V171: lo picado por lote (se muestra debajo de la barra)
+        for rec in recs:
+            if rec.line_id == l.id:
+                picados[rec.lote] = round(picados.get(rec.lote, 0) + (rec.cantidad or 0), 6)
         reservas = [{"id": r.id, "lote": r.lot.lote, "pendiente": round(max((r.cantidad or 0) - hechos.get(r.lot.lote.upper(), 0), 0), 6)}
                     for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code]
         # V159: ubicación de cada lote (para elegir el lote del sticker después de escanear el EAN)
@@ -1407,7 +1412,7 @@ def _datos_escaneo(t):
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                        "pedido": __import__("app.services.picking_validacion", fromlist=["x"])._objetivo(l),
                        "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
-                       "lotes_info": info, "reservas": reservas,
+                       "lotes_info": info, "reservas": reservas, "picados": picados,
                        "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
@@ -1484,6 +1489,9 @@ def _datos_escaneo_cliente(ts, filas, volver):
             x["validos"] = sorted(set(x["validos"]) | set(l.get("validos", [])))
             for r in l.get("reservas", []):
                 x["reservas"].append(dict(r, url=url_for("alm.picking_task", tid=t.id), volver=volver + "#formato"))
+            x.setdefault("picados", {})
+            for k, v in (l.get("picados") or {}).items():
+                x["picados"][k] = round(x["picados"].get(k, 0) + v, 6)
     from ..services.picking_validacion import _objetivo  # V169: lo pedido (la reserva sigue a lo picado)
     for t in ts:
         for l in t.order.lines:

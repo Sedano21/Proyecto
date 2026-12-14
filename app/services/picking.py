@@ -365,6 +365,8 @@ def tomar_lote(t, user, line, lote, q):
                 if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 0), None)
     if lot is None:
         raise BusinessError(f"El lote {lote} de {line.product_code} no tiene stock en {t.warehouse_code}.")
+    # V173: si dos auxiliares escanean el mismo lote a la vez, el segundo espera al primero y ve el saldo ya actualizado
+    db().refresh(lot, with_for_update=True)
     ok, porque = lot_usable(lot, t.order.fecha_compromiso, t.order.customer)
     if not ok:
         raise BusinessError(f"El lote {lot.lote} no se puede usar: {porque}.")
@@ -521,6 +523,7 @@ def escaneo_sumar(t, user, line_id, lote, unidades):
     line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
     if line is None:
         raise BusinessError("Línea no encontrada.")
+    db().refresh(line, with_for_update=True)  # V173: un escaneo a la vez por línea (picking simultáneo)
     if not _es_asignado(t, user):
         raise BusinessError("Este picking no le fue asignado.")
     if t.estado != "EN_PROCESO":
@@ -567,6 +570,7 @@ def escaneo_quitar(t, user, line_id, lote, unidades):
     line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
     if line is None or q <= 0:
         raise BusinessError("Nada que quitar.")
+    db().refresh(line, with_for_update=True)  # V173
     rec = next((x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id, PickingRecord.line_id == line.id,
                                                                      PickingRecord.comentario == "Escaneo")
                                         .order_by(PickingRecord.id.desc())).scalars() if _lotes.misma(x.lote, lote)), None)

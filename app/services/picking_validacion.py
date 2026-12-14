@@ -51,11 +51,19 @@ def avance(order):
 def diferencias(t):
     """Lo que no coincide con lo asignado por el sistema: lotes cambiados o agregados y líneas incompletas."""
     out = []
+    juntos = {}  # V171: los escaneos del mismo cambio de lote se suman en una sola línea
     for c in t.cambios_lote or []:
+        k = (c.get("producto", ""), c.get("lote_anterior", ""), c.get("lote_nuevo", ""), c.get("motivo", ""))
+        if k in juntos:
+            juntos[k]["cantidad"] = (juntos[k].get("cantidad") or 0) + (c.get("cantidad") or 0)
+        else:
+            juntos[k] = dict(c)
+    for c in juntos.values():
         if c.get("lote_anterior"):
             out.append({"tipo": "LOTE_CAMBIADO", "producto": c.get("producto", ""),
-                        "detalle": f"Lote asignado {c['lote_anterior']} → picado {c.get('lote_nuevo', '')} "
-                                   f"({c.get('cantidad', 0):g}) · {c.get('motivo', '')}: {c.get('observacion', '')}".strip()})
+                        "detalle": f"Lote recomendado {c['lote_anterior']} → picado {c.get('lote_nuevo', '')} "
+                                   f"({c.get('cantidad', 0):g}) · " + ": ".join(x for x in (c.get('motivo', ''),
+                                                                                    c.get('observacion', '')) if x)})
         else:
             out.append({"tipo": "LOTE_AGREGADO", "producto": c.get("producto", ""),
                         "detalle": f"Lote agregado {c.get('lote_nuevo', '')} ({c.get('cantidad', 0):g}) · "
@@ -134,17 +142,33 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
                           "ts": now().isoformat(), "user": user.nombre, "user_id": user.id, "declarado": declarado or "",
                           "declarado_txt": DECLARADOS.get(declarado, "")}
     resumen = "; ".join(f"{d['producto']}: {d['detalle']}" for d in difs)
-    alerts.emit("PICKING_POR_VALIDAR", f"Picking de la OV {t.order.numero} no coincide con lo asignado: validar",
+    incompleto = any(d["tipo"] == "INCOMPLETO" for d in difs)
+    # V171: urgente si salió incompleto o la OV no sale; si solo se usó otro lote, aviso normal (se valida sin apuro). Le
+    # llega también a quien asignó el picking
+    titulo = (f"URGENTE: picking incompleto de la OV {t.order.numero}: validar" if incompleto
+              else f"Picking terminado de la OV {t.order.numero} (otro lote): validar")
+    alerts.emit("PICKING_POR_VALIDAR", titulo,
                 f"Cliente {t.order.customer.nombre} · almacén {t.warehouse_code}. {resumen}."
                 + (f" Observación: {observacion.strip()}" if (observacion or "").strip() else ""),
-                "SalesOrder", t.order_id, creado_por=user, dedup_key=f"PICK_VALFIN:{t.id}")
+                "SalesOrder", t.order_id, prioridad="ALTA" if incompleto else "MEDIA",
+                extra_users=[t.asignado_por] if t.asignado_por else None, creado_por=user,
+                dedup_key=f"PICK_VALFIN:{t.id}:{now():%Y%m%d%H%M%S}")
     audit(user, "PICKING_POR_VALIDAR", "SalesOrder", t.order.numero, {"tarea": t.id, "diferencias": difs})
     return "POR_VALIDAR"
 
 
+def _cerrar_aviso(t, motivo):
+    """Cierra los avisos «por validar» de esta tarea (V171: uno por cada vez que se marcó listo)."""
+    from ..models import Alert
+    for a in db().execute(select(Alert).where(Alert.dedup_key.like(f"PICK_VALFIN:{t.id}%"),
+                                              Alert.estado.notin_(alerts.CERRADOS))).scalars():
+        alerts.close_by_system(a.dedup_key, motivo)
+
+
 def _check(t, user):
     if not has_perm(user, PERM):
-        raise BusinessError("Lo valida el Líder Operativo, el Coordinador de Almacén o el Jefe de Logística.")
+        raise BusinessError("Lo valida el Líder Operativo, el Coordinador o Asistente de Almacén, o el Jefe o Coordinador "
+                            "de Logística.")
     if not por_validar(t):
         raise BusinessError("Este picking no está por validar.")
 
@@ -192,7 +216,7 @@ def validar(t, user, fecha_saldo=None, comentario=""):
     t.validacion_final = vf | {"estado": "VALIDADO", "validado_por": user.nombre, "validado_ts": now().isoformat(),
                                "comentario": (comentario or "").strip(), "incompleto": incompleto,
                                "fecha_saldo": fecha_saldo.isoformat() if incompleto else ""}
-    alerts.close_by_system(f"PICK_VALFIN:{t.id}", f"Validado por {user.nombre}")
+    _cerrar_aviso(t, f"Validado por {user.nombre}")
     db().flush()
     if o.estado in ("EVALUADA", "EN_PREPARACION") and prep_progress(o) >= 100 - 1e-9:
         finish_preparation(o, user)
@@ -206,7 +230,7 @@ def devolver(t, user, motivo):
         raise BusinessError("Indique qué deben corregir.")
     t.validacion_final = dict(t.validacion_final or {}) | {"estado": "OBSERVADO", "motivo": motivo.strip(),
                                                            "devuelto_por": user.nombre, "devuelto_ts": now().isoformat()}
-    alerts.close_by_system(f"PICK_VALFIN:{t.id}", f"Devuelto por {user.nombre}: {motivo.strip()}")
+    _cerrar_aviso(t, f"Devuelto por {user.nombre}: {motivo.strip()}")
     alerts.emit("PICKING_OBSERVADO", f"Corrija el picking de la OV {t.order.numero}",
                 f"{user.nombre}: {motivo.strip()}. Corrija y vuelva a marcar «Todo listo».", "SalesOrder", t.order_id,
                 extra_users=list(t.reportantes or t.asignados or []), creado_por=user,
@@ -231,7 +255,7 @@ def reprogramar(t, user, fecha, motivo):
     t.estado, t.inicio_ts, t.fin_ts = "PROGRAMADO", None, None
     t.validacion_final = {"estado": "REPROGRAMADO", "motivo": motivo.strip(), "user": user.nombre, "ts": now().isoformat(),
                           "fecha_anterior": antes.isoformat() if antes else "", "fecha_nueva": fecha.isoformat()}
-    alerts.close_by_system(f"PICK_VALFIN:{t.id}", f"OV reprogramada por {user.nombre}")
+    _cerrar_aviso(t, f"OV reprogramada por {user.nombre}")
     st = active_stop(o)
     ruta = f" Estaba en la ruta #{st.route_id}: Distribución debe retirarla." if st is not None else ""
     alerts.emit("PICKING_OV_REPROGRAMADA", f"OV {o.numero} no sale el {antes:%d/%m/%Y}: reprogramada al {fecha:%d/%m/%Y}",
@@ -240,3 +264,35 @@ def reprogramar(t, user, fecha, motivo):
                 creado_por=user)
     audit(user, "PICKING_OV_REPROGRAMADA", "SalesOrder", o.numero, {"tarea": t.id, "antes": antes.isoformat() if antes else "",
                                                                    "despues": fecha.isoformat(), "motivo": motivo.strip()})
+
+
+def comparar(t):
+    """V172: para quien valida, por producto: lo pedido, lo picado, el lote recomendado, los lotes picados y el estado
+    (coincide, otro lote o faltan N)."""
+    from . import lotes as _lotes
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id)).scalars())
+    filas = []
+    for l in t.order.lines:
+        if not l.activa:
+            continue
+        pedido = _objetivo(l)
+        picado = l.preparado or 0
+        picados = {}
+        for r in recs:
+            if r.line_id == l.id:
+                picados[r.lote] = picados.get(r.lote, 0) + (r.cantidad or 0)
+        cambios = [c for c in (t.cambios_lote or []) if c.get("producto") == l.product_code]
+        recomendados = list(dict.fromkeys(x.strip() for c in cambios for x in (c.get("lote_anterior") or "").split(",")
+                                          if x.strip()))
+        if not recomendados:
+            recomendados = [r.lot.lote for r in l.reservations if r.estado in ("ACTIVA", "CONSUMIDA") and r.lot is not None
+                            and any(_lotes.misma(r.lot.lote, k) for k in picados)] or \
+                           [r.lot.lote for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None]
+        falta = max(pedido - picado, 0)
+        otro = any(not any(_lotes.misma(k, x) for x in recomendados) for k in picados)
+        estado = "FALTA" if falta > 1e-9 else ("OTRO_LOTE" if otro else "OK")
+        filas.append({"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
+                      "pedido": pedido, "picado": picado, "falta": falta, "recomendados": recomendados,
+                      "picados": picados, "estado": estado,
+                      "motivos": sorted({c.get("motivo", "") for c in cambios if c.get("motivo")})})
+    return filas

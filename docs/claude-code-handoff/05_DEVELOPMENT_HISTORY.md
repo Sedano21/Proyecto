@@ -109,6 +109,10 @@ documentos y se marcan como tales.
 | V168 | `_v155_escaneo.html`: lote completo → lista de lotes con el siguiente reservado | — | 174 |
 | V169 | `picking.tomar_lote/tomable/_blanda`; `orders.puede_picar`; `picking_validacion._objetivo/avance` (meta = lo pedido); escaneo usa otro lote directo | — | 175 |
 | V170 | `customer_conditions.plazo_produccion_meses/fuera_de_plazo` en `lot_usable`; máx. lotes por despacho (`stock._lotes_mismo_despacho`, `picking.lotes_del_despacho`); alerta `LOTES_FUERA_DE_PLAZO` | — | 176 |
+| V171 | prioridad y destinatarios de `PICKING_POR_VALIDAR`; `diferencias` agrupa cambios; `picking_cliente.html` cerrada para el auxiliar; `picados` y stock en el escaneo | — | 177 |
+| V172 | `picking_validacion.comparar`; nueva tarjeta por validar en `_v157_validacion.html`; detalle plegado en `picking_task.html`; «despacho» en `picking_schedule.html` y `prep_list.html` | — | 178 |
+| V173 | `refresh(with_for_update=True)` en `picking.escaneo_sumar/escaneo_quitar/tomar_lote` | — | 179 |
+| V174 | `alerts.can_see` (alertas técnicas, `alertas_ocultas_por_rol`), `alerts.is_assignee` (`tareas_del_cargo`) | — | 180 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -250,6 +250,16 @@ def can_see(user, alert):
         return False
     if sees_all(user):
         return True
+    # V174: tipos que un perfil no debe ver aunque estén dirigidos a su rol (p. ej. las diferencias técnicas con SAP para
+    # el Asistente de Distribución); sí si se le designan a él
+    if user.id not in (alert.usuarios or []) and alert.asignado_a != user.id:
+        if alert.type_code in ((param("alertas_ocultas_por_rol", {}) or {}).get(user.role_code) or []):
+            return False
+        # V174: las alertas técnicas (SAP y sistemas) solo para Sistemas, jefaturas, coordinaciones y gerencias
+        grupo = alert.type.grupo if alert.type is not None else ""
+        if grupo in (param("alertas_tecnicas_grupos", []) or []) and not user.role_code.startswith(
+                tuple(param("alertas_tecnicas_roles", []) or ["SISTEMAS"])):
+            return False
     roles = roles_of(user, equivalentes=not _solo_propias(user))
     return (bool(roles & set(alert.roles or [])) or user.id in (alert.usuarios or []) or alert.asignado_a == user.id
             or (alert.asignado_rol and alert.asignado_rol in roles))
@@ -313,8 +323,12 @@ def is_assignee(user, alert):
     asignado» al auxiliar), para que le aparezca en «Mis tareas» y la pueda atender."""
     if user is None:
         return False
-    return alert.asignado_a == user.id or (bool(alert.asignado_rol) and alert.asignado_rol in roles_of(user)) or (
-        alert.type_code in TAREAS_PERSONALES and user.id in (alert.usuarios or []))
+    if alert.asignado_a == user.id or (bool(alert.asignado_rol) and alert.asignado_rol in roles_of(user)) or (
+            alert.type_code in TAREAS_PERSONALES and user.id in (alert.usuarios or [])):
+        return True
+    # V174: tareas que son del cargo sin designarlas (p. ej. la pre-guía para el Asistente de Distribución)
+    del_cargo = (param("tareas_del_cargo", {}) or {}).get(alert.type_code) or []
+    return bool(set(del_cargo) & {user.role_code}) and user.role_code in (alert.roles or [])
 
 
 def assignable(user):
