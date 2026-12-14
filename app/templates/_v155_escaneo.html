@@ -28,8 +28,8 @@
 <p class="small muted">Tome la foto de cerca, con el texto «LOTE · FP · FV» derecho y bien iluminado. La primera vez tarda unos segundos en preparar la lectura.</p>
 <div id="esc-ocr" class="esc-res" role="status" aria-live="polite" hidden></div></div>
 <div id="esc-leido" class="esc-res" role="status" aria-live="polite" hidden></div></details>
-<section class="card"><h3>Lo que pide la OV</h3><div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lotes reservados</th></tr>
-{% for l in lineas %}<tr id="esc-l{{ l.id }}"><td data-label="Producto"><b>{{ l.sku }}</b> {{ l.descripcion }}</td><td class="r" data-label="Pedido">{{ l.pedido|n }}</td><td class="r" data-label="Picado">{{ l.picado|n }}</td><td data-label="Lotes reservados">{{ l.reservados|join(', ') or '—' }}</td></tr>{% endfor %}</table></div></section>
+<section class="card"><h3>Lo que pide la OV</h3><div class="tw"><table class="small apilable"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lote recomendado</th></tr>
+{% for l in lineas %}<tr id="esc-l{{ l.id }}"><td data-label="Producto"><b>{{ l.sku }}</b> {{ l.descripcion }}</td><td class="r" data-label="Pedido">{{ l.pedido|n }}</td><td class="r" data-label="Picado">{{ l.picado|n }}</td><td data-label="Lote recomendado">{{ l.reservados|join(', ') or '—' }}</td></tr>{% endfor %}</table></div></section>
 {# V157: aviso grande en la cara del auxiliar (lote que no es el reservado, otra presentación, lote que no se puede picar) #}
 <div id="v157-modal" class="v157-modal" role="alertdialog" aria-modal="true" aria-labelledby="v157-mt" hidden><div class="v157-caja">
 <div class="v157-ico" aria-hidden="true"></div><h2 id="v157-mt"></h2><div id="v157-mb" class="v157-cuerpo"></div>
@@ -101,10 +101,9 @@
       return;
     }
     if (form) form.hidden = true;
-    if (i.estado === 'VALIDO') {
-      modal('warn', 'Está picando un lote que NO es el reservado',
-            linea(l) + '<br>Lote que está picando: <b>' + esc(h.lote) + '</b> (FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + ')<br>Lote reservado por el sistema: <b>' + esc(l.reservados.join(', ') || 'ninguno') + '</b><br><br>Vuelva y busque el lote reservado. Si el reservado se acabó o no alcanza, complete con este lote con «Cambiar de lote» (lo revisa el Líder Operativo al final).',
-            [VOLVER, {t: 'Cambiar de lote', fn: function () { cambiarDeLote(l, h.lote, i); }}]);
+    if (i.estado === 'VALIDO') {  // V169: cualquier lote válido del producto; la reserva sigue a lo picado
+      mostrar(null, '⚠ ' + leido + ' · ' + l.sku + ': no es el lote recomendado (' + (l.reservados.join(', ') || '—') + '). Se usa este lote; el Líder Operativo lo revisa al final.', el);
+      confirmarLote(l, h.lote);
     } else {
       modal('err', 'Este lote NO se puede picar', linea(l) + '<br>Lote: <b>' + esc(h.lote) + '</b><br>' + esc(i.motivo || 'no cumple las condiciones') + '.', [VOLVER]);
     }
@@ -147,7 +146,8 @@
       var n = unidadesDe(l, code);
       if (!n) { modal('err', 'No se sabe cuántas unidades trae este paquete', esc(l.sku) + ' ' + esc(l.descripcion) + '<br>El código ' + esc(code) + ' es de paquete, pero la tabla de EAN no dice cuántas unidades trae y el producto no tiene unidades por bulto. Escanee las unidades una por una y avise a Sistemas o Producción para completar la tabla.', [{t: 'Volver', cls: 'sec', fn: cerrar}]); return; }
       var lote = activo()[l.sku];
-      if (lote && pendienteLote(l, lote) > 0) { sumar(l, lote, n); return; }
+      if (lote && (l.picado || 0) < (l.pedido || 0) - 1e-9) { sumar(l, lote, n); return; }  // V169: el servidor decide
+      if ((l.picado || 0) >= (l.pedido || 0) - 1e-9) { modal('ok', 'Ya completó ' + l.sku, esc(l.descripcion) + ': ' + l.picado + ' de ' + l.pedido + '. Siga con el siguiente producto.', [{t: 'Seguir', fn: cerrar}]); return; }
       espera = {l: l, n: n}; mostrarLotes(l, code.length === 14); return;
     }
     fetch(BUSCAR + '?ean=' + encodeURIComponent(code), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
@@ -175,7 +175,7 @@
       b.className = 'v159-lote ' + (completo ? 'val' : (i.estado === 'RESERVADO' ? 'res' : (i.estado === 'VALIDO' ? 'val' : 'no')));
       b.innerHTML = '<span class="v159-l">' + esc(k) + '</span><span>FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + '</span>'
         + (i.ubicacion ? '<span>📍 ' + esc(i.ubicacion) + '</span>' : '')
-        + '<span class="v159-e">' + (completo ? '✓ Ya completo' : (i.estado === 'RESERVADO' ? '✓ Este es el que debe picar (faltan ' + pendienteLote(l, k) + ')' : (i.estado === 'VALIDO' ? 'No es el reservado' : 'No se puede: ' + esc(i.motivo || '')))) + '</span>';
+        + '<span class="v159-e">' + (completo ? '✓ Ya completo' : (i.estado === 'RESERVADO' ? '★ Lote recomendado (faltan ' + pendienteLote(l, k) + ')' : (i.estado === 'VALIDO' ? 'Se puede usar (otro lote del producto)' : 'No se puede: ' + esc(i.motivo || '')))) + '</span>';
       b.onclick = function () { elegir(k); };
       lista.appendChild(b);
     });
@@ -212,6 +212,7 @@
   }
   function sumar(l, lote, n) {
     enviar('sumar', l, lote, n).then(function (d) {
+      if (!d.ok && /todo lo pedido/.test(d.error || '')) { modal('ok', 'Ya completó ' + l.sku, esc(d.error), [{t: 'Seguir', fn: cerrar}]); return; }
       if (!d.ok && /ya complet/.test(d.error || '')) {  // V168: ese lote ya está completo: pasar al siguiente lote del producto
         var m = activo(); delete m[l.sku]; guardar(m); (l.reservas || []).forEach(function (x) { if (norm(x.lote) === norm(lote)) x.pendiente = 0; }); pintar();
         espera = {l: l, n: n}; mostrarLotes(l, n > 1);

@@ -295,12 +295,12 @@ def lot_options(t, line, todos=False):
         if lot.id in actuales:
             continue
         ok, motivo = lot_usable(lot, t.order.fecha_compromiso, t.order.customer)
-        libre = free_qty(lot)
+        libre = tomable(lot, t.order)  # V169: lo solo recomendado a otras OV también se puede tomar
         if todos:
             if not ok:
                 pass
             elif libre <= 1e-9:
-                motivo = "sin saldo libre (reservado a otras OV)"
+                motivo = "ya reservado a otras OV (terminaron su picking o ya lo picaron)"
             out.append({"lot": lot, "ok": ok and libre > 1e-9, "motivo": "" if ok and libre > 1e-9 else (motivo or ""),
                         "libre": libre})
         elif ok and libre > 1e-9:
@@ -308,6 +308,143 @@ def lot_options(t, line, todos=False):
     clave = (lambda x: (not x["ok"], x["lot"].fecha_venc or date.max, x["lot"].id)) if todos else \
         (lambda l: (l.fecha_venc or date.max, l.id))
     return sorted(out, key=clave)
+
+
+def _picado_en(line, lot):
+    """Lo ya picado de una línea en ese lote (sus registros de picking)."""
+    from . import lotes as _lotes
+    return sum(x.cantidad or 0 for x in db().execute(select(PickingRecord).where(PickingRecord.line_id == line.id)).scalars()
+               if _lotes.misma(x.lote, lot.lote))
+
+
+def _blanda(r):
+    """V169: cuánto de una reserva de otra OV es solo «recomendado» (se puede tomar): lo no picado, mientras esa OV no
+    termine su picking. Lo picado o de una OV que ya terminó queda reservado."""
+    o = r.line.order
+    if o.estado not in ("EVALUADA", "EN_PREPARACION"):
+        return 0.0
+    if any(x.estado == "LISTO" for x in db().execute(select(PickingTask).where(PickingTask.order_id == o.id)).scalars()):
+        return 0.0
+    return max((r.cantidad or 0) - _picado_en(r.line, r.lot), 0.0)
+
+
+def lotes_del_despacho(t, producto, excluir_linea=None):
+    """V170: lotes de un producto en uso (reservados o picados) en todo el despacho del cliente: sus OV con la misma fecha
+    comprometida y almacén."""
+    from ..models import SalesOrder
+    q = (select(PickingTask).join(SalesOrder, PickingTask.order_id == SalesOrder.id)
+         .where(SalesOrder.customer_id == t.order.customer_id, SalesOrder.fecha_compromiso == t.order.fecha_compromiso,
+                PickingTask.warehouse_code == t.warehouse_code))
+    out = set()
+    for tk in db().execute(q).scalars():
+        for l in tk.order.lines:
+            if not l.activa or l.product_code != producto or (excluir_linea is not None and l.id == excluir_linea.id):
+                continue
+            out |= {r.lot_id for r in l.reservations if r.estado in ("ACTIVA", "CONSUMIDA")}
+    return out
+
+
+def tomable(lot, order):
+    """V169: lo que una OV puede tomar de un lote: lo libre más lo solo recomendado a otras OV."""
+    from .stock import free_qty
+    extra = sum(_blanda(r) for r in lot.reservations if r.estado == "ACTIVA" and r.line.order_id != order.id)
+    return free_qty(lot) + extra
+
+
+def tomar_lote(t, user, line, lote, q):
+    """V169: la reserva se confirma con lo que se pica. Al escanear un lote del mismo producto que no es el recomendado
+    (o cuando el recomendado no alcanza), la OV toma de ese lote lo que necesita: primero baja lo recomendado aún no
+    picado de sus otros lotes, y si el lote está recomendado a otras OV se lo quita y a esas OV se les recalcula otro
+    lote. No se toma lo ya reservado (picado o de OV que terminaron su picking). Queda como cambio de lote para la
+    validación final del líder."""
+    from . import lotes as _lotes
+    from ..models import Reservation, StockLot
+    from .stock import _release, evaluate_order, free_qty, lot_usable
+    lot = next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                               StockLot.warehouse_code == t.warehouse_code)).scalars()
+                if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 0), None)
+    if lot is None:
+        raise BusinessError(f"El lote {lote} de {line.product_code} no tiene stock en {t.warehouse_code}.")
+    ok, porque = lot_usable(lot, t.order.fecha_compromiso, t.order.customer)
+    if not ok:
+        raise BusinessError(f"El lote {lot.lote} no se puede usar: {porque}.")
+    propias = [r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id == lot.id]
+    pendiente = sum(r.cantidad or 0 for r in propias) - _picado_en(line, lot)
+    falta = q - max(pendiente, 0)
+    if falta <= 1e-9:
+        return None
+    pedido_libre = (line.cantidad or 0) - (line.despachado or 0) - (line.preparado or 0)
+    if pedido_libre <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {line.product_code}: ya completó.")
+    if q > pedido_libre + 1e-9:
+        raise BusinessError(f"De {line.product_code} solo faltan {pedido_libre:g} y este código suma {q:g}: "
+                            "abra el paquete y escanee las unidades.")
+    # V170: máximo de lotes por producto que acepta el cliente, en todo su despacho (todas sus OV de esa fecha y almacén)
+    from .customer_conditions import max_lots
+    maxl = max_lots(t.order.customer)
+    if maxl and not propias:
+        en_uso = lotes_del_despacho(t, line.product_code, excluir_linea=line)
+        for r in line.reservations:  # de esta línea quedan los lotes con algo picado o con recomendado que no se suelta
+            if r.estado == "ACTIVA" and r.lot_id != lot.id and (
+                    _picado_en(line, r.lot) > 1e-9 or (r.cantidad or 0) - _picado_en(line, r.lot) > falta + 1e-9):
+                en_uso.add(r.lot_id)
+        if len(en_uso | {lot.id}) > maxl:
+            raise BusinessError(f"{t.order.customer.nombre} acepta máximo {maxl} lote(s) por producto en su despacho: "
+                                "complete con un lote que ya está usando.")
+    if tomable(lot, t.order) + 1e-9 < falta:
+        raise BusinessError(f"Del lote {lot.lote} solo se pueden tomar {tomable(lot, t.order):g} (el resto ya está reservado).")
+    # 1) baja lo recomendado aún no picado de los otros lotes de esta línea
+    quitar, anteriores = falta, []
+    for r in sorted([r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id != lot.id], key=lambda r: -r.id):
+        if quitar <= 1e-9:
+            break
+        libre_r = max((r.cantidad or 0) - _picado_en(line, r.lot), 0)
+        x = min(libre_r, quitar)
+        if x <= 1e-9:
+            continue
+        anteriores.append(r.lot.lote)
+        if x >= (r.cantidad or 0) - 1e-9:
+            _release(r, f"Se picó el lote {lot.lote} (recomendado: {r.lot.lote})")
+        else:
+            r.cantidad -= x
+        quitar -= x
+    # 2) si el lote no tiene libre, se toma lo recomendado a otras OV (y a esas se les recalcula otro lote)
+    afectadas = []
+    necesita = falta - free_qty(lot)
+    for r in sorted([r for r in lot.reservations if r.estado == "ACTIVA" and r.line.order_id != t.order_id],
+                    key=lambda r: -r.id):
+        if necesita <= 1e-9:
+            break
+        x = min(_blanda(r), necesita)
+        if x <= 1e-9:
+            continue
+        if x >= (r.cantidad or 0) - 1e-9:
+            _release(r, f"Lote picado para la OV {t.order.numero}")
+        else:
+            r.cantidad -= x
+        necesita -= x
+        afectadas.append(r.line.order)
+    if propias:
+        propias[0].cantidad = (propias[0].cantidad or 0) + falta
+    else:
+        nueva = Reservation(ov_line_id=line.id, lot_id=lot.id, cantidad=falta, estado="ACTIVA")
+        db().add(nueva)
+        line.reservations.append(nueva)
+        lot.reservations.append(nueva)
+    db().flush()
+    for o in {x.id: x for x in afectadas}.values():
+        try:
+            evaluate_order(o, user, "REEVALUACION")
+        except BusinessError:
+            pass
+    cambio = {"ts": now().isoformat(), "user": user.nombre, "producto": line.product_code,
+              "lote_anterior": ", ".join(dict.fromkeys(anteriores)), "lote_nuevo": lot.lote, "cantidad": falta,
+              "motivo": "Lote distinto al recomendado" if anteriores else "Lote adicional (lo recomendado no alcanzaba)",
+              "observacion": ("tomado de lo recomendado a la(s) OV " + ", ".join(sorted({o.numero for o in afectadas})))
+              if afectadas else "", "estado_lote_anterior": "DISPONIBLE (reserva liberada)" if anteriores else ""}
+    t.cambios_lote = list(t.cambios_lote or []) + [cambio]
+    audit(user, "PICKING_TOMA_LOTE", "SalesOrder", t.order.numero, cambio)
+    return cambio
 
 
 def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observacion):
@@ -384,10 +521,16 @@ def escaneo_sumar(t, user, line_id, lote, unidades):
     line = next((l for l in t.order.lines if l.id == int(line_id or 0) and l.activa), None)
     if line is None:
         raise BusinessError("Línea no encontrada.")
+    if not _es_asignado(t, user):
+        raise BusinessError("Este picking no le fue asignado.")
+    if t.estado != "EN_PROCESO":
+        raise BusinessError("Inicie el picking con su foto antes de registrar.")
+    _no_por_validar(t)
+    tomar_lote(t, user, line, lote, q)  # V169: cualquier lote válido del producto; la reserva sigue a lo picado
     res = [r for r in line.reservations if r.estado == "ACTIVA" and r.lot is not None and _lotes.misma(r.lot.lote, lote)
            and r.lot.warehouse_code == t.warehouse_code]
     if not res:
-        raise BusinessError(f"El lote {lote} no está reservado para esta OV: cambie de lote primero.")
+        raise BusinessError(f"El lote {lote} no está disponible para esta OV.")
     recs = [x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id,
                                                                  PickingRecord.line_id == line.id)).scalars()
             if _lotes.misma(x.lote, lote)]
@@ -444,10 +587,8 @@ def escaneo_quitar(t, user, line_id, lote, unidades):
 
 
 def _estado_escaneo(t, line):
-    from .orders import prep_progress
-    from .stock import line_reserved
-    return {"ok": True, "line_id": line.id, "picado": line.preparado or 0, "pedido": line_reserved(line),
-            "avance": prep_progress(t.order)}
+    from .picking_validacion import _objetivo, avance
+    return {"ok": True, "line_id": line.id, "picado": line.preparado or 0, "pedido": _objetivo(line), "avance": avance(t.order)}
 
 
 def _no_por_validar(t):

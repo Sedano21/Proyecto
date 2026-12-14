@@ -107,6 +107,7 @@ documentos y se marcan como tales.
 | V166 | `attendance.elegir_area/registra_todas` (permiso `asistencia.registrar_todas`); Calidad ve 3 áreas (`asistencia_areas_por_rol`); `quality_mgmt.personal_del_dia` para la higiene | — | 172 |
 | V167 | `semaforo_lotes.es_cero`, `lotes(ver_cero)`, `sin_peso`; `capacidad` con `adicionales` (param `capacidad_almacenes_adicionales`) | — | 173 |
 | V168 | `_v155_escaneo.html`: lote completo → lista de lotes con el siguiente reservado | — | 174 |
+| V169 | `picking.tomar_lote/tomable/_blanda`; `orders.puede_picar`; `picking_validacion._objetivo/avance` (meta = lo pedido); escaneo usa otro lote directo | — | 175 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -110,7 +110,7 @@ def test_pantalla_y_busqueda_de_otra_presentacion(app, s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order)
     c = _cliente(app, "lider.almacen")
     html = c.get(f"/almacen/picking/{t.id}?modo=escaneo").get_data(as_text=True)
-    assert 'id="v157-modal"' in html and "OTRA PRESENTACIÓN" in html and "Cambiar de lote" in html
+    assert 'id="v157-modal"' in html and "OTRA PRESENTACIÓN" in html and "Lote recomendado" in html  # V169
     assert "esc-validar" in html and "BarcodeDetector" in html  # el código de barras funciona dentro del paso 2
     otro = s.query(StockLot).filter(StockLot.product_code != "PT-905", StockLot.cantidad > 0).first()
     d = c.get(f"/almacen/picking/{t.id}/buscar-lote?lote={otro.lote}").get_json()

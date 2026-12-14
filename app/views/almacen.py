@@ -668,7 +668,7 @@ def picking_task(tid):
                            falta_reservar=lambda l: pk.falta_reservar(t, l),
                            etiquetas=__import__("app.services.etiquetas", fromlist=["x"]).para_orden(t.order),
                            hoy=__import__("datetime").date.today(),
-                           avance=__import__("app.services.orders", fromlist=["x"]).prep_progress(t.order))
+                           avance=__import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order))
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
@@ -742,7 +742,7 @@ def picking_customer(cid, fecha, almacen):
                            esc_clave=f"c{cid}-{fecha}-{almacen}",
                            otro_lote=otro_lote, volver_url=back + "?modo=manual#formato",
                            res=pc.resumen(ts), asigna=asigna, personal=pk.staff(almacen), usuarios=pk.users_by_id(),
-                           avance={t.id: prep_progress(t.order) for t in ts})
+                           avance={t.id: __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) for t in ts})
 
 
 @bp.route("/picking/formato")
@@ -1405,7 +1405,8 @@ def _datos_escaneo(t):
                 info[k]["ubicacion"] = _ubic(lo)
                 info[k]["stock"] = lo.cantidad
         lineas.append({"id": l.id, "sku": l.product_code, "descripcion": l.product.descripcion if l.product else "",
-                       "pedido": l.cantidad, "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
+                       "pedido": __import__("app.services.picking_validacion", fromlist=["x"])._objetivo(l),
+                       "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
                        "lotes_info": info, "reservas": reservas,
                        "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
@@ -1483,10 +1484,12 @@ def _datos_escaneo_cliente(ts, filas, volver):
             x["validos"] = sorted(set(x["validos"]) | set(l.get("validos", [])))
             for r in l.get("reservas", []):
                 x["reservas"].append(dict(r, url=url_for("alm.picking_task", tid=t.id), volver=volver + "#formato"))
-    for f in filas:
-        if f["producto"] in por:
-            por[f["producto"]]["pedido"] += f["total"]
-            por[f["producto"]]["picado"] += f["hecho"]
+    from ..services.picking_validacion import _objetivo  # V169: lo pedido (la reserva sigue a lo picado)
+    for t in ts:
+        for l in t.order.lines:
+            if l.activa and l.product_code in por:
+                por[l.product_code]["pedido"] += _objetivo(l)
+                por[l.product_code]["picado"] += l.preparado or 0
     return list(por.values()), foto_ok, formatos
 
 

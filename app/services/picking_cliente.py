@@ -129,30 +129,43 @@ def finalizar(user, ts, foto, observacion="", falta=False):
     out = {}
     for t in xs:  # V162: si falta producto, cada OV se declara sola: con algo picado sale con menos; sin nada, no sale
         declarado = None
-        if falta and prep_progress(t.order) < 100 - 1e-9:
+        if falta and __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) < 100 - 1e-9:
             declarado = "INCOMPLETO" if sum(l.preparado or 0 for l in t.order.lines if l.activa) > 1e-9 else "NO_SALE"
         out[t.order.numero] = pk.finish(t, user, foto, observacion, declarado)
     return out
 
 
+def _lineas_producto(ts, producto):
+    """(tarea, línea) del producto en las OV del cliente, en orden."""
+    out = []
+    for t in ts:
+        for l in t.order.lines:
+            if l.activa and l.product_code == producto:
+                out.append((t, l))
+    return out
+
+
 def escaneo_sumar(user, ts, producto, lote, unidades):
-    """V164: el escaneo para todas las OV del cliente juntas: lo leído se reparte entre las OV en orden (como «Registrar»)."""
+    """V164: el escaneo para todas las OV del cliente juntas: lo leído se reparte entre las OV en orden (como «Registrar»).
+    V169: con cualquier lote válido del producto (la reserva sigue a lo picado)."""
     q = float(unidades or 0)
     if q <= 0:
         raise BusinessError("Cantidad inválida.")
-    fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
-    if fila is None:
-        raise BusinessError(f"El lote {lote} de {producto} no está reservado para estas OV: cambie de lote primero.")
-    if q > fila["pendiente"] + 1e-9:
-        raise BusinessError(f"Del lote {fila['lote']} solo faltan {fila['pendiente']:g} y este código suma {q:g}: "
-                            + ("ya completó este lote." if fila["pendiente"] <= 1e-9 else "abra el paquete y escanee las unidades."))
+    pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO"]
+    if not pares:
+        raise BusinessError(f"{producto} no está en estas OV.")
+    falta = sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for _, l in pares)
+    if falta <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {producto}: ya completó.")
+    if q > falta + 1e-9:
+        raise BusinessError(f"De {producto} solo faltan {falta:g} y este código suma {q:g}: abra el paquete y escanee las unidades.")
     resto = q
-    for d in fila["detalle"]:
-        falta = max(d["cantidad"] - d["hecho"], 0)
-        if resto <= 1e-9 or falta <= 1e-9:
+    for t, l in pares:
+        rem = max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0)
+        if resto <= 1e-9 or rem <= 1e-9:
             continue
-        x = min(resto, falta)
-        pk.escaneo_sumar(d["tarea"], user, d["line_id"], fila["lote"], x)
+        x = min(resto, rem)
+        pk.escaneo_sumar(t, user, l.id, lote, x)
         resto -= x
     return estado_escaneo(ts, producto)
 
@@ -173,8 +186,10 @@ def escaneo_quitar(user, ts, producto, lote, unidades):
 
 
 def estado_escaneo(ts, producto):
-    filas = consolidado(ts)
-    mias = [f for f in filas if f["producto"] == producto]
-    total, hecho = sum(f["total"] for f in filas), sum(f["hecho"] for f in filas)
-    return {"ok": True, "line_id": producto, "picado": round(sum(f["hecho"] for f in mias), 6),
-            "pedido": round(sum(f["total"] for f in mias), 6), "avance": round(100.0 * hecho / total, 1) if total else 0.0}
+    """V169: picado y pedido por producto (lo pedido de las OV, no solo lo reservado) y el avance de todas."""
+    pares = [(t, l) for t in ts for l in t.order.lines if l.activa]
+    pedido = lambda l: max((l.cantidad or 0) - (l.despachado or 0), 0)  # noqa: E731
+    mias = [l for _, l in pares if l.product_code == producto]
+    total, hecho = sum(pedido(l) for _, l in pares), sum(min(l.preparado or 0, pedido(l)) for _, l in pares)
+    return {"ok": True, "line_id": producto, "picado": round(sum(l.preparado or 0 for l in mias), 6),
+            "pedido": round(sum(pedido(l) for l in mias), 6), "avance": round(100.0 * hecho / total, 1) if total else 0.0}

@@ -1038,6 +1038,13 @@ def ready_for_preparation(order):
         order.estado_stock == "COMPLETA" or order.decision_parcial == "APROBADA")
 
 
+def puede_picar(order):
+    """V169: el picking por tarea solo necesita que la OV no esté detenida (precio o validación de Almacén)."""
+    if order.retenida_precio or (order.validacion_almacen or {}).get("estado") == "PENDIENTE":
+        return False
+    return order.estado in ("EVALUADA", "EN_PREPARACION")
+
+
 def preparation_queue():
     """Cola de preparación ordenada por prioridad y agrupada por corte (IF §4.9)."""
     orders = list(db().execute(select(SalesOrder).where(SalesOrder.estado.in_(["EVALUADA", "EN_PREPARACION"]))).scalars())
@@ -1117,7 +1124,9 @@ def reassign_pick_lot(order, user, reservation_id, new_lot_id, cantidad=None):
 def register_picking(order, user, line_id, cantidad, lote, auto_preparar=True, requiere_plan=True):
     if not has_perm(user, "preparacion.registrar"):
         raise BusinessError("Su rol no registra preparación.")
-    if not ready_for_preparation(order):
+    # V169: en el picking por tarea no se bloquea por cobertura incompleta (se pica lo que hay y el faltante lo decide el
+    # líder); sí por precio retenido o validación de Almacén pendiente
+    if not (ready_for_preparation(order) if requiere_plan else puede_picar(order)):
         raise BusinessError("La OV no está lista para preparar (requiere cobertura completa o despacho parcial aprobado).")
     # V164: en el picking por tarea ya no hay validación al inicio; solo la final del Líder Operativo
     if requiere_plan and not order.plan_picking_validado:

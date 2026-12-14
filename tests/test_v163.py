@@ -36,8 +36,8 @@ def test_quitar_el_ultimo_escaneo(s, U, new_order):
     pk.escaneo_sumar(t, aux, line.id, res.lot.lote, 1)
     r = pk.escaneo_quitar(t, aux, line.id, res.lot.lote, 1)
     assert r["picado"] == 1 and line.preparado == 1
-    with pytest.raises(BusinessError, match="no está reservado"):
-        pk.escaneo_sumar(t, aux, line.id, "OTROLOTE", 1)
+    with pytest.raises(BusinessError, match="no tiene stock"):
+        pk.escaneo_sumar(t, aux, line.id, "OTROLOTE", 1)  # V169: un lote sin stock no se puede tomar
 
 
 def test_unidades_que_suma_cada_codigo(s):

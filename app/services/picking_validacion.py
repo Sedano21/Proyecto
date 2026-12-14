@@ -34,8 +34,18 @@ def por_validar(t):
 
 
 def _objetivo(line):
+    """V169: la meta del picking es lo pedido (la reserva sigue a lo picado); con despacho parcial aprobado, lo reservado."""
     from .stock import line_reserved
-    return line_reserved(line)
+    if line.order.decision_parcial == "APROBADA":
+        return line_reserved(line)
+    return max((line.cantidad or 0) - (line.despachado or 0), 0)
+
+
+def avance(order):
+    """V169: % picado frente a lo pedido (o a lo reservado si hay despacho parcial aprobado)."""
+    obj = sum(_objetivo(l) for l in order.lines if l.activa)
+    hecho = sum(min(l.preparado or 0, _objetivo(l)) for l in order.lines if l.activa)
+    return round(100.0 * hecho / obj, 1) if obj else 100.0
 
 
 def diferencias(t):
@@ -97,7 +107,7 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
     if por_validar(t):
         raise BusinessError("Lo picado ya está por validar por el Líder Operativo.")
     picado = sum(l.preparado or 0 for l in t.order.lines if l.activa)
-    falta = prep_progress(t.order) < 100 - 1e-9
+    falta = avance(t.order) < 100 - 1e-9
     if falta:
         if declarado not in DECLARADOS:
             raise BusinessError("Aún falta picar: termine de picar o indique si la OV sale con menos productos o si no sale.")
