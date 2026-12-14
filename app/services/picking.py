@@ -261,7 +261,7 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                           StockLot.warehouse_code == t.warehouse_code)).scalars()
                           if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
-    avance = register_picking(order, user, line_id, cantidad, lote, auto_preparar=False)
+    avance = register_picking(order, user, line_id, cantidad, lote, auto_preparar=False, requiere_plan=False)
     db().add(PickingRecord(order_id=order.id, line_id=line.id, task_id=t.id, lote=lote, cantidad=cantidad,
                            bultos=bultos if bultos is not None else bultos_de(line.product, cantidad),
                            fecha_produccion=fecha_produccion or (lot.fecha_fab if lot else None),

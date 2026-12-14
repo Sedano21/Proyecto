@@ -21,7 +21,7 @@
 <p class="small muted">Al subir la foto se abre el formato de seguimiento de control de despacho, ya completado con el stock reservado: usted solo llena «Despachado und».</p>
 <label>Foto al iniciar</label><input type="file" name="foto" accept="image/*" capture="environment" required><p><button>Iniciar y abrir el formato</button></p></form>
 {% elif t.estado == 'EN_PROCESO' and (t.validacion_final or {}).get('estado') != 'POR_VALIDAR' %}
-{% if not o.plan_picking_validado %}<div class="note">El Líder Operativo debe validar la planificación del picking antes de registrar.{% if can('picking.asignar') or can('preparacion.registrar') %} <form method="post" class="inline">{{ csrf() }}<input type="hidden" name="accion" value="validar_plan"><button class="small">Validar planificación</button></form>{% endif %}</div>{% endif %}
+{# V164: ya no hay validación de la planificación al inicio; solo la validación final del Líder Operativo #}
 <div class="card" id="formato"><h3>2. Seguimiento de control de despacho de producto terminado</h3>
 {% set modo_esc = request.args.get('modo') == 'escaneo' %}<p class="seg esc-modo noprint" role="tablist" aria-label="Modo del picking"><button type="button" role="tab" class="{{ 'on' if modo_esc }}" data-modo="escaneo" aria-selected="{{ 'true' if modo_esc else 'false' }}">ESCANEADO</button><button type="button" role="tab" class="{{ '' if modo_esc else 'on' }}" data-modo="manual" aria-selected="{{ 'false' if modo_esc else 'true' }}">MANUAL (datos de SAP)</button></p>
 <div data-modo-panel="escaneo" {{ '' if modo_esc else 'hidden' }}>{% include '_v155_escaneo.html' %}</div>

@@ -63,7 +63,6 @@ def resumen(ts):
     return {"n": len(ts), "estado": "LISTO" if estados == {"LISTO"} else ("EN_PROCESO" if "EN_PROCESO" in estados or
                                                                           "LISTO" in estados else "PROGRAMADO"),
             "asignados": sorted({i for t in ts for i in (t.asignados or [])}),
-            "sin_validar": [t.order.numero for t in ts if not t.order.plan_picking_validado and t.estado != "LISTO"],
             "por_validar": [t for t in ts if (t.validacion_final or {}).get("estado") == "POR_VALIDAR"]}
 
 
@@ -134,3 +133,48 @@ def finalizar(user, ts, foto, observacion="", falta=False):
             declarado = "INCOMPLETO" if sum(l.preparado or 0 for l in t.order.lines if l.activa) > 1e-9 else "NO_SALE"
         out[t.order.numero] = pk.finish(t, user, foto, observacion, declarado)
     return out
+
+
+def escaneo_sumar(user, ts, producto, lote, unidades):
+    """V164: el escaneo para todas las OV del cliente juntas: lo leído se reparte entre las OV en orden (como «Registrar»)."""
+    q = float(unidades or 0)
+    if q <= 0:
+        raise BusinessError("Cantidad inválida.")
+    fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
+    if fila is None:
+        raise BusinessError(f"El lote {lote} de {producto} no está reservado para estas OV: cambie de lote primero.")
+    if q > fila["pendiente"] + 1e-9:
+        raise BusinessError(f"Del lote {fila['lote']} solo faltan {fila['pendiente']:g} y este código suma {q:g}: "
+                            + ("ya completó este lote." if fila["pendiente"] <= 1e-9 else "abra el paquete y escanee las unidades."))
+    resto = q
+    for d in fila["detalle"]:
+        falta = max(d["cantidad"] - d["hecho"], 0)
+        if resto <= 1e-9 or falta <= 1e-9:
+            continue
+        x = min(resto, falta)
+        pk.escaneo_sumar(d["tarea"], user, d["line_id"], fila["lote"], x)
+        resto -= x
+    return estado_escaneo(ts, producto)
+
+
+def escaneo_quitar(user, ts, producto, lote, unidades):
+    q = float(unidades or 0)
+    fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
+    if fila is None or q <= 0 or fila["hecho"] + 1e-9 < q:
+        raise BusinessError("No hay ese escaneo para quitar.")
+    resto = q
+    for d in reversed(fila["detalle"]):
+        if resto <= 1e-9 or d["hecho"] <= 1e-9:
+            continue
+        x = min(resto, d["hecho"])
+        pk.escaneo_quitar(d["tarea"], user, d["line_id"], fila["lote"], x)
+        resto -= x
+    return estado_escaneo(ts, producto)
+
+
+def estado_escaneo(ts, producto):
+    filas = consolidado(ts)
+    mias = [f for f in filas if f["producto"] == producto]
+    total, hecho = sum(f["total"] for f in filas), sum(f["hecho"] for f in filas)
+    return {"ok": True, "line_id": producto, "picado": round(sum(f["hecho"] for f in mias), 6),
+            "pedido": round(sum(f["total"] for f in mias), 6), "avance": round(100.0 * hecho / total, 1) if total else 0.0}

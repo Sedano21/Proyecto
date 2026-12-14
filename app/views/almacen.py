@@ -604,6 +604,10 @@ def picking_task(tid):
     solo_ver = _solo_ver_picking()
     if "picking.asignar" not in g.perms and g.user.id not in (t.asignados or []) and "picking.ver" not in g.perms:
         abort(403)
+    if request.method == "GET" and "picking.asignar" not in g.perms and not solo_ver and t.order.fecha_compromiso:
+        # V164: el auxiliar pica todas las OV del cliente juntas, en una sola pantalla
+        return redirect(url_for("alm.picking_customer", cid=t.order.customer_id, fecha=t.order.fecha_compromiso.isoformat(),
+                                almacen=t.warehouse_code) + "#formato")
     if request.method == "POST":
         if solo_ver:
             abort(403)
@@ -634,6 +638,9 @@ def picking_task(tid):
             "reprogramar": lambda: pv.reprogramar(t, g.user, f_date("fecha"), f.get("motivo", "")),
         }.get(acc) or abort(400)
         destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote") else "")
+        volver = f.get("volver") or ""
+        if volver.startswith("/") and not volver.startswith("//"):  # V164: desde la pantalla conjunta del cliente
+            destino = volver
         msg = {"iniciar": "Picking iniciado: complete el formato de control de despacho.", "cambiar_lote": "Lote cambiado: formato y stock actualizados.",
                "listo": "Listo: si lo picado coincide con lo asignado pasa al despacho; si no, queda por validar por el Líder Operativo.",
                "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
@@ -705,11 +712,16 @@ def picking_customer(cid, fecha, almacen):
                "registrar": "Registrado y repartido entre las OV.",
                "listo": "Listo: las OV que coinciden con lo asignado pasan al despacho; las que no, quedan por validar por el Líder Operativo."}[acc]
         volver = f.get("volver") or ""
-        dest = volver if volver.startswith("/") and not volver.startswith("//") else back + ("#lista" if acc in ("iniciar", "registrar") else "")
+        dest = volver if volver.startswith("/") and not volver.startswith("//") else back + (
+            "?modo=manual#formato" if acc == "registrar" else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(ts)
     from ..services.orders import prep_progress
+    lineas_esc, foto_ok, formatos = _datos_escaneo_cliente(ts, filas, back)  # V164: escaneo de todas las OV juntas
     return render_template("picking_cliente.html", cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+                           t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
+                           esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen),
+                           esc_clave=f"c{cid}-{fecha}-{almacen}",
                            res=pc.resumen(ts), asigna=asigna, personal=pk.staff(almacen), usuarios=pk.users_by_id(),
                            avance={t.id: prep_progress(t.order) for t in ts})
 
@@ -1403,6 +1415,59 @@ def _lineas_escaneo(t):
     for x in lineas:
         x["gtins"] = gt.get(x["sku"], [])
     return lineas
+
+
+@bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>/escaneo", methods=["POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+def picking_customer_scan(cid, fecha, almacen):
+    """V164: cada escaneo de la pantalla conjunta del cliente suma (o se quita) y se reparte entre sus OV."""
+    from datetime import date as _date
+    from flask import jsonify
+    from ..services import picking_cliente as pc
+    try:
+        dia = _date.fromisoformat(fecha)
+    except ValueError:
+        abort(404)
+    ts = pc.tareas(cid, dia, almacen)
+    if not ts:
+        abort(404)
+    if "picking.asignar" not in g.perms and not any(g.user.id in (t.asignados or []) for t in ts):
+        abort(403)
+    if _solo_ver_picking():
+        abort(403)
+    f = request.form
+    try:
+        fn = pc.escaneo_quitar if f.get("accion") == "quitar" else pc.escaneo_sumar
+        r = fn(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
+        db().commit()
+        return jsonify(r)
+    except BusinessError as e:
+        db().rollback()
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+def _datos_escaneo_cliente(ts, filas, volver):
+    """V164: los datos del escaneo por producto para todas las OV del cliente (lo reservado en este almacén)."""
+    por = {}
+    foto_ok, formatos = False, {}
+    for t in ts:
+        lineas, foto_ok, formatos = _datos_escaneo(t)
+        for l in lineas:
+            x = por.setdefault(l["sku"], {"id": l["sku"], "sku": l["sku"], "descripcion": l["descripcion"], "pedido": 0.0,
+                                          "picado": 0.0, "reservados": [], "validos": [], "lotes_info": {}, "reservas": [],
+                                          "upb": l.get("upb"), "gtins": l.get("gtins", []), "por_codigo": l.get("por_codigo", {})})
+            for k, v in (l.get("lotes_info") or {}).items():
+                if k not in x["lotes_info"] or v.get("estado") == "RESERVADO":
+                    x["lotes_info"][k] = v
+            x["reservados"] = sorted(set(x["reservados"]) | set(l.get("reservados", [])))
+            x["validos"] = sorted(set(x["validos"]) | set(l.get("validos", [])))
+            for r in l.get("reservas", []):
+                x["reservas"].append(dict(r, url=url_for("alm.picking_task", tid=t.id), volver=volver + "#formato"))
+    for f in filas:
+        if f["producto"] in por:
+            por[f["producto"]]["pedido"] += f["total"]
+            por[f["producto"]]["picado"] += f["hecho"]
+    return list(por.values()), foto_ok, formatos
 
 
 @bp.route("/picking/<int:tid>/escaneo", methods=["POST"])

@@ -33,7 +33,7 @@
 {# V157: aviso grande en la cara del auxiliar (lote que no es el reservado, otra presentación, lote que no se puede picar) #}
 <div id="v157-modal" class="v157-modal" role="alertdialog" aria-modal="true" aria-labelledby="v157-mt" hidden><div class="v157-caja">
 <div class="v157-ico" aria-hidden="true"></div><h2 id="v157-mt"></h2><div id="v157-mb" class="v157-cuerpo"></div>
-<form id="v157-cambio" method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" class="stack-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="cambiar_lote"><input type="hidden" name="reservation_id"><input type="hidden" name="lot_id">
+<form id="v157-cambio" method="post" action="{{ url_for('alm.picking_task', tid=t.id) }}" class="stack-form" hidden>{{ csrf() }}<input type="hidden" name="accion" value="cambiar_lote"><input type="hidden" name="reservation_id"><input type="hidden" name="lot_id"><input type="hidden" name="volver">
 <label class="req" for="v157-mo">Motivo</label><select id="v157-mo" name="motivo" required><option value="">Elija el motivo</option>{% for k, v in (motivos or {}).items() %}<option value="{{ k }}">{{ v[0] }}</option>{% endfor %}</select>
 <label class="req" for="v157-ca">Cantidad que pica de este lote</label><input id="v157-ca" type="number" name="cantidad" step="any" min="0.0001" required inputmode="decimal">
 <label class="req" for="v157-ob">Observación</label><input id="v157-ob" name="observacion" required placeholder="Ej.: el reservado está detrás, difícil acceso">
@@ -68,6 +68,7 @@
     var r = (l.reservas || []).filter(function (x) { return x.pendiente > 0; })[0];
     if (!r || !info.lot_id) { modal('err', 'No se puede cambiar de lote', 'La línea ya no tiene nada pendiente de picar con lote reservado.', [VOLVER]); return; }
     MC.reservation_id.value = r.id; MC.lot_id.value = info.lot_id; MC.cantidad.value = r.pendiente; MC.cantidad.max = r.pendiente;
+    if (r.url) { MC.action = r.url; MC.volver.value = r.volver || ''; }  // V164: la OV a la que pertenece esa reserva
     document.getElementById('v157-mt').textContent = 'Cambiar al lote ' + lote;
     document.getElementById('v157-mb').innerHTML = linea(l) + '<br>Lote reservado: <b>' + esc(r.lote) + '</b> → lote que está picando: <b>' + esc(lote) + '</b>';
     MC.hidden = false; var b = document.getElementById('v157-mbtn'); b.innerHTML = '';
@@ -186,8 +187,8 @@
     resolver(lote, actual.sku);
   }
   // ---- V163: como en el supermercado: cada escaneo suma al lote confirmado; la cantidad no se escribe ----
-  var CLAVE = 'v163:{{ t.id }}', espera = null, ultimo = null;
-  var SUMAR = '{{ url_for('alm.picking_scan_add', tid=t.id) }}';
+  var CLAVE = 'v163:{{ esc_clave or t.id }}', espera = null, ultimo = null;
+  var SUMAR = '{{ esc_sumar or url_for('alm.picking_scan_add', tid=t.id) }}';  // V164: o la de todas las OV del cliente
   function activo() { try { return JSON.parse(sessionStorage.getItem(CLAVE) || '{}'); } catch (e) { return {}; } }
   function guardar(m) { try { sessionStorage.setItem(CLAVE, JSON.stringify(m)); } catch (e) {} }
   function pendienteLote(l, lote) { var r = (l.reservas || []).filter(function (x) { return norm(x.lote) === norm(lote); }); return r.reduce(function (a, x) { return a + x.pendiente; }, 0); }

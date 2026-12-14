@@ -1114,12 +1114,13 @@ def reassign_pick_lot(order, user, reservation_id, new_lot_id, cantidad=None):
         autogenerate_for_order(order, user)
 
 
-def register_picking(order, user, line_id, cantidad, lote, auto_preparar=True):
+def register_picking(order, user, line_id, cantidad, lote, auto_preparar=True, requiere_plan=True):
     if not has_perm(user, "preparacion.registrar"):
         raise BusinessError("Su rol no registra preparación.")
     if not ready_for_preparation(order):
         raise BusinessError("La OV no está lista para preparar (requiere cobertura completa o despacho parcial aprobado).")
-    if not order.plan_picking_validado:
+    # V164: en el picking por tarea ya no hay validación al inicio; solo la final del Líder Operativo
+    if requiere_plan and not order.plan_picking_validado:
         raise BusinessError("Primero valide la planificación de picking pre-asignada por el sistema.")
     line = next((l for l in order.lines if l.id == int(line_id) and l.activa), None)
     if line is None:

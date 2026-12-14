@@ -64,5 +64,5 @@ def test_ruta_del_escaneo_y_pantalla(app, s, U, new_order):
     r = c.post(f"/almacen/picking/{t.id}/escaneo", data={"accion": "sumar", "line_id": line.id, "lote": res.lot.lote,
                                                          "unidades": "50"})
     assert r.status_code == 400 and not r.get_json()["ok"]
-    html = c.get(f"/almacen/picking/{t.id}?modo=escaneo").get_data(as_text=True)
+    html = c.get(f"/almacen/picking/{t.id}?modo=escaneo", follow_redirects=True).get_data(as_text=True)  # V164: va a la pantalla conjunta
     assert 'id="v163-panel"' in html and "Quitar el último escaneo" in html and '"por_codigo"' in html
