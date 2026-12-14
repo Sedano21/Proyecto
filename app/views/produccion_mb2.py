@@ -223,7 +223,9 @@ def control():
                "personal.comercial")
 def attendance():
     fecha = f_date("fecha") or date.today()
-    back = url_for("prod.attendance", fecha=fecha.isoformat())
+    area_sel = request.values.get("area") or ""
+    asvc.elegir_area(g.user, area_sel)  # V166: la Jefatura de Operaciones elige el área en la que registra
+    back = url_for("prod.attendance", fecha=fecha.isoformat(), **({"area": area_sel} if area_sel else {}))
     if request.method == "POST":
         f = request.form
         if f.get("accion") == "colaborador":
@@ -263,7 +265,9 @@ def attendance():
                            dia=asvc.day(fecha), estados=asvc.states(), puede=asvc.can_register(g.user), area=area,
                            resumen=asvc.summary(fecha - timedelta(days=29), fecha, areas=visibles), lineas=PRODUCTION_LINES,
                            puestos=asvc.positions(g.user), alta=asvc.alta_config(asvc.area_of(g.user)),
-                           canales=__import__("app.services.prices", fromlist=["x"]).canales())
+                           canales=__import__("app.services.prices", fromlist=["x"]).canales(),
+                           area_reg=asvc.area_of(g.user) if asvc.can_register(g.user) else None,
+                           areas_elegibles=asvc.AREAS_OPERACION if asvc.registra_todas(g.user) else None)
 
 
 @bp.route("/productividad")

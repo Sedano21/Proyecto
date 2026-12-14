@@ -10,8 +10,25 @@ from ..models import Attendance, Worker
 from .core import BusinessError, audit, has_perm, param, user_scope
 
 
+# V166: la Jefatura de Operaciones ve todo y registra el personal de cualquiera de estas áreas (elige el área)
+AREAS_OPERACION = ("Producción", "Almacén", "Distribución", "Logística")
+_AREA_ELEGIDA = __import__("contextvars").ContextVar("area_asistencia", default=None)
+
+
+def registra_todas(user):
+    return has_perm(user, "asistencia.registrar_todas")
+
+
+def elegir_area(user, area):
+    """V166: el área en la que registra quien tiene autoridad sobre todas (vale para esta operación)."""
+    _AREA_ELEGIDA.set(area if registra_todas(user) and area in AREAS_OPERACION else None)
+    return area_of(user)
+
+
 def area_of(user):
     """Área cuyo personal ve y registra el usuario: Producción, o la propia (p. ej. el Jefe de Logística, sección 5)."""
+    if registra_todas(user):
+        return _AREA_ELEGIDA.get() or AREAS_OPERACION[0]
     if has_perm(user, "produccion.asistencia"):
         return "Producción"
     if has_perm(user, "personal.comercial") and not has_perm(user, "asistencia.area"):
@@ -168,6 +185,8 @@ def workers_of(user, activos=False, ver=False):
 
 
 def can_register(user):
+    if registra_todas(user):
+        return True
     if has_perm(user, "personal.comercial") and not has_perm(user, "produccion.asistencia"):
         return True
     if has_perm(user, "asistencia.area") and not has_perm(user, "produccion.asistencia"):

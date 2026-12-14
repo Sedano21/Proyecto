@@ -4667,3 +4667,24 @@ for _r in ("SISTEMAS", "JEFE_PRODUCCION"):
         ROLE_PERMISSIONS[_r].append(("gs1.corregir", "DEFINIDO", f"{V161}: «debe haber una parte donde corregir el enlace del "
                                                                "EAN porque quizá nos equivocamos, y eso que lo haga sistemas "
                                                                "y producción»"))
+
+
+# --- V166 (14-dic-2026): personal por área; Calidad ve las 3 áreas; Jefatura de Operaciones registra en todas
+V166 = "Pedido del usuario del 14-dic-2026 (V166)"
+_F166 = (f"{V166}: «Calidad puede visualizar las 3 áreas… Jefatura de Operaciones puede visualizar todo y tener autoridad "
+         "para ejecutar todo de todos los perfiles de distribución, almacén, logística y producción»")
+PERMISSIONS += [
+    ("asistencia.registrar_todas", "Registrar el personal y la asistencia de cualquier área de Operaciones (elige el área)",
+     "Operaciones", "edicion"),
+]
+for _r, _p in (("JEFE_OPERACIONES", "asistencia.registrar_todas"), ("SUPERV_CALIDAD", "asistencia.ver_area")):
+    if not any(x[0] == _p for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append((_p, "DEFINIDO", _F166))
+PARAMS_AGREGAR = list(globals().get("PARAMS_AGREGAR", [])) + [
+    ("asistencia_areas_por_rol", {r: ["Calidad", "Producción", "Almacén", "Distribución"]
+                                  for r in ("JEFE_CALIDAD", "ASIST_CALIDAD", "SUPERV_CALIDAD")}, _F166),
+]
+for _k, _v, *_rest in PARAMS:  # V166: también en bases nuevas
+    if _k == "asistencia_areas_por_rol" and isinstance(_v, dict):
+        for _r in ("JEFE_CALIDAD", "ASIST_CALIDAD", "SUPERV_CALIDAD"):
+            _v.setdefault(_r, ["Calidad", "Producción", "Almacén", "Distribución"])

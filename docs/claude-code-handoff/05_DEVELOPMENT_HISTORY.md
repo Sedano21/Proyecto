@@ -104,6 +104,7 @@ documentos y se marcan como tales.
 | V163 | `picking.escaneo_sumar/escaneo_quitar`, ruta `alm.picking_scan_add`, `etiquetas_rf.unidades_por_codigo`; panel contador en `_v155_escaneo.html`; `register_picking(auto_preparar)` | — | 169 |
 | V164 | `register_picking(requiere_plan)`; redirección del auxiliar a `alm.picking_customer`; escaneo conjunto (`picking_cliente.escaneo_sumar/quitar`, ruta `alm.picking_customer_scan`, `_datos_escaneo_cliente`) | — | 170 |
 | V165 | motivo `LOTE_AGOTADO` en `MOTIVOS_CAMBIO_LOTE`; «Completar con otro lote» en la pestaña MANUAL de `picking_cliente.html` (`otro_lote`) | — | 171 |
+| V166 | `attendance.elegir_area/registra_todas` (permiso `asistencia.registrar_todas`); Calidad ve 3 áreas (`asistencia_areas_por_rol`); `quality_mgmt.personal_del_dia` para la higiene | — | 172 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

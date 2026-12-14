@@ -323,9 +323,10 @@ def personal_hygiene():
         return act(lambda: qm.register_personal_hygiene(g.user, f_date("fecha"), filas, f.get("observaciones", "")),
                    lambda r: f"Registro #{r.id} guardado: {r.resultado.replace('_', ' ').lower()}.", url_for("cal.personal_hygiene"),
                    redirect_fn=lambda r: url_for("cal.record_detail", rid=r.id))
-    return render_template("cal_higiene_personal.html", personas=qm.personnel_default() or [{"nombre": "", "area": ""}],
+    dia = qm.personal_del_dia(f_date("fecha") or date.today())  # V166: el personal que asistió ese día
+    return render_template("cal_higiene_personal.html", personas=dia["personas"] or [{"nombre": "", "area": ""}],
                            criterios=HIGIENE_CRITERIOS, areas=HIGIENE_AREAS, codigo=HIGIENE_PERSONAL[0],
-                           nombre=HIGIENE_PERSONAL[1], hoy=date.today())
+                           nombre=HIGIENE_PERSONAL[1], hoy=dia["fecha"], dia=dia)
 
 
 @bp.route("/higiene-equipos")

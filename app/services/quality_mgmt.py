@@ -406,14 +406,38 @@ _AREA_DE = {"Producción": "P", "Logística": "L", "Almacén": "L", "Distribuci�
             "Saneamiento": "S", "Selección": "SM"}
 
 
-def personnel_default():
-    """Personal para el control del día: los colaboradores activos registrados en el sistema (sin documento)."""
-    from ..models import Worker
-    out = []
-    for w in db().execute(select(Worker).where(Worker.activo.is_(True)).order_by(Worker.area, Worker.nombre)).scalars():
-        area = "SM" if "SEL" in (w.linea or "").upper() or "SEL" in (w.sublinea or "").upper() else _AREA_DE.get(w.area, "P")
-        out.append({"nombre": w.nombre, "area": area})
-    return out
+def _fila_higiene(w):
+    area = "SM" if "SEL" in (w.linea or "").upper() or "SEL" in (w.sublinea or "").upper() else _AREA_DE.get(w.area, "P")
+    return {"nombre": w.nombre, "area": area, "area_personal": w.area or "Producción"}
+
+
+# V166: Calidad ve el personal de las 3 áreas (Producción, Almacén y Distribución) en su registro de higiene
+AREAS_HIGIENE = ("Producción", "Almacén", "Distribución")
+PRESENTE = ("ASISTENCIA", "TARDANZA")
+
+
+def personnel_default(fecha=None):
+    """Personal para el control del día. V166: los que asistieron ese día (asistencia o tardanza) en Producción, Almacén y
+    Distribución; si esas áreas aún no registran la asistencia del día, todos sus colaboradores activos. Calidad agrega o
+    quita personas solo en el registro de ese día (la lista de colaboradores no cambia)."""
+    return personal_del_dia(fecha)["personas"]
+
+
+def personal_del_dia(fecha=None):
+    from datetime import date as _date
+    from ..models import Attendance, Worker
+    fecha = fecha or _date.today()
+    activos = [w for w in db().execute(select(Worker).where(Worker.activo.is_(True)).order_by(Worker.area, Worker.nombre))
+               .scalars() if (w.area or "Producción") in AREAS_HIGIENE]
+    from .attendance import es_colaborador
+    activos = [w for w in activos if es_colaborador(w.nombre)]
+    marcas = {a.worker_id: a.estado for a in db().execute(select(Attendance).where(Attendance.fecha == fecha)).scalars()}
+    con_registro = {(w.area or "Producción") for w in activos if w.id in marcas}
+    personas = [_fila_higiene(w) for w in activos
+                if (w.area or "Producción") not in con_registro or marcas.get(w.id) in PRESENTE]
+    return {"personas": personas, "fecha": fecha, "areas_con_asistencia": sorted(con_registro),
+            "areas_sin_asistencia": sorted(set(AREAS_HIGIENE) - con_registro),
+            "todos": [_fila_higiene(w) for w in activos]}
 
 
 def register_personal_hygiene(user, fecha, filas, observaciones=""):
