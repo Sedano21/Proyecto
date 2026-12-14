@@ -1102,7 +1102,8 @@ def _semaforo_lotes(vista):
     con_costo = "costos.ver" in g.perms
     almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
     cap = sl.capacidad(alcance)
-    d = sl.lotes(vista if vista != "capacidad" else "stock", alcance, a.get("q", ""), a.get("nivel", ""), con_costo=con_costo)
+    d = sl.lotes(vista if vista != "capacidad" else "stock", alcance, a.get("q", ""), a.get("nivel", ""), con_costo=con_costo,
+                 ver_cero=a.get("ceros") == "1")  # V167: los lotes en cero van ocultos
     if a.get("formato") == "xlsx":  # V131: el mismo formato del modelo de Gerencia (semáforo + capacidad por almacén)
         import io
         from flask import send_file

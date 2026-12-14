@@ -73,8 +73,18 @@ def nivel_venc(lot, hoy, uv):
     return "ROJO" if dias <= uv[0] else ("AMBAR" if dias <= uv[1] else "VERDE")
 
 
-def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_costo=False):
-    """Filas por lote con su semáforo (modelo «stock» o «vencimiento») y el resumen (cuántos y kilos por nivel)."""
+def es_cero(lot, kg_u=None):
+    """V167: un lote sin existencias (cantidad nula o restos que se ven como 0,00 kg)."""
+    from .orders import kg_unidad
+    q = lot.cantidad or 0
+    kg_u = kg_unidad(lot.product) if kg_u is None else kg_u
+    return q < 0.0005 or (kg_u > 0 and q * kg_u < 0.005)
+
+
+def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_costo=False, ver_cero=False):
+    """Filas por lote con su semáforo (modelo «stock» o «vencimiento») y el resumen (cuántos y kilos por nivel).
+    V167: los lotes en cero van ocultos (ver_cero los muestra al final) y no cuentan en el resumen; primero los que tienen
+    existencias. Un lote con cantidad pero sin peso en el maestro se marca «sin peso» (no suma kilos)."""
     from .orders import kg_unidad
     hoy = hoy or date.today()
     um, uv = _umbrales()
@@ -82,6 +92,7 @@ def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_cost
     costos = _costos() if con_costo else {}
     qq = (q or "").strip().upper()
     filas = []
+    n_ceros = 0
     for lot in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.estado != "AGOTADO")
                             .order_by(StockLot.product_code, StockLot.lote)).scalars():
         if lot.warehouse_code not in codigos:
@@ -89,7 +100,12 @@ def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_cost
         p = lot.product
         if qq and qq not in f"{lot.product_code} {p.descripcion if p else ''} {lot.lote}".upper():
             continue
-        kg = round((lot.cantidad or 0) * kg_unidad(p), 2)
+        kg_u = kg_unidad(p)
+        cero = es_cero(lot, kg_u)
+        if cero and not ver_cero:
+            n_ceros += 1
+            continue
+        kg = round((lot.cantidad or 0) * kg_u, 2)
         dias_alm = (hoy - lot.fecha_admision).days if lot.fecha_admision else None
         dias_venc = (lot.fecha_venc - hoy).days if lot.fecha_venc else None
         nv = nivel_stock(lot, hoy, um) if modelo == "stock" else nivel_venc(lot, hoy, uv)
@@ -100,7 +116,7 @@ def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_cost
              "estado_sap": ESTADO_SAP.get(lot.estado, lot.estado.replace("_", " ").title()),
              "fecha_venc": lot.fecha_venc, "fecha_fab": lot.fecha_fab, "fecha_ingreso": lot.fecha_admision,
              "dias_almacen": dias_alm, "meses": round(dias_alm / 30, 1) if dias_alm is not None else None,
-             "dias_venc": dias_venc, "nivel": nv}
+             "dias_venc": dias_venc, "nivel": nv, "cero": cero, "sin_peso": not cero and kg_u <= 0}
         if con_costo:
             c = costos.get(lot.product_code)
             unit = None
@@ -109,12 +125,17 @@ def lotes(modelo="stock", alcance="EXTERNOS", q="", nivel="", hoy=None, con_cost
             f["costo"] = round(unit, 4) if unit is not None else None
             f["valorizado"] = round(unit * (lot.cantidad or 0), 2) if unit is not None else None
         filas.append(f)
-    filas.sort(key=lambda f: (ORDEN[f["nivel"]], -(f["dias_almacen"] or 0) if modelo == "stock" else (f["dias_venc"] if f["dias_venc"] is not None else 10 ** 6)))
+    filas.sort(key=lambda f: (f["cero"], ORDEN[f["nivel"]], -(f["dias_almacen"] or 0) if modelo == "stock" else (f["dias_venc"] if f["dias_venc"] is not None else 10 ** 6)))
+    n_ceros += sum(1 for f in filas if f["cero"])
     resumen = {k: {"n": 0, "kg": 0.0} for k in ORDEN}
     for f in filas:
+        if f["cero"]:
+            continue
         resumen[f["nivel"]]["n"] += 1
         resumen[f["nivel"]]["kg"] += f["kg"]
-    return {"filas": filas, "resumen": resumen, "total": len(filas), "kg": round(sum(f["kg"] for f in filas), 2),
+    return {"filas": filas, "resumen": resumen, "total": sum(1 for f in filas if not f["cero"]),
+            "kg": round(sum(f["kg"] for f in filas), 2), "ceros": n_ceros, "ver_cero": ver_cero,
+            "sin_peso": sum(1 for f in filas if f["sin_peso"]),
             "valorizado": round(sum(f.get("valorizado") or 0 for f in filas), 2) if con_costo else None,
             "umbrales_stock": um, "umbrales_venc": uv, "modelo": modelo, "alcance": alcance}
 
@@ -132,10 +153,22 @@ def capacidad(alcance="EXTERNOS"):
     from .orders import kg_unidad
     conf = dict(param("almacen_capacidad_ton", {}) or {})
     ws = _almacenes(alcance)
-    kg = {w.code: 0.0 for w in ws}
+    # V167: también el almacén principal (ALM-001) con su stock, aunque aún no tenga capacidad registrada; no suma a los
+    # totales de los externos
+    extra = []
+    if alcance == "EXTERNOS":
+        extra = [w for w in db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True),
+                                                                 Warehouse.code.in_(list(param("capacidad_almacenes_adicionales",
+                                                                                               ["ALM-001"]) or []))))
+                 .scalars()]
+    kg = {w.code: 0.0 for w in ws + extra}
+    sin_peso = {w.code: 0 for w in ws + extra}
     for lot in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.estado != "AGOTADO")).scalars():
         if lot.warehouse_code in kg:
-            kg[lot.warehouse_code] += (lot.cantidad or 0) * kg_unidad(lot.product)
+            ku = kg_unidad(lot.product)
+            if ku <= 0 and not es_cero(lot, ku):
+                sin_peso[lot.warehouse_code] += 1  # tiene cantidad pero el maestro no dice cuánto pesa: no suma
+            kg[lot.warehouse_code] += (lot.cantidad or 0) * ku
     total_t = sum(kg.values()) / 1000
     filas = []
     for w in ws:
@@ -146,14 +179,25 @@ def capacidad(alcance="EXTERNOS"):
         filas.append({"w": w, "tipo": c.get("tipo") or "", "capacidad": cap, "stock": stock_t,
                       "disponible": round(cap - stock_t, 3) if cap > 0 else None, "ocupacion": ocup,
                       "estado": estado_capacidad(ocup), "observacion": c.get("observacion") or "",
-                      "participacion": (stock_t / total_t) if total_t else 0})
+                      "participacion": (stock_t / total_t) if total_t else 0, "sin_peso": sin_peso[w.code]})
+    adicionales = []
+    for w in extra:
+        c = conf.get(w.code) or {}
+        cap = float(c.get("capacidad") or 0)
+        stock_t = round(kg[w.code] / 1000, 3)
+        ocup = (stock_t / cap) if cap > 0 else None
+        adicionales.append({"w": w, "tipo": c.get("tipo") or "", "capacidad": cap, "stock": stock_t,
+                            "disponible": round(cap - stock_t, 3) if cap > 0 else None, "ocupacion": ocup,
+                            "estado": estado_capacidad(ocup), "observacion": c.get("observacion") or "",
+                            "participacion": None, "sin_peso": sin_peso[w.code]})
     cap_total = sum(f["capacidad"] for f in filas if f["capacidad"] > 0)
     stock_con_cap = sum(f["stock"] for f in filas if f["capacidad"] > 0)
     ranking = sorted([f for f in filas if f["stock"] > 0], key=lambda f: -f["stock"])[:3]
     return {"filas": filas, "capacidad": cap_total, "stock": round(total_t, 3),
             "disponible": round(cap_total - stock_con_cap, 3) if cap_total else None,
             "ocupacion": (stock_con_cap / cap_total) if cap_total else None,
-            "sobrecarga": sum(1 for f in filas if f["estado"] == "SOBRECARGA"), "ranking": ranking}
+            "sobrecarga": sum(1 for f in filas if f["estado"] == "SOBRECARGA"), "ranking": ranking,
+            "adicionales": adicionales}
 
 
 def guardar_capacidad(user, code, capacidad_ton, tipo="", observacion=""):

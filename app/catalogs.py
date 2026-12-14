@@ -4688,3 +4688,13 @@ for _k, _v, *_rest in PARAMS:  # V166: también en bases nuevas
     if _k == "asistencia_areas_por_rol" and isinstance(_v, dict):
         for _r in ("JEFE_CALIDAD", "ASIST_CALIDAD", "SUPERV_CALIDAD"):
             _v.setdefault(_r, ["Calidad", "Producción", "Almacén", "Distribución"])
+
+
+# --- V167 (14-dic-2026): semáforo de inventarios sin lotes en cero y ALM-001 en la capacidad
+V167 = "Pedido del usuario del 14-dic-2026 (V167)"
+PARAMS += [
+    ("capacidad_almacenes_adicionales", ["ALM-001"], "list", "Almacén",
+     "Almacenes que se muestran en «Capacidad por almacén» junto a los externos (con su stock aunque aún no tengan "
+     "capacidad registrada); no suman al total de los externos.", "DEFINIDO",
+     f"{V167}: «añade también cuánto tengo en almacén 001, aunque todavía no tengamos la capacidad»"),
+]

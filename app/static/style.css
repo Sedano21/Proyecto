@@ -1458,3 +1458,7 @@ body.v157-abierto{overflow:hidden}
 .v157-modal.ok .v157-caja{border-top-color:#0a7a3d}
 .v157-modal.ok .v157-ico,.v157-modal.ok .v157-caja h2{color:#0a7a3d}
 button.linkish{background:none;border:0;padding:0;color:var(--cp-verde,#0a7a3d);text-decoration:underline;cursor:pointer;width:auto}
+
+/* V167: semáforo de inventarios */
+tr.v167-cero{opacity:.55}
+tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
