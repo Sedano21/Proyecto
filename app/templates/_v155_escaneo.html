@@ -166,14 +166,16 @@
     document.getElementById('v159-prod').innerHTML = '✓ <b>' + esc(l.sku) + '</b> ' + esc(l.descripcion) + ' · <b>' + (esPaquete ? 'paquete' + (l.upb ? ' de ' + l.upb + ' unidades' : '') : 'unidad') + '</b> · pedido ' + l.pedido + ', picado ' + l.picado;
     var info = l.lotes_info || {}, ks = Object.keys(info);
     var orden = {RESERVADO: 0, VALIDO: 1, NO: 2};
-    ks.sort(function (a, b) { return (orden[info[a].estado] - orden[info[b].estado]) || String(info[a].fv).localeCompare(String(info[b].fv)); });
+    var rango = function (k) { var e = info[k].estado; return e === 'RESERVADO' ? (pendienteLote(l, k) > 0 ? 0 : 1.5) : orden[e]; };
+    ks.sort(function (a, b) { return (rango(a) - rango(b)) || String(info[a].fv).localeCompare(String(info[b].fv)); });
     lista.innerHTML = '';
     ks.forEach(function (k) {
       var i = info[k], b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem');
-      b.className = 'v159-lote ' + (i.estado === 'RESERVADO' ? 'res' : (i.estado === 'VALIDO' ? 'val' : 'no'));
+      var completo = i.estado === 'RESERVADO' && pendienteLote(l, k) <= 0;
+      b.className = 'v159-lote ' + (completo ? 'val' : (i.estado === 'RESERVADO' ? 'res' : (i.estado === 'VALIDO' ? 'val' : 'no')));
       b.innerHTML = '<span class="v159-l">' + esc(k) + '</span><span>FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + '</span>'
         + (i.ubicacion ? '<span>📍 ' + esc(i.ubicacion) + '</span>' : '')
-        + '<span class="v159-e">' + (i.estado === 'RESERVADO' ? '✓ Este es el que debe picar' : (i.estado === 'VALIDO' ? 'No es el reservado' : 'No se puede: ' + esc(i.motivo || ''))) + '</span>';
+        + '<span class="v159-e">' + (completo ? '✓ Ya completo' : (i.estado === 'RESERVADO' ? '✓ Este es el que debe picar (faltan ' + pendienteLote(l, k) + ')' : (i.estado === 'VALIDO' ? 'No es el reservado' : 'No se puede: ' + esc(i.motivo || '')))) + '</span>';
       b.onclick = function () { elegir(k); };
       lista.appendChild(b);
     });
@@ -210,6 +212,12 @@
   }
   function sumar(l, lote, n) {
     enviar('sumar', l, lote, n).then(function (d) {
+      if (!d.ok && /ya complet/.test(d.error || '')) {  // V168: ese lote ya está completo: pasar al siguiente lote del producto
+        var m = activo(); delete m[l.sku]; guardar(m); (l.reservas || []).forEach(function (x) { if (norm(x.lote) === norm(lote)) x.pendiente = 0; }); pintar();
+        espera = {l: l, n: n}; mostrarLotes(l, n > 1);
+        mostrar(null, 'El lote ' + lote + ' ya está completo. Falta ' + Math.max((l.pedido || 0) - (l.picado || 0), 0) + ' de ' + l.sku + ': elija el lote del sticker.');
+        return;
+      }
       if (!d.ok) { modal('err', 'No se sumó', esc(d.error || 'No se pudo registrar.'), [{t: 'Volver', cls: 'sec', fn: cerrar}]); return; }
       ultimo = {l: l, lote: lote, n: n}; aplicar(l, lote, d, n);
       mostrar(true, '+' + n + ' · ' + l.sku + ' · lote ' + lote + ' → ' + d.picado + ' de ' + d.pedido);
