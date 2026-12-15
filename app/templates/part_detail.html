@@ -26,8 +26,22 @@
 <table class="small"><tr><th>Inicio</th><th>Fin</th><th>Causa</th><th>Evidencias</th><th>Registró</th></tr>{% for p in r.pausas %}<tr><td>{{ p.inicio[11:16] }}</td><td>{{ p.fin[11:16] if p.fin else 'en curso' }}</td><td>{{ p.causa }}</td><td>{% set ev = p.evidencias or ([p.foto] if p.foto else []) %}{% for e in ev %}<a href="{{ url_for('main.evidence', name=e) }}">{{ 'video' if e.lower().endswith(('.mp4','.mov','.webm','.3gp','.m4v')) else 'foto' }} {{ loop.index }}</a>{{ ' · ' if not loop.last }}{% endfor %}</td><td>{{ p.user }}</td></tr>{% else %}<tr><td class="muted" colspan="5">Sin paradas.</td></tr>{% endfor %}</table>
 {% if can('produccion.liquidar') and r.estado == 'EN PROCESO' %}<form method="post" enctype="multipart/form-data" class="row">{{ csrf() }}<input type="hidden" name="accion" value="pausar"><div class="grow"><label class="req">Causa</label><select name="causa" required>{% for c in causas %}<option>{{ c }}</option>{% endfor %}</select></div><div><label>Fotos o videos (opcional, uno o más)</label><input type="file" name="evidencias" accept="image/*,video/*" multiple></div><div><button class="sec">Pausar</button></div></form>{% endif %}
 {% if can('produccion.liquidar') and r.estado == 'PAUSADO' %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="reanudar"><div class="grow"><input name="observacion" placeholder="observación"></div><div><button>Reanudar</button></div></form>{% endif %}
+{% set ajustable = can('produccion.liquidar') and r.estado not in no_editables and r.estado != 'PROGRAMADO' %}
+{% if ajustable and r.pausas %}<details class="small"><summary>Quitar una parada mal registrada</summary>{% for p in r.pausas if p.fin %}<form method="post" class="row nowrap">{{ csrf() }}<input type="hidden" name="accion" value="quitar_parada"><input type="hidden" name="n" value="{{ loop.index0 }}"><span class="grow">{{ p.causa }} {{ p.inicio[11:16] }}–{{ p.fin[11:16] }}</span><input name="motivo" required placeholder="motivo" aria-label="Motivo"><button class="small sec">Quitar</button></form>{% endfor %}</details>{% endif %}
+{% if ajustable %}<details class="v176-parada" id="parada-posterior"><summary><b>{{ ic('plus') }} Registrar una parada que no se marcó</b> <span class="small muted">(también con el parte cerrado)</span></summary>
+<form method="post" class="stack-form">{{ csrf() }}<input type="hidden" name="accion" value="parada_posterior">
+<label class="req">Causa</label><select name="causa" required><option value="">Elija</option>{% for c in causas %}<option>{{ c }}</option>{% endfor %}</select>
+<div class="row"><div><label class="req">Inicio de la parada</label><input type="datetime-local" name="inicio" required value="{{ r.inicio_ts.strftime('%Y-%m-%dT%H:%M') if r.inicio_ts else '' }}"></div><div><label class="req">Fin de la parada</label><input type="datetime-local" name="fin" required value="{{ r.inicio_ts.strftime('%Y-%m-%dT%H:%M') if r.inicio_ts else '' }}"></div></div>
+<label>Observación</label><input name="observacion">
+<label class="req">¿Por qué se registra después?</label><input name="motivo" required placeholder="Ej.: no se marcó a tiempo">
+<p><button>{{ ic('check') }} Registrar parada</button></p></form></details>{% endif %}
 {% if ind.planificado_min is defined %}<p class="small">Tiempo planificado {{ ind.planificado_min }} min · paros planificados {{ ind.paro_planificado_min }} min · tiempo muerto {{ ind.tiempo_muerto_min }} min{% if ind.td_min is defined %} · TD {{ ind.td_min }} · TP {{ ind.tp_min }} · CP {{ ind.cp|n }} · PR {{ ind.pr|n }} · PB {{ ind.pb|n }}{% endif %}</p>{% endif %}</div>
-<div class="card"><h3>Resultados</h3><table class="kv small">
+<div class="card"><h3>Resultados</h3>{% if can('produccion.liquidar') and r.estado not in no_editables and r.estado != 'PROGRAMADO' %}<details class="v176-duracion small" id="ajustar-duracion"><summary><b>{{ ic('edit') }} Ajustar la duración</b> (si en el módulo se inició o terminó tarde)</summary>
+<form method="post" class="stack-form">{{ csrf() }}<input type="hidden" name="accion" value="ajustar_duracion">
+<div class="row"><div><label class="req">Inicio real</label><input type="datetime-local" name="inicio" required value="{{ r.inicio_ts.strftime('%Y-%m-%dT%H:%M') if r.inicio_ts else '' }}"></div><div><label>Fin real</label><input type="datetime-local" name="fin" value="{{ r.fin_ts.strftime('%Y-%m-%dT%H:%M') if r.fin_ts else '' }}"></div></div>
+<label class="req">Motivo</label><input name="motivo" required placeholder="Ej.: se inició en el módulo 20 min tarde">
+<p class="small muted">Se recalculan las horas, el tiempo muerto y el OEE. Queda en el historial de correcciones.</p>
+<p><button>{{ ic('check') }} Guardar ajuste</button></p></form></details>{% endif %}<table class="kv small">
 <tr><td>Horario</td><td>{{ r.hora_inicio or (r.inicio_ts.strftime('%H:%M') if r.inicio_ts else '') }} – {{ r.hora_fin or '…' }} · refrigerio {{ r.refrigerio_min or 0 }} min · {{ r.horas or '-' }} h · {{ r.operarios or '-' }} operarios{{ ' · ' ~ ind.horas_hombre ~ ' HH' if ind.horas_hombre is defined }}</td></tr>
 {% if r.tipo == 'ENVASADO' %}<tr><td>Unidades</td><td>{{ r.unidades|n if r.unidades is not none else '-' }} ({{ r.presentacion_kg }} kg · {{ r.und_paquete or 1 }} und/paquete)</td></tr>{% else %}<tr><td>Granel / MP / CAL3 / desmedro</td><td>{{ r.granel_kg|n }} / {{ r.mp_kg|n }} / {{ r.cal3_kg|n }} / {{ r.desmedro_kg|n }} kg</td></tr>{% endif %}
 <tr><td>Pallets</td><td>{% for p in r.pallets %}{{ p.destino }}: {{ p.cantidad|n }}{{ ' · ' if not loop.last }}{% else %}-{% endfor %}</td></tr>
@@ -60,6 +74,15 @@
 {% if r.linea in ['SEL_MANUAL', 'ENV_MANUAL'] %}<div class="row"><div><label title="Merma que generó esta persona">Merma kg</label><input name="col_merma" type="number" step="any" min="0" style="width:80px"></div><div><label title="Materia prima utilizable que no se usó porque se completó el pedido">Remanente de MP kg</label><input name="col_remanente" type="number" step="any" min="0" style="width:80px"></div></div>{% else %}<input type="hidden" name="col_merma" value=""><input type="hidden" name="col_remanente" value="">{% endif %}</div></template>
 {% else %}<div class="note warn">No hay colaboradores registrados. Regístrelos en <a href="{{ url_for('prod.attendance') }}">Asistencia</a>; mientras tanto indique solo el número de operarios.</div><label class="req">Número de operarios</label><input name="operarios" type="number" min="1" required value="{{ r.operarios or '' }}" style="width:90px">{% endif %}
 <div class="wz-nav"><button class="btn sec" data-prev>Atrás</button><button class="btn">{{ ic('check') }} Finalizar y calcular</button></div></section>
+{% if r.colaboradores %}<script>/* V176: las personas que se asignaron al iniciar son las mismas que terminan: vienen cargadas (sin doble registro) */
+window.addEventListener('load', function () {
+  var pre = {{ r.colaboradores|tojson }}, n = document.querySelector('input[name=operarios][data-repeat]'); if (!n || !pre.length) return;
+  if (!n.value || +n.value < pre.length) { n.value = pre.length; n.dispatchEvent(new Event('input', {bubbles: true})); }
+  var sels = document.querySelectorAll('#personas select[name=col_worker]');
+  pre.forEach(function (c, i) { var sel = sels[i]; if (!sel) return; sel.value = c.worker_id; var card = sel.closest('.person');
+    var ini = card && card.querySelector('[name=col_inicio]'), fin = card && card.querySelector('[name=col_fin]');
+    if (ini && c.inicio) ini.value = c.inicio; if (fin && c.fin) fin.value = c.fin; });
+});</script>{% endif %}
 </div></form></dialog>{% endif %}
 {% if can('produccion.liquidar') and r.estado not in no_editables %}
 <dialog class="modal" id="dlg-editar" aria-labelledby="dlg-ed-t"><form method="post">{{ csrf() }}<input type="hidden" name="accion" value="editar">
@@ -81,6 +104,11 @@
 <p><button>{{ ic('check') }} Guardar corrección</button></p></form>
 {% if r.correcciones %}<h4>Historial de correcciones</h4><div class="tw"><table class="small"><tr><th>#</th><th>Fecha</th><th>Quién</th><th>Motivo</th><th>Cambios</th></tr>
 {% for c in r.correcciones|reverse %}<tr><td>{{ c.n }}</td><td>{{ c.ts|replace('T', ' ') }}</td><td>{{ c.user }}</td><td>{{ c.motivo }}</td><td>{% for k, v in c.cambios.items() %}<div><b>{{ corregibles[k][0] if k in corregibles else ('Personas asignadas' if k == 'colaboradores' else k) }}:</b> {{ v[0] or '—' }} → {{ v[1] or '—' }}</div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}</details>
+{% elif can('produccion.liquidar') and r.estado != 'ANULADO' %}<details class="card" id="correcciones"><summary><b>{{ ic('edit') }} Corregir los lotes del parte</b> <span class="small muted">(el parte está {{ r.estado|lower }}: solo se corrigen los lotes; queda el historial)</span></summary>
+<form method="post" class="stack-form">{{ csrf() }}<input type="hidden" name="accion" value="corregir">
+<div class="row"><div><label>Lote MP</label><input name="lote" value="{{ r.lote or '' }}"></div><div><label>Lote PT</label><input name="lote_pt" value="{{ r.lote_pt or '' }}"></div></div>
+<label class="req">Motivo de la corrección</label><input name="motivo" required><p><button>{{ ic('check') }} Guardar corrección</button></p></form>
+{% if r.correcciones %}<div class="tw"><table class="small">{% for c in r.correcciones|reverse %}<tr><td>{{ c.ts|replace('T', ' ') }}</td><td>{{ c.user }}</td><td>{{ c.motivo }}</td><td>{% for k, v in c.cambios.items() %}<div><b>{{ k }}:</b> {{ v[0] }} → {{ v[1] }}</div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}</details>
 {% elif r.correcciones %}<details class="card" id="correcciones"><summary><b>Historial de correcciones</b> ({{ r.correcciones|length }})</summary><div class="tw"><table class="small">{% for c in r.correcciones|reverse %}<tr><td>{{ c.ts|replace('T', ' ') }}</td><td>{{ c.user }}</td><td>{{ c.motivo }}</td><td>{% for k, v in c.cambios.items() %}<div><b>{{ k }}:</b> {{ v[0] or '—' }} → {{ v[1] or '—' }}</div>{% endfor %}</td></tr>{% endfor %}</table></div></details>{% endif %}
 {% set accion_url = url_for('prod.part_detail', pid=r.id) %}{% include '_v74_controles.html' %}
 {% include '_v152_pendientes.html' %}

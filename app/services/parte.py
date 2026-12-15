@@ -715,8 +715,13 @@ def corregir(user, r, datos, motivo="", worker_ids=None):
     _check_line(user, r)
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Corrigen el parte el Jefe y los Asistentes de Producción.")
+    solo_lotes = False
     if r.estado in NO_EDITABLES:
-        raise BusinessError(f"El parte está {r.estado.lower()}: ya no se corrige.")
+        # V176: los lotes se corrigen aunque el parte esté cerrado o liquidado (no si está anulado); queda en el historial
+        if r.estado == "ANULADO" or any(k not in ("lote", "lote_pt") and str(datos.get(k) or "") != str(getattr(r, k) or "")
+                                        for k in datos if k in CAMPOS_CORREGIBLES) or worker_ids is not None:
+            raise BusinessError(f"El parte está {r.estado.lower()}: solo se corrigen los lotes.")
+        solo_lotes = True
     motivo = (motivo or "").strip()
     if not motivo:
         raise BusinessError("Indique el motivo de la corrección.")
@@ -746,6 +751,11 @@ def corregir(user, r, datos, motivo="", worker_ids=None):
         if (antes if antes is not None else "") != nuevo and not (antes in (None, "") and nuevo in (None, "")):
             setattr(r, k, nuevo)
             cambios[k] = [antes, nuevo]
+            # V176: la hora corregida también corrige la marca del sistema (si no, la duración seguía con la hora del clic)
+            if k == "hora_inicio" and nuevo and r.inicio_ts:
+                r.inicio_ts = _dt(r.inicio_ts.date(), nuevo)
+            if k == "hora_fin" and nuevo and r.fin_ts:
+                r.fin_ts = _dt(r.fin_ts.date(), nuevo)
     if worker_ids is not None:  # personas asignadas: se conservan los datos de quien sigue y se agregan los nuevos
         ids = [int(x) for x in worker_ids if str(x).isdigit()]
         actuales = {c.get("worker_id"): c for c in (r.colaboradores or [])}
@@ -769,7 +779,7 @@ def corregir(user, r, datos, motivo="", worker_ids=None):
                 r.operarios = len(nuevos)
     if not cambios:
         raise BusinessError("No hay cambios que guardar.")
-    if r.estado not in ("PROGRAMADO", "EN PROCESO", "PAUSADO") and r.peso_entrada_kg:
+    if not solo_lotes and r.estado not in ("PROGRAMADO", "EN PROCESO", "PAUSADO") and r.peso_entrada_kg:
         try:
             compute(r)
         except Exception:  # noqa: BLE001 — la corrección se guarda aunque falte algún dato para los indicadores
@@ -782,6 +792,112 @@ def corregir(user, r, datos, motivo="", worker_ids=None):
     r.correcciones = lst
     audit(user, "PARTE_CORREGIDO", "ProductionReport", r.id, reg)
     return reg
+
+
+def _registrar_correccion(user, r, motivo, cambios):
+    lst = list(r.correcciones or [])
+    reg = {"n": len(lst) + 1, "user": user.nombre, "user_id": user.id, "ts": now().isoformat(timespec="minutes"),
+           "motivo": (motivo or "").strip()[:300], "cambios": cambios}
+    lst.append(reg)
+    r.correcciones = lst
+    audit(user, "PARTE_CORREGIDO", "ProductionReport", r.id, reg)
+    return reg
+
+
+def _puede_ajustar(user, r):
+    _check_line(user, r)
+    if not has_perm(user, "produccion.liquidar"):
+        raise BusinessError("Lo ajustan el Jefe y los Asistentes de Producción.")
+    if r.estado in NO_EDITABLES or r.estado == "PROGRAMADO":
+        raise BusinessError(f"El parte está {r.estado.lower()}: no se ajusta.")
+
+
+def _recalcular(r):
+    if r.estado not in ("PROGRAMADO", "EN PROCESO", "PAUSADO") and r.peso_entrada_kg:
+        try:
+            compute(r)
+        except Exception:  # noqa: BLE001 — el ajuste se guarda aunque falte algún dato para los indicadores
+            pass
+
+
+def ajustar_duracion(user, r, inicio, fin, motivo=""):
+    """V176: ajusta el inicio y el fin reales del parte (p. ej. se inició o terminó tarde en el módulo); recalcula horas,
+    tiempo muerto y OEE. Queda en el historial de correcciones."""
+    _puede_ajustar(user, r)
+    if not (motivo or "").strip():
+        raise BusinessError("Indique el motivo del ajuste.")
+    if inicio is None:
+        raise BusinessError("Indique el inicio real del parte.")
+    if fin is not None and fin <= inicio:
+        raise BusinessError("El fin debe ser posterior al inicio.")
+    if fin is not None and (fin - inicio).total_seconds() > 24 * 3600:
+        raise BusinessError("Un parte no dura más de 24 horas: revise las fechas.")
+    for p in r.pausas or []:
+        pi = datetime.fromisoformat(p["inicio"])
+        if pi < inicio or (fin is not None and p.get("fin") and datetime.fromisoformat(p["fin"]) > fin):
+            raise BusinessError(f"La parada «{p.get('causa')}» de las {pi:%H:%M} queda fuera del horario: corríjala o "
+                                "quítela primero.")
+    cambios = {}
+    if r.inicio_ts != inicio:
+        cambios["inicio"] = [f"{r.inicio_ts:%d/%m %H:%M}" if r.inicio_ts else r.hora_inicio or "", f"{inicio:%d/%m %H:%M}"]
+        r.inicio_ts, r.hora_inicio = inicio, f"{inicio:%H:%M}"
+    if fin is not None and r.fin_ts != fin:
+        cambios["fin"] = [f"{r.fin_ts:%d/%m %H:%M}" if r.fin_ts else r.hora_fin or "", f"{fin:%d/%m %H:%M}"]
+        r.fin_ts, r.hora_fin = fin, f"{fin:%H:%M}"
+    if not cambios:
+        raise BusinessError("No hay cambios que guardar.")
+    _recalcular(r)
+    return _registrar_correccion(user, r, motivo, cambios)
+
+
+def agregar_parada(user, r, causa, inicio, fin, observacion="", motivo=""):
+    """V176: registra una parada de máquina que no se marcó a tiempo (también con el parte ya cerrado), dentro del horario
+    del parte y sin cruzarse con otra; recalcula el tiempo muerto y el OEE. Queda en el historial."""
+    _puede_ajustar(user, r)
+    if causa not in causes(r.tipo):
+        raise BusinessError("Elija la causa de la lista.")
+    if inicio is None or fin is None or fin <= inicio:
+        raise BusinessError("Indique el inicio y el fin de la parada (el fin después del inicio).")
+    ini_p = r.inicio_ts or _dt(r.fecha, r.hora_inicio)
+    fin_p = r.fin_ts or (_dt(ini_p.date() if ini_p else r.fecha, r.hora_fin) if r.hora_fin else None)
+    if ini_p and fin_p and fin_p < ini_p:
+        fin_p += timedelta(days=1)
+    if (ini_p and inicio < ini_p) or (fin_p and fin > fin_p):
+        raise BusinessError("La parada debe estar dentro del horario del parte"
+                            + (f" ({ini_p:%d/%m %H:%M} – {fin_p:%d/%m %H:%M})" if ini_p and fin_p else "")
+                            + ": si el horario está mal, ajústelo primero.")
+    for p in r.pausas or []:
+        pi = datetime.fromisoformat(p["inicio"])
+        pf = datetime.fromisoformat(p["fin"]) if p.get("fin") else None
+        if pf and inicio < pf and fin > pi:
+            raise BusinessError(f"Se cruza con la parada «{p.get('causa')}» de {pi:%H:%M} a {pf:%H:%M}.")
+    if not (motivo or "").strip():
+        raise BusinessError("Indique por qué se registra después (p. ej. no se marcó a tiempo).")
+    nueva = {"inicio": inicio.isoformat(timespec="seconds"), "fin": fin.isoformat(timespec="seconds"), "causa": causa,
+             "foto": "", "evidencias": [], "user": user.nombre, "observacion": (observacion or "").strip(),
+             "registrada_despues": True}
+    r.pausas = sorted(list(r.pausas or []) + [nueva], key=lambda p: p["inicio"])
+    _recalcular(r)
+    return _registrar_correccion(user, r, motivo, {"parada agregada": ["", f"{causa} {inicio:%H:%M}–{fin:%H:%M}"]})
+
+
+def quitar_parada(user, r, n, motivo=""):
+    """V176: quita una parada mal registrada (con motivo; queda en el historial)."""
+    _puede_ajustar(user, r)
+    ps = list(r.pausas or [])
+    try:
+        i = int(n)
+        p = ps[i]
+    except (TypeError, ValueError, IndexError):
+        raise BusinessError("Parada no encontrada.") from None
+    if not p.get("fin"):
+        raise BusinessError("La parada está en curso: reanude el parte.")
+    if not (motivo or "").strip():
+        raise BusinessError("Indique por qué se quita la parada.")
+    ps.pop(i)
+    r.pausas = ps
+    _recalcular(r)
+    return _registrar_correccion(user, r, motivo, {"parada quitada": [f"{p.get('causa')} {p['inicio'][11:16]}–{p['fin'][11:16]}", ""]})
 
 
 def _norm_hora(v):

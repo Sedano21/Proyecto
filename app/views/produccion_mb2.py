@@ -116,6 +116,23 @@ def part_detail(pid):
                        "Parte actualizado.", back)
         if acc == "estado":
             return act(lambda: ptsvc.set_state(g.user, r, f.get("estado"), f.get("motivo", "")), "Estado actualizado.", back)
+        if acc in ("parada_posterior", "ajustar_duracion", "quitar_parada"):  # V176
+            from datetime import datetime as _dtm
+
+            def _fh(k):
+                v = (f.get(k) or "").strip()
+                try:
+                    return _dtm.fromisoformat(v) if v else None
+                except ValueError:
+                    raise BusinessError(f"Fecha y hora no válida: {v}") from None
+            if acc == "parada_posterior":
+                return act(lambda: ptsvc.agregar_parada(g.user, r, f.get("causa", ""), _fh("inicio"), _fh("fin"),
+                                                        f.get("observacion", ""), f.get("motivo", "")),
+                           "Parada registrada: se recalcularon el tiempo muerto y el OEE.", back)
+            if acc == "quitar_parada":
+                return act(lambda: ptsvc.quitar_parada(g.user, r, f.get("n"), f.get("motivo", "")), "Parada quitada.", back)
+            return act(lambda: ptsvc.ajustar_duracion(g.user, r, _fh("inicio"), _fh("fin"), f.get("motivo", "")),
+                       "Duración ajustada: se recalcularon las horas y el OEE.", back)
         if acc == "corregir":  # V76: correcciones con historial (personas, personas asignadas, kg, horas…)
             datos = {k: f.get(k) for k in ptsvc.CAMPOS_CORREGIBLES if k in f}
             wids = f.getlist("worker_id") if f.get("con_personas") == "1" else None
