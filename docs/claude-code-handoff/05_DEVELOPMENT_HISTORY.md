@@ -120,6 +120,7 @@ documentos y se marcan como tales.
 | V179 | `orders.preparation_queue(con_picking=True)` en «Preparación (picking)»; avance frente a lo pedido | — | 185 |
 | V180 | `picking_customer?ov=` (Total y por OV en el picking conjunto); `_git_version` en hora de Lima | — | 186 |
 | V181 | `picking_correccion.corregir` (lote y cantidad por quien valida; por validar, coincide o validado hasta la pre-guía validada) | — | 187 |
+| V182 | Programación de picking: estado de la validación final bajo el estado de cada OV | — | 188 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
