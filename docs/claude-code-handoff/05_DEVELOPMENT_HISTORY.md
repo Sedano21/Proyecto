@@ -115,6 +115,7 @@ documentos y se marcan como tales.
 | V174 | `alerts.can_see` (alertas técnicas, `alertas_ocultas_por_rol`), `alerts.is_assignee` (`tareas_del_cargo`) | — | 180 |
 | V175 | `preguias.html`: lote, FP y FV por fila | — | 181 |
 | V176 | `parte.agregar_parada/quitar_parada/ajustar_duracion`; `corregir` mueve inicio_ts/fin_ts y corrige lotes en partes liquidados; personas precargadas al terminar | — | 182 |
+| V177 | `lote_por_liquidar.anotar` (estado POR_LIQUIDAR, cuenta como picado), alerta LOTE_POR_LIQUIDAR (+URGENTE 24 h), guía bloqueada, `al_cargar_stock` une al lote de SAP | — | 183 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

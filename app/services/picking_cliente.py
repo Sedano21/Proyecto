@@ -118,6 +118,33 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None):
     return cantidad
 
 
+def anotar_sticker(user, ts, producto, lote, fp, fv, cantidad, observacion=""):
+    """V177: el lote del sticker que no está en SAP ni en el módulo, para todas las OV del cliente: lo anotado se reparte
+    entre las OV en orden (como «Registrar») y se avisa para liquidarlo en SAP."""
+    from . import lote_por_liquidar as lpl
+    from .picking_validacion import por_validar
+    q = float(cantidad or 0)
+    if q <= 0:
+        raise BusinessError("Indique la cantidad que picó de ese lote.")
+    pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO" and not por_validar(t)]
+    if not pares:
+        raise BusinessError(f"{producto} no está en las OV en proceso de este picking.")
+    falta = sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for _, l in pares)
+    if falta <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {producto}: ya completó.")
+    if q > falta + 1e-9:
+        raise BusinessError(f"De {producto} solo faltan {falta:g} para las OV de este cliente.")
+    resto = q
+    for t, l in pares:
+        rem = max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0)
+        if resto <= 1e-9 or rem <= 1e-9:
+            continue
+        x = min(resto, rem)
+        lpl.anotar(t, user, l, lote, fp, fv, x, observacion)
+        resto -= x
+    return q
+
+
 def finalizar(user, ts, foto, observacion="", falta=False):
     """V157: cada OV se compara con lo asignado: las que coinciden quedan listas; las que no (lote cambiado, incompleta o
     sin picar) quedan por validar por el Líder Operativo, que decide si salen, se corrigen o se reprograman."""

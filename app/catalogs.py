@@ -4747,3 +4747,27 @@ PARAMS += [
      "Tareas que aparecen en «Mis tareas» de estos perfiles sin designarlas (p. ej. la pre-guía generada al validar el "
      "picking).", "DEFINIDO", _F174),
 ]
+
+
+# --- V177 (15-dic-2026): picking MANUAL: anotar el lote del sticker que aún no está en SAP ni en el módulo
+V177 = "Observaciones del usuario del 15-dic-2026 (V177)"
+_F177 = (f"{V177}: «si no encuentran stock declarado en el módulo… la opción manual debería tener una opción de anotar el "
+         "lote, fv, fp del sticker que no esté en SAP y módulo para que a Jefatura de Operaciones, Coordinador de Logística, "
+         "Jefatura de Producción y Asistente de Producción le llegue para realizar la liquidación en el SAP»; cuenta como "
+         "picado, la guía espera la liquidación, FP y FV obligatorias, urgente si se demora")
+PARAMS += [
+    ("lote_por_liquidar_horas_urgente", 24, "int", "Almacén",
+     "Horas desde que se anotó en el picking un lote del sticker (no está en SAP) para que el aviso de liquidarlo en SAP "
+     "pase a URGENTE.", "DEFINIDO", _F177),
+]
+ALERT_TYPES += [
+    ("LOTE_POR_LIQUIDAR", "Liquidar en SAP el lote anotado del sticker en el picking", "Producción", "Liquidación", "MEDIA",
+     ["JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION", "ASIST_PRODUCCION"], "DEFINIDO", _F177,
+     "El auxiliar picó un lote que no está en SAP ni en el módulo y anotó lote, FP y FV del sticker: falta liquidarlo en "
+     "SAP. La guía de la OV espera. Se cierra solo cuando la actualización de stock de SAP trae el lote.", False),
+]
+# en «Mis tareas» de esos perfiles (base nueva: valor por defecto; base existente: se agrega la clave una sola vez)
+PARAMS = [(k, dict(v, LOTE_POR_LIQUIDAR=["JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION", "ASIST_PRODUCCION"]),
+           *rest) if k == "tareas_del_cargo" else (k, v, *rest) for k, v, *rest in PARAMS]
+PARAMS_AGREGAR += [("tareas_del_cargo", {"LOTE_POR_LIQUIDAR": ["JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION",
+                                                               "ASIST_PRODUCCION"]}, f"{V177}: liquidar lote del sticker")]

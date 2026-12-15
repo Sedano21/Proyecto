@@ -210,7 +210,7 @@ def bloqueo_calidad(lot, customer=None):
     """V125: motivo por el que Calidad tiene bloqueado el lote (no está Disponible o lo restringió para el cliente), o
     None si no está bloqueado."""
     from .stock import ESTADOS_LABEL
-    if lot is None:
+    if lot is None or lot.estado == "POR_LIQUIDAR":  # V177: lote del sticker por liquidar en SAP (no es de Calidad)
         return None
     if lot.estado != "DISPONIBLE":
         return f"está {ESTADOS_LABEL.get(lot.estado, lot.estado).lower()}"

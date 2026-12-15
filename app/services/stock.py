@@ -22,6 +22,7 @@ ESTADOS_LABEL = {
     "DISPONIBLE": "Disponible", "RESERVADO": "Reservado", "NO_UTILIZABLE": "No utilizable", "DANADO": "Dañado",
     "EN_FUMIGACION": "En fumigación", "PENDIENTE_REVISION": "Pendiente de revisión",
     "OBSERVADO": "Producto observado",  # obs. demo v0.7: rotura, infestación o contaminación detectada en el picking
+    "POR_LIQUIDAR": "Por liquidar en SAP (anotado del sticker)",  # V177
 }
 ESTADOS_FISICOS = ["DISPONIBLE", "NO_UTILIZABLE", "DANADO", "EN_FUMIGACION", "PENDIENTE_REVISION", "OBSERVADO"]
 ORDEN_ESTADOS_CERRADOS = ("CANCELADA", "DESPACHADA", "ENTREGADA", "ENTREGA_PARCIAL", "RECHAZADA", "DEVUELTA", "CERRADA",

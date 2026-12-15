@@ -1,0 +1,43 @@
+{# V177: lote del sticker que no está en SAP ni en el módulo. Necesita: stk = {productos: [{valor, sku, texto, falta}],
+   campo: 'line_id'|'producto', check: url de búsqueda, accion: url del POST, volver: url o ''} #}
+{% if stk and stk.productos %}
+<details class="card v177-sticker" id="sticker"><summary><b>¿No encuentra el lote en el sistema?</b> Anotar el lote del sticker (falta liquidar en SAP)</summary>
+<p class="small muted">Solo cuando el lote que tiene en la mano no aparece en la lista ni al escanear (Producción aún no lo liquidó en SAP). Escriba el lote: si está en el sistema se lo indicamos; si no, se habilitan las fechas del sticker. Cuenta como picado, se avisa a Jefatura de Operaciones, Coordinación de Logística y Producción para liquidarlo, y la guía espera esa liquidación.</p>
+<form method="post" action="{{ stk.accion }}" class="stack-form v177-form" data-check="{{ stk.check }}" data-confirm="¿Anotar este lote del sticker como picado? Se avisa para liquidarlo en SAP.">{{ csrf() }}<input type="hidden" name="accion" value="anotar_sticker">{% if stk.volver %}<input type="hidden" name="volver" value="{{ stk.volver }}">{% endif %}
+<label class="req" for="v177-prod">Producto</label><select id="v177-prod" name="{{ stk.campo }}" required><option value="">Elija el producto</option>{% for p in stk.productos %}<option value="{{ p.valor }}" data-sku="{{ p.sku }}" data-falta="{{ p.falta }}">{{ p.texto }} · faltan {{ p.falta|n }}</option>{% endfor %}</select>
+<label class="req" for="v177-lote">Lote del sticker</label><input id="v177-lote" name="lote" required autocomplete="off" autocapitalize="characters" placeholder="Tal como figura en el sticker">
+<p class="v177-msg small" aria-live="polite"></p>
+<fieldset class="v177-resto" disabled>
+<div class="row"><div><label class="req" for="v177-fp">F. producción (sticker)</label><input id="v177-fp" type="date" name="fp" required max="{{ hoy.isoformat() if hoy is defined else '' }}"></div>
+<div><label class="req" for="v177-fv">F. vencimiento (sticker)</label><input id="v177-fv" type="date" name="fv" required></div>
+<div><label class="req" for="v177-q">Cantidad picada</label><input id="v177-q" type="number" name="cantidad" step="any" min="0.0001" required style="width:110px"></div></div>
+<label for="v177-obs">Observación</label><input id="v177-obs" name="observacion" placeholder="Ej.: producción de ayer, aún no liquidada">
+<p><button>Anotar como picado</button></p></fieldset></form></details>
+<script>(function () {
+  var f = document.querySelector('.v177-form'); if (!f) return;
+  var prod = f.querySelector('#v177-prod'), lote = f.querySelector('#v177-lote'), msg = f.querySelector('.v177-msg'),
+      resto = f.querySelector('.v177-resto'), fp = f.querySelector('#v177-fp'), fv = f.querySelector('#v177-fv'), q = f.querySelector('#v177-q'), tm;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function bloquear(txt, cls) { resto.disabled = true; msg.className = 'v177-msg small ' + (cls || ''); msg.innerHTML = txt; }
+  function revisar() {
+    var o = prod.options[prod.selectedIndex], v = lote.value.trim().toUpperCase();
+    fp.readOnly = fv.readOnly = false;
+    if (!o || !o.value || !v) { bloquear('Elija el producto y escriba el lote.'); return; }
+    if (q && !q.value) q.value = o.getAttribute('data-falta');
+    q.max = o.getAttribute('data-falta');
+    bloquear('Buscando el lote…');
+    fetch(f.getAttribute('data-check') + '?sticker=1&lote=' + encodeURIComponent(v) + '&producto=' + encodeURIComponent(o.getAttribute('data-sku')), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (lote.value.trim().toUpperCase() !== v) return;
+        if (d.en_sistema) { bloquear('✗ El lote <b>' + esc(d.en_sistema.lote) + '</b> sí está en el sistema: regístrelo en la lista, escanéelo o use «Completar con otro lote».', 'err'); return; }
+        resto.disabled = false;
+        if (d.anotado) { fp.value = d.anotado.fp; fv.value = d.anotado.fv; fp.readOnly = fv.readOnly = true;
+          msg.className = 'v177-msg small warn'; msg.innerHTML = 'Este lote ya fue anotado del sticker (por liquidar en SAP): se suma a lo anotado con sus mismas fechas.'; }
+        else { msg.className = 'v177-msg small warn'; msg.innerHTML = '⚠ El lote <b>' + esc(v) + '</b> no está en SAP ni en el módulo: anote las fechas del sticker.'; }
+      }).catch(function () { bloquear('✗ No se pudo revisar el lote: revise la conexión e intente de nuevo.', 'err'); });
+  }
+  function luego() { clearTimeout(tm); tm = setTimeout(revisar, 450); }
+  lote.addEventListener('input', luego); lote.addEventListener('change', revisar); prod.addEventListener('change', function () { if (q) q.value = ''; revisar(); });
+  bloquear('Elija el producto y escriba el lote.');
+})();</script>
+{% endif %}

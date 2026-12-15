@@ -5,7 +5,7 @@
 {% set nada = (t.order.lines|selectattr('activa')|map(attribute='preparado')|sum) <= 0.0001 %}
 <section class="card v172-val {{ 'urgente' if hay_falta }}" id="validacion-final">
 <div class="v172-cab"><h3>{{ ic('alert') }} Revisar el picking de la OV {{ t.order.numero }}</h3>
-{% if nada %}<span class="b ALTA">Urgente · la OV no sale</span>{% elif hay_falta %}<span class="b ALTA">Urgente · salió incompleto</span>{% else %}<span class="b MEDIA">Se usó otro lote</span>{% endif %}</div>
+{% if nada %}<span class="b ALTA">Urgente · la OV no sale</span>{% elif hay_falta %}<span class="b ALTA">Urgente · salió incompleto</span>{% elif filas|selectattr('estado', 'equalto', 'POR_LIQUIDAR')|list %}<span class="b MEDIA">Lote del sticker por liquidar en SAP</span>{% else %}<span class="b MEDIA">Se usó otro lote</span>{% endif %}</div>
 <div class="v172-resumen">
 <div><span>Marcó listo</span><b>{{ vf.user }}</b><small>{{ vf.ts[:16]|replace('T', ' ') }}</small></div>
 <div><span>Observación del auxiliar</span><b>{{ vf.observacion or '—' }}</b>{% if vf.declarado_txt %}<small>{{ vf.declarado_txt }}</small>{% endif %}</div>
@@ -14,8 +14,8 @@
 <h4>Lo pedido frente a lo picado</h4>
 <div class="tw"><table class="small apilable v172-tabla"><tr><th>Producto</th><th class="r">Pedido</th><th class="r">Picado</th><th>Lote recomendado</th><th>Lote(s) picado(s)</th><th>Estado</th></tr>
 {% for f in filas %}<tr class="v172-{{ f.estado }}"><td data-label="Producto"><b>{{ f.producto }}</b> {{ f.descripcion }}</td><td class="r" data-label="Pedido">{{ f.pedido|n }}</td><td class="r" data-label="Picado"><b>{{ f.picado|n }}</b></td>
-<td data-label="Recomendado">{{ f.recomendados|join(', ') or '—' }}</td><td data-label="Picado de">{% for k, v in f.picados.items() %}<b>{{ k }}</b> × {{ v|n }}{{ '<br>'|safe if not loop.last }}{% else %}—{% endfor %}</td>
-<td data-label="Estado">{% if f.estado == 'FALTA' %}<span class="b ALTA">✗ Faltan {{ f.falta|n }}</span>{% elif f.estado == 'OTRO_LOTE' %}<span class="b MEDIA">⚠ Otro lote</span>{% else %}<span class="b ok">✓ Coincide</span>{% endif %}</td></tr>{% endfor %}</table></div>
+<td data-label="Recomendado">{{ f.recomendados|join(', ') or '—' }}</td><td data-label="Picado de">{% for k, v in f.picados.items() %}<b>{{ k }}</b> × {{ v|n }}{% if k in (f.por_liquidar or []) %} <span class="b MEDIA small" title="Anotado del sticker: no está en SAP ni en el módulo">por liquidar</span>{% endif %}{{ '<br>'|safe if not loop.last }}{% else %}—{% endfor %}</td>
+<td data-label="Estado">{% if f.estado == 'FALTA' %}<span class="b ALTA">✗ Faltan {{ f.falta|n }}</span>{% elif f.estado == 'POR_LIQUIDAR' %}<span class="b MEDIA">⚠ Lote del sticker: por liquidar en SAP</span>{% elif f.estado == 'OTRO_LOTE' %}<span class="b MEDIA">⚠ Otro lote</span>{% else %}<span class="b ok">✓ Coincide</span>{% endif %}</td></tr>{% endfor %}</table></div>
 {% if can('picking.validar_final') %}
 <div class="v172-acciones">
 {% if not nada %}<form method="post" class="v172-accion ok" data-confirm="¿Validar lo picado? Sale al despacho y se genera la pre-guía.">{{ csrf() }}<input type="hidden" name="accion" value="validar_final">

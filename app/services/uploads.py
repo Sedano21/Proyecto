@@ -1085,6 +1085,8 @@ def _c_stock(b, user, opciones):
     for lot in s.execute(select(StockLot).where(StockLot.warehouse_code.in_(file_whs))).scalars():
         if (lot.product_code, lot.lote, lot.warehouse_code) in excluidos:
             continue  # V120
+        if lot.estado == "POR_LIQUIDAR":  # V177: lo anotado del sticker no es de SAP: se une al lote cuando SAP lo traiga
+            continue
         segs[(lot.product_code, lot.lote, lot.warehouse_code)].append(lot)
     diferencias = 0
     if not primera:  # marcha blanca: lo que el módulo tiene por lote frente a SAP (la carga inicial no se compara)
@@ -1172,6 +1174,8 @@ def _c_stock(b, user, opciones):
                     res.cantidad -= exceso
                     exceso = 0
     s.flush()
+    from .lote_por_liquidar import al_cargar_stock  # V177: el lote anotado del sticker que SAP ya trae
+    liquidados = al_cargar_stock(b, user, file_whs)
     for o in afectadas:
         alerts.emit("RESERVA_AFECTADA", f"Reserva reducida en OV {o.numero} por carga de stock #{b.id}",
                     "El stock cargado es menor a lo reservado; se reevalúa la OV.", "SalesOrder", o.id, creado_por=user)
@@ -1182,7 +1186,7 @@ def _c_stock(b, user, opciones):
         advertencias.insert(0, "Almacenes no habilitados en Configuración (no se cargaron): " + ", ".join(omitidos))
     return {"lotes_nuevos": nuevos, "lotes_actualizados": actualizados, "puestos_en_cero": puestos_cero,
             "ov_afectadas": len(afectadas), "ov_reevaluadas": reev, "advertencias": advertencias[:50],
-            "base_inicial": primera, "diferencias_sap": diferencias}
+            "base_inicial": primera, "diferencias_sap": diferencias, "lotes_del_sticker_liquidados": liquidados}
 
 
 def _c_bom(b, user, opciones):

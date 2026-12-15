@@ -48,7 +48,7 @@
 <p class="small muted">Rotura o dañado, infestación y contaminación: lo afectado del lote {{ r.lot.lote }} queda como <b>Producto observado</b> y se avisa a Calidad. Difícil acceso: el lote {{ r.lot.lote }} queda disponible (se libera su reserva) y se reserva lo picado.</p>
 <p><button>Registrar cambio de lote</button></p></form>{% else %}<p class="small muted">Ninguno de estos lotes se puede usar para esta OV (condición del cliente o sin saldo libre).</p>{% endif %}
 {% else %}<p class="small muted">No hay otro lote del producto {{ l.product_code }} con stock en {{ t.warehouse_code }}.</p>{% endif %}</details>{% endfor %}{% endfor %}
-</div><!-- /manual -->
+{% include '_v177_sticker.html' %}</div><!-- /manual -->
 </div>
 {% for l in o.lines if l.activa and falta_reservar(l) > 0.0001 %}{% set alt = opciones_lote(l)|selectattr('ok')|list %}
 <details class="card" id="al{{ l.id }}" open><summary><b>Agregar otro lote</b> — {{ l.product_code }} {{ pd(l.product_code) }}: faltan {{ falta_reservar(l)|n }} por reservar (un lote no alcanza)</summary>

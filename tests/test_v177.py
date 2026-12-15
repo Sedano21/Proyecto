@@ -1,0 +1,184 @@
+"""V177 (15-dic-2026): en el picking MANUAL, cuando el lote no está en el sistema (Producción aún no lo liquidó en SAP),
+el auxiliar anota lote, FP y FV del sticker. Cuenta como picado, se avisa a Jefatura de Operaciones, Coordinación de
+Logística, Jefatura de Producción y Asistente de Producción para liquidarlo, el líder lo ve en la validación final, la
+guía espera la liquidación y, cuando SAP trae el lote, lo anotado se une solo. Datos ficticios."""
+import os
+from datetime import date, timedelta
+
+import pytest
+
+from app import catalogs as C
+from app.models import Alert, PickingRecord, StockLot
+from app.services import guides
+from app.services import lote_por_liquidar as lpl
+from app.services import picking as pk
+from app.services import picking_validacion as pv
+from app.services.core import BusinessError, param
+
+from .conftest import alerts_of
+from .test_v157 import _iniciada
+
+FP = date.today() - timedelta(days=2)
+FV = date.today() + timedelta(days=360)
+
+
+def _alertas_lote(s):
+    return [a for a in s.query(Alert).filter(Alert.type_code == "LOTE_POR_LIQUIDAR").all()]
+
+
+def test_catalogo_alerta_parametro_y_tareas(app, s):
+    t = next(x for x in C.ALERT_TYPES if x[0] == "LOTE_POR_LIQUIDAR")
+    assert set(t[5]) == {"JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION", "ASIST_PRODUCCION"}
+    assert param("lote_por_liquidar_horas_urgente") == 24
+    assert set(param("tareas_del_cargo")["LOTE_POR_LIQUIDAR"]) == set(t[5])
+    assert "GUIA_POR_VALIDAR" in param("tareas_del_cargo")  # lo anterior se conserva
+
+
+def test_solo_se_anota_si_el_lote_no_esta_en_el_sistema(s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    aux = U("aux.almacen2")
+    with pytest.raises(BusinessError, match="sí está en el sistema"):
+        lpl.anotar(t, aux, line, res.lot.lote, FP, FV, 5)
+    with pytest.raises(BusinessError, match="obligatorias"):
+        lpl.anotar(t, aux, line, "LSTK177", None, FV, 5)
+    with pytest.raises(BusinessError, match="posterior a la de producción"):
+        lpl.anotar(t, aux, line, "LSTK177", FP, FP - timedelta(days=1), 5)
+    with pytest.raises(BusinessError, match="solo faltan"):
+        lpl.anotar(t, aux, line, "LSTK177", FP, FV, 50)
+    with pytest.raises(BusinessError, match="no le fue asignado"):
+        lpl.anotar(t, U("aux.almacen"), line, "LSTK177", FP, FV, 5)
+
+
+def test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    aux = U("aux.almacen2")
+    pk.record(t, aux, line.id, 6, res.lot.lote)
+    lot = lpl.anotar(t, aux, line, "lstk177", FP, FV, 4, "producción de ayer")
+    s.commit()
+    assert lot.estado == "POR_LIQUIDAR" and lot.lote == "LSTK177" and lot.cantidad == 4
+    assert lot.fecha_fab == FP and lot.fecha_venc == FV
+    assert line.preparado == 10 and pv.avance(o) == 100  # cuenta como picado
+    assert sum(r.cantidad for r in line.reservations if r.estado == "ACTIVA") == 10  # lo recomendado bajó a lo picado
+    rec = s.query(PickingRecord).filter_by(line_id=line.id, lote="LSTK177").one()
+    assert rec.fecha_produccion == FP and rec.fecha_venc == FV and "sticker" in rec.comentario
+    al = _alertas_lote(s)
+    assert len(al) == 1 and set(al[0].roles) >= {"JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION", "ASIST_PRODUCCION"}
+    assert "LSTK177" in al[0].titulo and o.numero in al[0].mensaje
+    assert not alerts_of(s, "PICKING_LOTE_BLOQUEADO", t.id)  # no es un bloqueo de Calidad
+    from app.services.alerts import is_assignee
+    assert is_assignee(U("jefe.produccion"), al[0])  # en «Mis tareas»
+    # el lote del sticker no se ofrece a otras OV
+    assert lot not in pk.lot_options(t, line)
+    # validación final: lo ve el líder
+    assert pk.finish(t, aux, "fin.jpg") == "POR_VALIDAR"
+    s.commit()
+    difs = pv.diferencias(t)
+    assert any(d["tipo"] == "LOTE_POR_LIQUIDAR" and "LSTK177" in d["detalle"] for d in difs)
+    assert "sticker" in alerts_of(s, "PICKING_POR_VALIDAR", o.id)[0].titulo
+    fila = pv.comparar(t)[0]
+    assert fila["estado"] == "POR_LIQUIDAR" and fila["por_liquidar"] == ["LSTK177"]
+    pv.validar(t, U("lider.almacen"), comentario="ok")
+    s.commit()
+    assert o.estado == "PREPARADA" and o.preguia
+    lotes_pg = o.preguia["items"][0]["lotes"]
+    assert any(x["lote"] == "LSTK177" and x["por_liquidar"] for x in lotes_pg)
+    # la guía espera la liquidación en SAP
+    with pytest.raises(BusinessError, match="espera la liquidación"):
+        guides.validate(U("coord.distribucion"), o, True, "ok")
+    return o, t, line
+
+
+def test_mas_del_mismo_lote_se_suma_y_fechas_distintas_se_rechazan(s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    aux = U("aux.almacen2")
+    lpl.anotar(t, aux, line, "LSTK177B", FP, FV, 3)
+    with pytest.raises(BusinessError, match="ya fue anotado"):
+        lpl.anotar(t, aux, line, "LSTK177B", FP - timedelta(days=1), FV, 2)
+    lot = lpl.anotar(t, aux, line, "LSTK177B", FP, FV, 2)
+    s.commit()
+    assert lot.cantidad == 5 and len(_alertas_lote(s)) == 1 and "5 unidades" in _alertas_lote(s)[0].mensaje
+
+
+def test_urgente_pasado_el_plazo(s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    lpl.anotar(t, U("aux.almacen2"), line, "LSTK177C", FP, FV, 2)
+    s.commit()
+    assert lpl.avisar_urgentes() == 0
+    a = _alertas_lote(s)[0]
+    a.creado_ts = a.creado_ts - timedelta(hours=25)
+    s.commit()
+    assert lpl.avisar_urgentes() == 1
+    s.commit()
+    urg = [x for x in _alertas_lote(s) if x.titulo.startswith("URGENTE")]
+    assert len(urg) == 1 and urg[0].prioridad == "ALTA"
+    assert lpl.avisar_urgentes() == 1 and len([x for x in _alertas_lote(s) if x.titulo.startswith("URGENTE")]) == 1
+
+
+def test_al_traer_sap_el_lote_se_une_solo_y_la_guia_se_habilita(s, U, new_order, tmp_path, today):
+    from app.demo_data import write_stock
+    from app.services import uploads as up
+    o, t, line = test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order)
+    wh = t.warehouse_code
+    otros = s.query(StockLot).filter(StockLot.product_code == "PT-905", StockLot.warehouse_code == wh,
+                                     StockLot.estado == "DISPONIBLE").count()
+    # una carga de SAP que aún no trae el lote no lo toca
+    p = os.path.join(tmp_path, "s1.xlsx")
+    write_stock(p, today)
+    b = up.create_batch(U("coord.almacen"), "STOCK", p, "s1.xlsx")
+    up.confirm(b, U("coord.almacen"))
+    s.commit()
+    assert s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").one().cantidad == 4
+    # ahora SAP lo trae (Producción liquidó)
+    p = os.path.join(tmp_path, "s2.xlsx")
+    write_stock(p, today, extra_rows=[("PT-905", "LSTK177", wh, 30, FV, FP, None)])
+    b = up.create_batch(U("coord.almacen"), "STOCK", p, "s2.xlsx")
+    up.confirm(b, U("coord.almacen"))
+    s.commit()
+    s.expire_all()
+    assert not s.query(StockLot).filter_by(estado="POR_LIQUIDAR").all()
+    real = s.query(StockLot).filter_by(lote="LSTK177", estado="DISPONIBLE").one()
+    assert real.cantidad == 30
+    assert sum(r.cantidad for r in real.reservations if r.estado == "ACTIVA" and r.ov_line_id == line.id) == 4
+    assert all(a.estado in ("CERRADA", "COMPLETADA", "RESUELTA") or a.cerrado_ts for a in _alertas_lote(s))
+    assert not any(x.get("por_liquidar") for x in o.preguia["items"][0]["lotes"])
+    assert not lpl.bloquea_guia(o)
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    s.commit()
+    assert o.preguia["estado"] == "VALIDADA"
+    assert s.query(StockLot).filter(StockLot.product_code == "PT-905", StockLot.warehouse_code == wh,
+                                    StockLot.estado == "DISPONIBLE").count() >= otros
+
+
+def _web(app, username):
+    from .test_web import login
+    c = app.test_client()
+    tok = login(c, username)[0]
+    return c, tok
+
+
+def test_pantallas_individual_y_conjunta(app, s, U, new_order):
+    from .test_web import csrf
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    c, _ = _web(app, "aux.almacen2")
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/{t.warehouse_code}"
+    h = c.get(url + "?modo=manual").get_data(as_text=True)
+    assert "Anotar el lote del sticker" in h and 'name="producto"' in h
+    j = c.get(f"/almacen/picking/{t.id}/buscar-lote?sticker=1&producto=PT-905&lote={res.lot.lote}").get_json()
+    assert j["en_sistema"] and j["en_sistema"]["lote"] == res.lot.lote
+    j = c.get(f"/almacen/picking/{t.id}/buscar-lote?sticker=1&producto=PT-905&lote=LSTK177D").get_json()
+    assert j["en_sistema"] is None and j["anotado"] is None
+    r = c.post(url, data={"_csrf": csrf(c), "accion": "anotar_sticker", "producto": "PT-905", "lote": "LSTK177D", "fp": FP.isoformat(),
+                          "fv": FV.isoformat(), "cantidad": "3", "observacion": "sin liquidar"})
+    assert r.status_code == 302
+    s.expire_all()
+    assert s.query(StockLot).filter_by(lote="LSTK177D", estado="POR_LIQUIDAR").one().cantidad == 3
+    j = c.get(f"/almacen/picking/{t.id}/buscar-lote?sticker=1&producto=PT-905&lote=LSTK177D").get_json()
+    assert j["anotado"]["fp"] == FP.isoformat()
+    lider, _ = _web(app, "lider.almacen")
+    h = lider.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
+    assert "Anotar el lote del sticker" in h
+    r = lider.post(f"/almacen/picking/{t.id}", data={"_csrf": csrf(lider), "accion": "anotar_sticker", "line_id": str(line.id), "lote": "LSTK177E",
+                                                     "fp": FP.isoformat(), "fv": FV.isoformat(), "cantidad": "1"})
+    assert r.status_code == 302
+    s.expire_all()
+    assert s.query(StockLot).filter_by(lote="LSTK177E", estado="POR_LIQUIDAR").one()

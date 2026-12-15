@@ -40,7 +40,8 @@ def generate(order, user=None):
                       "presentacion": (l.product.presentacion if l.product else "") or "",
                       "pedido": l.cantidad, "preparado": prep,
                       "lotes": [{"lote": r.lot.lote, "cantidad": r.cantidad, "fv": r.lot.fecha_venc.isoformat() if r.lot.fecha_venc else "",
-                                 "fp": r.lot.fecha_fab.isoformat() if r.lot.fecha_fab else ""}
+                                 "fp": r.lot.fecha_fab.isoformat() if r.lot.fecha_fab else "",
+                                 "por_liquidar": r.lot.estado == "POR_LIQUIDAR"}  # V177: anotado del sticker
                                 for r in res]})
         if abs(prep - l.cantidad) > 1e-9:
             dif.append(f"{l.product_code}: pedido {l.cantidad:g}, preparado {prep:g}")
@@ -62,6 +63,10 @@ def validate(user, order, aprobar, observacion="", fecha_guia=None):
         raise BusinessError("Indique qué se observa de la pre-guía.")
     if pg.get("diferencias") and aprobar and not (observacion or "").strip():
         raise BusinessError("La pre-guía tiene diferencias con la OV: indique por qué se valida así.")
+    if aprobar:  # V177: la guía espera la liquidación en SAP del lote anotado del sticker
+        from .lote_por_liquidar import bloquea_guia
+        if bloquea_guia(order):
+            raise BusinessError(bloquea_guia(order))
     if fecha_guia:
         pg["fecha_guia"] = (fecha_guia if isinstance(fecha_guia, date) else date.fromisoformat(str(fecha_guia)[:10])).isoformat()
     if not pg.get("revision_inicio_ts"):
@@ -87,6 +92,12 @@ def try_push(order, user=None, sl=None):
     from . import sap_sl
     pg = dict(order.preguia or {})
     sap = dict(pg.get("sap") or {})
+    from .lote_por_liquidar import bloquea_guia
+    if not sap.get("docentry") and bloquea_guia(order):  # V177
+        sap.update({"estado": "PENDIENTE", "error": bloquea_guia(order)[:250]})
+        pg["sap"] = sap
+        order.preguia = pg
+        return sap
     try:
         if sap.get("docentry"):
             if sap.get("fecha_pendiente"):

@@ -59,7 +59,12 @@ def diferencias(t):
         else:
             juntos[k] = dict(c)
     for c in juntos.values():
-        if c.get("lote_anterior"):
+        if c.get("por_liquidar"):  # V177: lote del sticker que no está en SAP ni en el módulo
+            out.append({"tipo": "LOTE_POR_LIQUIDAR", "producto": c.get("producto", ""),
+                        "detalle": f"Lote del sticker {c.get('lote_nuevo', '')} (FP {_f(c.get('fp'))}, FV {_f(c.get('fv'))}) "
+                                   f"× {c.get('cantidad', 0):g}: no está en SAP ni en el módulo, por liquidar en SAP"
+                                   + (f" · {c['observacion']}" if c.get("observacion") else "")})
+        elif c.get("lote_anterior"):
             out.append({"tipo": "LOTE_CAMBIADO", "producto": c.get("producto", ""),
                         "detalle": f"Lote recomendado {c['lote_anterior']} → picado {c.get('lote_nuevo', '')} "
                                    f"({c.get('cantidad', 0):g}) · " + ": ".join(x for x in (c.get('motivo', ''),
@@ -76,6 +81,13 @@ def diferencias(t):
             out.append({"tipo": "INCOMPLETO", "producto": l.product_code,
                         "detalle": f"Picado {l.preparado or 0:g} de {obj:g} (faltan {obj - (l.preparado or 0):g})"})
     return out
+
+
+def _f(iso):
+    try:
+        return date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return "—"
 
 
 def espera_validacion(order):
@@ -145,7 +157,9 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
     incompleto = any(d["tipo"] == "INCOMPLETO" for d in difs)
     # V171: urgente si salió incompleto o la OV no sale; si solo se usó otro lote, aviso normal (se valida sin apuro). Le
     # llega también a quien asignó el picking
+    sticker = any(d["tipo"] == "LOTE_POR_LIQUIDAR" for d in difs)
     titulo = (f"URGENTE: picking incompleto de la OV {t.order.numero}: validar" if incompleto
+              else f"Picking terminado de la OV {t.order.numero} (lote del sticker por liquidar en SAP): validar" if sticker
               else f"Picking terminado de la OV {t.order.numero} (otro lote): validar")
     alerts.emit("PICKING_POR_VALIDAR", titulo,
                 f"Cliente {t.order.customer.nombre} · almacén {t.warehouse_code}. {resumen}."
@@ -290,9 +304,10 @@ def comparar(t):
                            [r.lot.lote for r in l.reservations if r.estado == "ACTIVA" and r.lot is not None]
         falta = max(pedido - picado, 0)
         otro = any(not any(_lotes.misma(k, x) for x in recomendados) for k in picados)
-        estado = "FALTA" if falta > 1e-9 else ("OTRO_LOTE" if otro else "OK")
+        por_liquidar = sorted({c.get("lote_nuevo", "") for c in cambios if c.get("por_liquidar")})  # V177
+        estado = "FALTA" if falta > 1e-9 else ("POR_LIQUIDAR" if por_liquidar else ("OTRO_LOTE" if otro else "OK"))
         filas.append({"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                       "pedido": pedido, "picado": picado, "falta": falta, "recomendados": recomendados,
-                      "picados": picados, "estado": estado,
+                      "picados": picados, "estado": estado, "por_liquidar": por_liquidar,
                       "motivos": sorted({c.get("motivo", "") for c in cambios if c.get("motivo")})})
     return filas

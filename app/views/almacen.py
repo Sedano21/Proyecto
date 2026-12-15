@@ -628,6 +628,10 @@ def picking_task(tid):
                                                   f.get("motivo", ""), f.get("observacion", "")),
             "agregar_lote": lambda: pk.add_lot(t, g.user, f.get("line_id"), f.get("lot_id"), f_float("cantidad"),
                                                f.get("observacion", "")),
+            # V177: lote del sticker que no está en SAP ni en el módulo (por liquidar en SAP)
+            "anotar_sticker": lambda: __import__("app.services.lote_por_liquidar", fromlist=["x"]).anotar(
+                t, g.user, next((l for l in t.order.lines if str(l.id) == f.get("line_id", "")), None), f.get("lote", ""),
+                f_date("fp"), f_date("fv"), f_float("cantidad"), f.get("observacion", "")),
             "listo": lambda: pk.finish(t, g.user, save_upload(request.files.get("foto"), up, f"picking{t.id}_fin"),
                                        f.get("observacion", ""), f.get("declarado") or None),
             # V18: la validación de la planificación también desde esta misma pantalla
@@ -637,7 +641,7 @@ def picking_task(tid):
             "devolver": lambda: pv.devolver(t, g.user, f.get("motivo", "")),
             "reprogramar": lambda: pv.reprogramar(t, g.user, f_date("fecha"), f.get("motivo", "")),
         }.get(acc) or abort(400)
-        destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote") else "")
+        destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote", "anotar_sticker") else "")
         volver = f.get("volver") or ""
         if volver.startswith("/") and not volver.startswith("//"):  # V164: desde la pantalla conjunta del cliente
             destino = volver
@@ -646,6 +650,8 @@ def picking_task(tid):
                "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
                "reprogramar": "OV reprogramada: se avisó al ejecutivo.",
                "agregar_lote": "Lote adicional agregado: complete lo picado de ese lote.",
+               "anotar_sticker": "Lote del sticker anotado como picado: se avisó a Operaciones, Logística y Producción "
+                                 "para liquidarlo en SAP. La guía espera esa liquidación.",
                "asignar": "Asignación guardada."}.get(acc, "Picking actualizado.")
         return act(fn, msg, destino)
     from ..models import PickingRecord
@@ -661,7 +667,8 @@ def picking_task(tid):
     por_p = float(_param("picking_kg_por_persona", 3000) or 0)
     sugeridos = {"kg": kg_t, "personas": max(1, int(-(-kg_t // por_p)))} if por_p and kg_t else None
     lineas_esc, foto_ok, formatos = _datos_escaneo(t)  # V155: el escaneo va dentro del paso 2
-    return render_template("picking_task.html", t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
+    stk = _sticker([t], url_for("alm.picking_task", tid=t.id), "")  # V177
+    return render_template("picking_task.html", stk=stk, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
                            sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
@@ -670,6 +677,33 @@ def picking_task(tid):
                            hoy=__import__("datetime").date.today(),
                            avance=__import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order),
                            comparar=__import__("app.services.picking_validacion", fromlist=["x"]).comparar)
+
+
+def _sticker(ts, accion, volver, consolidado=False):
+    """V177: productos con algo por picar, para anotar el lote del sticker que no está en el sistema."""
+    from ..services.picking_validacion import por_validar
+    if _solo_ver_picking():
+        return None
+    abiertas = [t for t in ts if t.estado == "EN_PROCESO" and not por_validar(t)]
+    if not abiertas:
+        return None
+    productos, vistos = [], {}
+    for t in abiertas:
+        for l in t.order.lines:
+            falta = max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0)
+            if not l.activa or falta <= 1e-9:
+                continue
+            if consolidado and l.product_code in vistos:
+                vistos[l.product_code]["falta"] = round(vistos[l.product_code]["falta"] + falta, 6)
+                continue
+            p = {"valor": l.product_code if consolidado else l.id, "sku": l.product_code, "falta": round(falta, 6),
+                 "texto": f"{l.product_code} {l.product.descripcion if l.product else ''}".strip()}
+            vistos[l.product_code] = p
+            productos.append(p)
+    if not productos:
+        return None
+    return {"productos": productos, "campo": "producto" if consolidado else "line_id", "accion": accion, "volver": volver,
+            "check": url_for("alm.picking_find_lot", tid=abiertas[0].id)}
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
@@ -708,13 +742,17 @@ def picking_customer(cid, fecha, almacen):
                                               f_float("bultos")),
             "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
                                           f.get("observacion", ""), f.get("falta") == "1"),
+            "anotar_sticker": lambda: pc.anotar_sticker(g.user, ts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
+                                                        f_date("fv"), f_float("cantidad"), f.get("observacion", "")),
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",
+               "anotar_sticker": "Lote del sticker anotado como picado y repartido entre las OV: se avisó para liquidarlo "
+                                 "en SAP. La guía espera esa liquidación.",
                "listo": "Listo: las OV que coinciden con lo asignado pasan al despacho; las que no, quedan por validar por el Líder Operativo."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back + (
-            "?modo=manual#formato" if acc == "registrar" else ("#formato" if acc == "iniciar" else ""))
+            "?modo=manual#formato" if acc in ("registrar", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(ts)
     from ..services.orders import prep_progress
@@ -737,7 +775,8 @@ def picking_customer(cid, fecha, almacen):
             return {"tid": tk.id, "ov": tk.order.numero, "reservation_id": r.id, "pendiente": round(d["cantidad"] - d["hecho"], 6),
                     "alt": alt}
         return None
-    return render_template("picking_cliente.html", cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+    stk = _sticker(ts, back, back + "?modo=manual#formato", consolidado=True)  # V177
+    return render_template("picking_cliente.html", stk=stk, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen),
                            esc_clave=f"c{cid}-{fecha}-{almacen}",
@@ -1363,6 +1402,18 @@ def picking_find_lot(tid):
         p = db().get(Product, sku)
         if p is not None:
             out["producto"] = {"sku": p.code, "descripcion": p.descripcion}
+    if lote and request.args.get("sticker"):  # V177: ¿el lote del sticker está en el sistema para este producto?
+        from ..services import lote_por_liquidar as lpl
+        from ..services import lotes as _lotes
+        prod = (request.args.get("producto") or "").strip()
+        x = lpl.en_sistema(prod, t.warehouse_code, lote)
+        out["en_sistema"] = {"lote": x.lote, "estado": x.estado, "cantidad": x.cantidad} if x is not None else None
+        ya = next((y for y in db().execute(select(StockLot).where(StockLot.product_code == prod,
+                                                                  StockLot.warehouse_code == t.warehouse_code,
+                                                                  StockLot.estado == lpl.ESTADO)).scalars()
+                   if _lotes.misma(y.lote, lote)), None)
+        out["anotado"] = {"lote": ya.lote, "fp": ya.fecha_fab.isoformat() if ya.fecha_fab else "",
+                          "fv": ya.fecha_venc.isoformat() if ya.fecha_venc else ""} if ya is not None else None
     return out
 
 

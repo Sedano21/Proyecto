@@ -1,0 +1,271 @@
+"""V177 (15-dic-2026): lote del sticker que aún no está en SAP ni en el módulo («lote por liquidar»).
+
+Producción a veces no liquida a tiempo (no usa el módulo todavía o se demora en SAP), y el auxiliar de almacén tiene en
+la mano un producto cuyo lote no aparece en el sistema. Para no detener el picking:
+
+- En el picking MANUAL, solo cuando el lote no está en el sistema, el auxiliar anota lo que dice el sticker: lote, fecha
+  de producción y de vencimiento (obligatorias) y la cantidad.
+- Lo anotado cuenta como picado. El lote queda en el módulo en el estado «Por liquidar» (no se ofrece a otras OV) y se
+  avisa a la Jefatura de Operaciones, la Coordinación de Logística, la Jefatura de Producción y el Asistente de
+  Producción para que lo liquiden en SAP. Si pasan más de «lote_por_liquidar_horas_urgente» horas, el aviso es URGENTE.
+- En la validación final del picking el líder lo ve como «lote del sticker, por liquidar en SAP».
+- La guía espera la liquidación: la pre-guía no se valida mientras la OV tenga un lote por liquidar.
+- Cuando la actualización de stock de SAP trae ese lote, lo anotado pasa solo al lote real (como reserva ya picada), el
+  lote «Por liquidar» desaparece y se cierran los avisos.
+"""
+from datetime import date, timedelta
+
+from sqlalchemy import select
+
+from ..db import db
+from ..models import Alert, PickingRecord, Reservation, StockLot, now
+from . import alerts
+from . import lotes as _lotes
+from .core import BusinessError, audit, param
+
+ESTADO = "POR_LIQUIDAR"
+MOTIVO = "LOTE_POR_LIQUIDAR"
+ORIGEN = "STICKER_PICKING"
+ROLES = ["JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION", "ASIST_PRODUCCION"]
+
+
+def es(lot):
+    return lot is not None and lot.estado == ESTADO
+
+
+def en_sistema(producto, almacen, lote):
+    """El lote del producto existe en el módulo (lo trajo SAP o lo registró el módulo) con existencias en el almacén."""
+    return next((x for x in db().execute(select(StockLot).where(
+        StockLot.product_code == producto, StockLot.warehouse_code == almacen, StockLot.estado != ESTADO)).scalars()
+        if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 1e-9), None)
+
+
+def _pendiente(line):
+    return max((line.cantidad or 0) - (line.despachado or 0) - (line.preparado or 0), 0)
+
+
+def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
+    """El auxiliar anota el lote del sticker (no está en el sistema). Cuenta como picado y avisa para liquidar en SAP."""
+    from .customer_conditions import max_lots
+    from .picking import _es_asignado, _no_por_validar, _picado_en, lotes_del_despacho, record
+    from .stock import _release
+    if not _es_asignado(t, user):
+        raise BusinessError("Este picking no le fue asignado.")
+    if t.estado != "EN_PROCESO":
+        raise BusinessError("Inicie el picking con su foto antes de registrar." if t.estado == "PROGRAMADO"
+                            else "El picking ya está listo para despacho.")
+    _no_por_validar(t)
+    if line is None or line.order_id != t.order_id or not line.activa:
+        raise BusinessError("Línea no encontrada.")
+    lote = (lote or "").strip().upper()
+    if not lote:
+        raise BusinessError("Escriba el lote tal como figura en el sticker.")
+    if fp is None or fv is None:
+        raise BusinessError("La fecha de producción y la de vencimiento del sticker son obligatorias.")
+    if fp > date.today():
+        raise BusinessError("La fecha de producción no puede ser posterior a hoy: revise el sticker.")
+    if fv <= fp:
+        raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción: revise el sticker.")
+    if fv < (t.order.fecha_compromiso or date.today()):
+        raise BusinessError(f"El lote {lote} vence el {fv:%d/%m/%Y}, antes del despacho: no se puede usar.")
+    q = float(cantidad or 0)
+    if q <= 0:
+        raise BusinessError("Indique la cantidad que picó de ese lote.")
+    falta = _pendiente(line)
+    if falta <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {line.product_code}: ya completó.")
+    if q > falta + 1e-9:
+        raise BusinessError(f"De {line.product_code} solo faltan {falta:g}.")
+    real = en_sistema(line.product_code, t.warehouse_code, lote)
+    if real is not None:
+        raise BusinessError(f"El lote {real.lote} de {line.product_code} sí está en el sistema: regístrelo en la lista, "
+                            "escanéelo o use «Completar con otro lote». Solo se anota del sticker el lote que no aparece.")
+    s = db()
+    lot = next((x for x in s.execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                            StockLot.warehouse_code == t.warehouse_code,
+                                                            StockLot.estado == ESTADO)).scalars()
+                if _lotes.misma(x.lote, lote)), None)
+    if lot is not None and ((lot.fecha_fab and lot.fecha_fab != fp) or (lot.fecha_venc and lot.fecha_venc != fv)):
+        raise BusinessError(f"El lote {lot.lote} ya fue anotado con FP {lot.fecha_fab:%d/%m/%Y} y FV "
+                            f"{lot.fecha_venc:%d/%m/%Y}: revise el sticker.")
+    maxl = max_lots(t.order.customer)  # V170: máximo de lotes por producto en todo el despacho del cliente
+    if maxl:
+        en_uso = lotes_del_despacho(t, line.product_code, excluir_linea=line)
+        for r in line.reservations:
+            if r.estado == "ACTIVA" and (lot is None or r.lot_id != lot.id) and _picado_en(line, r.lot) > 1e-9:
+                en_uso.add(r.lot_id)
+        if len(en_uso) + (0 if lot is not None and lot.id in en_uso else 1) > maxl:
+            raise BusinessError(f"{t.order.customer.nombre} acepta máximo {maxl} lote(s) por producto en su despacho: "
+                                "complete con un lote que ya está usando.")
+    if lot is None:
+        lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
+                       estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(), origen=ORIGEN,
+                       verificado=False, motivo_estado="Anotado del sticker en el picking: falta liquidar en SAP")
+        s.add(lot)
+        s.flush()
+    lot.cantidad = (lot.cantidad or 0) + q
+    # lo recomendado aún no picado de los otros lotes de la línea se libera (la reserva sigue a lo picado, V169)
+    quitar, anteriores = q, []
+    for r in sorted([r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id != lot.id], key=lambda r: -r.id):
+        if quitar <= 1e-9:
+            break
+        x = min(max((r.cantidad or 0) - _picado_en(line, r.lot), 0), quitar)
+        if x <= 1e-9:
+            continue
+        anteriores.append(r.lot.lote)
+        if x >= (r.cantidad or 0) - 1e-9:
+            _release(r, f"Se picó el lote {lot.lote} del sticker (por liquidar en SAP)")
+        else:
+            r.cantidad -= x
+        quitar -= x
+    res = next((r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id == lot.id), None)
+    if res is None:
+        res = Reservation(ov_line_id=line.id, lot_id=lot.id, cantidad=0)
+        s.add(res)
+        line.reservations.append(res)
+    res.cantidad = (res.cantidad or 0) + q
+    s.flush()
+    obs = (observacion or "").strip()
+    t.cambios_lote = list(t.cambios_lote or []) + [{
+        "ts": now().isoformat(timespec="seconds"), "user": user.nombre, "producto": line.product_code,
+        "lote_anterior": ", ".join(dict.fromkeys(anteriores)), "lote_nuevo": lot.lote, "cantidad": q, "motivo": MOTIVO,
+        "observacion": obs or "Lote del sticker: no está en SAP ni en el módulo", "por_liquidar": True,
+        "fp": fp.isoformat(), "fv": fv.isoformat(), "lote_anterior_queda": "Disponible"}]
+    record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker (por liquidar en SAP). {obs}".strip())
+    _avisar(lot, t, user)
+    audit(user, "LOTE_POR_LIQUIDAR_ANOTADO", "SalesOrder", t.order.numero,
+          {"tarea": t.id, "producto": line.product_code, "lote": lot.lote, "fp": fp.isoformat(), "fv": fv.isoformat(),
+           "cantidad": q, "observacion": obs})
+    return lot
+
+
+def _ovs(lot):
+    return sorted({r.line.order.numero for r in lot.reservations if r.estado in ("ACTIVA", "CONSUMIDA")})
+
+
+def _mensaje(lot, t=None, user=None):
+    quien = f"{user.nombre} anotó del sticker en el picking" if user is not None else "Se anotó del sticker en el picking"
+    cliente = f" (cliente {t.order.customer.nombre})" if t is not None and t.order.customer else ""
+    return (f"{quien} el lote {lot.lote} de {lot.product_code} {lot.product.descripcion if lot.product else ''} en "
+            f"{lot.warehouse_code}: FP {lot.fecha_fab:%d/%m/%Y}, FV {lot.fecha_venc:%d/%m/%Y}, {lot.cantidad:g} unidades "
+            f"picadas para la(s) OV {', '.join(_ovs(lot))}{cliente}. No está en SAP ni en el módulo: liquídelo en SAP para "
+            "que salga la guía. Al actualizar el stock de SAP se une solo y este aviso se cierra.")
+
+
+def _avisar(lot, t, user):
+    a = alerts.emit("LOTE_POR_LIQUIDAR", f"Liquidar en SAP: lote {lot.lote} de {lot.product_code} (picking)",
+                    _mensaje(lot, t, user), "StockLot", lot.id, creado_por=user, dedup_key=f"LOTE_LIQ:{lot.id}")
+    if a is not None and a.mensaje != _mensaje(lot, t, user):  # se anotó más del mismo lote: el aviso dice el total
+        a.mensaje = _mensaje(lot, t, user)
+    return a
+
+
+def pendientes_de_orden(order):
+    """Lotes por liquidar que tiene la OV (reservados o ya consumidos)."""
+    out = []
+    for l in order.lines:
+        for r in l.reservations:
+            if r.estado in ("ACTIVA", "CONSUMIDA") and es(r.lot) and r.lot not in out:
+                out.append(r.lot)
+    return out
+
+
+def bloquea_guia(order):
+    xs = pendientes_de_orden(order)
+    if xs:
+        return ("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})" for x in xs)
+                + ", anotado del sticker en el picking. Cuando la actualización de SAP lo traiga se habilita sola.")
+    return ""
+
+
+def al_cargar_stock(b, user, almacenes):
+    """Tras la carga de stock de SAP: el lote que ya llegó toma lo anotado del sticker (reservas y picado)."""
+    s = db()
+    unidos = 0
+    for p in list(s.execute(select(StockLot).where(StockLot.estado == ESTADO, StockLot.warehouse_code.in_(almacenes))).scalars()):
+        reales = [x for x in s.execute(select(StockLot).where(StockLot.product_code == p.product_code,
+                                                              StockLot.warehouse_code == p.warehouse_code,
+                                                              StockLot.estado != ESTADO)).scalars()
+                  if _lotes.misma(x.lote, p.lote) and (x.cantidad or 0) > 1e-9]
+        if not reales:
+            continue
+        real = next((x for x in reales if x.estado == "DISPONIBLE"), reales[0])
+        ordenes = set()
+        movido = 0.0
+        for r in list(p.reservations):
+            otra = next((x for x in real.reservations if x.ov_line_id == r.ov_line_id and x.estado == r.estado), None)
+            if r.estado in ("ACTIVA", "CONSUMIDA"):
+                movido += r.cantidad or 0
+                ordenes.add(r.line.order)
+            if otra is not None and r.estado in ("ACTIVA", "CONSUMIDA"):
+                otra.cantidad = (otra.cantidad or 0) + (r.cantidad or 0)
+                s.delete(r)
+            else:
+                r.lot = real
+            if p.lote != real.lote:
+                for rec in s.execute(select(PickingRecord).where(PickingRecord.line_id == r.ov_line_id,
+                                                                 PickingRecord.lote == p.lote)).scalars():
+                    rec.lote = real.lote
+        for o in ordenes:
+            if o.preguia and o.preguia.get("items"):
+                pg = dict(o.preguia)
+                items = []
+                for it in pg["items"]:
+                    it = dict(it)
+                    it["lotes"] = [dict(x, lote=real.lote, fv=real.fecha_venc.isoformat() if real.fecha_venc else x.get("fv", ""),
+                                        fp=real.fecha_fab.isoformat() if real.fecha_fab else x.get("fp", ""), por_liquidar=False)
+                                   if it.get("codigo") == p.product_code and _lotes.misma(x.get("lote", ""), p.lote) else x
+                                   for x in it.get("lotes", [])]
+                    items.append(it)
+                pg["items"] = items
+                o.preguia = pg
+        motivo = f"SAP trajo el lote {real.lote} (carga de stock #{b.id})"
+        for k in (f"LOTE_LIQ:{p.id}", f"LOTE_LIQ_URG:{p.id}"):
+            alerts.close_by_system(k, motivo)
+        s.flush()
+        from .stock import reserved_qty
+        if reserved_qty(real) + sum(r.cantidad or 0 for r in real.reservations if r.estado == "CONSUMIDA") > \
+                (real.cantidad or 0) + 1e-9 and movido > 1e-9:
+            alerts.emit("LOTE_POR_LIQUIDAR", f"Lote {real.lote} de {real.product_code}: SAP trajo menos de lo picado",
+                        f"Se picaron {movido:g} del sticker y SAP tiene {real.cantidad:g} en {real.warehouse_code} para el "
+                        f"lote {real.lote}. Revise la liquidación.", "StockLot", real.id, prioridad="ALTA",
+                        dedup_key=f"LOTE_LIQ_MENOS:{real.id}:{b.id}")
+        audit(user, "LOTE_POR_LIQUIDAR_UNIDO", "StockLot", real.id,
+              {"lote": real.lote, "producto": real.product_code, "almacen": real.warehouse_code, "cantidad": movido,
+               "ov": sorted(o.numero for o in ordenes), "carga": b.id, "anotado": p.lote})
+        _repuntar(p.id, real.id)
+        s.expire(p)
+        s.delete(p)
+        s.flush()
+        unidos += 1
+    return unidos
+
+
+def _repuntar(de, a):
+    """Lo que quedó registrado con el lote anotado (registros de Calidad, certificados…) pasa al lote real de SAP."""
+    from sqlalchemy import update
+    from ..db import Base
+    s = db()
+    s.flush()
+    for tabla in Base.metadata.sorted_tables:
+        for col in tabla.columns:
+            if tabla.name != "stock_lots" and any(fk.column.table.name == "stock_lots" for fk in col.foreign_keys):
+                s.execute(update(tabla).where(col == de).values({col.name: a}))
+
+
+def avisar_urgentes(ahora=None):
+    """Lo anotado que sigue sin liquidar pasado el plazo: aviso URGENTE a los mismos perfiles."""
+    ahora = ahora or now()
+    horas = float(param("lote_por_liquidar_horas_urgente", 24) or 24)
+    n = 0
+    for a in db().execute(select(Alert).where(Alert.dedup_key.like("LOTE_LIQ:%"), Alert.estado.notin_(alerts.CERRADOS))).scalars():
+        if a.creado_ts is None or a.creado_ts > ahora - timedelta(hours=horas):
+            continue
+        lot = db().get(StockLot, int(a.dedup_key.split(":")[1]))
+        if not es(lot):
+            continue
+        alerts.emit("LOTE_POR_LIQUIDAR", f"URGENTE: liquidar en SAP el lote {lot.lote} de {lot.product_code}",
+                    f"Lleva más de {horas:g} h sin liquidar y la guía de la(s) OV {', '.join(_ovs(lot))} espera. "
+                    + _mensaje(lot), "StockLot", lot.id, prioridad="ALTA", dedup_key=f"LOTE_LIQ_URG:{lot.id}")
+        n += 1
+    return n
