@@ -180,6 +180,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [178_RONDA_V172_VISTA_DEL_QUE_VALIDA_Y_FECHA_DE_DESPACHO](docs/178_RONDA_V172_VISTA_DEL_QUE_VALIDA_Y_FECHA_DE_DESPACHO.md) | Ronda V172: vista más simple para quien valida el picking (pedido frente a picado) y «despacho» en vez de «desde» |
 | [179_RONDA_V173_ESCANEO_SIMULTANEO](docs/179_RONDA_V173_ESCANEO_SIMULTANEO.md) | Ronda V173: picking simultáneo: un escaneo a la vez por lote y por línea |
 | [180_RONDA_V174_ALERTAS_POR_AREA_Y_PREGUIA_EN_TAREAS](docs/180_RONDA_V174_ALERTAS_POR_AREA_Y_PREGUIA_EN_TAREAS.md) | Ronda V174: alertas técnicas de SAP solo para jefaturas y Sistemas; la pre-guía en «Mis tareas» |
+| [181_RONDA_V175_PREGUIAS_CON_FP_Y_FV](docs/181_RONDA_V175_PREGUIAS_CON_FP_Y_FV.md) | Ronda V175: la lista de pre-guías muestra la FP y la FV de cada lote |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |
