@@ -193,6 +193,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [191_RONDA_V185_1524_POR_KILOS](docs/191_RONDA_V185_1524_POR_KILOS.md) | Ronda V185: MP, GR y desmedro (ME) de 1524 por kilos: la cantidad de la OV ya son kg |
 | [192_RONDA_V186_PREGUIA_POR_DESPACHO](docs/192_RONDA_V186_PREGUIA_POR_DESPACHO.md) | Ronda V186: Pre-guías: una por cliente + fecha de despacho + almacén, validada de una vez |
 | [193_RONDA_V187_FALTANTE_EN_LA_MISMA_OV](docs/193_RONDA_V187_FALTANTE_EN_LA_MISMA_OV.md) | Ronda V187: picking parcial: el faltante sigue en la misma OV, se vuelve a picar en la fecha que elige quien valida y sale en guía aparte |
+| [194_RONDA_V188_V189_RESERVA_AL_PICAR_Y_ASIGNACION_MANUAL](docs/194_RONDA_V188_V189_RESERVA_AL_PICAR_Y_ASIGNACION_MANUAL.md) | Rondas V188–V189: Stock muestra reservado solo lo picado; la asignación de auxiliares es con el botón «Asignar automáticamente» del líder |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

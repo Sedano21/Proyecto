@@ -126,6 +126,8 @@ documentos y se marcan como tales.
 | V185 | `kg_unidad` por prefijo (`unit_for`), consolidado en KG, `um_por_prefijo` + ME | — | 191 |
 | V186 | `guides.grupos_pendientes` / `validate_group`: pre-guía por cliente, fecha y almacén | — | 192 |
 | V187 | Faltante en la misma OV: `validar(faltante, fecha_faltante)`, otra tarea de picking, `generate` con guías anteriores, salida sin faltante → saldo | — | 193 |
+| V188 | Stock: `reservado_picado`, `recomendado_qty`, `libre_real` | — | 194 |
+| V189 | Sin asignación automática al programar; `asignar_automatico` (botón del consolidado); `desasignar_automaticas_una_vez` | — | 194 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

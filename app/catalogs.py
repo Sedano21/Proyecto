@@ -4788,3 +4788,13 @@ V185 = "Observaciones del usuario del 15-dic-2026 (V185)"
 _F185 = f"{V185}: «las OV que se despachan por 1524 con MP y GR no son unidades, son por peso… el desmedro es por peso también… son kilos»"
 PARAMS = [(k, dict(v, ME="KG"), *rest) if k == "um_por_prefijo" else (k, v, *rest) for k, v, *rest in PARAMS]
 PARAMS_AGREGAR += [("um_por_prefijo", {"ME": "KG"}, _F185)]
+
+
+# --- V188–V189 (15-dic-2026): reservado = solo lo picado; asignación de auxiliares solo con el botón del líder
+V189 = "Observaciones del usuario del 15-dic-2026 (V189)"
+PARAMS += [
+    ("picking_asignacion_automatica", False, "bool", "Almacén",
+     "Al programar el picking, el sistema asigna solo al auxiliar con menor carga. Apagado: queda sin asignar hasta que "
+     "el Líder Operativo asigna o pulsa «Asignar automáticamente» en el Consolidado del picking.", "DEFINIDO",
+     f"{V189}: «que no sea automática hasta que recién el líder operativo apriete el botón de asignar automáticamente»"),
+]

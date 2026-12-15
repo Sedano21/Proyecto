@@ -213,6 +213,8 @@ def sync_catalogs():
     n += _merge_roles()
     from .services.liberar_lotes_sap import aplicar_una_vez  # V158: una sola vez, autorizado por el usuario
     n += aplicar_una_vez()
+    from .services.picking import desasignar_automaticas_una_vez  # V189: una sola vez, pedido por el usuario
+    n += desasignar_automaticas_una_vez()
     return n
 
 

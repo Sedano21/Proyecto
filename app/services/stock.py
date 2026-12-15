@@ -169,13 +169,35 @@ def stock_freshness():
             "revisado": revisado, "ultimo_cambio": cambio}
 
 
+def recomendado_qty(lot):
+    """V188: lo solo recomendado a OV que aún no lo pican (lote recomendado al evaluar): no aparta el stock; otra OV lo
+    toma si lo pica primero (V169)."""
+    from .picking import _blanda
+    return sum(_blanda(r) for r in lot.reservations if r.estado == "ACTIVA")
+
+
+def reservado_picado(lot):
+    """V188: «solo lo que se está picando en tiempo real»: lo reservado de verdad es lo ya picado (o de OV que terminaron
+    su picking)."""
+    return max(reserved_qty(lot) - recomendado_qty(lot), 0.0)
+
+
+def libre_real(lot):
+    """V188: lo libre contando como libre lo solo recomendado."""
+    return free_qty(lot) + recomendado_qty(lot)
+
+
 def product_stock_summary(product_code):
-    """Cantidades por estado (RESERVADO separado del DISPONIBLE libre)."""
+    """Cantidades por estado (RESERVADO separado del DISPONIBLE libre). V188: RESERVADO es solo lo picado; lo solo
+    recomendado va aparte (RECOMENDADO) y cuenta como disponible."""
     out = {k: 0.0 for k in ESTADOS_LABEL}
+    out["RECOMENDADO"] = 0.0
     for lot in lots_of(product_code):
         if lot.estado == "DISPONIBLE":
-            r = reserved_qty(lot)
+            rec = recomendado_qty(lot)
+            r = max(reserved_qty(lot) - rec, 0.0)
             out["RESERVADO"] += r
+            out["RECOMENDADO"] += rec
             out["DISPONIBLE"] += max(base_qty(lot) - r, 0)
         else:
             out[lot.estado] = out.get(lot.estado, 0) + lot.cantidad

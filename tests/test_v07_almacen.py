@@ -17,7 +17,7 @@ def test_picking_preprogramado_asignado_y_ejecutado_con_fotos(s, U, new_order):
     tareas = pk.tasks_of(o)
     assert tareas, "el sistema preprograma el picking al quedar la OV lista"
     t = tareas[0]
-    assert t.asignados and alerts_of(s, "PICKING_PROGRAMADO", o.id)
+    assert not t.asignados and alerts_of(s, "PICKING_PROGRAMADO", o.id)  # V189: sin asignar hasta que el líder asigne
     with pytest.raises(BusinessError, match="Líder Operativo"):
         pk.assign(t, U("aux.almacen"), [U("aux.almacen2").id])
     with pytest.raises(BusinessError, match="personal del almacén"):

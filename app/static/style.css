@@ -1496,3 +1496,8 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 /* V180: OV elegida en «OV incluidas» */
 .v180-chip.on{background:var(--brand,#0a6b3a);color:#fff;border-color:transparent}
 .v180-chip.on b{color:#fff}
+/* V189: sin auxiliar asignado */
+.btn.v189-sin{background:#fff4d6;color:#8a4b00;border:1px solid #e0a100}
+.btn.v189-sin:hover{background:#ffe9a8}
+.v189-falta{color:#b42318}
+.v189-auto{align-items:center}

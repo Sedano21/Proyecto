@@ -95,7 +95,9 @@ def stock():
     return render_template("stock.html", lots=lots, resumen=resumen, q=q, wh=wh, est=est, whs=whs, estados=ESTADOS_FISICOS,
                            fin_fum=fin_fumigacion,
                            fumig=fumig, zonas_fum=zonas_fumigacion() if "calidad.registrar" in g.perms else [],
-                           labels=ESTADOS_LABEL, reserved=reserved_qty, free=free_qty, base=base_qty, productos=productos,
+                           labels=ESTADOS_LABEL, reserved=__import__("app.services.stock", fromlist=["x"]).reservado_picado,
+                           free=__import__("app.services.stock", fromlist=["x"]).libre_real,
+                           recomendado=__import__("app.services.stock", fromlist=["x"]).recomendado_qty, base=base_qty, productos=productos,
                            blocked=BLOQUEADOS, ubicaciones=__import__("app.services.v30", fromlist=["x"]).ubicaciones_usadas(),
                            clientes=(list(db().execute(select(Customer).where(Customer.es_prospecto.is_(False))
                                                        .order_by(Customer.nombre)).scalars())
@@ -1126,8 +1128,28 @@ def _asignar_consolidado(d):
         if sin_alm and defecto not in personal:
             personal[defecto] = pk.staff(defecto)
         out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],
+                  "sin_asignar": [o.numero for o in ords if pk.sin_asignar(o)],  # V189: botón en color de alerta
                   "personal": personal, "ya": ya, "pendientes": pend, "sin_almacen": sin_alm, "defecto": defecto}
     return out
+
+
+@bp.route("/consolidado/asignar-automatico", methods=["POST"])
+@perm_required("picking.asignar")
+def consolidated_auto_assign():
+    """V189: «un botón donde mandar asignar automáticamente los pedidos… solo asigna para la fecha donde está situado»."""
+    from ..services import almacen_v66 as av
+    from ..services import picking as pk
+    f = request.form
+    dia = f_date("fecha") or date.today()
+    d = av.consolidado(dia, dia, f.get("cliente") or None, f.get("producto", ""), f.get("almacen", ""), f.get("sede", ""),
+                       "cliente")
+    por_numero = {x["o"].numero: x["o"] for x in d["filas"]}
+    grupos = [[por_numero[n] for n in sorted(gr["ovs"]) if n in por_numero] for gr in d["grupos"]]
+    volver = f.get("volver") or ""
+    dest = volver if volver.startswith("/") and not volver.startswith("//") else url_for("alm.consolidated", fecha=dia.isoformat())
+    return act(lambda: pk.asignar_automatico(g.user, [x for x in grupos if x], f.get("almacen", "")),
+               lambda r: f"Asignación automática del {dia:%d/%m/%Y}: {r['asignadas']} OV asignada(s)."
+               + (f" Sin personal en turno para: {', '.join(r['sin_personal'])}." if r["sin_personal"] else ""), dest)
 
 
 @bp.route("/consolidado/asignar", methods=["POST"])

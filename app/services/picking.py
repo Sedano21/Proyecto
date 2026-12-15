@@ -78,13 +78,17 @@ def preschedule(order, user=None, hoy=None):
             for uid in t.asignados or []:
                 carga[uid] += 1
         propuesto = min(auxs, key=lambda u: (carga[u.id], u.id)) if auxs else None
+        # V189: «que no sea automática hasta que el líder operativo apriete el botón de asignar automáticamente»
+        if not param("picking_asignacion_automatica", False):
+            propuesto = None
         t = PickingTask(order_id=order.id, warehouse_code=wh, fecha=fecha, asignados=[propuesto.id] if propuesto else [])
         db().add(t)
         db().flush()
         nuevas.append(t)
         alerts.emit("PICKING_PROGRAMADO", f"Picking preprogramado: OV {order.numero} ({wh}) para el {fecha:%d/%m/%Y}",
-                    f"Cliente {order.customer.nombre}. Auxiliar propuesto: {propuesto.nombre if propuesto else 'sin auxiliar con almacén asignado'}. "
-                    "Revise el detalle y asigne o modifique.", "SalesOrder", order.id, creado_por=user,
+                    f"Cliente {order.customer.nombre}. " + (f"Auxiliar propuesto: {propuesto.nombre}. Revise y modifique si hace falta."
+                                                          if propuesto else "Sin auxiliar asignado: asígnelo o use «Asignar "
+                                                          "automáticamente» en el Consolidado del picking."), "SalesOrder", order.id, creado_por=user,
                     extra_users=[u.id for u in staff(wh)],  # el personal del almacén del pedido
                     dedup_key=f"PICKING_PROG:{t.id}")
         if propuesto:
@@ -745,3 +749,74 @@ def asignar_consolidado(user, ordenes, user_ids, almacen_defecto=""):
             raise BusinessError(f"Para el almacén {t.warehouse_code} (OV {t.order.numero}) marque a alguien de ese almacén.")
         assign(t, user, sel)
     return {"tareas": len(tareas), "creadas": creadas}
+
+
+# ------------------------------------------------------------------ V189: asignación automática solo con el botón
+def sin_asignar(order):
+    """La OV no tiene a nadie asignado en su picking pendiente (o aún no tiene tarea)."""
+    ts = tasks_of(order)
+    if not ts:
+        return True
+    return any(t.estado != "LISTO" and not (t.asignados or []) for t in ts)
+
+
+def asignar_automatico(user, grupos, almacen_defecto=""):
+    """V189: el Líder Operativo pulsa «Asignar automáticamente» en el Consolidado del picking: para la fecha de despacho
+    filtrada, cada despacho del cliente (sus OV sin asignar) va al auxiliar en turno con menos carga ese día (como la
+    propuesta de antes). grupos: lista de listas de OV (una por cliente y fecha). No toca lo ya asignado."""
+    from .shifts import filter_on_shift
+    if not has_perm(user, "picking.asignar"):
+        raise BusinessError("Asigna el picking el Líder Operativo o el Supervisor de Almacén.")
+    asignadas, sin_personal = 0, []
+    for ords in grupos:
+        pend = [o for o in ords if sin_asignar(o)]
+        if not pend:
+            continue
+        o0 = pend[0]
+        ts = [t for o in pend for t in tasks_of(o) if t.estado != "LISTO"]
+        wh = (ts[0].warehouse_code if ts else None) or next(iter(_warehouses(o0)), None) or almacen_defecto or \
+            (user.almacen or "").strip() or "ALM-001"
+        fecha = ts[0].fecha if ts else _fecha_programada(o0)
+        auxs = filter_on_shift(staff(wh, ROLES_PROPUESTA), fecha)
+        if not auxs:
+            sin_personal.append(f"{o0.customer.nombre if o0.customer else '-'} ({wh})")
+            continue
+        carga = Counter()
+        for x in db().execute(select(PickingTask).where(PickingTask.fecha == fecha)).scalars():
+            for uid in x.asignados or []:
+                carga[uid] += 1
+        u = min(auxs, key=lambda a: (carga[a.id], a.id))
+        asignar_consolidado(user, pend, [u.id], wh)
+        asignadas += len(pend)
+    if not asignadas and not sin_personal:
+        raise BusinessError("No hay pedidos sin asignar para esa fecha.")
+    audit(user, "PICKING_ASIGNACION_AUTOMATICA", "PickingTask", "", {"ov": asignadas, "sin_personal": sin_personal})
+    return {"asignadas": asignadas, "sin_personal": sin_personal}
+
+
+MARCA_DESASIGNAR = "V189_DESASIGNAR_AUTOMATICAS"
+
+
+def desasignar_automaticas_una_vez():
+    """V189: una sola vez al actualizar el servidor: se quita la asignación que hizo el sistema solo (al programar) en los
+    pickings que no se han iniciado ni tienen avance. Se conservan los iniciados, los que tienen algo picado y los que
+    asignó una persona (asignado_por). Queda en la auditoría."""
+    from ..models import AuditLog
+    s = db()
+    if s.execute(select(AuditLog.id).where(AuditLog.accion == MARCA_DESASIGNAR)).first():
+        return 0
+    quitadas = []
+    for t in s.execute(select(PickingTask).where(PickingTask.estado == "PROGRAMADO")).scalars():
+        if not (t.asignados or []) or t.asignado_por is not None:
+            continue
+        if s.execute(select(PickingRecord.id).where(PickingRecord.task_id == t.id)).first() is not None:
+            continue
+        if any((l.preparado or 0) > 1e-9 for l in t.order.lines):
+            continue
+        quitadas.append({"tarea": t.id, "ov": t.order.numero, "fecha": t.fecha.isoformat(), "asignados": list(t.asignados)})
+        t.asignados, t.reportantes = [], []
+        cerrar_asignacion(t, "Asignación automática retirada: la asigna el Líder Operativo")
+    s.add(AuditLog(user_id=None, accion=MARCA_DESASIGNAR, entidad="PickingTask", entidad_id="automaticas",
+                   detalle={"quitadas": quitadas, "ts": now().isoformat()}))
+    s.flush()
+    return len(quitadas)

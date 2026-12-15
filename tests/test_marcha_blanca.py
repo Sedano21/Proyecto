@@ -168,6 +168,8 @@ def test_picking_solo_personal_en_turno_y_refuerzo(s, U, new_order, today):
     from app.services import orders as osvc
     osvc.validate_picking_plan(o, U("lider.almacen"))
     tarea = s.query(PickingTask).filter_by(order_id=o.id).one()
+    assert tarea.asignados == []  # V189: al programar ya no se asigna solo; lo hace el líder con el botón
+    pk.asignar_automatico(U("lider.almacen"), [[o]])
     assert tarea.asignados == [turno.id]  # el único del almacén con turno
     otro = U("aux.almacen")
     with pytest.raises(BusinessError, match="no está"):
