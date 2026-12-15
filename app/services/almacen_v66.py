@@ -52,7 +52,7 @@ def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen=""
                           "sede": lugar, "codigo": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                           "almacen": alm, "cantidad": round(pend, 4), "preparado": round(l.preparado or 0, 4),
                           "reservado": round(line_reserved(l), 4), "kg": round(pend * kg_unidad(l.product), 2),
-                          "um": "KG" if l.product and (l.product.um or "").upper().startswith("K") else "UND"})
+                          "um": __import__("app.services.orders", fromlist=["x"]).unit_for(l.product) if l.product else "UND"})
     clave = {"cliente": lambda f: (f["cliente"], f["fecha"]), "fecha": lambda f: (f["fecha"],),
              "sede": lambda f: (f["sede"], f["fecha"]), "producto": lambda f: (f["codigo"],),
              "almacen": lambda f: (f["almacen"], f["fecha"])}.get(agrupar) or (lambda f: (f["cliente"], f["fecha"]))
@@ -96,7 +96,7 @@ def productos_de_ordenes(ordenes):
             pend = max(0.0, (l.cantidad or 0) - (l.despachado or 0))
             if pend <= 1e-9:
                 continue
-            p = prods.setdefault(l.product_code, {"codigo": l.product_code, "um": "KG" if l.product and (l.product.um or "").upper().startswith("K") else "UND",
+            p = prods.setdefault(l.product_code, {"codigo": l.product_code, "um": __import__("app.services.orders", fromlist=["x"]).unit_for(l.product) if l.product else "UND",
                                                   "descripcion": l.product.descripcion if l.product else "",
                                                   "cantidad": 0.0, "kg": 0.0, "por_ov": OrderedDict(), "almacen": set()})
             p["cantidad"] += pend

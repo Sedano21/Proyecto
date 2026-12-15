@@ -28,24 +28,56 @@ def _stop(order):
     return db().execute(select(RouteStop).where(RouteStop.order_id == order.id).order_by(RouteStop.id.desc())).scalars().first()
 
 
+def _ya_guiado(anteriores):
+    """V187: lo que ya salió en guías validadas anteriores de la OV, por producto y por (producto, lote)."""
+    por_prod, por_lote = {}, {}
+    for pg in anteriores:
+        for it in pg.get("items") or []:
+            por_prod[it["codigo"]] = por_prod.get(it["codigo"], 0) + (it.get("preparado") or 0)
+            for x in it.get("lotes") or []:
+                k = (it["codigo"], (x.get("lote") or "").upper())
+                por_lote[k] = por_lote.get(k, 0) + (x.get("cantidad") or 0)
+    return por_prod, por_lote
+
+
 def generate(order, user=None):
-    """Pre-guía de la OV con lo preparado (y sus lotes) frente a lo pedido."""
+    """Pre-guía de la OV con lo preparado (y sus lotes) frente a lo pedido. V187: si la OV ya tiene una guía validada
+    (picking parcial cuyo faltante se volvió a picar), la nueva pre-guía es solo de lo que faltaba: guía aparte."""
+    prev = dict(order.preguia or {})
+    anteriores = list(prev.get("anteriores") or [])
+    if prev.get("estado") == "VALIDADA":
+        anteriores.append({k: v for k, v in prev.items() if k != "anteriores"})
+    ya_prod, ya_lote = _ya_guiado(anteriores)
     items, dif = [], []
     for l in order.lines:
         if not l.activa:
             continue
         res = [r for r in l.reservations if r.estado in ("ACTIVA", "CONSUMIDA")]
         prep = l.preparado if l.preparado > 0 else sum(r.cantidad for r in res if r.estado == "ACTIVA")
+        lotes_l = [{"lote": r.lot.lote, "cantidad": r.cantidad, "fv": r.lot.fecha_venc.isoformat() if r.lot.fecha_venc else "",
+                    "fp": r.lot.fecha_fab.isoformat() if r.lot.fecha_fab else "",
+                    "por_liquidar": r.lot.estado == "POR_LIQUIDAR"}  # V177: anotado del sticker
+                   for r in res]
+        pedido = l.cantidad
+        if anteriores:
+            prep = max(prep - ya_prod.get(l.product_code, 0), 0)
+            pedido = max(l.cantidad - ya_prod.get(l.product_code, 0), 0)
+            for x in lotes_l:
+                x["cantidad"] = max(x["cantidad"] - ya_lote.get((l.product_code, x["lote"].upper()), 0), 0)
+            lotes_l = [x for x in lotes_l if x["cantidad"] > 1e-9]
+            if prep <= 1e-9 and pedido <= 1e-9:
+                continue  # ya salió completo en la guía anterior
         items.append({"codigo": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                       "presentacion": (l.product.presentacion if l.product else "") or "",
-                      "pedido": l.cantidad, "preparado": prep,
-                      "lotes": [{"lote": r.lot.lote, "cantidad": r.cantidad, "fv": r.lot.fecha_venc.isoformat() if r.lot.fecha_venc else "",
-                                 "fp": r.lot.fecha_fab.isoformat() if r.lot.fecha_fab else "",
-                                 "por_liquidar": r.lot.estado == "POR_LIQUIDAR"}  # V177: anotado del sticker
-                                for r in res]})
-        if abs(prep - l.cantidad) > 1e-9:
-            dif.append(f"{l.product_code}: pedido {l.cantidad:g}, preparado {prep:g}")
+                      "pedido": pedido, "preparado": prep, "lotes": lotes_l})
+        if abs(prep - pedido) > 1e-9:
+            dif.append(f"{l.product_code}: pedido {pedido:g}, preparado {prep:g}")
+    from .picking import tasks_of
+    abiertas = [t for t in tasks_of(order) if t.estado != "LISTO"]
+    if abiertas:  # V187: el faltante se vuelve a picar: guía aparte
+        dif = [d + f" (el faltante se vuelve a picar el {abiertas[-1].fecha:%d/%m/%Y}: guía aparte)" for d in dif]
     order.preguia = {"estado": "POR_VALIDAR", "items": items, "diferencias": dif,
+                     **({"anteriores": anteriores, "n": len(anteriores) + 1} if anteriores else {}),
                      "fecha_guia": order.fecha_compromiso.isoformat() if order.fecha_compromiso else date.today().isoformat(),
                      "generada_ts": now().isoformat(timespec="minutes"), "cambios": []}
     alerts.emit("GUIA_POR_VALIDAR", f"Pre-guía de la OV {order.numero} por validar",
@@ -400,3 +432,47 @@ def durations(pg):
     g, i, f = dt("generada_ts"), dt("revision_inicio_ts"), dt("validado_ts")
     m = lambda a, b: int((b - a).total_seconds() // 60) if a and b else None
     return {"espera": m(g, i), "revision": m(i, f), "total": m(g, f)}
+
+
+# ------------------------------------------------------------------ V186: una pre-guía por cliente, fecha y almacén
+def almacen_de(order):
+    """Almacén de salida de la OV: el de su picking (1560 producto terminado, 1524 MP y granel)."""
+    from .picking import tasks_of
+    ts = tasks_of(order)
+    return ts[0].warehouse_code if ts else ""
+
+
+def grupos_pendientes():
+    """V186: «una sola pre-guía y una sola guía que junte todas las OV del cliente de esa fecha», por almacén (1560 y 1524
+    salen de puntos distintos). Cada grupo: cliente, fecha de despacho, almacén, sus OV con pre-guía por validar y las
+    OV del mismo despacho que aún están en picking."""
+    from .picking_cliente import tareas
+    grupos = {}
+    for o in pending_validation():
+        k = (o.customer_id, o.fecha_compromiso, almacen_de(o))
+        grupos.setdefault(k, {"customer": o.customer, "fecha": o.fecha_compromiso, "almacen": k[2], "ordenes": [],
+                              "en_picking": []})["ordenes"].append(o)
+    for k, gr in grupos.items():
+        ids = {o.id for o in gr["ordenes"]}
+        if k[0] and k[1] and k[2]:
+            gr["en_picking"] = [t for t in tareas(*k) if t.order_id not in ids and t.estado != "LISTO"
+                                and t.order.estado in ("EVALUADA", "EN_PREPARACION")]
+        gr["ordenes"].sort(key=lambda o: o.numero)
+        gr["clave"] = f"{k[0]}|{k[1].isoformat() if k[1] else ''}|{k[2]}"
+        gr["diferencias"] = [f"OV {o.numero}: {d}" for o in gr["ordenes"] for d in (o.preguia or {}).get("diferencias") or []]
+    return sorted(grupos.values(), key=lambda g: (g["fecha"] or date.max, g["customer"].nombre if g["customer"] else ""))
+
+
+def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
+    """V186: valida (u observa) de una vez la pre-guía del despacho del cliente: todas sus OV listas, con la misma fecha
+    de guía y observación. Si aún hay OV del despacho en picking, se valida sin ellas solo indicando por qué."""
+    gr = next((x for x in grupos_pendientes() if x["clave"] == clave), None)
+    if gr is None:
+        raise BusinessError("Ese despacho ya no tiene pre-guías por validar.")
+    if aprobar and gr["en_picking"] and not (observacion or "").strip():
+        raise BusinessError("Aún hay OV de este despacho en picking (" + ", ".join(t.order.numero for t in gr["en_picking"])
+                            + "): espere a que terminen o indique en la observación por qué la guía sale sin ellas.")
+    out = []
+    for o in gr["ordenes"]:
+        out.append((o, validate(user, o, aprobar, observacion, fecha_guia)))
+    return out

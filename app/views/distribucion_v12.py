@@ -148,6 +148,11 @@ def preguias():
     back = url_for("dist.preguias")
     if request.method == "POST":
         f = request.form
+        if f.get("grupo"):  # V186: la pre-guía del despacho del cliente (todas sus OV juntas)
+            return act(lambda: gsvc.validate_group(g.user, f.get("grupo"), f.get("aprobar") == "1", f.get("observacion", ""),
+                                                   f_date("fecha")),
+                       lambda xs: (f"Pre-guía del despacho validada ({len(xs)} OV)." if f.get("aprobar") == "1"
+                                   else f"Pre-guía del despacho observada ({len(xs)} OV)."), back)
         o = db().get(SalesOrder, int(f.get("oid") or 0)) or abort(404)
         if f.get("accion") == "fecha":
             return act(lambda: gsvc.change_date(g.user, o, f_date("fecha", True), f.get("motivo", "")),
@@ -162,7 +167,7 @@ def preguias():
     # V18: indicador de cambios en guías emitidas (Jefe de Logística, Jefe de Operaciones y gerencias)
     indicador = gsvc.change_rate(f_date("desde"), f_date("hasta")) if g.user.role_code in INDICADOR_GUIAS_ROLES or \
         has_perm(g.user, "vista.total") else None
-    return render_template("preguias.html", pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
+    return render_template("preguias.html", grupos=gsvc.grupos_pendientes(), pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
                            indicador=indicador, dur=gsvc.durations)
 
 

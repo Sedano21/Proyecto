@@ -20,8 +20,12 @@
 <div class="v172-acciones">
 {% if not nada %}<form method="post" class="v172-accion ok" data-confirm="¿Validar lo picado? Sale al despacho y se genera la pre-guía.">{{ csrf() }}<input type="hidden" name="accion" value="validar_final">
 <h4>{{ ic('check') }} Validar: sale con lo picado</h4>
-{% if hay_falta %}<p class="small">Lo que faltó se libera y se reprograma como saldo (OV de saldo a la fecha que indique); se avisa al ejecutivo.</p>
-<label class="req" for="v172-fs">Fecha del saldo</label><input id="v172-fs" type="date" name="fecha_saldo" required min="{{ hoy.isoformat() }}">{% else %}<p class="small">Pasa al despacho y se genera la pre-guía.</p>{% endif %}
+{% if hay_falta %}{# V187: el faltante sigue en la misma OV (se vuelve a picar y sale en guía aparte) o pasa a OV de saldo #}
+<fieldset class="v187-modo"><legend class="small"><b>¿Qué pasa con lo que falta?</b></legend>
+<label class="v187-op"><input type="radio" name="modo" value="FALTANTE" checked> <span><b>Faltante en la misma OV:</b> sale la guía de lo picado y lo que falta se vuelve a picar (Distribución hace guía aparte)</span></label>
+<label for="v187-ff">Fecha para volver a picar el faltante</label><input id="v187-ff" type="date" name="fecha_faltante" min="{{ hoy.isoformat() }}"{% if t.order.fecha_compromiso %} max="{{ t.order.fecha_compromiso.isoformat() }}" value="{{ [hoy, t.order.fecha_compromiso]|min }}"{% endif %}>
+<label class="v187-op"><input type="radio" name="modo" value="SALDO"> <span><b>Saldo en otra OV:</b> no alcanza antes del despacho del {{ t.order.fecha_compromiso|d }}; lo que falta pasa a una OV de saldo</span></label>
+<label for="v172-fs">Fecha del saldo</label><input id="v172-fs" type="date" name="fecha_saldo" min="{{ hoy.isoformat() }}"></fieldset>{% else %}<p class="small">Pasa al despacho y se genera la pre-guía.</p>{% endif %}
 <label for="v172-com">Comentario (opcional)</label><input id="v172-com" name="comentario">
 <button class="v172-btn">{{ ic('check') }} Validar</button></form>{% endif %}
 <form method="post" class="v172-accion" data-confirm="¿Devolver el picking a los auxiliares para corregir?">{{ csrf() }}<input type="hidden" name="accion" value="devolver">

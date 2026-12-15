@@ -213,14 +213,74 @@ def _ajustar_reservas_a_lo_picado(t, user, motivo):
                 r.cantidad = picado
 
 
-def validar(t, user, fecha_saldo=None, comentario=""):
+def es_faltante(t):
+    """V187: tarea creada para volver a picar el faltante de la misma OV (hay otra tarea anterior de la OV)."""
+    return any(x.id < t.id for x in db().execute(select(PickingTask).where(PickingTask.order_id == t.order_id)).scalars())
+
+
+def _recomendar_faltante(t):
+    """V187: lote recomendado para lo que falta (FEFO, solo saldo libre de lotes que el cliente acepta), como al evaluar la
+    OV; si no hay stock, el auxiliar pica con otro lote o anota el del sticker (V177)."""
+    from ..models import Reservation
+    from .picking import lot_options
+    from .stock import free_qty, line_reserved
+    for l in t.order.lines:
+        if not l.activa:
+            continue
+        falta = (l.cantidad or 0) - (l.despachado or 0) - line_reserved(l)
+        for lot in lot_options(t, l):
+            if falta <= 1e-9:
+                break
+            q = min(free_qty(lot), falta)
+            if q <= 1e-9:
+                continue
+            r = Reservation(ov_line_id=l.id, lot_id=lot.id, cantidad=q, estado="ACTIVA")
+            db().add(r)
+            l.reservations.append(r)
+            falta -= q
+    db().flush()
+
+
+def _crear_faltante(t, user, fecha):
+    """V187: el faltante sigue en la misma OV: otra tarea de picking para la fecha elegida, con el mismo personal."""
+    from . import picking as pk
+    nueva = PickingTask(order_id=t.order_id, warehouse_code=t.warehouse_code, fecha=fecha, asignados=list(t.asignados or []),
+                        reportantes=list(t.reportantes or []), asignado_por=user.id,
+                        observacion=f"Faltante de la OV {t.order.numero}: se vuelve a picar (validó {user.nombre}).")
+    db().add(nueva)
+    db().flush()
+    _recomendar_faltante(nueva)
+    if nueva.asignados:
+        pk._avisar(nueva, list(nueva.asignados), user)
+    return nueva
+
+
+def validar(t, user, fecha_saldo=None, comentario="", faltante=False, fecha_faltante=None):
     from ..models import OVDecision
     from .orders import finish_preparation, prep_progress
     _check(t, user)
     o = t.order
     difs = diferencias(t)
     incompleto = any(d["tipo"] == "INCOMPLETO" for d in difs)
-    if incompleto:
+    nueva = None
+    if incompleto and faltante:
+        # V187: «picking parcial, sigue en la misma OV: es un faltante de esa OV». Sale la guía de lo picado y lo que falta
+        # se vuelve a picar en la fecha que elige quien valida (hasta la fecha de despacho); Distribución hace otra guía
+        if sum(l.preparado or 0 for l in o.lines if l.activa) <= 1e-9:
+            raise BusinessError("No se picó nada de esta OV: use «Reprogramar la OV» (no sale en este despacho).")
+        if fecha_faltante is None:
+            raise BusinessError("Indique la fecha en que se vuelve a picar el faltante.")
+        if fecha_faltante < date.today():
+            raise BusinessError("La fecha para picar el faltante no puede ser anterior a hoy.")
+        if o.fecha_compromiso and fecha_faltante > o.fecha_compromiso:
+            raise BusinessError(f"El despacho es el {o.fecha_compromiso:%d/%m/%Y}: el faltante se pica hasta esa fecha. "
+                                "Si no alcanza, use «Saldo en otra OV» con su fecha.")
+        _ajustar_reservas_a_lo_picado(t, user, f"Picking parcial validado por {user.nombre}: el faltante se vuelve a picar")
+        nueva = _crear_faltante(t, user, fecha_faltante)
+        db().add(OVDecision(order_id=o.id, tipo="PICKING_FALTANTE", estado="APROBADA", user_id=user.id,
+                            comentario=f"Faltante de la OV: se vuelve a picar el {fecha_faltante:%d/%m/%Y}. {comentario}".strip(),
+                            detalle={"fecha_faltante": fecha_faltante.isoformat(), "diferencias": difs, "tarea": nueva.id}))
+    elif incompleto:
         if sum(l.preparado or 0 for l in o.lines if l.activa) <= 1e-9:
             raise BusinessError("No se picó nada de esta OV: use «Reprogramar la OV» (no sale en este despacho).")
         if fecha_saldo is None:
@@ -240,11 +300,15 @@ def validar(t, user, fecha_saldo=None, comentario=""):
     _cerrar_tarea(t, user, vf.get("foto"), vf.get("observacion", ""))
     t.validacion_final = vf | {"estado": "VALIDADO", "validado_por": user.nombre, "validado_ts": now().isoformat(),
                                "comentario": (comentario or "").strip(), "incompleto": incompleto,
-                               "fecha_saldo": fecha_saldo.isoformat() if incompleto else ""}
+                               "fecha_saldo": fecha_saldo.isoformat() if incompleto and not nueva else "",
+                               **({"faltante": {"fecha": fecha_faltante.isoformat(), "tarea": nueva.id}} if nueva else {})}
     _cerrar_aviso(t, f"Validado por {user.nombre}")
     db().flush()
     if o.estado in ("EVALUADA", "EN_PREPARACION") and prep_progress(o) >= 100 - 1e-9:
         finish_preparation(o, user)
+    elif o.estado == "PREPARADA" and es_faltante(t):  # V187: guía aparte de lo picado del faltante
+        from . import guides
+        guides.generate(o, user)
     audit(user, "PICKING_VALIDADO_FINAL", "SalesOrder", o.numero, {"tarea": t.id, "incompleto": incompleto,
                                                                   "comentario": comentario})
 

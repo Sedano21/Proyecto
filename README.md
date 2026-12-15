@@ -190,6 +190,9 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION](docs/188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION.md) | Ronda V182: la programación de picking muestra si la OV está por validar, devuelta, coincidió sin revisión o quién la validó |
 | [189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING](docs/189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING.md) | Ronda V183: todo picking terminado lo valida el líder, aunque coincida con lo asignado («por seguridad») |
 | [190_RONDA_V184_CORREGIR_MIENTRAS_PICAN](docs/190_RONDA_V184_CORREGIR_MIENTRAS_PICAN.md) | Ronda V184: el Líder Operativo o el Asistente de Almacén corrigen el lote o la cantidad registrada también mientras pican (tabla MANUAL) |
+| [191_RONDA_V185_1524_POR_KILOS](docs/191_RONDA_V185_1524_POR_KILOS.md) | Ronda V185: MP, GR y desmedro (ME) de 1524 por kilos: la cantidad de la OV ya son kg |
+| [192_RONDA_V186_PREGUIA_POR_DESPACHO](docs/192_RONDA_V186_PREGUIA_POR_DESPACHO.md) | Ronda V186: Pre-guías: una por cliente + fecha de despacho + almacén, validada de una vez |
+| [193_RONDA_V187_FALTANTE_EN_LA_MISMA_OV](docs/193_RONDA_V187_FALTANTE_EN_LA_MISMA_OV.md) | Ronda V187: picking parcial: el faltante sigue en la misma OV, se vuelve a picar en la fecha que elige quien valida y sale en guía aparte |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

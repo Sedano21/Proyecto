@@ -26,8 +26,12 @@ def tareas(customer_id, fecha, almacen):
     q = (select(PickingTask).join(SalesOrder, PickingTask.order_id == SalesOrder.id)
          .where(SalesOrder.customer_id == int(customer_id), SalesOrder.fecha_compromiso == fecha,
                 PickingTask.warehouse_code == almacen)
-         .order_by(SalesOrder.fecha_compromiso, SalesOrder.numero))
-    return list(db().execute(q).scalars())
+         .order_by(SalesOrder.fecha_compromiso, SalesOrder.numero, PickingTask.id))
+    # V187: una OV con faltante tiene otra tarea (la del faltante): se pica con la más reciente
+    por_ov = OrderedDict()
+    for t in db().execute(q).scalars():
+        por_ov[t.order_id] = t
+    return list(por_ov.values())
 
 
 def consolidado(ts):
@@ -35,7 +39,8 @@ def consolidado(ts):
     db().flush()  # lo registrado en esta misma operación también cuenta
     filas = OrderedDict()
     for t in ts:
-        recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id)).scalars())
+        # V187: lo picado de la OV en todas sus tareas (con faltante, lo de la primera ya está picado)
+        recs = list(db().execute(select(PickingRecord).where(PickingRecord.order_id == t.order_id)).scalars())
         for l in t.order.lines:
             if not l.activa:
                 continue

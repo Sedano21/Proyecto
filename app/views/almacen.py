@@ -663,7 +663,8 @@ def picking_task(tid):
             # V18: la validación de la planificación también desde esta misma pantalla
             "validar_plan": lambda: __import__("app.services.orders", fromlist=["x"]).validate_picking_plan(t.order, g.user),
             # V157: validación final de lo picado (cuando no coincide con lo asignado)
-            "validar_final": lambda: pv.validar(t, g.user, f_date("fecha_saldo"), f.get("comentario", "")),
+            "validar_final": lambda: pv.validar(t, g.user, f_date("fecha_saldo"), f.get("comentario", ""),
+                                                faltante=f.get("modo") == "FALTANTE", fecha_faltante=f_date("fecha_faltante")),
             "devolver": lambda: pv.devolver(t, g.user, f.get("motivo", "")),
             # V181: quien valida corrige al final lo picado (lote y cantidad)
             "corregir_picado": lambda: __import__("app.services.picking_correccion", fromlist=["x"]).corregir(
@@ -1487,7 +1488,7 @@ def _datos_escaneo(t):
     reservados y válidos y sus EAN, y si está configurada la lectura de la etiqueta con foto."""
     from ..models import PickingRecord
     from ..services import picking as pk
-    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id)).scalars())
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.order_id == t.order_id)).scalars())  # V187
     lineas = []
     for l in t.order.lines:
         if not l.activa:

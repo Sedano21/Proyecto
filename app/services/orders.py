@@ -753,7 +753,8 @@ def kg_unidad(product):
     muestran kilos y no comparan unidades con kilos."""
     if product is None:
         return 0.0
-    if (product.um or "").upper().startswith("K"):
+    # V185: también por el prefijo del código (MP, GR y desmedro ME de 1524 se venden por kilos aunque SAP diga UNIDAD)
+    if (product.um or "").upper().startswith("K") or unit_for(product) == "KG":
         return 1.0
     if product.peso_kg:
         return product.peso_kg
@@ -1042,6 +1043,9 @@ def puede_picar(order):
     """V169: el picking por tarea solo necesita que la OV no esté detenida (precio o validación de Almacén)."""
     if order.retenida_precio or (order.validacion_almacen or {}).get("estado") == "PENDIENTE":
         return False
+    if order.estado == "PREPARADA":  # V187: faltante de la misma OV que se vuelve a picar antes del despacho
+        from .picking import tasks_of
+        return any(t.estado != "LISTO" for t in tasks_of(order))
     return order.estado in ("EVALUADA", "EN_PREPARACION")
 
 

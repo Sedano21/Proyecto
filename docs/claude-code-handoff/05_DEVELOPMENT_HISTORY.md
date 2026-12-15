@@ -123,6 +123,9 @@ documentos y se marcan como tales.
 | V182 | Programación de picking: estado de la validación final bajo el estado de cada OV | — | 188 |
 | V183 | `marcar_listo` siempre POR_VALIDAR (param `picking_validar_siempre`); 8 pruebas anteriores actualizadas por el cambio de regla | — | 189 |
 | V184 | `puede_corregir` también EN_PROCESO; botón «Corregir» en la tabla MANUAL; reservas sin doble descuento | — | 190 |
+| V185 | `kg_unidad` por prefijo (`unit_for`), consolidado en KG, `um_por_prefijo` + ME | — | 191 |
+| V186 | `guides.grupos_pendientes` / `validate_group`: pre-guía por cliente, fecha y almacén | — | 192 |
+| V187 | Faltante en la misma OV: `validar(faltante, fecha_faltante)`, otra tarea de picking, `generate` con guías anteriores, salida sin faltante → saldo | — | 193 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

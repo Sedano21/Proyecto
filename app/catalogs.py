@@ -4781,3 +4781,10 @@ PARAMS += [
      "asignado. En falso vuelve la regla anterior: si coincide, pasa solo al despacho.", "DEFINIDO",
      f"{V183}: «se debe aprobar el terminar… A - sí, por seguridad»"),
 ]
+
+
+# --- V185 (15-dic-2026): MP, GR y desmedro (ME) de 1524 van por kilos
+V185 = "Observaciones del usuario del 15-dic-2026 (V185)"
+_F185 = f"{V185}: «las OV que se despachan por 1524 con MP y GR no son unidades, son por peso… el desmedro es por peso también… son kilos»"
+PARAMS = [(k, dict(v, ME="KG"), *rest) if k == "um_por_prefijo" else (k, v, *rest) for k, v, *rest in PARAMS]
+PARAMS_AGREGAR += [("um_por_prefijo", {"ME": "KG"}, _F185)]

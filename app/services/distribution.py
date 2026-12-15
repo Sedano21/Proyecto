@@ -431,6 +431,26 @@ def expected_lines(route):
     return out
 
 
+def _faltante_sin_picar(order, user, route):
+    """V187: si la OV sale con su faltante aún sin picar, lo que falta pasa a OV de saldo (como el despacho parcial)."""
+    from .picking import tasks_of
+    ts = tasks_of(order)
+    abiertas = [t for t in ts if t.estado != "LISTO"]
+    if not abiertas or not any(x.estado == "LISTO" for x in ts):
+        return False
+    for t in abiertas:
+        t.estado = "LISTO"
+        t.validacion_final = {"estado": "REPROGRAMADO", "motivo": "La OV salió sin su faltante: pasó a OV de saldo",
+                              "user": user.nombre, "ts": now().isoformat()}
+    if order.decision_parcial != "APROBADA":
+        order.decision_parcial = "APROBADA"
+        order.fecha_saldo = max(abiertas[-1].fecha, date.today())
+    route.advertencias = list(route.advertencias or []) + [
+        f"OV {order.numero} salió sin su faltante: lo que falta pasa a OV de saldo al {order.fecha_saldo:%d/%m/%Y}."]
+    audit(user, "FALTANTE_A_SALDO", "SalesOrder", order.numero, {"tareas": [t.id for t in abiertas]})
+    return True
+
+
 def confirm_departure(route, user, checklist):
     """El Líder Operativo autoriza y confirma la salida (decisión Q16, 12-oct-2026) con la verificación del IF §12.2."""
     if not has_perm(user, "distribucion.confirmar_salida"):
@@ -513,6 +533,7 @@ def confirm_departure(route, user, checklist):
     route.salida_confirmada_por = user.id
     saldos = []
     for st in route.stops:
+        _faltante_sin_picar(st.order, user, route)  # V187
         consume_order(st.order, user)
         st.order.estado = "DESPACHADA"
         st.order.salida_ts = now()
