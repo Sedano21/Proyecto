@@ -188,6 +188,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [186_RONDA_V180_PICKING_POR_OV_Y_HORA_DE_PERU](docs/186_RONDA_V180_PICKING_POR_OV_Y_HORA_DE_PERU.md) | Ronda V180: picking conjunto: Total y por OV (al tocar la OV se ve y se pica solo esa); hora del cambio en hora de Perú |
 | [187_RONDA_V181_CORREGIR_LO_PICADO_AL_VALIDAR](docs/187_RONDA_V181_CORREGIR_LO_PICADO_AL_VALIDAR.md) | Ronda V181: quienes validan corrigen al final el lote y la cantidad de lo picado (hasta que Distribución valide la pre-guía) |
 | [188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION](docs/188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION.md) | Ronda V182: la programación de picking muestra si la OV está por validar, devuelta, coincidió sin revisión o quién la validó |
+| [189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING](docs/189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING.md) | Ronda V183: todo picking terminado lo valida el líder, aunque coincida con lo asignado («por seguridad») |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

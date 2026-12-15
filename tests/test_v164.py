@@ -30,7 +30,10 @@ def test_sin_validacion_al_inicio_y_escaneo_reparte_entre_las_ov(s, U, new_order
     pc.escaneo_sumar(U("aux.almacen2"), ts, "PT-905", lote, 3)
     assert pc.estado_escaneo(ts, "PT-905")["avance"] == 100
     out = pc.finalizar(U("aux.almacen2"), ts, "fin.jpg")
-    assert set(out.values()) == {"COINCIDE"} and o1.estado == "PREPARADA" and o2.estado == "PREPARADA"
+    assert set(out.values()) == {"POR_VALIDAR"}  # V183: todo picking terminado lo valida el líder (aunque coincida)
+    for t in ts:
+        __import__("app.services.picking_validacion", fromlist=["x"]).validar(t, U("lider.almacen"))
+    assert o1.estado == "PREPARADA" and o2.estado == "PREPARADA"
 
 
 def test_el_auxiliar_entra_directo_a_la_pantalla_conjunta(app, s, U, new_order):

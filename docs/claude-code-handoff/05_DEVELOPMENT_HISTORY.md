@@ -121,6 +121,7 @@ documentos y se marcan como tales.
 | V180 | `picking_customer?ov=` (Total y por OV en el picking conjunto); `_git_version` en hora de Lima | — | 186 |
 | V181 | `picking_correccion.corregir` (lote y cantidad por quien valida; por validar, coincide o validado hasta la pre-guía validada) | — | 187 |
 | V182 | Programación de picking: estado de la validación final bajo el estado de cada OV | — | 188 |
+| V183 | `marcar_listo` siempre POR_VALIDAR (param `picking_validar_siempre`); 8 pruebas anteriores actualizadas por el cambio de regla | — | 189 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

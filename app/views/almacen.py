@@ -675,7 +675,7 @@ def picking_task(tid):
         if volver.startswith("/") and not volver.startswith("//"):  # V164: desde la pantalla conjunta del cliente
             destino = volver
         msg = {"iniciar": "Picking iniciado: complete el formato de control de despacho.", "cambiar_lote": "Lote cambiado: formato y stock actualizados.",
-               "listo": "Listo: si lo picado coincide con lo asignado pasa al despacho; si no, queda por validar por el Líder Operativo.",
+               "listo": "Listo: lo picado queda por validar por el Líder Operativo antes de pasar al despacho.",
                "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
                "reprogramar": "OV reprogramada: se avisó al ejecutivo.",
                "corregir_picado": "Corrección guardada: se ajustaron la reserva, lo picado y la pre-guía.",
@@ -812,7 +812,7 @@ def picking_customer(cid, fecha, almacen):
                "registrar": "Registrado y repartido entre las OV.",
                "anotar_sticker": "Lote del sticker anotado como picado y repartido entre las OV: se avisó para liquidarlo "
                                  "en SAP. La guía espera esa liquidación.",
-               "listo": "Listo: las OV que coinciden con lo asignado pasan al despacho; las que no, quedan por validar por el Líder Operativo."}[acc]
+               "listo": "Listo: las OV quedan por validar por el Líder Operativo antes de pasar al despacho."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (
             sep + "modo=manual#formato" if acc in ("registrar", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))

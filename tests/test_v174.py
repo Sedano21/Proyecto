@@ -21,7 +21,8 @@ def test_alertas_tecnicas_no_para_asistentes(s, U):
 def test_preguia_en_mis_tareas_del_asistente(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=2)
     pk.escaneo_sumar(t, U("aux.almacen2"), line.id, res.lot.lote, 2)
-    pk.finish(t, U("aux.almacen2"), "fin.jpg")  # coincide: la OV queda preparada y se genera la pre-guía
+    pk.finish(t, U("aux.almacen2"), "fin.jpg")
+    __import__("app.services.picking_validacion", fromlist=["x"]).validar(t, U("lider.almacen"))  # V183: todo picking terminado lo valida el líder (aunque coincida)
     s.commit()
     a = s.query(Alert).filter_by(type_code="GUIA_POR_VALIDAR", entidad_id=str(o.id)).one()
     assert a in al.my_tasks(U("asist.distribucion"))

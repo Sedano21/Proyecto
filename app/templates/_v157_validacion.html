@@ -5,7 +5,7 @@
 {% set nada = (t.order.lines|selectattr('activa')|map(attribute='preparado')|sum) <= 0.0001 %}
 <section class="card v172-val {{ 'urgente' if hay_falta }}" id="validacion-final">
 <div class="v172-cab"><h3>{{ ic('alert') }} Revisar el picking de la OV {{ t.order.numero }}</h3>
-{% if nada %}<span class="b ALTA">Urgente · la OV no sale</span>{% elif hay_falta %}<span class="b ALTA">Urgente · salió incompleto</span>{% elif filas|selectattr('estado', 'equalto', 'POR_LIQUIDAR')|list %}<span class="b MEDIA">Lote del sticker por liquidar en SAP</span>{% else %}<span class="b MEDIA">Se usó otro lote</span>{% endif %}</div>
+{% if nada %}<span class="b ALTA">Urgente · la OV no sale</span>{% elif hay_falta %}<span class="b ALTA">Urgente · salió incompleto</span>{% elif vf.coincide %}<span class="b ok">Coincide con lo asignado · confirme</span>{% elif filas|selectattr('estado', 'equalto', 'POR_LIQUIDAR')|list %}<span class="b MEDIA">Lote del sticker por liquidar en SAP</span>{% else %}<span class="b MEDIA">Se usó otro lote</span>{% endif %}</div>
 <div class="v172-resumen">
 <div><span>Marcó listo</span><b>{{ vf.user }}</b><small>{{ vf.ts[:16]|replace('T', ' ') }}</small></div>
 <div><span>Observación del auxiliar</span><b>{{ vf.observacion or '—' }}</b>{% if vf.declarado_txt %}<small>{{ vf.declarado_txt }}</small>{% endif %}</div>

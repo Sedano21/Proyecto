@@ -474,6 +474,12 @@ class Escenario:
                     continue
                 if prep_progress(o) >= 100 - 1e-9:
                     self.paso("Picking terminado (zona de despacho)", pk.finish, tk, ejecutor, self.ev("picking_listo"))
+                    if (tk.validacion_final or {}).get("estado") == "POR_VALIDAR":  # V183: el líder valida siempre
+                        from .services.core import has_perm
+                        from .services.picking_validacion import validar
+                        val = self.actor("picking.validar_final") or (lider if has_perm(lider, "picking.validar_final") else None)
+                        if val is not None:
+                            self.paso("Picking validado por el líder", validar, tk, val)
             if o.estado == "PREPARADA":
                 self.r["conteos"]["ov_preparadas"] += 1
 

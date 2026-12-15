@@ -149,7 +149,10 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
     if not foto and declarado != "NO_SALE":
         raise BusinessError("Tome la foto de la mercadería lista.")
     difs = diferencias(t)
-    if not difs:
+    from .core import param
+    # V183: «por seguridad» todo picking terminado lo valida el líder (o quien valida), aunque coincida con lo asignado;
+    # con el parámetro en falso vuelve la regla de V157 (si coincide, pasa solo)
+    if not difs and not param("picking_validar_siempre", True):
         _cerrar_tarea(t, user, foto, observacion)
         t.validacion_final = {"estado": "COINCIDE", "ts": now().isoformat(), "user": user.nombre}
         if t.order.estado in ("EVALUADA", "EN_PREPARACION") and prep_progress(t.order) >= 100 - 1e-9:
@@ -157,17 +160,18 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
         return "COINCIDE"
     if any(d["tipo"] == "INCOMPLETO" for d in difs) and not (observacion or "").strip():
         raise BusinessError("Salió incompleto: indique en la observación por qué falta (no se encontró, dañado, etc.).")
-    t.validacion_final = {"estado": "POR_VALIDAR", "diferencias": difs, "foto": foto, "observacion": (observacion or "").strip(),
+    t.validacion_final = {"estado": "POR_VALIDAR", "diferencias": difs, "coincide": not difs, "foto": foto, "observacion": (observacion or "").strip(),
                           "ts": now().isoformat(), "user": user.nombre, "user_id": user.id, "declarado": declarado or "",
                           "declarado_txt": DECLARADOS.get(declarado, "")}
-    resumen = "; ".join(f"{d['producto']}: {d['detalle']}" for d in difs)
+    resumen = "; ".join(f"{d['producto']}: {d['detalle']}" for d in difs) or "Lo picado coincide con lo asignado"
     incompleto = any(d["tipo"] == "INCOMPLETO" for d in difs)
     # V171: urgente si salió incompleto o la OV no sale; si solo se usó otro lote, aviso normal (se valida sin apuro). Le
     # llega también a quien asignó el picking
     sticker = any(d["tipo"] == "LOTE_POR_LIQUIDAR" for d in difs)
     titulo = (f"URGENTE: picking incompleto de la OV {t.order.numero}: validar" if incompleto
               else f"Picking terminado de la OV {t.order.numero} (lote del sticker por liquidar en SAP): validar" if sticker
-              else f"Picking terminado de la OV {t.order.numero} (otro lote): validar")
+              else f"Picking terminado de la OV {t.order.numero} (otro lote): validar" if difs
+              else f"Picking terminado de la OV {t.order.numero} (coincide con lo asignado): validar")
     alerts.emit("PICKING_POR_VALIDAR", titulo,
                 f"Cliente {t.order.customer.nombre} · almacén {t.warehouse_code}. {resumen}."
                 + (f" Observación: {observacion.strip()}" if (observacion or "").strip() else ""),

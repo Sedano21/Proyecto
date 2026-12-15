@@ -35,7 +35,7 @@ def test_no_se_corrige_mientras_pican_ni_lo_hace_el_auxiliar(s, U, new_order):
     r = _rec(s, t)[0]
     with pytest.raises(BusinessError, match="al final"):
         pc.corregir(t, U("lider.almacen"), r.id, res.lot.lote, 8, "contó de más")
-    assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "COINCIDE"
+    assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "POR_VALIDAR"  # V183
     s.commit()
     with pytest.raises(BusinessError, match="quienes validan"):
         pc.corregir(t, U("aux.almacen2"), r.id, res.lot.lote, 8, "x")
@@ -72,7 +72,8 @@ def test_despues_de_coincide_hasta_la_preguia_validada(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     otro = _otro(s, res, "L905W181")
     pk.record(t, U("aux.almacen2"), line.id, 10, res.lot.lote)
-    assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "COINCIDE"
+    assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "POR_VALIDAR"  # V183: también se valida si coincide
+    pv.validar(t, U("lider.almacen"))
     s.commit()
     assert o.estado == "PREPARADA" and o.preguia
     r = _rec(s, t)[0]

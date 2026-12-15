@@ -26,7 +26,9 @@ def test_cada_escaneo_suma_en_un_solo_registro_y_no_se_pasa(s, U, new_order):
     assert r["avance"] >= 100 and o.estado != "PREPARADA"  # la pre-guía sale al marcar listo
     with pytest.raises(BusinessError, match="ya completó"):
         pk.escaneo_sumar(t, aux, line.id, res.lot.lote, 1)
-    assert pk.finish(t, aux, "fin.jpg") == "COINCIDE" and o.estado == "PREPARADA"
+    assert pk.finish(t, aux, "fin.jpg") == "POR_VALIDAR" and t.validacion_final["coincide"]  # V183: todo picking terminado lo valida el líder (aunque coincida)
+    __import__("app.services.picking_validacion", fromlist=["x"]).validar(t, U("lider.almacen"))
+    assert o.estado == "PREPARADA"
 
 
 def test_quitar_el_ultimo_escaneo(s, U, new_order):

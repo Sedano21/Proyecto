@@ -4771,3 +4771,13 @@ PARAMS = [(k, dict(v, LOTE_POR_LIQUIDAR=["JEFE_OPERACIONES", "COORD_LOGISTICA", 
            *rest) if k == "tareas_del_cargo" else (k, v, *rest) for k, v, *rest in PARAMS]
 PARAMS_AGREGAR += [("tareas_del_cargo", {"LOTE_POR_LIQUIDAR": ["JEFE_OPERACIONES", "COORD_LOGISTICA", "JEFE_PRODUCCION",
                                                                "ASIST_PRODUCCION"]}, f"{V177}: liquidar lote del sticker")]
+
+
+# --- V183 (15-dic-2026): todo picking terminado lo valida el líder, aunque coincida («por seguridad»)
+V183 = "Observaciones del usuario del 15-dic-2026 (V183)"
+PARAMS += [
+    ("picking_validar_siempre", True, "bool", "Almacén",
+     "Todo picking marcado «Todo listo» queda por validar por el Líder Operativo (o quien valida), aunque coincida con lo "
+     "asignado. En falso vuelve la regla anterior: si coincide, pasa solo al despacho.", "DEFINIDO",
+     f"{V183}: «se debe aprobar el terminar… A - sí, por seguridad»"),
+]

@@ -58,6 +58,8 @@ def test_un_solo_picking_por_cliente_y_fecha(app, s, U, new_order):
     s.commit()
     assert all(x["pendiente"] == 0 for x in pc.consolidado(ts))
     pc.finalizar(sup, ts, "lista.jpg")
+    for t in ts:  # V183: todo picking terminado lo valida el líder (aunque coincida)
+        __import__("app.services.picking_validacion", fromlist=["x"]).validar(t, U("lider.almacen"))
     s.commit()
     assert all(t.estado == "LISTO" for t in ts)
     c = _cliente(app, "superv.almacen")

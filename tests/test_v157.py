@@ -29,6 +29,9 @@ def _iniciada(s, U, new_order, q=10):
 
 
 def test_si_coincide_sigue_solo_sin_otra_revision(s, U, new_order):
+    """Regla de V157, que V183 dejó solo con el parámetro «picking_validar_siempre» en falso."""
+    from app.services.core import set_param
+    set_param("picking_validar_siempre", False, U("sistemas"))
     o, t, line, res = _iniciada(s, U, new_order)
     pk.record(t, U("aux.almacen2"), line.id, res.cantidad, res.lot.lote)
     assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "COINCIDE"
@@ -103,7 +106,7 @@ def test_devolver_para_corregir_avisa_a_los_auxiliares(s, U, new_order):
     a = alerts_of(s, "PICKING_OBSERVADO", o.id)
     assert a and U("aux.almacen2").id in a[0].usuarios
     pk.record(t, U("aux.almacen2"), line.id, res.cantidad - 4, res.lot.lote)  # corrige
-    assert pk.finish(t, U("aux.almacen2"), "fin2.jpg") == "COINCIDE"
+    assert pk.finish(t, U("aux.almacen2"), "fin2.jpg") == "POR_VALIDAR"  # V183: todo picking terminado lo valida el líder (aunque coincida)
 
 
 def test_pantalla_y_busqueda_de_otra_presentacion(app, s, U, new_order):

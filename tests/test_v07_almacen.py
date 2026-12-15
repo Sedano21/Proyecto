@@ -35,6 +35,7 @@ def test_picking_preprogramado_asignado_y_ejecutado_con_fotos(s, U, new_order):
     rec = s.query(PickingRecord).filter_by(task_id=t.id).one()
     assert rec.fecha_venc == res.lot.fecha_venc
     pk.finish(t, U("aux.almacen2"), "foto_fin.jpg", "Listo en zona de despacho")
+    __import__("app.services.picking_validacion", fromlist=["x"]).validar(t, U("lider.almacen"))  # V183: todo picking terminado lo valida el líder (aunque coincida)
     assert t.estado == "LISTO" and alerts_of(s, "MONTACARGUISTA_DESPACHO", o.id)
     filas = pk.format_rows([t])
     assert filas[0]["lote"] == res.lot.lote and filas[0]["despachado"] == res.cantidad
