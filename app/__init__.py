@@ -76,9 +76,14 @@ def _git_version():
     import subprocess
     raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
-        r = subprocess.run(["git", "-C", raiz, "log", "-1", "--format=%h %cd", "--date=format:%d/%m %H:%M"],
-                           capture_output=True, text=True, timeout=3)
-        return f" · {r.stdout.strip()}" if r.returncode == 0 and r.stdout.strip() else ""
+        r = subprocess.run(["git", "-C", raiz, "log", "-1", "--format=%h %ct"], capture_output=True, text=True, timeout=3)
+        if r.returncode != 0 or not r.stdout.strip():
+            return ""
+        h, ts = r.stdout.split()
+        from datetime import datetime, timedelta, timezone
+        # V180: la hora del cambio en hora de Perú (Lima, UTC-5 todo el año), no la del equipo donde se hizo el commit
+        lima = datetime.fromtimestamp(int(ts), timezone(timedelta(hours=-5)))
+        return f" · {h} {lima:%d/%m %H:%M}"
     except Exception:  # noqa: BLE001
         return ""
 

@@ -757,6 +757,11 @@ def picking_customer(cid, fecha, almacen):
     if not _solo_ver_picking() and pc.unir_nuevas(g.user, ts):  # V178: OV que llegaron con el picking ya iniciado
         db().commit()
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
+    # V180: al tocar una OV de «OV incluidas» se ve y se pica solo esa OV (primero el total, luego por OV)
+    sel = next((t for t in ts if str(t.id) == (request.args.get("ov") or "")), None)
+    vts = [sel] if sel is not None else ts
+    back_v = back + (f"?ov={sel.id}" if sel is not None else "")
+    sep = "&" if sel is not None else "?"
     if request.method == "POST":
         f = request.form
         up = current_app.config["UPLOAD_DIR"]
@@ -766,11 +771,11 @@ def picking_customer(cid, fecha, almacen):
             "asignar": lambda: pc.asignar(g.user, ts, f.getlist("persona"), None, f.get("comentario", ""),
                                           f.getlist("reporta")),
             "iniciar": lambda: pc.iniciar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_ini")),
-            "registrar": lambda: pc.registrar(g.user, ts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
+            "registrar": lambda: pc.registrar(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
                                               f_float("bultos")),
             "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
                                           f.get("observacion", ""), f.get("falta") == "1"),
-            "anotar_sticker": lambda: pc.anotar_sticker(g.user, ts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
+            "anotar_sticker": lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
                                                         f_date("fv"), f_float("cantidad"), f.get("observacion", "")),
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
@@ -779,12 +784,12 @@ def picking_customer(cid, fecha, almacen):
                                  "en SAP. La guía espera esa liquidación.",
                "listo": "Listo: las OV que coinciden con lo asignado pasan al despacho; las que no, quedan por validar por el Líder Operativo."}[acc]
         volver = f.get("volver") or ""
-        dest = volver if volver.startswith("/") and not volver.startswith("//") else back + (
-            "?modo=manual#formato" if acc in ("registrar", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
+        dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (
+            sep + "modo=manual#formato" if acc in ("registrar", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
-    filas = pc.consolidado(ts)
+    filas = pc.consolidado(vts)
     from ..services.orders import prep_progress
-    lineas_esc, foto_ok, formatos = _datos_escaneo_cliente(ts, filas, back)  # V164: escaneo de todas las OV juntas
+    lineas_esc, foto_ok, formatos = _datos_escaneo_cliente(vts, filas, back_v)  # V164: escaneo de todas las OV juntas
 
     def otro_lote(f):
         """V165: para completar una fila con otro lote del mismo producto: la OV y la reserva donde se cambia, lo que falta
@@ -803,12 +808,14 @@ def picking_customer(cid, fecha, almacen):
             return {"tid": tk.id, "ov": tk.order.numero, "reservation_id": r.id, "pendiente": round(d["cantidad"] - d["hecho"], 6),
                     "alt": alt}
         return None
-    stk = _sticker(ts, back, back + "?modo=manual#formato", consolidado=True)  # V177
+    stk = _sticker(vts, back_v, back_v + sep + "modo=manual#formato", consolidado=True)  # V177
     return render_template("picking_cliente.html", stk=stk, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
-                           esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen),
-                           esc_clave=f"c{cid}-{fecha}-{almacen}",
-                           otro_lote=otro_lote, volver_url=back + "?modo=manual#formato",
+                           esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
+                                             **({"ov": sel.id} if sel is not None else {})),
+                           esc_clave=f"c{cid}-{fecha}-{almacen}" + (f"-ov{sel.id}" if sel is not None else ""),
+                           sel=sel, back=back,
+                           otro_lote=otro_lote, volver_url=back_v + sep + "modo=manual#formato",
                            res=pc.resumen(ts), asigna=asigna, personal=pk.staff(almacen), usuarios=pk.users_by_id(),
                            avance={t.id: __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) for t in ts})
 
@@ -1543,6 +1550,8 @@ def picking_customer_scan(cid, fecha, almacen):
     f = request.form
     try:
         pc.unir_nuevas(g.user, ts)  # V178
+        sel = [t for t in ts if str(t.id) == (request.args.get("ov") or "")]  # V180: picking de una sola OV
+        ts = sel or ts
         fn = pc.escaneo_quitar if f.get("accion") == "quitar" else pc.escaneo_sumar
         r = fn(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
         db().commit()

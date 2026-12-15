@@ -118,6 +118,7 @@ documentos y se marcan como tales.
 | V177 | `lote_por_liquidar.anotar` (estado POR_LIQUIDAR, cuenta como picado), alerta LOTE_POR_LIQUIDAR (+URGENTE 24 h), guía bloqueada, `al_cargar_stock` une al lote de SAP | — | 183 |
 | V178 | `picking_cliente.unir_nuevas` (OV nuevas al picking conjunto iniciado), `_despacho_completo` en la programación, `por_ov` en el escaneo conjunto | — | 184 |
 | V179 | `orders.preparation_queue(con_picking=True)` en «Preparación (picking)»; avance frente a lo pedido | — | 185 |
+| V180 | `picking_customer?ov=` (Total y por OV en el picking conjunto); `_git_version` en hora de Lima | — | 186 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
