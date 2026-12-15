@@ -1,7 +1,7 @@
 {# V181: quien valida corrige al final lo que picaron los auxiliares (lote y cantidad). Necesita: t, recs, corr, lotes_corr #}
 {% if corr and corr.ok and can('picking.validar_final') and recs %}
-<details class="card v181-corr" id="corregir" open><summary><b>{{ ic('edit') }} Corregir lo picado</b> <span class="small muted">· lote y cantidad de cada registro (solo quienes validan)</span></summary>
-<p class="small muted">Si el auxiliar registró otro lote o una cantidad equivocada, corríjalo aquí antes de que Distribución valide la pre-guía. Se ajustan la reserva, lo picado y el avance; queda en el historial y, si la OV ya tenía pre-guía, se vuelve a generar.</p>
+<details class="card v181-corr" id="corregir" {{ 'open' if t.estado != 'EN_PROCESO' or (t.validacion_final or {}).get('estado') == 'POR_VALIDAR' }}><summary><b>{{ ic('edit') }} Corregir lo picado</b> <span class="small muted">· lote y cantidad de cada registro (solo quienes validan)</span></summary>
+<p class="small muted">Si el auxiliar registró otro lote o una cantidad equivocada, corríjalo aquí (mientras pican o al final), antes de que Distribución valide la pre-guía. Se ajustan la reserva, lo picado y el avance; queda en el historial y, si la OV ya tenía pre-guía, se vuelve a generar.</p>
 <div class="tw"><table class="small apilable"><tr><th>Producto</th><th>Lote</th><th class="r">Picado</th><th>FP / FV</th><th>Registró</th><th>Corregir</th></tr>
 {% for r in recs %}{% set ops = lotes_corr(r.line, r.lote) %}<tr><td data-label="Producto"><b>{{ r.line.product_code }}</b> {{ (r.line.product.descripcion if r.line.product else '')[:40] }}</td>
 <td data-label="Lote"><b>{{ r.lote }}</b></td><td class="r" data-label="Picado">{{ r.cantidad|n }}</td><td data-label="FP / FV">{{ r.fecha_produccion|d }} / {{ r.fecha_venc|d }}</td><td data-label="Registró">{{ r.user.nombre if r.user }}</td>

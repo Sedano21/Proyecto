@@ -189,6 +189,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [187_RONDA_V181_CORREGIR_LO_PICADO_AL_VALIDAR](docs/187_RONDA_V181_CORREGIR_LO_PICADO_AL_VALIDAR.md) | Ronda V181: quienes validan corrigen al final el lote y la cantidad de lo picado (hasta que Distribución valide la pre-guía) |
 | [188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION](docs/188_RONDA_V182_PROGRAMACION_MUESTRA_VALIDACION.md) | Ronda V182: la programación de picking muestra si la OV está por validar, devuelta, coincidió sin revisión o quién la validó |
 | [189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING](docs/189_RONDA_V183_VALIDAR_SIEMPRE_EL_PICKING.md) | Ronda V183: todo picking terminado lo valida el líder, aunque coincida con lo asignado («por seguridad») |
+| [190_RONDA_V184_CORREGIR_MIENTRAS_PICAN](docs/190_RONDA_V184_CORREGIR_MIENTRAS_PICAN.md) | Ronda V184: el Líder Operativo o el Asistente de Almacén corrigen el lote o la cantidad registrada también mientras pican (tabla MANUAL) |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

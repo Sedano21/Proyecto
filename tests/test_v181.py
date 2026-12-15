@@ -28,13 +28,12 @@ def _rec(s, t):
     return s.query(PickingRecord).filter_by(task_id=t.id).order_by(PickingRecord.id).all()
 
 
-def test_no_se_corrige_mientras_pican_ni_lo_hace_el_auxiliar(s, U, new_order):
+def test_el_auxiliar_no_corrige_lo_registrado(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     pk.record(t, U("aux.almacen2"), line.id, 10, res.lot.lote)
     s.commit()
     r = _rec(s, t)[0]
-    with pytest.raises(BusinessError, match="al final"):
-        pc.corregir(t, U("lider.almacen"), r.id, res.lot.lote, 8, "contó de más")
+    assert pc.puede_corregir(t)[0]  # V184: también mientras pican (antes solo al final)
     assert pk.finish(t, U("aux.almacen2"), "fin.jpg") == "POR_VALIDAR"  # V183
     s.commit()
     with pytest.raises(BusinessError, match="quienes validan"):
@@ -106,3 +105,22 @@ def test_pantalla_de_quien_valida(app, s, U, new_order):
     assert resp.status_code == 302
     s.expire_all()
     assert [(x.lote, x.cantidad) for x in _rec(s, t)] == [("L905P181", 6)]
+
+
+def test_v184_corrige_mientras_pican_desde_la_tabla_manual(app, s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    otro = _otro(s, res, "L905M184")
+    pk.record(t, U("aux.almacen2"), line.id, 4, res.lot.lote)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
+    assert 'href="#corregir"' in html and "Corregir lo picado" in html  # en la fila registrada de la tabla MANUAL
+    pc.corregir(t, U("asist.almacen") if s.query(__import__("app.models", fromlist=["x"]).User).filter_by(
+        username="asist.almacen").first() else U("lider.almacen"), _rec(s, t)[0].id, otro.lote, 4, "picaron el del rack B")
+    s.commit()
+    s.expire_all()
+    assert [(x.lote, x.cantidad) for x in _rec(s, t)] == [("L905M184", 4)] and line.preparado == 4
+    assert t.estado == "EN_PROCESO"
+    pk.record(t, U("aux.almacen2"), line.id, 6, res.lot.lote)  # los auxiliares siguen picando
+    s.commit()
+    assert line.preparado == 10
