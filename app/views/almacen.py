@@ -500,6 +500,9 @@ def picking_schedule():
     cli = request.args.get("cliente", "")
     if secciones is None:
         secciones = [("", "periodo", rows)]
+    secciones = _despacho_completo(secciones, antiguos)  # V178: las OV del mismo despacho que no salían, juntas
+    rows = [t for _, _, ts in secciones for t in ts]
+    clientes = sorted({t.order.customer for t in rows if t.order.customer}, key=lambda c: c.nombre)
     if cli.isdigit():  # filtro opcional por cliente
         rows = [t for t in rows if t.order.customer_id == int(cli)]
         secciones = [(a, b, [t for t in ts if t.order.customer_id == int(cli)]) for a, b, ts in secciones]
@@ -536,6 +539,29 @@ def picking_schedule():
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
+
+
+def _despacho_completo(secciones, otros=()):
+    """V178: las OV de un mismo despacho (cliente, fecha comprometida y almacén) que no aparecen en ninguna sección
+    (asignadas a otra persona o agregadas después con otra fecha de picking) se suman a la tarjeta del despacho, como en
+    el picking conjunto. Las que ya salen en otra sección (hoy, mañana, día anterior) se quedan donde están (V128) y lo
+    ya picado no se arrastra."""
+    from ..services import picking_cliente as pc
+    vistos = {t.id for _, _, ts in secciones for t in ts} | {t.id for t in otros}
+    claves, out = set(), []
+    for titulo, clave, ts in secciones:
+        nuevas = list(ts)
+        for t in ts:
+            k = (t.order.customer_id, t.order.fecha_compromiso, t.warehouse_code)
+            if not t.order.customer_id or not t.order.fecha_compromiso or k in claves:
+                continue
+            claves.add(k)
+            for x in pc.tareas(*k):
+                if x.id not in vistos and x.estado != "LISTO" and _con_pendiente(x):
+                    vistos.add(x.id)
+                    nuevas.append(x)
+        out.append((titulo, clave, nuevas))
+    return out
 
 
 def _con_pendiente(t):
@@ -728,6 +754,8 @@ def picking_customer(cid, fecha, almacen):
         abort(403)
     if request.method == "POST" and _solo_ver_picking():
         abort(403)
+    if not _solo_ver_picking() and pc.unir_nuevas(g.user, ts):  # V178: OV que llegaron con el picking ya iniciado
+        db().commit()
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
     if request.method == "POST":
         f = request.form
@@ -1514,6 +1542,7 @@ def picking_customer_scan(cid, fecha, almacen):
         abort(403)
     f = request.form
     try:
+        pc.unir_nuevas(g.user, ts)  # V178
         fn = pc.escaneo_quitar if f.get("accion") == "quitar" else pc.escaneo_sumar
         r = fn(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
         db().commit()
@@ -1549,6 +1578,8 @@ def _datos_escaneo_cliente(ts, filas, volver):
             if l.activa and l.product_code in por:
                 por[l.product_code]["pedido"] += _objetivo(l)
                 por[l.product_code]["picado"] += l.preparado or 0
+                po = por[l.product_code].setdefault("por_ov", {})  # V178: cuánto se picó de cada OV
+                po[t.order.numero] = round(po.get(t.order.numero, 0) + (l.preparado or 0), 6)
     return list(por.values()), foto_ok, formatos
 
 

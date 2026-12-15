@@ -1492,3 +1492,4 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v177-resto{border:0;margin:0;padding:0;min-width:0}
 .v177-resto[disabled]{opacity:.55}
 .v177-msg{margin:4px 0}.v177-msg.err{color:var(--err);font-weight:600}.v177-msg.warn{color:var(--warn);font-weight:600}
+.v178-por-ov{margin:0 0 4px;font-size:.8rem}

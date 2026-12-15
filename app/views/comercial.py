@@ -555,14 +555,14 @@ def change_request(rid, decision):
 @bp.route("/preparacion")
 @perm_required("preparacion.registrar", "ov.ver")
 def preparation():
-    queue = osvc.preparation_queue()
+    queue = osvc.preparation_queue(con_picking=True)  # V179: también las OV con picking programado
     cortes = {}
     for o in queue:
         cortes.setdefault(o.corte or "Sin corte configurado", []).append(o)
     from ..services.core import param
     from ..services import facturas_reserva as frsvc
     from ..services.almacen_v66 import productos_de_ordenes
-    return render_template("prep_list.html", cortes=cortes, progress=osvc.prep_progress, consol=productos_de_ordenes, tiempos=param("tiempos_preparacion", {}),
+    return render_template("prep_list.html", cortes=cortes, progress=__import__("app.services.picking_validacion", fromlist=["x"]).avance, consol=productos_de_ordenes, tiempos=param("tiempos_preparacion", {}),
                            peso=lambda o: osvc.order_weight_kg(o)[0], reservas=frsvc.por_preparar(),
                            puede_crear_fr=bool(g.perms & {"preparacion.registrar", "picking.asignar", "facturas_reserva.aprobar"}))
 

@@ -1045,10 +1045,17 @@ def puede_picar(order):
     return order.estado in ("EVALUADA", "EN_PREPARACION")
 
 
-def preparation_queue():
-    """Cola de preparación ordenada por prioridad y agrupada por corte (IF §4.9)."""
+def preparation_queue(con_picking=False):
+    """Cola de preparación ordenada por prioridad y agrupada por corte (IF §4.9). V179 (con_picking=True): también las
+    OV que ya tienen su picking programado aunque la cobertura no esté completa (OV que subieron o se actualizaron
+    tarde: se pica lo que hay, V169), para que la lista coincida con la programación y el picking conjunto."""
+    from ..models import PickingTask
     orders = list(db().execute(select(SalesOrder).where(SalesOrder.estado.in_(["EVALUADA", "EN_PREPARACION"]))).scalars())
-    orders = [o for o in orders if ready_for_preparation(o)]
+    con_tarea = set()
+    if con_picking:
+        con_tarea = {i for (i,) in db().execute(select(PickingTask.order_id).where(
+            PickingTask.order_id.in_([o.id for o in orders]))).all()} if orders else set()
+    orders = [o for o in orders if ready_for_preparation(o) or (o.id in con_tarea and puede_picar(o))]
     orders.sort(key=priority_key)
     return orders
 

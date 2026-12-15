@@ -116,6 +116,8 @@ documentos y se marcan como tales.
 | V175 | `preguias.html`: lote, FP y FV por fila | — | 181 |
 | V176 | `parte.agregar_parada/quitar_parada/ajustar_duracion`; `corregir` mueve inicio_ts/fin_ts y corrige lotes en partes liquidados; personas precargadas al terminar | — | 182 |
 | V177 | `lote_por_liquidar.anotar` (estado POR_LIQUIDAR, cuenta como picado), alerta LOTE_POR_LIQUIDAR (+URGENTE 24 h), guía bloqueada, `al_cargar_stock` une al lote de SAP | — | 183 |
+| V178 | `picking_cliente.unir_nuevas` (OV nuevas al picking conjunto iniciado), `_despacho_completo` en la programación, `por_ov` en el escaneo conjunto | — | 184 |
+| V179 | `orders.preparation_queue(con_picking=True)` en «Preparación (picking)»; avance frente a lo pedido | — | 185 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

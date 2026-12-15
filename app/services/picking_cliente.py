@@ -9,10 +9,10 @@ from collections import OrderedDict
 from sqlalchemy import select
 
 from ..db import db
-from ..models import PickingRecord, PickingTask, SalesOrder
+from ..models import PickingRecord, PickingTask, SalesOrder, now
 from . import lotes
 from . import picking as pk
-from .core import BusinessError
+from .core import BusinessError, audit, has_perm
 
 
 def _ubic(lot):
@@ -86,6 +86,33 @@ def validar_plan(user, ts):
 def asignar(user, ts, user_ids, fecha=None, comentario="", reportantes=None):
     for t in _activas(ts):
         pk.assign(t, user, user_ids, fecha, comentario, reportantes)
+
+
+def unir_nuevas(user, ts):
+    """V178: OV del mismo despacho que llegaron después de iniciado el picking conjunto: se suman al picking en proceso
+    (con la foto de inicio ya tomada y el mismo personal), para que se vean y se puedan picar en la misma pantalla."""
+    iniciadas = [t for t in ts if t.estado == "EN_PROCESO"]
+    nuevas = [t for t in ts if t.estado == "PROGRAMADO"]
+    if not iniciadas or not nuevas or user is None:
+        return []
+    if not has_perm(user, "picking.asignar") and not any(user.id in (t.reportantes or t.asignados or []) for t in iniciadas):
+        return []
+    base = iniciadas[0]
+    personal = sorted({i for t in iniciadas for i in (t.asignados or [])})
+    unidas = []
+    for t in nuevas:
+        if (t.order.validacion_almacen or {}).get("estado") == "PENDIENTE":
+            continue  # pedido grande de última hora: espera su validación (V17)
+        t.asignados = sorted(set(t.asignados or []) | set(personal))
+        t.estado, t.inicio_ts, t.foto_inicio = "EN_PROCESO", now(), base.foto_inicio
+        audit(user, "PICKING_UNIDO_AL_INICIADO", "SalesOrder", t.order.numero, {"tarea": t.id, "con": base.order.numero})
+        for l in t.order.lines:  # como al iniciar: si un lote reservado está bloqueado por Calidad, Calidad se entera
+            if l.activa:
+                for r in l.reservations:
+                    if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code:
+                        pk.avisar_lote_bloqueado(t, user, r.lot, r.cantidad, "inició el picking con")
+        unidas.append(t)
+    return unidas
 
 
 def iniciar(user, ts, foto):
@@ -218,6 +245,10 @@ def estado_escaneo(ts, producto):
     pares = [(t, l) for t in ts for l in t.order.lines if l.activa]
     pedido = lambda l: max((l.cantidad or 0) - (l.despachado or 0), 0)  # noqa: E731
     mias = [l for _, l in pares if l.product_code == producto]
+    por_ov = {}  # V178: cuánto se picó de cada OV
+    for t, l in pares:
+        if l.product_code == producto:
+            por_ov[t.order.numero] = round(por_ov.get(t.order.numero, 0) + (l.preparado or 0), 6)
     total, hecho = sum(pedido(l) for _, l in pares), sum(min(l.preparado or 0, pedido(l)) for _, l in pares)
     return {"ok": True, "line_id": producto, "picado": round(sum(l.preparado or 0 for l in mias), 6),
-            "pedido": round(sum(pedido(l) for l in mias), 6), "avance": round(100.0 * hecho / total, 1) if total else 0.0}
+            "pedido": round(sum(pedido(l) for l in mias), 6), "por_ov": por_ov, "avance": round(100.0 * hecho / total, 1) if total else 0.0}
