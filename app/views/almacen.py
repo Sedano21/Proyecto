@@ -665,6 +665,9 @@ def picking_task(tid):
             # V157: validación final de lo picado (cuando no coincide con lo asignado)
             "validar_final": lambda: pv.validar(t, g.user, f_date("fecha_saldo"), f.get("comentario", "")),
             "devolver": lambda: pv.devolver(t, g.user, f.get("motivo", "")),
+            # V181: quien valida corrige al final lo picado (lote y cantidad)
+            "corregir_picado": lambda: __import__("app.services.picking_correccion", fromlist=["x"]).corregir(
+                t, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f.get("motivo", "")),
             "reprogramar": lambda: pv.reprogramar(t, g.user, f_date("fecha"), f.get("motivo", "")),
         }.get(acc) or abort(400)
         destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote", "anotar_sticker") else "")
@@ -675,6 +678,7 @@ def picking_task(tid):
                "listo": "Listo: si lo picado coincide con lo asignado pasa al despacho; si no, queda por validar por el Líder Operativo.",
                "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
                "reprogramar": "OV reprogramada: se avisó al ejecutivo.",
+               "corregir_picado": "Corrección guardada: se ajustaron la reserva, lo picado y la pre-guía.",
                "agregar_lote": "Lote adicional agregado: complete lo picado de ese lote.",
                "anotar_sticker": "Lote del sticker anotado como picado: se avisó a Operaciones, Logística y Producción "
                                  "para liquidarlo en SAP. La guía espera esa liquidación.",
@@ -694,7 +698,33 @@ def picking_task(tid):
     sugeridos = {"kg": kg_t, "personas": max(1, int(-(-kg_t // por_p)))} if por_p and kg_t else None
     lineas_esc, foto_ok, formatos = _datos_escaneo(t)  # V155: el escaneo va dentro del paso 2
     stk = _sticker([t], url_for("alm.picking_task", tid=t.id), "")  # V177
-    return render_template("picking_task.html", stk=stk, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
+    from ..services import picking_correccion as pcorr
+    ok_corr, por_corr = pcorr.puede_corregir(t)
+
+    def lotes_corr(line):  # V181: lotes para corregir: los de la línea y los demás del producto en el almacén
+        from ..services import lotes as _lotes
+        out, vistos = [], set()
+        for r in line.reservations:
+            if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code and r.lot.id not in vistos:
+                vistos.add(r.lot.id)
+                out.append({"lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc, "libre": None, "ok": True,
+                            "motivo": "", "actual": False})
+        for x in pk.lot_options(t, line, todos=True):
+            if x["lot"].id not in vistos:
+                vistos.add(x["lot"].id)
+                out.append({"lote": x["lot"].lote, "fp": x["lot"].fecha_fab, "fv": x["lot"].fecha_venc, "libre": x["libre"],
+                            "ok": x["ok"], "motivo": x["motivo"], "actual": False})
+        return out
+
+    def lotes_corr_rec(line, actual=""):
+        xs = lotes_corr(line)
+        for x in xs:
+            x["actual"] = __import__("app.services.lotes", fromlist=["x"]).misma(x["lote"], actual)
+        if actual and not any(x["actual"] for x in xs):
+            xs.insert(0, {"lote": actual, "fp": None, "fv": None, "libre": None, "ok": True, "motivo": "", "actual": True})
+        return xs
+    return render_template("picking_task.html", stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
+                           lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
                            sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,

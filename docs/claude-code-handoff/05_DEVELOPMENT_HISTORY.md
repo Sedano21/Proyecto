@@ -119,6 +119,7 @@ documentos y se marcan como tales.
 | V178 | `picking_cliente.unir_nuevas` (OV nuevas al picking conjunto iniciado), `_despacho_completo` en la programación, `por_ov` en el escaneo conjunto | — | 184 |
 | V179 | `orders.preparation_queue(con_picking=True)` en «Preparación (picking)»; avance frente a lo pedido | — | 185 |
 | V180 | `picking_customer?ov=` (Total y por OV en el picking conjunto); `_git_version` en hora de Lima | — | 186 |
+| V181 | `picking_correccion.corregir` (lote y cantidad por quien valida; por validar, coincide o validado hasta la pre-guía validada) | — | 187 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

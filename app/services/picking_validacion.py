@@ -53,13 +53,20 @@ def diferencias(t):
     out = []
     juntos = {}  # V171: los escaneos del mismo cambio de lote se suman en una sola línea
     for c in t.cambios_lote or []:
-        k = (c.get("producto", ""), c.get("lote_anterior", ""), c.get("lote_nuevo", ""), c.get("motivo", ""))
+        k = (c.get("producto", ""), c.get("lote_anterior", ""), c.get("lote_nuevo", ""), c.get("motivo", ""),
+             c.get("ts", "") if c.get("motivo") == "CORRECCION" else "")  # V181: cada corrección por separado
         if k in juntos:
             juntos[k]["cantidad"] = (juntos[k].get("cantidad") or 0) + (c.get("cantidad") or 0)
         else:
             juntos[k] = dict(c)
     for c in juntos.values():
-        if c.get("por_liquidar"):  # V177: lote del sticker que no está en SAP ni en el módulo
+        if c.get("motivo") == "CORRECCION":  # V181: lo corrigió quien valida
+            out.append({"tipo": "CORREGIDO", "producto": c.get("producto", ""),
+                        "detalle": f"Corregido por {c.get('corregido_por', '')}: lote {c.get('lote_anterior', '')} × "
+                                   f"{c.get('cantidad_anterior', 0):g} → "
+                                   + (f"lote {c['lote_nuevo']} × {c.get('cantidad', 0):g}" if c.get("lote_nuevo") else "quitado")
+                                   + (f" · {c['observacion']}" if c.get("observacion") else "")})
+        elif c.get("por_liquidar"):  # V177: lote del sticker que no está en SAP ni en el módulo
             out.append({"tipo": "LOTE_POR_LIQUIDAR", "producto": c.get("producto", ""),
                         "detalle": f"Lote del sticker {c.get('lote_nuevo', '')} (FP {_f(c.get('fp'))}, FV {_f(c.get('fv'))}) "
                                    f"× {c.get('cantidad', 0):g}: no está en SAP ni en el módulo, por liquidar en SAP"
@@ -295,7 +302,8 @@ def comparar(t):
         for r in recs:
             if r.line_id == l.id:
                 picados[r.lote] = picados.get(r.lote, 0) + (r.cantidad or 0)
-        cambios = [c for c in (t.cambios_lote or []) if c.get("producto") == l.product_code]
+        cambios = [c for c in (t.cambios_lote or []) if c.get("producto") == l.product_code
+                   and c.get("motivo") != "CORRECCION"]  # V181: la corrección no cambia el lote recomendado
         recomendados = list(dict.fromkeys(x.strip() for c in cambios for x in (c.get("lote_anterior") or "").split(",")
                                           if x.strip()))
         if not recomendados:
