@@ -46,7 +46,8 @@ def consolidado(ts):
                 continue
             res = [r for r in l.reservations if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code]
             for r in res:
-                hecho = sum(x.cantidad or 0 for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote))
+                suyos = [x for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote)]
+                hecho = sum(x.cantidad or 0 for x in suyos)
                 k = (l.product_code, r.lot.lote.upper())
                 f = filas.setdefault(k, {"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                                          "lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc,
@@ -54,6 +55,10 @@ def consolidado(ts):
                                          "total": 0.0, "hecho": 0.0, "detalle": [], "product": l.product})
                 f["total"] += r.cantidad or 0
                 f["hecho"] += hecho
+                for x in suyos:  # V194: quién picó
+                    if x.user is not None:
+                        f.setdefault("quien", {})[x.user.nombre] = round(f.setdefault("quien", {}).get(x.user.nombre, 0)
+                                                                         + (x.cantidad or 0), 6)
                 f["detalle"].append({"tarea": t, "ov": t.order.numero, "line_id": l.id, "cantidad": r.cantidad or 0,
                                      "hecho": hecho})
     out = list(filas.values())
@@ -256,4 +261,4 @@ def estado_escaneo(ts, producto):
             por_ov[t.order.numero] = round(por_ov.get(t.order.numero, 0) + (l.preparado or 0), 6)
     total, hecho = sum(pedido(l) for _, l in pares), sum(min(l.preparado or 0, pedido(l)) for _, l in pares)
     return {"ok": True, "line_id": producto, "picado": round(sum(l.preparado or 0 for l in mias), 6),
-            "pedido": round(sum(pedido(l) for l in mias), 6), "por_ov": por_ov, "avance": round(100.0 * hecho / total, 1) if total else 0.0}
+            "pedido": round(sum(pedido(l) for l in mias), 6), "por_ov": por_ov, "quien": pk.quien_pico(mias), "avance": round(100.0 * hecho / total, 1) if total else 0.0}

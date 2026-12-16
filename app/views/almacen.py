@@ -62,6 +62,9 @@ def lot_review():
                            lotes=lotes)
 
 
+GRUPOS_STOCK = ("GR", "MP", "MQ", "PT", "AB")  # V192: grupos de artículo por el prefijo del código
+
+
 @bp.route("/stock")
 @perm_required("stock.ver")
 def stock():
@@ -76,6 +79,12 @@ def stock():
                                         | StockLot.lote.like(f"%{q.rstrip('.,')}%") | StockLot.ubicacion.like(f"%{q}%"))
     if wh:
         stmt = stmt.where(StockLot.warehouse_code == wh)
+    grupo = (request.args.get("grupo") or "").strip().upper()  # V192: grupo de artículo por el prefijo del código
+    if grupo in GRUPOS_STOCK:
+        stmt = stmt.where(StockLot.product_code.like(f"{grupo}%"))
+    else:
+        grupo = ""
+    orden = request.args.get("orden") or ""  # V192: por la cantidad de SAP (mayor a menor o al revés)
     if est == "FUMIGADO":  # V121: lotes ya fumigados (fumigación terminada) que siguen en almacén, en cualquier estado
         from ..services.fumigados import fin_fumigacion
         ids = [l.id for l in db().execute(select(StockLot).where(StockLot.cantidad > 0, StockLot.fumigacion.is_not(None)))
@@ -83,7 +92,8 @@ def stock():
         stmt = stmt.where(StockLot.id.in_(ids or [-1]))
     elif est:
         stmt = stmt.where(StockLot.estado == est)
-    lots = paginate(stmt.order_by(StockLot.product_code, StockLot.fecha_venc), 50)  # V19: solo la página pedida
+    por = {"cant_desc": (StockLot.cantidad.desc(), StockLot.product_code), "cant_asc": (StockLot.cantidad.asc(), StockLot.product_code)}
+    lots = paginate(stmt.order_by(*por.get(orden, (StockLot.product_code, StockLot.fecha_venc))), 50)  # V19: solo la página pedida
     codes = sorted({l.product_code for l in lots})
     resumen = {c: product_stock_summary(c) for c in codes[:300]}
     whs = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.prioridad, Warehouse.code)).scalars())
@@ -93,6 +103,7 @@ def stock():
     fumig = fumigaciones_de_lotes(list(lots))  # V106: cuándo y cuántas veces se fumigó cada lote
     from ..services.fumigados import fin_fumigacion
     return render_template("stock.html", lots=lots, resumen=resumen, q=q, wh=wh, est=est, whs=whs, estados=ESTADOS_FISICOS,
+                           grupo=grupo, orden=orden, grupos=GRUPOS_STOCK,
                            fin_fum=fin_fumigacion,
                            fumig=fumig, zonas_fum=zonas_fumigacion() if "calidad.registrar" in g.perms else [],
                            labels=ESTADOS_LABEL, reserved=__import__("app.services.stock", fromlist=["x"]).reservado_picado,
@@ -1505,6 +1516,15 @@ def picking_find_lot(tid):
     return out
 
 
+def _quien_pico(recs, line_id):
+    """V194: «que figure qué usuario picó cada SKU» (a veces el mismo picking es de varios): cantidad por persona."""
+    out = {}
+    for rec in recs:
+        if rec.line_id == line_id and rec.user is not None:
+            out[rec.user.nombre] = round(out.get(rec.user.nombre, 0) + (rec.cantidad or 0), 6)
+    return {k: v for k, v in out.items() if v > 1e-9}
+
+
 def _datos_escaneo(t):
     """V155: lo que necesita el escaneo (también dentro del paso 2 del picking): líneas de la OV con sus lotes
     reservados y válidos y sus EAN, y si está configurada la lectura de la etiqueta con foto."""
@@ -1552,6 +1572,7 @@ def _datos_escaneo(t):
                        "pedido": __import__("app.services.picking_validacion", fromlist=["x"])._objetivo(l),
                        "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
                        "lotes_info": info, "reservas": reservas, "picados": picados,
+                       "quien": _quien_pico(recs, l.id),  # V194: qué usuario picó cada SKU
                        "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
@@ -1634,6 +1655,9 @@ def _datos_escaneo_cliente(ts, filas, volver):
             x.setdefault("picados", {})
             for k, v in (l.get("picados") or {}).items():
                 x["picados"][k] = round(x["picados"].get(k, 0) + v, 6)
+            x.setdefault("quien", {})  # V194
+            for k, v in (l.get("quien") or {}).items():
+                x["quien"][k] = round(x["quien"].get(k, 0) + v, 6)
     from ..services.picking_validacion import _objetivo  # V169: lo pedido (la reserva sigue a lo picado)
     for t in ts:
         for l in t.order.lines:

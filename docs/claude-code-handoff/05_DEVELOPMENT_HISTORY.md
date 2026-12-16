@@ -128,6 +128,7 @@ documentos y se marcan como tales.
 | V187 | Faltante en la misma OV: `validar(faltante, fecha_faltante)`, otra tarea de picking, `generate` con guías anteriores, salida sin faltante → saldo | — | 193 |
 | V188 | Stock: `reservado_picado`, `recomendado_qty`, `libre_real` | — | 194 |
 | V189 | Sin asignación automática al programar; `asignar_automatico` (botón del consolidado); `desasignar_automaticas_una_vez` | — | 194 |
+| V190–V194 | `_jefe_operaciones_todo`; OV del ejecutivo por canal; Stock por grupo/orden; `kg_sap_ultima_carga`; `quien_pico` | — | 195 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

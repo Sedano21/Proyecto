@@ -207,7 +207,7 @@
     return fetch(SUMAR, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); });
   }
   function aplicar(l, lote, d, delta) {
-    l.picado = d.picado; l.picados = l.picados || {}; if (d.por_ov) l.por_ov = d.por_ov;
+    l.picado = d.picado; l.picados = l.picados || {}; if (d.por_ov) l.por_ov = d.por_ov; if (d.quien) l.quien = d.quien;
     var kk = Object.keys(l.picados).filter(function (k) { return norm(k) === norm(lote); })[0] || lote;
     l.picados[kk] = Math.max(Math.round(((l.picados[kk] || 0) + delta) * 1e6) / 1e6, 0); (l.reservas || []).forEach(function (x) { if (norm(x.lote) === norm(lote)) x.pendiente = Math.max(x.pendiente - delta, 0); });
     var c = document.querySelector('#esc-l' + l.id + ' [data-label=Picado]'); if (c) c.textContent = d.picado;
@@ -251,6 +251,8 @@
             return ks.length ? '<div class="v171-picados small">Lotes picados: ' + ks.map(function (k) { return '<b>' + esc(k) + '</b> × ' + pk[k]; }).join(' · ') + '</div>' : ''; })()
         + (function () { var po = l.por_ov || {}, ks = Object.keys(po);  // V178: cuánto se picó de cada OV
             return ks.length > 1 ? '<div class="v178-por-ov small muted">' + ks.map(function (k) { return 'OV ' + esc(k) + ': <b>' + po[k] + '</b>'; }).join(' · ') + '</div>' : ''; })()
+        + (function () { var qn = l.quien || {}, ks = Object.keys(qn);  // V194: quién picó este SKU
+            return ks.length ? '<div class="v194-quien small muted">Picó: ' + ks.map(function (k) { return esc(k) + ' <b>' + qn[k] + '</b>'; }).join(' · ') + '</div>' : ''; })()
         + '<div class="small">' + (l.picado >= tot - 1e-9 ? '<span class="b ok">✓ Completo</span>'
             : (m[l.sku] ? '🔒 Lote <b>' + esc(m[l.sku]) + '</b> <button type="button" class="linkish small" data-otro="' + esc(l.sku) + '">usar otro lote</button>' : 'Lote: se confirma con el primer escaneo')) + '</div>';
       box.appendChild(d);

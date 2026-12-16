@@ -111,6 +111,7 @@ def seed_catalogs():
     s.flush()
     _sync_zones()
     s.flush()
+    _jefe_operaciones_todo()  # V190
     return True
 
 
@@ -215,7 +216,32 @@ def sync_catalogs():
     n += aplicar_una_vez()
     from .services.picking import desasignar_automaticas_una_vez  # V189: una sola vez, pedido por el usuario
     n += desasignar_automaticas_una_vez()
+    n += _jefe_operaciones_todo()
     return n
+
+
+def _jefe_operaciones_todo():
+    """V190: la Jefatura de Operaciones «ejecuta todo de todos los perfiles de distribución, almacén, logística y
+    producción»: recibe los permisos que tienen esos perfiles en la base (los del catálogo y los dados en Configuración).
+    Se repite en cada actualización y solo agrega lo que falta (no quita nada)."""
+    from .models import AuditLog
+    s = db()
+    jop = C.JOP_TODO_ROLE
+    if s.get(Role, jop) is None:
+        return 0
+    roles = [r.code for r in s.execute(select(Role).where(Role.area.in_(C.JOP_TODO_AREAS))).scalars() if r.code != jop]
+    ya = {rp.perm_code for rp in s.execute(select(RolePermission).where(RolePermission.role_code == jop)).scalars()}
+    nuevos = []
+    for rp in s.execute(select(RolePermission).where(RolePermission.role_code.in_(roles))).scalars():
+        if rp.perm_code not in ya:
+            ya.add(rp.perm_code)
+            nuevos.append(rp.perm_code)
+            s.add(RolePermission(role_code=jop, perm_code=rp.perm_code, origen="DEFINIDO", fuente=C.JOP_TODO_FUENTE))
+    if nuevos:
+        s.add(AuditLog(user_id=None, accion="PERMISOS_JEFE_OPERACIONES", entidad="RolePermission", entidad_id=jop,
+                       detalle={"agregados": sorted(nuevos), "de_roles": roles}))
+        s.flush()
+    return len(nuevos)
 
 
 def _sync_zones():

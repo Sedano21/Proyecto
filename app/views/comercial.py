@@ -67,6 +67,14 @@ def orders():
     if g.user.role_code == "EJECUTIVO_VENTAS" and request.args.get("mias") != "0":
         q = q.where(osvc.clausula_vendedor(g.user.id))  # V64: también sus vendedores de SAP
     rows = sorted(db().execute(q).scalars(), key=priority_key)  # el orden por prioridad se calcula; luego se pagina
+    if g.user.role_code == "EJECUTIVO_VENTAS" and request.args.get("mias") == "0":
+        # V191: «los listados de OV se limitan por ejecutivo»: además de las suyas, solo las de clientes de su canal (sin
+        # canal asignado, solo las suyas). Coordinador, Jefe, Gerencia y las demás áreas ven todo
+        from ..services import canales_ejecutivo as _ce
+        lim = _ce.canales_que_limitan(g.user)
+        propias = set(db().execute(select(SalesOrder.id).where(osvc.clausula_vendedor(g.user.id))).scalars())
+        rows = [o for o in rows if o.id in propias or (lim is not None and o.customer is not None
+                                                        and _ce.canales_cliente(o.customer) & lim)]
     orden = request.args.get("orden", "")
     if orden == "emision":  # V64: por fecha de emisión (lo último ingresado primero)
         rows.sort(key=lambda o: (o.fecha_emision or date.min, o.creado_ts or datetime.min, o.id), reverse=True)

@@ -4798,3 +4798,10 @@ PARAMS += [
      "el Líder Operativo asigna o pulsa «Asignar automáticamente» en el Consolidado del picking.", "DEFINIDO",
      f"{V189}: «que no sea automática hasta que recién el líder operativo apriete el botón de asignar automáticamente»"),
 ]
+
+
+# --- V190 (16-dic-2026): la Jefatura de Operaciones tiene los permisos de Distribución, Almacén, Logística y Producción
+JOP_TODO_ROLE = "JEFE_OPERACIONES"
+JOP_TODO_AREAS = ["Distribución", "Almacén", "Logística", "Producción"]
+JOP_TODO_FUENTE = ("Observaciones del usuario del 16-dic-2026 (V190): «Jefatura de Operaciones… ejecutar todo de todos "
+                   "los perfiles de distribución, almacén, logística y producción… ¿en todo el sistema? Sí»")

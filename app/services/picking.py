@@ -596,7 +596,8 @@ def escaneo_quitar(t, user, line_id, lote, unidades):
 
 def _estado_escaneo(t, line):
     from .picking_validacion import _objetivo, avance
-    return {"ok": True, "line_id": line.id, "picado": line.preparado or 0, "pedido": _objetivo(line), "avance": avance(t.order)}
+    return {"ok": True, "line_id": line.id, "picado": line.preparado or 0, "pedido": _objetivo(line), "avance": avance(t.order),
+            "quien": quien_pico([line])}  # V194
 
 
 def _no_por_validar(t):
@@ -820,3 +821,15 @@ def desasignar_automaticas_una_vez():
                    detalle={"quitadas": quitadas, "ts": now().isoformat()}))
     s.flush()
     return len(quitadas)
+
+
+def quien_pico(lineas):
+    """V194: cantidad picada por persona de esas líneas (todas sus tareas)."""
+    out = {}
+    ids = [l.id for l in lineas]
+    if not ids:
+        return out
+    for rec in db().execute(select(PickingRecord).where(PickingRecord.line_id.in_(ids))).scalars():
+        if rec.user is not None:
+            out[rec.user.nombre] = round(out.get(rec.user.nombre, 0) + (rec.cantidad or 0), 6)
+    return {k: v for k, v in out.items() if v > 1e-9}

@@ -304,6 +304,8 @@ def test_matriz_permisos_reglas_documentadas(s):
         # V17: la Jefatura de Operaciones tiene las facultades de la Jefatura de Logística
         if "JEFE_LOGISTICA" in r:
             r = r - {"JEFE_OPERACIONES"}
+        # V190: además tiene todo lo de Distribución, Almacén, Logística y Producción (pedido del usuario)
+        r = r - {"JEFE_OPERACIONES"}
         return r - {"GERENTE_GENERAL_ADJUNTO"}
     # Q4: Gerencia General aprueba; Sistemas tiene acceso pero no aprueba
     assert roles_con("ov.cancelar") == {"COORD_VENTAS", "JEFE_VENTAS", "GERENCIA_GENERAL"}

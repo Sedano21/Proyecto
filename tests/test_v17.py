@@ -73,7 +73,7 @@ def test_jefatura_de_operaciones_y_despacho_parcial(s, U, new_order):
     assert jop.role_code == "JEFE_OPERACIONES"
     assert has_perm(jop, "ov.aprobar_parcial") and has_perm(jop, "asistencia.todas") and has_perm(jop, "indicadores.servicio")
     from app.services.inventory import can_validate
-    assert not can_validate(jop) and can_validate(U("jefe.logistica"))
+    assert can_validate(jop) and can_validate(U("jefe.logistica"))  # V190: ahora tiene todo lo de Logística
     assert param("parcial_aprobadores") == ["JEFE_LOGISTICA", "JEFE_OPERACIONES"]
     o = new_order([("PT-901", 450)])
     assert o.estado_stock != "COMPLETA" and o.cobertura_unidades > 0

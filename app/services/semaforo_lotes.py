@@ -147,6 +147,32 @@ def estado_capacidad(ocupacion):
     return "SOBRECARGA" if ocupacion > 1 else ("CRITICO" if ocupacion > 0.9 else ("ALERTA" if ocupacion > 0.7 else "OPTIMO"))
 
 
+def kg_sap_ultima_carga():
+    """V193: kilos por almacén según la última carga de stock de SAP confirmada (filas tal como vinieron de SAP, sin lo
+    excluido), para comparar con lo que el módulo calcula. ({almacén: kg}, fecha de la carga) o ({}, None)."""
+    from ..models import Product, UploadBatch, UploadRow
+    from .orders import kg_unidad
+    b = db().execute(select(UploadBatch).where(UploadBatch.tipo == "STOCK", UploadBatch.estado == "CONFIRMADO")
+                     .order_by(UploadBatch.id.desc())).scalars().first()
+    if b is None:
+        return {}, None
+    prods, out = {}, {}
+    for r in db().execute(select(UploadRow).where(UploadRow.batch_id == b.id)).scalars():
+        if r.excluida:
+            continue
+        d = r.datos or {}
+        code = str(d.get("articulo") or "").strip()
+        wh = str(d.get("almacen") or "").strip()
+        try:
+            q = float(str(d.get("cantidad") or 0).replace(",", ""))
+        except ValueError:
+            continue
+        if code not in prods:
+            prods[code] = db().get(Product, code)
+        out[wh] = out.get(wh, 0.0) + q * kg_unidad(prods[code])
+    return out, b.ts
+
+
 def capacidad(alcance="EXTERNOS"):
     """Capacidad instalada, stock actual, disponible y % de ocupación por almacén (en toneladas), y cómo se reparte el
     stock entre los almacenes."""
@@ -170,6 +196,7 @@ def capacidad(alcance="EXTERNOS"):
                 sin_peso[lot.warehouse_code] += 1  # tiene cantidad pero el maestro no dice cuánto pesa: no suma
             kg[lot.warehouse_code] += (lot.cantidad or 0) * ku
     total_t = sum(kg.values()) / 1000
+    sap_kg, sap_ts = kg_sap_ultima_carga()  # V193: lo que dice SAP (última carga) al lado de lo del módulo
     filas = []
     for w in ws:
         c = conf.get(w.code) or {}
@@ -179,7 +206,8 @@ def capacidad(alcance="EXTERNOS"):
         filas.append({"w": w, "tipo": c.get("tipo") or "", "capacidad": cap, "stock": stock_t,
                       "disponible": round(cap - stock_t, 3) if cap > 0 else None, "ocupacion": ocup,
                       "estado": estado_capacidad(ocup), "observacion": c.get("observacion") or "",
-                      "participacion": (stock_t / total_t) if total_t else 0, "sin_peso": sin_peso[w.code]})
+                      "participacion": (stock_t / total_t) if total_t else 0, "sin_peso": sin_peso[w.code],
+                      "sap": round(sap_kg[w.code] / 1000, 3) if w.code in sap_kg else None, "sap_ts": sap_ts})
     adicionales = []
     for w in extra:
         c = conf.get(w.code) or {}
@@ -189,7 +217,8 @@ def capacidad(alcance="EXTERNOS"):
         adicionales.append({"w": w, "tipo": c.get("tipo") or "", "capacidad": cap, "stock": stock_t,
                             "disponible": round(cap - stock_t, 3) if cap > 0 else None, "ocupacion": ocup,
                             "estado": estado_capacidad(ocup), "observacion": c.get("observacion") or "",
-                            "participacion": None, "sin_peso": sin_peso[w.code]})
+                            "participacion": None, "sin_peso": sin_peso[w.code],
+                            "sap": round(sap_kg[w.code] / 1000, 3) if w.code in sap_kg else None, "sap_ts": sap_ts})
     cap_total = sum(f["capacidad"] for f in filas if f["capacidad"] > 0)
     stock_con_cap = sum(f["stock"] for f in filas if f["capacidad"] > 0)
     ranking = sorted([f for f in filas if f["stock"] > 0], key=lambda f: -f["stock"])[:3]
