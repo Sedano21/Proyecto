@@ -14,6 +14,7 @@
 {% if t.fin_ts %}<tr><td>Listo para despacho</td><td>{{ t.fin_ts|d }}{% if t.foto_listo %} · <a href="{{ url_for('main.evidence', name=t.foto_listo) }}">foto</a>{% endif %}</td></tr>{% endif %}
 {% if t.observacion %}<tr><td>Observaciones</td><td style="white-space:pre-line">{{ t.observacion }}</td></tr>{% endif %}</table></div>
 {% include '_v157_validacion.html' %}
+{% set hist_ts = [t] %}{% include '_v199_historial.html' %}
 {% include '_v195_solicitudes.html' %}
 {% include '_v181_corregir.html' %}
 
@@ -34,7 +35,7 @@
 {% for l in o.lines if l.activa %}{% for r in l.reservations if r.estado=='ACTIVA' and r.lot.warehouse_code == t.warehouse_code %}{% set fid = 'pk' ~ r.id %}{% set pend = [r.cantidad, line_reserved(l) - l.preparado]|min %}<tr>
 <td>{{ t.fecha.strftime('%d/%m') }}</td><td>{{ o.numero }} {{ l.product_code }}</td><td>{{ o.customer.nombre }}</td><td>{{ l.product.descripcion if l.product }}</td><td class="r">{{ r.cantidad|n }}</td>
 <td class="r">{% if pend > 0.0001 %}<input form="{{ fid }}" type="number" step="any" min="0" name="bultos" style="width:70px" aria-label="Bultos" placeholder="{{ (pend / l.product.unidades_por_bulto)|round(1) if l.product and l.product.unidades_por_bulto else '' }}">{% else %}—{% endif %}<output id="bu{{ r.id }}" hidden data-upb="{{ l.product.unidades_por_bulto or '' }}"></output></td>
-<td>{% if pend > 0.0001 %}<input form="{{ fid }}" type="number" step="any" min="0.0001" max="{{ pend }}" name="cantidad" value="{{ pend }}" style="width:90px" required aria-label="Despachado und" data-bultos="bu{{ r.id }}">{% else %}<span class="b ok">Registrado</span>{% endif %}{% set quienes = recs|selectattr('line_id', 'equalto', l.id)|selectattr('lote', 'equalto', r.lot.lote)|list %}{% if quienes %}<div class="small muted v194-quien">{% for rq in quienes if rq.user %}{{ rq.user.nombre }} {{ rq.cantidad|n }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
+<td>{% if pend > 0.0001 %}<input form="{{ fid }}" type="number" step="any" min="0.0001" max="{{ pend }}" name="cantidad" value="{{ pend }}" style="width:90px" required aria-label="Despachado und" data-bultos="bu{{ r.id }}">{% else %}<span class="b ok">Registrado</span>{% endif %}{% set quienes = recs|selectattr('line_id', 'equalto', l.id)|selectattr('lote', 'equalto', r.lot.lote)|list %}{% if quienes %}<div class="small muted v194-quien">{% for rq in quienes if rq.user %}{{ rq.user.nombre }} {{ rq.cantidad|n }}{{ ' · ' if not loop.last }}{% endfor %}</div><div><button type="button" class="small sec v199-ed" data-ed="{{ l.product_code }}">✎ Editar</button></div>{% endif %}</td>
 <td title="Lote y fechas vienen del lote reservado (bloqueados). Si picó otro lote use «Cambiar lote».">🔒 {{ r.lot.lote|lote }}{% set ut = ubic_txt(r.lot) %}<span class="pk-ubic">📍 {{ ut or 'sin ubicación registrada' }}</span></td><td>{{ r.lot.fecha_fab|d }}</td><td>{{ r.lot.fecha_venc|d }}</td><td>{{ o.lugar_entrega or o.distrito }}</td>
 <td style="white-space:nowrap">{% if pend > 0.0001 %}<button form="{{ fid }}" class="small">Registrar</button> <a class="btn small sec" href="#cl{{ r.id }}" onclick="document.getElementById('cl{{ r.id }}').open=true">Cambiar lote</a>{% endif %}{% if corr and corr.ok and can('picking.validar_final') and recs|selectattr('line_id', 'equalto', l.id)|selectattr('lote', 'equalto', r.lot.lote)|list %} <a class="btn small sec" href="#corregir" onclick="var d=document.getElementById('corregir'); if (d) d.open=true" title="Corregir el lote o la cantidad que registraron (quien valida)">Corregir</a>{% endif %}</td></tr>{% endfor %}{% endfor %}</table></div>
 {% for l in o.lines if l.activa %}{% for r in l.reservations if r.estado=='ACTIVA' and r.lot.warehouse_code == t.warehouse_code and [r.cantidad, line_reserved(l) - l.preparado]|min > 0.0001 %}{% set alt = opciones_lote(l) %}
@@ -104,6 +105,8 @@ f.querySelector('input[data-fp]').value=o&&o.dataset.fp||'';f.querySelector('inp
   card.querySelectorAll('[data-modo]').forEach(function (b) {
     b.addEventListener('click', function () {
       var m = b.getAttribute('data-modo');
+      if (m === 'manual' && window.__escaneado) {  // V199: lo escaneado se ve en MANUAL (se recarga la lista)
+        var u = new URL(location.href); u.searchParams.set('modo', 'manual'); u.hash = 'formato'; location.href = u.toString(); return; }
       card.querySelectorAll('[data-modo]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
       card.querySelectorAll('[data-modo-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-modo-panel') !== m; });
     });

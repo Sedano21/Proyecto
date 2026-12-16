@@ -192,6 +192,44 @@
   // ---- V163: como en el supermercado: cada escaneo suma al lote confirmado; la cantidad no se escribe ----
   var CLAVE = 'v163:{{ esc_clave or t.id }}', espera = null, ultimo = null;
   var SUMAR = '{{ esc_sumar or url_for('alm.picking_scan_add', tid=t.id) }}';  // V164: o la de todas las OV del cliente
+  var EDITAR = '{{ url_for('alm.picking_record_edit', rid=0) }}';  // V199: editar o eliminar lo ya picado
+  // V199: «botón para editar lo que ya picó»: lista de lo picado del producto; cambia lote (solo lotes del producto) y
+  // cantidad, o elimina; se refleja en el total y por OV (la página se recarga) y queda en el historial del líder
+  window.editarPicado = function (sku) {
+    var l = L.filter(function (x) { return x.sku === sku; })[0]; if (!l) return;
+    if (window.__escaneado) {  // lo recién escaneado aún no está en la lista: se recarga y se abre
+      try { sessionStorage.setItem('v199-abrir', sku); } catch (e) {}
+      location.reload(); return;
+    }
+    var regs = l.registros || [];
+    if (!regs.length) { modal('ok', 'Nada picado de ' + sku, 'Aún no ha picado este producto.', [{t: 'Cerrar', fn: cerrar}]); return; }
+    var lotes = []; (l.reservados || []).concat(l.validos || []).concat(regs.map(function (r) { return r.lote; })).forEach(function (x) { if (x && lotes.indexOf(x) < 0) lotes.push(x); });
+    var html = '<p class="small">' + linea(l) + '</p><p class="small muted">Cambie el lote (solo lotes de este producto) o la cantidad y pulse «Guardar», o «Eliminar» si lo registró por error. El Líder Operativo y el Asistente de Almacén ven estas ediciones.</p>' +
+      regs.map(function (r) {
+        return '<div class="v199-reg" data-id="' + r.id + '"><div class="small"><b>OV ' + esc(r.ov) + '</b>' + (r.quien ? ' · picó ' + esc(r.quien) : '') + '</div>' +
+          '<label class="small">Lote</label><select class="v199-lote">' + lotes.map(function (x) { return '<option' + (norm(x) === norm(r.lote) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+          '<label class="small">Cantidad</label><input class="v199-q" type="number" step="any" min="0" inputmode="decimal" value="' + r.cantidad + '">' +
+          '<div class="v199-bt"><button type="button" class="v199-guardar">Guardar</button> <button type="button" class="sec v199-eliminar">Eliminar</button></div><div class="v199-msg small"></div></div>';
+      }).join('');
+    modal('ok', 'Editar lo picado · ' + sku, html, [{t: 'Cerrar', cls: 'sec', fn: function () { cerrar(); if (window.__v199cambio) location.reload(); }}]);
+  };
+  try { var ab = sessionStorage.getItem('v199-abrir'); if (ab) { sessionStorage.removeItem('v199-abrir'); setTimeout(function () { window.editarPicado(ab); }, 300); } } catch (e) {}
+  document.addEventListener('click', function (e) {
+    var ed = e.target.closest('.v199-ed'); if (ed) { e.preventDefault(); window.editarPicado(ed.getAttribute('data-ed')); return; }
+    var b = e.target.closest('.v199-guardar, .v199-eliminar'); if (!b) return;
+    var row = b.closest('.v199-reg'), elim = b.classList.contains('v199-eliminar');
+    if (elim && !confirm('¿Eliminar este registro de lo picado?')) return;
+    var fd = new FormData(); fd.append('lote', row.querySelector('.v199-lote').value); fd.append('cantidad', elim ? '0' : row.querySelector('.v199-q').value);
+    var c = document.querySelector('#v163-panel input[name=_csrf]') || document.querySelector('input[name=_csrf]'); if (c) fd.append('_csrf', c.value);
+    var msg = row.querySelector('.v199-msg'); msg.textContent = 'Guardando…'; b.disabled = true;
+    fetch(EDITAR.replace('/0/', '/' + row.getAttribute('data-id') + '/'), {method: 'POST', body: fd, credentials: 'same-origin'})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        b.disabled = false;
+        if (!d.ok) { msg.className = 'v199-msg small err'; msg.textContent = '✗ ' + (d.error || 'No se pudo guardar.'); return; }
+        window.__v199cambio = true; msg.className = 'v199-msg small ok'; msg.textContent = elim ? '✓ Eliminado' : '✓ Guardado';
+        if (elim) row.style.opacity = '.45';
+      }).catch(function () { b.disabled = false; msg.className = 'v199-msg small err'; msg.textContent = '✗ Sin conexión: intente de nuevo.'; });
+  });
   function activo() { try { return JSON.parse(sessionStorage.getItem(CLAVE) || '{}'); } catch (e) { return {}; } }
   function guardar(m) { try { sessionStorage.setItem(CLAVE, JSON.stringify(m)); } catch (e) {} }
   function pendienteLote(l, lote) { var r = (l.reservas || []).filter(function (x) { return norm(x.lote) === norm(lote); }); return r.reduce(function (a, x) { return a + x.pendiente; }, 0); }
@@ -208,6 +246,7 @@
   }
   function aplicar(l, lote, d, delta) {
     l.picado = d.picado; l.picados = l.picados || {}; if (d.por_ov) l.por_ov = d.por_ov; if (d.quien) l.quien = d.quien;
+    window.__escaneado = true;  // V199: al pasar a MANUAL se recarga para ver lo escaneado
     var kk = Object.keys(l.picados).filter(function (k) { return norm(k) === norm(lote); })[0] || lote;
     l.picados[kk] = Math.max(Math.round(((l.picados[kk] || 0) + delta) * 1e6) / 1e6, 0); (l.reservas || []).forEach(function (x) { if (norm(x.lote) === norm(lote)) x.pendiente = Math.max(x.pendiente - delta, 0); });
     var c = document.querySelector('#esc-l' + l.id + ' [data-label=Picado]'); if (c) c.textContent = d.picado;
@@ -253,6 +292,7 @@
             return ks.length > 1 ? '<div class="v178-por-ov small muted">' + ks.map(function (k) { return 'OV ' + esc(k) + ': <b>' + po[k] + '</b>'; }).join(' · ') + '</div>' : ''; })()
         + (function () { var qn = l.quien || {}, ks = Object.keys(qn);  // V194: quién picó este SKU
             return ks.length ? '<div class="v194-quien small muted">Picó: ' + ks.map(function (k) { return esc(k) + ' <b>' + qn[k] + '</b>'; }).join(' · ') + '</div>' : ''; })()
+        + ((l.registros || []).length ? '<button type="button" class="linkish small v199-ed" data-ed="' + esc(l.sku) + '">✎ Editar lo picado</button>' : '')
         + '<div class="small">' + (l.picado >= tot - 1e-9 ? '<span class="b ok">✓ Completo</span>'
             : (m[l.sku] ? '🔒 Lote <b>' + esc(m[l.sku]) + '</b> <button type="button" class="linkish small" data-otro="' + esc(l.sku) + '">usar otro lote</button>' : 'Lote: se confirma con el primer escaneo')) + '</div>';
       box.appendChild(d);

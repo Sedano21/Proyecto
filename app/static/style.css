@@ -1505,3 +1505,10 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v196-todas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
 .v196-avance{display:inline-flex;align-items:center;gap:6px;min-width:150px}.v196-avance .v196-bar{flex:1;height:8px;border-radius:6px;background:#e6ebe8;overflow:hidden;min-width:70px}.v196-avance .v196-bar span{display:block;height:100%;background:var(--brand,#0a6b3a)}
 .v197-falta td:first-child{box-shadow:inset 3px 0 0 #b42318}
+/* V199: presentación en grande (5 KG vs 500 G), marca, total del producto y edición de lo picado */
+.v199-pres{display:inline-block;padding:2px 8px;border-radius:8px;font-weight:800;font-size:1rem;letter-spacing:.02em;border:2px solid currentColor}
+.v199-pres.v199-grande{color:#b54708;background:#fff4e5}.v199-pres.v199-chica{color:#175cd3;background:#eef4ff}
+.v199-marca{display:inline-block;padding:1px 6px;border-radius:6px;background:#f2f4f7;font-weight:700;font-size:.8rem}
+.v199-tot{margin:2px 0}
+.v199-reg{border:1px solid var(--line,#e3e8ef);border-radius:10px;padding:8px;margin:8px 0;display:grid;gap:4px;text-align:left}
+.v199-reg select,.v199-reg input{width:100%}.v199-bt{display:flex;gap:8px;margin-top:4px}

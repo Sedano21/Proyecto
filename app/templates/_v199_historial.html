@@ -1,0 +1,7 @@
+{# V199: historial de ediciones de lo picado (auxiliares y quienes validan) para el Líder Operativo y el Asistente de Almacén. Necesita: hist_ts #}
+{% set ns199 = namespace(h=[]) %}{% for tk in hist_ts %}{% for c in tk.cambios_lote or [] if c.motivo == 'CORRECCION' %}{% set ns199.h = ns199.h + [(tk, c)] %}{% endfor %}{% endfor %}
+{% if ns199.h and (can('picking.validar_final') or can('picking.autorizar_correccion') or can('picking.asignar')) %}
+<details class="card v199-hist" id="historial-ediciones" open><summary><b>{{ ic('edit') }} Historial de ediciones de lo picado ({{ ns199.h|length }})</b></summary>
+<div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>OV</th><th>Quién</th><th>Producto</th><th>Antes</th><th>Después</th><th>Detalle</th></tr>
+{% for tk, c in ns199.h|reverse %}<tr><td data-label="Fecha">{{ (c.ts or '')[:16]|replace('T', ' ') }}</td><td data-label="OV">{{ tk.order.numero }}</td><td data-label="Quién">{{ c.corregido_por or c.user }}{% if c.auxiliar %} <span class="b MEDIA small">auxiliar</span>{% endif %}</td><td data-label="Producto">{{ c.producto }}</td>
+<td data-label="Antes">lote {{ c.lote_anterior }} × {{ (c.cantidad_anterior or 0)|n }}</td><td data-label="Después">{% if c.lote_nuevo %}lote {{ c.lote_nuevo }} × {{ (c.cantidad or 0)|n }}{% else %}<b>eliminado</b>{% endif %}</td><td data-label="Detalle">{{ c.observacion }}</td></tr>{% endfor %}</table></div></details>{% endif %}

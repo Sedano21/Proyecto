@@ -133,6 +133,7 @@ documentos y se marcan como tales.
 | V196 | `picking_cliente.validar_todas/devolver_todas`; avance % por cliente en la programación | — | 197 |
 | V197 | `pendiente_producto.calcular`, pantalla «Pendiente por producto» con Excel | — | 198 |
 | V198 | Grupos EN, ME y SU en Stock y en Pendiente por producto | — | 195 |
+| V199 | `editar_auxiliar` + ventana de edición; historial de ediciones; reserva queda recomendada al quitar; total del producto y presentación en MANUAL | — | 199 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -35,14 +35,13 @@ def puede_corregir(t):
     return False, "Aún no se ha picado: se corrige lo ya registrado."
 
 
-def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None):
+def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None, _auxiliar=False):
     """Corrige un registro del picking: lote y/o cantidad (V181) y, V195, la FP y la FV del sticker (solo en el registro
     del picking y la pre-guía; el lote del sistema, que viene de SAP, no se toca)."""
     from .picking import bultos_de, tomar_lote
     from .picking_validacion import _objetivo, diferencias
     from ..models import StockLot
-    from .stock import _release
-    if not (has_perm(user, PERM) or has_perm(user, PERM_AUTORIZA)):
+    if not _auxiliar and not (has_perm(user, PERM) or has_perm(user, PERM_AUTORIZA)):
         raise BusinessError("Corrigen lo picado quienes validan o autorizan: Líder Operativo, Coordinador o Supervisor de "
                             "Almacén, Jefe de Logística o Jefe de Operaciones.")
     ok, porque = puede_corregir(t)
@@ -91,46 +90,16 @@ def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None):
                             "otro lote o avise al ejecutivo.")
     quien = rec.user_id  # V194: lo picado sigue siendo de quien lo picó
     db().refresh(line, with_for_update=True)  # V173
-    r0 = sum(r.cantidad or 0 for r in line.reservations if r.estado == "ACTIVA")
-    # 1) se quita lo registrado (lo picado y su reserva en ese lote)
+    # 1) se quita lo registrado. V199: su reserva queda como lote recomendado (aún por picar): la línea conserva lo que
+    # tenía reservado; así, al eliminar, se puede volver a picar, y al corregir, tomar_lote mueve solo lo necesario
     line.preparado = max((line.preparado or 0) - q1, 0)
-    res = next((r for r in sorted(line.reservations, key=lambda r: -r.id) if r.estado == "ACTIVA" and r.lot is not None
-                and r.lot.warehouse_code == t.warehouse_code and _lotes.misma(r.lot.lote, lote1)), None)
-    if res is not None:
-        if (res.cantidad or 0) <= q1 + 1e-9:
-            _release(res, f"Corrección del picking por {user.nombre}")
-        else:
-            res.cantidad -= q1
     db().delete(rec)
     db().flush()
     # 2) se registra lo corregido (mismas reglas que al picar: lote válido, disponible, máximo de lotes del cliente)
     lot2 = None
     if q2 > 1e-9:
         n = len(t.cambios_lote or [])
-        # V184: lo recomendado de los otros lotes de la línea (aún por picar) no se toca: la corrección solo mueve lo
-        # registrado (ya se liberó arriba); tomar_lote lo bajaría otra vez
-        antes = {r.id: (r.estado, r.cantidad, r.motivo_liberacion) for r in line.reservations}
         tomar_lote(t, user, line, lote2, q2)
-        # solo se devuelve lo que tomar_lote bajó de más: la línea queda con lo reservado antes, menos lo quitado, más lo
-        # corregido, sin pasar de lo pedido
-        meta = min(r0 - q1 + q2, max(obj, (line.preparado or 0) + q2))
-        falta = meta - sum(r.cantidad or 0 for r in line.reservations if r.estado == "ACTIVA")
-        for r in sorted(line.reservations, key=lambda r: r.id):
-            if falta <= 1e-9:
-                break
-            if r.id not in antes or r.lot is None or _lotes.misma(r.lot.lote, lote2):
-                continue
-            est0, cant0, mot0 = antes[r.id]
-            if est0 != "ACTIVA":
-                continue
-            actual = (r.cantidad or 0) if r.estado == "ACTIVA" else 0.0
-            x = min(max(cant0 - actual, 0), falta)
-            if x <= 1e-9:
-                continue
-            if r.estado != "ACTIVA":
-                r.estado, r.cantidad, r.motivo_liberacion = "ACTIVA", 0.0, mot0
-            r.cantidad = (r.cantidad or 0) + x
-            falta -= x
         t.cambios_lote = list(t.cambios_lote or [])[:n]  # el cambio queda como corrección (abajo), no como otro lote
         lot2 = next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                     StockLot.warehouse_code == t.warehouse_code)).scalars()
@@ -252,3 +221,27 @@ def resolver(t, user, sol_id, aprobar, comentario=""):
     audit(user, "PICKING_CORRECCION_" + ("AUTORIZADA" if aprobar else "RECHAZADA"), "SalesOrder", t.order.numero,
           dict(sol, tarea=t.id))
     return sol
+
+
+
+# ------------------------------------------------------------------ V199: el auxiliar edita lo que picó mientras pica
+def editar_auxiliar(t, user, record_id, lote="", cantidad=None):
+    """V199: «a los auxiliares les debe salir un botón para editar (escáner y manual): ven lo que ya picaron y pueden
+    eliminar el lote y la cantidad, o cambiar el lote (solo lotes de ese producto) y la cantidad». Directo mientras pican
+    (antes de «Todo listo»); después se pide autorización (V195). Queda en el historial de ediciones que ven el Líder
+    Operativo y el Asistente de Almacén. Cantidad 0 = eliminar."""
+    from .picking import _es_asignado
+    if not _es_asignado(t, user):
+        raise BusinessError("Este picking no le fue asignado.")
+    if t.estado != "EN_PROCESO" or (t.validacion_final or {}).get("estado") == "POR_VALIDAR":
+        raise BusinessError("Ya marcó «Todo listo»: para cambiar lo picado pida la corrección (la autoriza el Líder).")
+    rec = db().get(PickingRecord, int(record_id or 0))
+    if rec is None or rec.task_id != t.id:
+        raise BusinessError("Registro no encontrado en este picking.")
+    q = rec.cantidad if cantidad in (None, "") else float(cantidad)
+    if q < 0:
+        raise BusinessError("Cantidad inválida.")
+    motivo = "Eliminado por el auxiliar mientras picaba" if q <= 1e-9 else "Editado por el auxiliar mientras picaba"
+    cambio = corregir(t, user, rec.id, (lote or "").strip() or rec.lote, q, motivo, _auxiliar=True)
+    t.cambios_lote = [dict(c, auxiliar=True) if c is cambio or c == cambio else c for c in t.cambios_lote or []]
+    return cambio

@@ -769,6 +769,17 @@ def picking_task(tid):
                            comparar=__import__("app.services.picking_validacion", fromlist=["x"]).comparar)
 
 
+def presentacion_de(descripcion):
+    """V199: presentación y marca del producto (p. ej. «5 KG» · «COSECHA ANDINA») para que en MANUAL no se confundan
+    5 KG con 500 G: se muestra en grande y se confirma al registrar."""
+    from ..services.uploads import parse_presentation
+    pres, kg = parse_presentation(descripcion or "")
+    partes = [x.strip() for x in (descripcion or "").split(" - ") if x.strip()]
+    marca = partes[-1] if len(partes) > 1 else ""
+    return {"txt": pres or "", "kg": kg or 0, "marca": marca,
+            "cls": "v199-grande" if (kg or 0) >= 1 else ("v199-chica" if kg else "")}
+
+
 def _registros_para_corregir(ts):
     """V195: lo ya guardado de estas OV que el auxiliar puede pedir corregir (mientras se puede corregir)."""
     from ..models import PickingRecord
@@ -897,7 +908,9 @@ def picking_customer(cid, fecha, almacen):
         return None
     stk = _sticker(vts, back_v, back_v + sep + "modo=manual#formato", consolidado=True)  # V177
     mis_recs = _registros_para_corregir(vts)  # V195
-    return render_template("picking_cliente.html", stk=stk, mis_recs=mis_recs, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+    prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
+                for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
+    return render_template("picking_cliente.html", stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
@@ -1653,6 +1666,10 @@ def _datos_escaneo(t):
                        "picado": l.preparado or 0, "reservados": lotes, "validos": validos,
                        "lotes_info": info, "reservas": reservas, "picados": picados,
                        "quien": _quien_pico(recs, l.id),  # V194: qué usuario picó cada SKU
+                       # V199: lo picado de este producto, para editarlo o eliminarlo (solo de picking en proceso)
+                       "registros": [{"id": rec.id, "lote": rec.lote, "cantidad": rec.cantidad, "ov": t.order.numero,
+                                      "quien": rec.user.nombre if rec.user else ""}
+                                     for rec in recs if rec.line_id == l.id and rec.task_id == t.id],
                        "upb": (l.product.unidades_por_bulto if l.product else None) or None})
     from ..services import etiquetas_rf as et  # V116: el EAN de cada producto (tabla GS1) y la lectura de la etiqueta con foto
     gt = et.gtins_de({x["sku"] for x in lineas})
@@ -1735,6 +1752,8 @@ def _datos_escaneo_cliente(ts, filas, volver):
             x.setdefault("picados", {})
             for k, v in (l.get("picados") or {}).items():
                 x["picados"][k] = round(x["picados"].get(k, 0) + v, 6)
+            x.setdefault("registros", [])  # V199
+            x["registros"] += l.get("registros", [])
             x.setdefault("quien", {})  # V194
             for k, v in (l.get("quien") or {}).items():
                 x["quien"][k] = round(x["quien"].get(k, 0) + v, 6)
@@ -1747,6 +1766,29 @@ def _datos_escaneo_cliente(ts, filas, volver):
                 po = por[l.product_code].setdefault("por_ov", {})  # V178: cuánto se picó de cada OV
                 po[t.order.numero] = round(po.get(t.order.numero, 0) + (l.preparado or 0), 6)
     return list(por.values()), foto_ok, formatos
+
+
+@bp.route("/picking/registro/<int:rid>/editar", methods=["POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar")
+def picking_record_edit(rid):
+    """V199: el auxiliar edita (lote y cantidad) o elimina (cantidad 0) lo que ya picó, mientras pica."""
+    from flask import jsonify
+    from ..models import PickingRecord, PickingTask
+    from ..services import picking_correccion as pcorr
+    rec = db().get(PickingRecord, rid) or abort(404)
+    t = db().get(PickingTask, rec.task_id) if rec.task_id else None
+    if t is None:
+        abort(404)
+    if _solo_ver_picking():
+        abort(403)
+    f = request.form
+    try:
+        pcorr.editar_auxiliar(t, g.user, rid, f.get("lote", ""), f.get("cantidad"))
+        db().commit()
+        return jsonify({"ok": True})
+    except BusinessError as e:
+        db().rollback()
+        return jsonify({"ok": False, "error": str(e)}), 400
 
 
 @bp.route("/picking/<int:tid>/escaneo", methods=["POST"])
