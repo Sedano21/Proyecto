@@ -4871,3 +4871,12 @@ PARAMS += [
      "Días hacia atrás de partes de producción terminados con que se calcula la merma promedio de cada producto.",
      "DEFINIDO", f"{V206}"),
 ]
+
+
+# --- V210 (16-dic-2026): logo de la marca en el picking manual
+V210 = "Observaciones del usuario del 16-dic-2026 (V210)"
+PARAMS += [
+    ("logos_marca", {}, "dict", "Comercial",
+     "Logo de cada marca (nombre de la marca → archivo de imagen) que se muestra en el picking en lugar del nombre.",
+     "DEFINIDO", f"{V210}: «en vez de eso de CANTACLARO sería mejor poner el logo de la marca que se pide»"),
+]

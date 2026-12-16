@@ -142,6 +142,9 @@ documentos y se marcan como tales.
 | V205 | Cambios de SAP en las OV: se aplican, aviso rojo y alerta con picking iniciado, reporte | — | 204 |
 | V206 | GR/MP necesarios en kilos (unidades × presentación) con merma | — | 205 |
 | V207 | Despachos del lunes se pican el sábado (día hábil anterior) | — | 206 |
+| V208 | Pendiente por producto didáctico (sin lo picado, por cliente, partes terminados aparte) | — | 207 |
+| V209 | Picking manual: filas «sin lote recomendado» con lo que falta | — | 208 |
+| V210 | Logo de la marca en el picking | — | 209 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

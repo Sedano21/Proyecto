@@ -424,8 +424,11 @@ def tomar_lote(t, user, line, lote, q):
                                 "complete con un lote que ya está usando.")
     if tomable(lot, t.order) + 1e-9 < falta:
         raise BusinessError(f"Del lote {lot.lote} solo se pueden tomar {tomable(lot, t.order):g} (el resto ya está reservado).")
-    # 1) baja lo recomendado aún no picado de los otros lotes de esta línea
-    quitar, anteriores = falta, []
+    # 1) baja lo recomendado aún no picado de los otros lotes de esta línea. V209: solo lo que excede lo que la línea
+    # aún no tiene recomendado (lo pedido sin lote se toma primero: no se quita a los otros lotes)
+    sin_reserva = max((line.cantidad or 0) - (line.despachado or 0)
+                      - sum(r.cantidad or 0 for r in line.reservations if r.estado == "ACTIVA"), 0)
+    quitar, anteriores = max(falta - sin_reserva, 0), []
     for r in sorted([r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id != lot.id], key=lambda r: -r.id):
         if quitar <= 1e-9:
             break

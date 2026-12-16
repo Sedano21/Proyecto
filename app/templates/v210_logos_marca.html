@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty %}
+{% block title %}Logos de marca{% endblock %}
+{% block content %}<div class="page-head"><div><h1>Logos de marca</h1>
+<p class="sub">El picking muestra el logo de la marca que se pide junto a la presentación, para que no se confundan los productos. Si una marca no tiene logo, se ve su nombre.</p></div></div>
+<form class="card stack-form" method="post" enctype="multipart/form-data">{{ csrf() }}
+<div class="row"><div class="grow"><label class="req">Marca</label><input name="marca" list="v210-marcas" required placeholder="Escriba o elija la marca"><datalist id="v210-marcas">{% for m in marcas %}<option value="{{ m.marca }}">{% endfor %}</datalist></div>
+<div class="grow"><label class="req">Logo (jpg, png o webp)</label><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></div>
+<div><button>Guardar logo</button></div></div></form>
+<div class="card"><div class="tw"><table class="small apilable"><tr><th>Marca</th><th class="r">Productos (PT)</th><th>Logo</th><th></th></tr>
+{% for m in marcas %}<tr><td data-label="Marca"><b>{{ m.marca }}</b></td><td class="r" data-label="Productos">{{ m.productos }}</td>
+<td data-label="Logo">{% if m.logo %}<img class="v210-logo" src="{{ url_for('main.evidence', name=m.logo) }}" alt="Logo {{ m.marca }}">{% else %}<span class="muted">Sin logo (se ve el nombre)</span>{% endif %}</td>
+<td>{% if m.logo %}<form method="post" data-confirm="¿Quitar el logo de {{ m.marca }}?">{{ csrf() }}<input type="hidden" name="accion" value="quitar"><input type="hidden" name="marca" value="{{ m.marca }}"><button class="small sec">Quitar</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">{{ empty('No hay marcas en las descripciones de los productos terminados.') }}</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

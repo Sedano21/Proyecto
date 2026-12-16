@@ -206,6 +206,9 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [204_RONDA_V205_CAMBIOS_SAP_EN_OV](docs/204_RONDA_V205_CAMBIOS_SAP_EN_OV.md) | Ronda V205: cambios de cantidad y producto de SAP se aplican a la OV; aviso rojo y alerta urgente si el picking ya inició; reporte de cambios |
 | [205_RONDA_V206_GRANO_NECESARIO_EN_KILOS](docs/205_RONDA_V206_GRANO_NECESARIO_EN_KILOS.md) | Ronda V206: GR y MP necesarios = unidades × presentación (kg) + merma (promedio de partes o ≈3 %) |
 | [206_RONDA_V207_LUNES_SE_PICA_EL_SABADO](docs/206_RONDA_V207_LUNES_SE_PICA_EL_SABADO.md) | Ronda V207: si el día previo al despacho no se labora (domingo/feriado), el picking pasa al día hábil anterior (sábado) |
+| [207_RONDA_V208_PENDIENTE_POR_PRODUCTO_DIDACTICO](docs/207_RONDA_V208_PENDIENTE_POR_PRODUCTO_DIDACTICO.md) | Ronda V208: pendiente por producto didáctico: descuenta lo picado, suma por cliente, filtro por cliente, partes terminados aparte |
+| [208_RONDA_V209_MANUAL_MUESTRA_LO_QUE_FALTA](docs/208_RONDA_V209_MANUAL_MUESTRA_LO_QUE_FALTA.md) | Ronda V209: el picking manual muestra lo que falta de los productos sin lote recomendado y se registra eligiendo el lote |
+| [209_RONDA_V210_LOGO_DE_MARCA_EN_PICKING](docs/209_RONDA_V210_LOGO_DE_MARCA_EN_PICKING.md) | Ronda V210: logo de la marca en el picking (pantalla «Logos de marca») |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

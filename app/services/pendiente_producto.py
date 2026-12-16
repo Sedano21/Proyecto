@@ -22,15 +22,19 @@ ESTADOS_FUERA = set(ORDEN_ESTADOS_CERRADOS) | {"BORRADOR", "BLOQUEADA", "REGULAR
 GRUPOS = ("PT", "MQ", "AB", "GR", "MP", "EN", "ME", "SU")  # V198: + EN, ME y SU
 
 
-def calcular(hasta=None, grupo="", q=""):
+def calcular(hasta=None, grupo="", q="", cliente=""):
     from .prod_home import SOL_PENDIENTES
     from .production import liquidated_qty
     from .stock import libre_real
     grupo = (grupo or "").strip().upper()
     q = (q or "").strip().upper()
+    cliente = (cliente or "").strip().upper()  # V208: p. ej. «MERKAT»: solo lo de ese cliente
     filas = {}
     for o in db().execute(select(SalesOrder).where(SalesOrder.estado.notin_(ESTADOS_FUERA))).scalars():
         if hasta and o.fecha_compromiso and o.fecha_compromiso > hasta:
+            continue
+        nom_cli = o.customer.nombre if o.customer else "—"
+        if cliente and cliente not in nom_cli.upper() and cliente not in ((o.customer.ruc if o.customer else "") or ""):
             continue
         for l in o.lines:
             if not l.activa:
@@ -45,16 +49,19 @@ def calcular(hasta=None, grupo="", q=""):
             if q and q not in code.upper() and q not in ((p.descripcion if p else "") or "").upper():
                 continue
             f = filas.setdefault(code, {"codigo": code, "descripcion": p.descripcion if p else "", "pendiente": 0.0,
-                                        "picado": 0.0, "detalle": [], "valor": {}, "grupo": grupo_de(code)})
+                                        "picado": 0.0, "por_picar": 0.0, "detalle": [], "valor": {},
+                                        "grupo": grupo_de(code)})
             picado = min(l.preparado or 0, pend)
             f["pendiente"] += pend
             f["picado"] += picado
+            f["por_picar"] += pend - picado  # V208: lo pendiente descontando lo ya picado
             mon = (o.moneda or "SOLES").upper()  # V200: valorizado de lo pendiente con el precio de la OV
             f["valor"][mon] = round(f["valor"].get(mon, 0.0) + pend * (l.precio_unitario or 0), 2)
             f["detalle"].append({"valor": round(pend * (l.precio_unitario or 0), 2), "moneda": mon,
-                                 "cliente": o.customer.nombre if o.customer else "—", "ov": o.numero, "oid": o.id,
+                                 "cliente": nom_cli, "ov": o.numero, "oid": o.id,
                                  "fecha": o.fecha_compromiso, "estado": o.estado, "pedido": l.cantidad or 0,
-                                 "despachado": l.despachado or 0, "picado": picado, "pendiente": pend})
+                                 "despachado": l.despachado or 0, "picado": picado, "pendiente": pend,
+                                 "por_picar": pend - picado})
     if not filas:
         return []
     codes = list(filas)
@@ -66,7 +73,8 @@ def calcular(hasta=None, grupo="", q=""):
     for r in db().execute(select(ProductionRequest).where(ProductionRequest.product_code.in_(codes),
                                                           ProductionRequest.estado.in_(SOL_PENDIENTES))).scalars():
         en_prod[r.product_code] += max((r.cantidad or 0) - liquidated_qty(r), 0)
-    en_partes = partes_sin_liquidar(codes)
+    en_partes = partes_sin_liquidar(codes)  # V208: solo los partes que están corriendo ahora (tiempo real)
+    terminados = partes_sin_liquidar(codes, PARTES_TERMINADOS)  # V208: terminados sin liquidar (probablemente entregados)
     prog_partes = partes_sin_liquidar(codes, ("PROGRAMADO",))  # V200: partes ya programados que aún no corren
     out = []
     for c, f in filas.items():
@@ -74,16 +82,30 @@ def calcular(hasta=None, grupo="", q=""):
         # V200: «Programado»: lo pedido a Producción por liquidar o los partes programados (lo mayor, sin duplicar)
         f["en_produccion"] = round(max(en_prod[c], prog_partes.get(c, 0.0)), 6)
         f["en_partes"] = round(en_partes.get(c, 0.0), 6)
+        f["partes_terminados"] = round(terminados.get(c, 0.0), 6)
+        f["por_picar"] = round(f["por_picar"], 6)
         en_curso = max(f["en_produccion"], f["en_partes"])
-        f["a_producir"] = round(max(f["pendiente"] - f["picado"] - f["libre"] - en_curso, 0), 6)
+        f["a_producir"] = round(max(f["por_picar"] - f["libre"] - en_curso, 0), 6)
         f["detalle"].sort(key=lambda d: (d["fecha"] or date.max, d["cliente"], d["ov"]))
-        f["clientes"] = len({d["cliente"] for d in f["detalle"]})
+        # V208: «ver siempre la suma de cada uno y qué clientes»: total por cliente
+        pc = {}
+        for d in f["detalle"]:
+            x = pc.setdefault(d["cliente"], {"cliente": d["cliente"], "ovs": 0, "pendiente": 0.0, "picado": 0.0,
+                                             "por_picar": 0.0})
+            x["ovs"] += 1
+            for k in ("pendiente", "picado", "por_picar"):
+                x[k] = round(x[k] + d[k], 6)
+        f["por_cliente"] = sorted(pc.values(), key=lambda x: (-x["por_picar"], x["cliente"]))
+        f["clientes"] = len(pc)
         out.append(f)
     out.sort(key=lambda f: (-f["a_producir"], -f["pendiente"], f["codigo"]))
     return out
 
 
-PARTES_SIN_LIQUIDAR = ("EN PROCESO", "PAUSADO", "PENDIENTE", "LIQ. EXT. PENDIENTE")
+# V208: «si ya terminó el parte, eso probablemente ya se haya entregado»: «en proceso» solo cuenta los partes que están
+# corriendo; los terminados sin liquidar se muestran aparte y no se descuentan de lo que falta producir
+PARTES_SIN_LIQUIDAR = ("EN PROCESO", "PAUSADO")
+PARTES_TERMINADOS = ("PENDIENTE", "LIQ. EXT. PENDIENTE")
 
 
 def partes_sin_liquidar(codes, estados=None):
@@ -114,16 +136,19 @@ def grupo_de(code):
 def resumen(filas):
     """Por grupo: pendiente, picado y a producir (en su unidad y en kg) y el valorizado; y el total."""
     from .orders import kg_unidad
-    grupos, total = {}, {"kg_pendiente": 0.0, "kg_a_producir": 0.0, "valor": {}}
+    grupos, total = {}, {"kg_pendiente": 0.0, "kg_por_picar": 0.0, "kg_a_producir": 0.0, "valor": {}}
     for f in filas:
         ku = kg_unidad(db().get(Product, f["codigo"]))
         g = grupos.setdefault(f["grupo"], {"grupo": f["grupo"], "productos": 0, "pendiente": 0.0, "picado": 0.0,
-                                           "a_producir": 0.0, "kg_pendiente": 0.0, "kg_a_producir": 0.0, "valor": {}})
+                                           "por_picar": 0.0, "a_producir": 0.0, "kg_pendiente": 0.0, "kg_por_picar": 0.0,
+                                           "kg_a_producir": 0.0, "valor": {}})
         g["productos"] += 1
-        for k in ("pendiente", "picado", "a_producir"):
+        for k in ("pendiente", "picado", "por_picar", "a_producir"):
             g[k] = round(g[k] + f[k], 6)
         g["kg_pendiente"] = round(g["kg_pendiente"] + f["pendiente"] * ku, 3)
         g["kg_a_producir"] = round(g["kg_a_producir"] + f["a_producir"] * ku, 3)
+        g["kg_por_picar"] = round(g["kg_por_picar"] + f["por_picar"] * ku, 3)
+        total["kg_por_picar"] = round(total["kg_por_picar"] + f["por_picar"] * ku, 3)
         total["kg_pendiente"] = round(total["kg_pendiente"] + f["pendiente"] * ku, 3)
         total["kg_a_producir"] = round(total["kg_a_producir"] + f["a_producir"] * ku, 3)
         for mon, v in f["valor"].items():

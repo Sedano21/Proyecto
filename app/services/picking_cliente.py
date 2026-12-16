@@ -68,6 +68,59 @@ def consolidado(ts):
     return out
 
 
+def sin_lote(ts):
+    """V209: lo pedido que no tiene lote recomendado (sin stock reservado al programar), por producto, para que en el
+    manual también se vea lo que falta (no solo lo picado) y se pueda registrar eligiendo el lote: [{producto,
+    descripcion, falta, pares: [(tarea, línea, cantidad)], lotes: [StockLot]}]."""
+    out = OrderedDict()
+    for t in ts:
+        if t.estado == "LISTO":
+            continue
+        for l in t.order.lines:
+            if not l.activa:
+                continue
+            q = (l.cantidad or 0) - (l.despachado or 0) - sum(r.cantidad or 0 for r in l.reservations if r.estado == "ACTIVA")
+            if q <= 1e-9:
+                continue
+            f = out.setdefault(l.product_code, {"producto": l.product_code, "descripcion": l.product.descripcion
+                                                if l.product else "", "falta": 0.0, "pares": [], "lotes": []})
+            f["falta"] = round(f["falta"] + q, 6)
+            f["pares"].append((t, l, q))
+            if not f["lotes"]:
+                f["lotes"] = pk.lot_options(t, l)
+    return list(out.values())
+
+
+def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None):
+    """V209: lo pickeado de un producto sin lote recomendado, con el lote que eligió el auxiliar: la OV toma ese lote
+    (como al escanear) y se registra, repartido entre las OV en orden."""
+    if cantidad is None or cantidad <= 0:
+        raise BusinessError("Indique la cantidad pickeada.")
+    if not (lote or "").strip():
+        raise BusinessError("Elija o escriba el lote que pickeó.")
+    fila = next((f for f in sin_lote(ts) if f["producto"] == producto), None)
+    if fila is None:
+        raise BusinessError(f"{producto} ya tiene lote en este picking: regístrelo en su fila.")
+    if cantidad > fila["falta"] + 1e-9:
+        raise BusinessError(f"Se pickeó {cantidad:g} pero solo faltan {fila['falta']:g} de {producto} sin lote. "
+                            "Si sobra, no lo cargue al despacho.")
+    resto = cantidad
+    for t, l, q in fila["pares"]:
+        if resto <= 1e-9:
+            break
+        x = min(resto, q)
+        # si el lote ya está recomendado a la línea, lo suyo aún sin picar sigue siendo suyo: se amplía en x
+        ya = sum(max((r.cantidad or 0) - pk._picado_en(l, r.lot), 0) for r in l.reservations
+                 if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code
+                 and lotes.misma(r.lot.lote, lote.strip()))
+        pk.tomar_lote(t, user, l, lote.strip(), x + ya)
+        b = round(bultos * x / cantidad, 2) if bultos else None
+        r = next(r for r in l.reservations if r.estado == "ACTIVA" and r.lot and lotes.misma(r.lot.lote, lote.strip()))
+        pk.record(t, user, l.id, x, r.lot.lote, bultos=b, comentario="Manual (sin lote recomendado)")
+        resto -= x
+    return cantidad
+
+
 def resumen(ts):
     estados = {t.estado for t in ts}
     return {"n": len(ts), "estado": "LISTO" if estados == {"LISTO"} else ("EN_PROCESO" if "EN_PROCESO" in estados or

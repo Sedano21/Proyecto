@@ -379,3 +379,21 @@ def market_approve():
         return act(lambda: market.approve(g.user, ids, aprobar), lambda n: f"{n} precio(s) {'aprobados' if aprobar else 'rechazados'}.",
                    url_for("com.market_approve"))
     return render_template("market_approve.html", rows=market.pending(), categorias=market.CATEGORIAS)
+
+
+# ------------------------------------------------------------------ V210: logos de marca
+@bp.route("/catalogo/logos-marca", methods=["GET", "POST"])
+@perm_required("catalogo.fotos", "config.editar")
+def brand_logos():
+    """V210: el logo de cada marca, para que el picking lo muestre en vez del nombre en negrita."""
+    from ..services import logos_marca as lm
+    from ..services.distribution import save_upload
+    if request.method == "POST":
+        f = request.form
+        if f.get("accion") == "quitar":
+            return act(lambda: lm.quitar(g.user, f.get("marca", "")), lambda m: f"Logo de {m} quitado.",
+                       url_for("com.brand_logos"))
+        return act(lambda: lm.guardar(g.user, f.get("marca", ""),
+                                      save_upload(request.files.get("logo"), current_app.config["UPLOAD_DIR"], "logo_marca")),
+                   lambda m: f"Logo de {m} guardado: el picking ya lo muestra.", url_for("com.brand_logos"))
+    return render_template("v210_logos_marca.html", marcas=lm.marcas())

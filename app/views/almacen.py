@@ -822,7 +822,8 @@ def presentacion_de(descripcion):
     pres, kg = parse_presentation(descripcion or "")
     partes = [x.strip() for x in (descripcion or "").split(" - ") if x.strip()]
     marca = partes[-1] if len(partes) > 1 else ""
-    return {"txt": pres or "", "kg": kg or 0, "marca": marca,
+    from ..services.logos_marca import logo_de
+    return {"txt": pres or "", "kg": kg or 0, "marca": marca, "logo": logo_de(marca),  # V210: logo de la marca
             "cls": "v199-grande" if (kg or 0) >= 1 else ("v199-chica" if kg else "")}
 
 
@@ -922,6 +923,10 @@ def picking_customer(cid, fecha, almacen):
             "iniciar": lambda: pc.iniciar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_ini")),
             "registrar": lambda: pc.registrar(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
                                               f_float("bultos")),
+            # V209: lo que no tiene lote recomendado, con el lote que eligió el auxiliar
+            "registrar_sin_lote": lambda: pc.registrar_sin_lote(g.user, vts, f.get("producto", ""),
+                                                                f.get("lote_otro") or f.get("lote", ""),
+                                                                f_float("cantidad", True), f_float("bultos")),
             "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
                                           f.get("observacion", ""), f.get("falta") == "1"),
             "anotar_sticker": lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
@@ -933,6 +938,7 @@ def picking_customer(cid, fecha, almacen):
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",
+               "registrar_sin_lote": "Registrado con el lote elegido y repartido entre las OV.",
                "anotar_sticker": "Lote del sticker anotado como picado y repartido entre las OV: se avisó para liquidarlo "
                                  "en SAP. La guía espera esa liquidación.",
                "validar_todas": "Despacho validado: las OV pasan al despacho y se generan sus pre-guías.",
@@ -940,7 +946,7 @@ def picking_customer(cid, fecha, almacen):
                "listo": "Listo: las OV quedan por validar por el Líder Operativo antes de pasar al despacho."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (
-            sep + "modo=manual#formato" if acc in ("registrar", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
+            sep + "modo=manual#formato" if acc in ("registrar", "registrar_sin_lote", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(vts)
     from ..services.orders import prep_progress
@@ -968,7 +974,7 @@ def picking_customer(cid, fecha, almacen):
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", cambios_sap=cambios_sap, stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+    return render_template("picking_cliente.html", cambios_sap=cambios_sap, stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
@@ -1223,7 +1229,8 @@ def pending_by_product():
     hasta = f_date("hasta")
     grupo = (request.args.get("grupo") or "").strip().upper()
     q = (request.args.get("q") or "").strip()
-    filas = pp.calcular(hasta, grupo if grupo in pp.GRUPOS else "", q)
+    cliente = (request.args.get("cliente") or "").strip()  # V208
+    filas = pp.calcular(hasta, grupo if grupo in pp.GRUPOS else "", q, cliente)
     grupos_res, total = pp.resumen(filas)  # V200
     comps, hay_bom = pp.componentes(filas)
     if request.args.get("excel"):
@@ -1233,13 +1240,15 @@ def pending_by_product():
         wb = Workbook()
         ws = wb.active
         ws.title = "Por producto"
-        ws.append(["Grupo", "Código", "Descripción", "Pendiente por despachar", "Picado", "Stock libre",
-                   "Programado (producción)", "En proceso (partes)", "A producir", "Valorizado S/", "Valorizado US$",
+        ws.append(["Grupo", "Código", "Descripción", "Pedido sin despachar", "Ya picado", "Pendiente (sin lo picado)",
+                   "Stock libre", "Programado (producción)", "En proceso ahora (partes)",
+                   "Partes terminados sin liquidar (no se descuentan)", "A producir", "Valorizado S/", "Valorizado US$",
                    "Clientes"])
         for f in filas:
-            ws.append([f["grupo"], f["codigo"], f["descripcion"], f["pendiente"], f["picado"], f["libre"],
-                       f["en_produccion"], f["en_partes"], f["a_producir"], f["valor"].get("SOLES", 0),
-                       f["valor"].get("DOLARES", 0), f["clientes"]])
+            ws.append([f["grupo"], f["codigo"], f["descripcion"], f["pendiente"], f["picado"], f["por_picar"], f["libre"],
+                       f["en_produccion"], f["en_partes"], f["partes_terminados"], f["a_producir"],
+                       f["valor"].get("SOLES", 0), f["valor"].get("DOLARES", 0),
+                       "; ".join(f"{x['cliente']}: {x['por_picar']:g}" for x in f["por_cliente"])])
         wg = wb.create_sheet("Por grupo")
         wg.append(["Grupo", "Productos", "Pendiente", "Picado", "A producir", "kg pendiente", "kg a producir",
                    "Valorizado S/", "Valorizado US$"])
@@ -1252,19 +1261,22 @@ def pending_by_product():
             wc.append([x["grupo"], x["codigo"], x["descripcion"], x["necesario"], x["libre"], x["falta"], x["um"],
                        ", ".join(x["para"]), " · ".join(x.get("merma") or [])])
         wd = wb.create_sheet("Detalle por cliente")
-        wd.append(["Código", "Cliente", "OV", "Fecha de despacho", "Pedido", "Despachado", "Picado", "Pendiente"])
+        wd.append(["Código", "Cliente", "OV", "Fecha de despacho", "Pedido", "Despachado", "Picado", "Pendiente",
+                   "Pendiente sin lo picado"])
         for f in filas:
             for d in f["detalle"]:
                 wd.append([f["codigo"], d["cliente"], d["ov"], d["fecha"], d["pedido"], d["despachado"], d["picado"],
-                           d["pendiente"]])
+                           d["pendiente"], d["por_picar"]])
         buf = io.BytesIO()
         wb.save(buf)
         return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="pendiente_por_producto.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     from ..models import now as _now
     return render_template("v197_pendiente_producto.html", filas=filas, hasta=hasta, grupo=grupo, q=q, grupos=pp.GRUPOS,
+                           cliente=cliente,
                            grupos_res=grupos_res, total=total, comps=comps, hay_bom=hay_bom, ahora=_now(),
-                           tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "a_producir")})
+                           tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "por_picar", "a_producir",
+                                                                      "partes_terminados")})
 
 
 @bp.route("/consolidado")
