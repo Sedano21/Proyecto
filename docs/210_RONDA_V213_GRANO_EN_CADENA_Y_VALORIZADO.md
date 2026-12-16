@@ -53,3 +53,13 @@ Sin migración.
 - **Tabla nueva «Por marca»**, con su logo si lo tiene, que se despliega igual (clientes y subtotal por grupo) y tiene fila de TOTAL.
 - **Excel:** hoja nueva «Por marca y cliente».
 - Archivos: `pendiente_producto.resumen` y `por_marca`, la vista, la plantilla, `style.css` y `tests/test_v215.py`.
+
+## Decisión del usuario sobre C3 (16-dic-2026)
+
+> C3 se consume.
+
+Los artículos **C3-…** (grano de calidad 3, por ejemplo C3-020 «MAIZ CANCHA CHULLPE – CALIDAD 3») son **grano que se consume** al producir. El cálculo ya los trataba así desde V206 (`PREFIJOS_GRANO = ("MP", "GR", "C3")`):
+- se piden en kilos (unidades × presentación + merma);
+- si tienen lista de materiales propia, lo que falta se explota en cadena igual que la MP.
+
+No hay cambio de código.
