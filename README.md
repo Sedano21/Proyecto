@@ -209,6 +209,7 @@ Pruebas: `pip install -r requirements-dev.txt && python -m pytest tests -v` (489
 | [207_RONDA_V208_PENDIENTE_POR_PRODUCTO_DIDACTICO](docs/207_RONDA_V208_PENDIENTE_POR_PRODUCTO_DIDACTICO.md) | Ronda V208: pendiente por producto didáctico: descuenta lo picado, suma por cliente, filtro por cliente, partes terminados aparte |
 | [208_RONDA_V209_MANUAL_MUESTRA_LO_QUE_FALTA](docs/208_RONDA_V209_MANUAL_MUESTRA_LO_QUE_FALTA.md) | Ronda V209: el picking manual muestra lo que falta de los productos sin lote recomendado y se registra eligiendo el lote |
 | [209_RONDA_V210_LOGO_DE_MARCA_EN_PICKING](docs/209_RONDA_V210_LOGO_DE_MARCA_EN_PICKING.md) | Ronda V210: logo de la marca en el picking (pantalla «Logos de marca») |
+| [210_RONDA_V213_GRANO_EN_CADENA_Y_VALORIZADO](docs/210_RONDA_V213_GRANO_EN_CADENA_Y_VALORIZADO.md) | Ronda V213–V215: GR y MP en cadena (PT → MP → GR), valorizado legible, aviso de lote en otro almacén y totales por grupo y marca desplegables por cliente |
 | [23_OBSERVACIONES_V7](docs/23_OBSERVACIONES_V7.md) | Observaciones del módulo V7: regularización, penalidades, informe de gestión comercial, catálogo, cotizaciones SAP, metas, proyección, turnos, movimientos, carga chofer→auxiliar, GEOSATELITAL |
 | [01_INVENTARIO_FUENTES](docs/01_INVENTARIO_FUENTES.md) | Los 30 archivos analizados, qué contiene cada uno y cómo se usó |
 | [02_ESPECIFICACION_CONSOLIDADA](docs/02_ESPECIFICACION_CONSOLIDADA.md) | Alcance consolidado, contradicciones, vacíos, dependencias, decisiones técnicas y **preguntas Q1–Q17** (Q1, Q3, Q4 resueltas) |

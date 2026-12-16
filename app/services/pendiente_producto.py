@@ -22,6 +22,16 @@ ESTADOS_FUERA = set(ORDEN_ESTADOS_CERRADOS) | {"BORRADOR", "BLOQUEADA", "REGULAR
 GRUPOS = ("PT", "MQ", "AB", "GR", "MP", "EN", "ME", "SU")  # V198: + EN, ME y SU
 
 
+def moneda(m):
+    """V213: una sola clave por moneda (SOLES / DOLARES / EUROS) aunque SAP la traiga como «USD», «US$», «S/», «PEN»…"""
+    x = (m or "").strip().upper()
+    if x.startswith(("DOL", "USD", "US$", "$")) or x in ("US", "DLS"):
+        return "DOLARES"
+    if x.startswith(("EUR", "€")):
+        return "EUROS"
+    return "SOLES"
+
+
 def calcular(hasta=None, grupo="", q="", cliente=""):
     from .prod_home import SOL_PENDIENTES
     from .production import liquidated_qty
@@ -55,7 +65,7 @@ def calcular(hasta=None, grupo="", q="", cliente=""):
             f["pendiente"] += pend
             f["picado"] += picado
             f["por_picar"] += pend - picado  # V208: lo pendiente descontando lo ya picado
-            mon = (o.moneda or "SOLES").upper()  # V200: valorizado de lo pendiente con el precio de la OV
+            mon = moneda(o.moneda)  # V200: valorizado de lo pendiente con el precio de la OV (V213: moneda única)
             f["valor"][mon] = round(f["valor"].get(mon, 0.0) + pend * (l.precio_unitario or 0), 2)
             f["detalle"].append({"valor": round(pend * (l.precio_unitario or 0), 2), "moneda": mon,
                                  "cliente": nom_cli, "ov": o.numero, "oid": o.id,
@@ -133,29 +143,72 @@ def grupo_de(code):
     return m.group(0).upper()[:3] if m else ""
 
 
+def _acum():
+    return {"productos": 0, "pendiente": 0.0, "picado": 0.0, "por_picar": 0.0, "a_producir": 0.0, "kg_pendiente": 0.0,
+            "kg_picado": 0.0, "kg_por_picar": 0.0, "kg_a_producir": 0.0, "valor": {}, "_cli": {}, "_sub": {}}
+
+
+def _sumar(a, f, ku, sub=None):
+    a["productos"] += 1
+    for k in ("pendiente", "picado", "por_picar", "a_producir"):
+        a[k] = round(a[k] + f[k], 6)
+        a["kg_" + k] = round(a["kg_" + k] + f[k] * ku, 3)
+    for mon, v in f["valor"].items():
+        a["valor"][mon] = round(a["valor"].get(mon, 0.0) + v, 2)
+    for d in f["detalle"]:  # V215: a qué clientes y cuánto (en kg y valorizado)
+        c = a["_cli"].setdefault(d["cliente"], {"cliente": d["cliente"], "ovs": set(), "productos": set(),
+                                                "kg_por_picar": 0.0, "kg_picado": 0.0, "valor": {}})
+        c["ovs"].add(d["ov"])
+        c["productos"].add(f["codigo"])
+        c["kg_por_picar"] = round(c["kg_por_picar"] + d["por_picar"] * ku, 3)
+        c["kg_picado"] = round(c["kg_picado"] + d["picado"] * ku, 3)
+        c["valor"][d["moneda"]] = round(c["valor"].get(d["moneda"], 0.0) + d["valor"], 2)
+    if sub is not None:  # subtotal (la marca dentro del grupo o el grupo dentro de la marca)
+        s = a["_sub"].setdefault(sub, {"nombre": sub, "productos": 0, "kg_por_picar": 0.0, "kg_a_producir": 0.0,
+                                       "valor": {}})
+        s["productos"] += 1
+        s["kg_por_picar"] = round(s["kg_por_picar"] + f["por_picar"] * ku, 3)
+        s["kg_a_producir"] = round(s["kg_a_producir"] + f["a_producir"] * ku, 3)
+        for mon, v in f["valor"].items():
+            s["valor"][mon] = round(s["valor"].get(mon, 0.0) + v, 2)
+
+
+def _cerrar(a):
+    a["clientes"] = sorted(({**c, "ovs": len(c["ovs"]), "productos": len(c["productos"])} for c in a.pop("_cli").values()),
+                           key=lambda c: (-c["kg_por_picar"], c["cliente"]))
+    a["subtotales"] = sorted(a.pop("_sub").values(), key=lambda s: (-s["kg_por_picar"], s["nombre"]))
+    return a
+
+
 def resumen(filas):
-    """Por grupo: pendiente, picado y a producir (en su unidad y en kg) y el valorizado; y el total."""
+    """Por grupo: pendiente, picado y a producir (en su unidad y en kg) y el valorizado; y el total.
+    V215: cada grupo y el total traen a qué clientes y cuánto, y el subtotal por marca."""
+    from .logos_marca import marca_de
     from .orders import kg_unidad
-    grupos, total = {}, {"kg_pendiente": 0.0, "kg_por_picar": 0.0, "kg_a_producir": 0.0, "valor": {}}
+    grupos, total = {}, _acum()
     for f in filas:
         ku = kg_unidad(db().get(Product, f["codigo"]))
-        g = grupos.setdefault(f["grupo"], {"grupo": f["grupo"], "productos": 0, "pendiente": 0.0, "picado": 0.0,
-                                           "por_picar": 0.0, "a_producir": 0.0, "kg_pendiente": 0.0, "kg_por_picar": 0.0,
-                                           "kg_a_producir": 0.0, "valor": {}})
-        g["productos"] += 1
-        for k in ("pendiente", "picado", "por_picar", "a_producir"):
-            g[k] = round(g[k] + f[k], 6)
-        g["kg_pendiente"] = round(g["kg_pendiente"] + f["pendiente"] * ku, 3)
-        g["kg_a_producir"] = round(g["kg_a_producir"] + f["a_producir"] * ku, 3)
-        g["kg_por_picar"] = round(g["kg_por_picar"] + f["por_picar"] * ku, 3)
-        total["kg_por_picar"] = round(total["kg_por_picar"] + f["por_picar"] * ku, 3)
-        total["kg_pendiente"] = round(total["kg_pendiente"] + f["pendiente"] * ku, 3)
-        total["kg_a_producir"] = round(total["kg_a_producir"] + f["a_producir"] * ku, 3)
-        for mon, v in f["valor"].items():
-            g["valor"][mon] = round(g["valor"].get(mon, 0.0) + v, 2)
-            total["valor"][mon] = round(total["valor"].get(mon, 0.0) + v, 2)
+        marca = marca_de(f["descripcion"]) or "(sin marca)"
+        g = grupos.setdefault(f["grupo"], {"grupo": f["grupo"], **_acum()})
+        _sumar(g, f, ku, marca)
+        _sumar(total, f, ku, f["grupo"])
     orden = {x: i for i, x in enumerate(("PT", "MQ", "AB", "GR", "MP", "EN", "ME", "SU"))}
-    return sorted(grupos.values(), key=lambda g: (orden.get(g["grupo"], 99), g["grupo"])), total
+    return sorted((_cerrar(g) for g in grupos.values()), key=lambda g: (orden.get(g["grupo"], 99), g["grupo"])), \
+        _cerrar(total)
+
+
+def por_marca(filas):
+    """V215: subtotales por marca (lo que va tras el último « - » de la descripción), con a qué clientes y cuánto y el
+    subtotal por grupo dentro de cada marca."""
+    from .logos_marca import logo_de, marca_de
+    from .orders import kg_unidad
+    marcas = {}
+    for f in filas:
+        ku = kg_unidad(db().get(Product, f["codigo"]))
+        m = marca_de(f["descripcion"]) or "(sin marca)"
+        a = marcas.setdefault(m, {"marca": m, "logo": logo_de(m), **_acum()})
+        _sumar(a, f, ku, f["grupo"])
+    return sorted((_cerrar(a) for a in marcas.values()), key=lambda a: (-a["kg_por_picar"], a["marca"]))
 
 
 PREFIJOS_GRANO = ("MP", "GR", "C3")  # grano a granel: se pide en kilos
@@ -194,7 +247,13 @@ def componentes(filas):
 
     V206: el grano (MP/GR) se calcula en kilos: unidades a producir × presentación (kg por unidad) × la cantidad por kg
     de la lista de materiales, más la merma (promedio registrado del producto o ≈3 %). Si la lista ya trae el grano por
-    unidad (p. ej. 5 kg por bolsa de 5 kg) no se vuelve a multiplicar. El desmedro (merma de salida) no se pide."""
+    unidad (p. ej. 5 kg por bolsa de 5 kg) no se vuelve a multiplicar. El desmedro (merma de salida) no se pide.
+
+    V213: en cadena: «para PT se usa MP para procesar y para MP se utiliza GR». Lo que falta de un componente que a su vez
+    se produce (MP) se explota en su lista de materiales (GR). Si el componente también se vende (está pendiente en OV),
+    su falta = lo pendiente de sus OV + lo necesario para producir − stock libre − en producción."""
+    from collections import defaultdict
+
     from ..models import BOMLine, BOMVersion
     from .orders import kg_unidad
     from .production import is_desmedro
@@ -202,47 +261,79 @@ def componentes(filas):
     v = db().execute(select(BOMVersion).where(BOMVersion.activa.is_(True))).scalars().first()
     if v is None:
         return [], False
-    falta = {f["codigo"]: f["a_producir"] for f in filas if f["a_producir"] > 1e-9}
-    if not falta:
+    filas_por = {f["codigo"]: f for f in filas}
+    directo = {c: f["a_producir"] for c, f in filas_por.items() if f["a_producir"] > 1e-9}
+    if not directo:
         return [], True
-    nec, mermas, kgs = {}, {}, {}
-    for b in db().execute(select(BOMLine).where(BOMLine.version_id == v.id, BOMLine.padre.in_(list(falta)))).scalars():
-        if is_desmedro(b.componente, b.componente_desc):
-            continue
-        por = (b.cantidad or 0) / (b.cantidad_bom or 1)
-        q = falta[b.padre] * por
-        grano = grupo_de(b.componente) in PREFIJOS_GRANO
-        if grano:
-            if b.padre not in kgs:
-                kgs[b.padre] = kg_unidad(db().get(Product, b.padre)) or 1.0
-                mermas[b.padre] = merma_producto(b.padre) if v.incluye_merma != "SI" else (0.0, "ya en la lista")
-            kg = kgs[b.padre]
-            # la lista trae el grano por kilo del producto (≈1 kg por kg): se multiplica por la presentación
-            if abs(por - 1) <= 0.15 and abs(kg - 1) > 1e-9:
-                q = falta[b.padre] * kg * por
-            q *= 1 + mermas[b.padre][0] / 100.0
-        x = nec.setdefault(b.componente, {"codigo": b.componente, "descripcion": b.componente_desc,
-                                          "grupo": grupo_de(b.componente), "um": "KG" if grano else b.um,
-                                          "necesario": 0.0, "para": set(), "merma": set()})
-        x["necesario"] += q
-        x["para"].add(b.padre)
-        if grano:
-            x["merma"].add(f"{b.padre}: {falta[b.padre]:g} und × {kgs[b.padre]:g} kg + {mermas[b.padre][0]:g} % "
-                           f"({mermas[b.padre][1]})")
+    boms, mermas, kgs, libres = {}, {}, {}, {}
+
+    def _bom(code):
+        if code not in boms:
+            boms[code] = [b for b in db().execute(select(BOMLine).where(BOMLine.version_id == v.id, BOMLine.padre == code))
+                          .scalars() if not is_desmedro(b.componente, b.componente_desc)]
+        return boms[code]
+
+    def _libre(code):
+        if code not in libres:
+            libres[code] = sum(libre_real(lot) for lot in db().execute(select(StockLot).where(
+                StockLot.product_code == code, StockLot.cantidad > 0, StockLot.estado == "DISPONIBLE")).scalars())
+        return libres[code]
+
+    def _txt(padre, q, kg, merma):
+        base = f"{q:,.2f} kg" if abs(kg - 1) < 1e-9 else f"{q:,.2f} und × {kg:g} kg"
+        return f"{padre}: {base} + {merma[0]:g} % ({merma[1]})"
+
+    producir = dict(directo)
+    for _ in range(5):  # PT/MQ → MP → GR (y algún nivel más si la lista lo tuviera)
+        nec = {}
+        for padre, cant in producir.items():
+            for b in _bom(padre):
+                por = (b.cantidad or 0) / (b.cantidad_bom or 1)
+                q = cant * por
+                grano = grupo_de(b.componente) in PREFIJOS_GRANO
+                if grano:
+                    if padre not in kgs:
+                        kgs[padre] = kg_unidad(db().get(Product, padre)) or 1.0
+                        mermas[padre] = merma_producto(padre) if v.incluye_merma != "SI" else (0.0, "ya en la lista")
+                    kg = kgs[padre]
+                    # la lista trae el grano por kilo del producto (≈1 kg por kg): se multiplica por la presentación
+                    if abs(por - 1) <= 0.15 and abs(kg - 1) > 1e-9:
+                        q = cant * kg * por
+                    q *= 1 + mermas[padre][0] / 100.0
+                x = nec.setdefault(b.componente, {"codigo": b.componente, "descripcion": b.componente_desc,
+                                                  "grupo": grupo_de(b.componente), "um": "KG" if grano else b.um,
+                                                  "necesario": 0.0, "para": set(), "merma": set()})
+                x["necesario"] += q
+                x["para"].add(padre)
+                if grano:
+                    x["merma"].add(_txt(padre, cant, kgs[padre], mermas[padre]))
+        nuevo = dict(directo)
+        for c, x in nec.items():
+            f = filas_por.get(c)
+            if f is not None:  # también se vende: sus OV pendientes + lo necesario para producir
+                x["directo"] = f["por_picar"]
+                x["libre"] = f["libre"]
+                x["en_produccion"] = max(f["en_produccion"], f["en_partes"])
+            else:
+                x["directo"] = 0.0
+                x["libre"] = _libre(c)
+                x["en_produccion"] = 0.0
+            x["falta"] = max(x["necesario"] + x["directo"] - x["libre"] - x["en_produccion"], 0)
+            if x["falta"] > 1e-9 and _bom(c):
+                nuevo[c] = x["falta"]
+        if {k: round(q, 6) for k, q in nuevo.items()} == {k: round(q, 6) for k, q in producir.items()}:
+            break
+        producir = nuevo
     if not nec:
         return [], True
-    libre = {c: 0.0 for c in nec}
-    for lot in db().execute(select(StockLot).where(StockLot.product_code.in_(list(nec)), StockLot.cantidad > 0,
-                                                   StockLot.estado == "DISPONIBLE")).scalars():
-        libre[lot.product_code] += libre_real(lot)
     out = []
     for c, x in nec.items():
-        x["necesario"] = round(x["necesario"], 3)
-        x["libre"] = round(libre[c], 3)
-        x["falta"] = round(max(x["necesario"] - x["libre"], 0), 3)
+        for k in ("necesario", "libre", "falta", "directo", "en_produccion"):
+            x[k] = round(x[k], 3)
         x["para"] = sorted(x["para"])
         x["merma"] = sorted(x["merma"])
+        x["se_produce_con"] = sorted({b.componente for b in _bom(c)}) if x["falta"] > 0 else []
         out.append(x)
-    orden = {"GR": 0, "MP": 1}
+    orden = {"MP": 0, "GR": 1}  # V213: en el orden de la cadena: primero la MP, luego el GR para procesarla
     out.sort(key=lambda x: (orden.get(x["grupo"], 9), -x["falta"], x["codigo"]))
     return out, True

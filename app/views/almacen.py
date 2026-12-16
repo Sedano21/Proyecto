@@ -1232,6 +1232,7 @@ def pending_by_product():
     cliente = (request.args.get("cliente") or "").strip()  # V208
     filas = pp.calcular(hasta, grupo if grupo in pp.GRUPOS else "", q, cliente)
     grupos_res, total = pp.resumen(filas)  # V200
+    marcas_res = pp.por_marca(filas)  # V215
     comps, hay_bom = pp.componentes(filas)
     if request.args.get("excel"):
         import io
@@ -1255,6 +1256,14 @@ def pending_by_product():
         for gr in grupos_res:
             wg.append([gr["grupo"], gr["productos"], gr["pendiente"], gr["picado"], gr["a_producir"], gr["kg_pendiente"],
                        gr["kg_a_producir"], gr["valor"].get("SOLES", 0), gr["valor"].get("DOLARES", 0)])
+        wm = wb.create_sheet("Por marca y cliente")  # V215
+        wm.append(["Marca", "Cliente", "OV", "Productos", "kg pendiente", "kg ya picado", "Valorizado S/", "Valorizado US$"])
+        for m in marcas_res:
+            wm.append([m["marca"], "SUBTOTAL", "", m["productos"], m["kg_por_picar"], m["kg_picado"],
+                       m["valor"].get("SOLES", 0), m["valor"].get("DOLARES", 0)])
+            for c in m["clientes"]:
+                wm.append([m["marca"], c["cliente"], c["ovs"], c["productos"], c["kg_por_picar"], c["kg_picado"],
+                           c["valor"].get("SOLES", 0), c["valor"].get("DOLARES", 0)])
         wc = wb.create_sheet("GR y MP necesarios")
         wc.append(["Grupo", "Componente", "Descripción", "Necesario", "Stock libre", "Falta", "UM", "Para", "Cálculo (kg y merma)"])
         for x in comps:
@@ -1273,7 +1282,7 @@ def pending_by_product():
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     from ..models import now as _now
     return render_template("v197_pendiente_producto.html", filas=filas, hasta=hasta, grupo=grupo, q=q, grupos=pp.GRUPOS,
-                           cliente=cliente,
+                           cliente=cliente, marcas_res=marcas_res,
                            grupos_res=grupos_res, total=total, comps=comps, hay_bom=hay_bom, ahora=_now(),
                            tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "por_picar", "a_producir",
                                                                       "partes_terminados")})

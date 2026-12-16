@@ -43,3 +43,15 @@ def test_lote_parcial_no_quita_lo_recomendado(s, U, new_order):
     s.commit()
     assert res.estado == "ACTIVA" and (res.cantidad == 6 or res.lot.lote == lote)
     assert pc.sin_lote([t]) == []
+
+
+def test_v214_avisa_lote_en_otro_almacen(s, U, new_order):
+    """V214: si el lote está en otro almacén (p. ej. Tránsito de Producción), se avisa que falta el traslado en SAP."""
+    from app.models import StockLot
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    _release(res, "prueba")
+    otro = next((w for w in ("ALM-003", "EXT-001", "EXT-002") if w != t.warehouse_code), "ALM-003")
+    s.add(StockLot(product_code="PT-905", warehouse_code=otro, lote="LOTE-FICT-214", cantidad=50, estado="DISPONIBLE"))
+    s.commit()
+    f = pc.sin_lote([t])[0]
+    assert any(x["lote"] == "LOTE-FICT-214" and x["almacen"] == otro for x in f["otros_almacenes"])

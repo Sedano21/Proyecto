@@ -1532,3 +1532,16 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v209-sinlote td{background:#fff8e6}.v209-form select,.v209-form input[name=lote_otro]{max-width:200px}
 /* V210: logo de la marca en lugar del nombre */
 .v210-logo{height:34px;max-width:120px;object-fit:contain;vertical-align:middle;background:#fff;border:1px solid #e4e7ec;border-radius:6px;padding:2px 4px}
+/* V213: valorizado que no se sale del cuadro; cadena PT → MP → GR */
+.kpi.v213-valor b{font-size:clamp(15px,1.5vw,20px);overflow-wrap:anywhere;white-space:normal}
+.v213-cadena{background:#f4f8f5;border:1px solid #d9e7dc;border-radius:8px;padding:8px 12px;margin:4px 0 10px;line-height:1.6}
+.v213-sig{color:#1d6b3a;font-weight:600}
+/* V214: el lote está en otro almacén del sistema (falta traslado en SAP) */
+.v214-otro{margin-top:6px;background:#fff1e6;border:1px solid #f5c08a;color:#7a3e00;border-radius:6px;padding:6px 8px;line-height:1.45}
+/* V215: grupos y marcas con detalle desplegable en la misma lista */
+.v215-tabla{width:100%}.v215-fila{cursor:pointer}.v215-fila:hover td{background:#f4f8f5}
+.v215-fila[aria-expanded=true] .v215-flecha{display:inline-block;transform:rotate(90deg)}
+.v215-flecha{color:var(--cp-verde,#1d6b3a);font-size:11px;transition:transform .15s}
+.v215-total td{border-top:2px solid var(--ink,#1f2937);background:#f7f7f2}
+.v215-det>td{background:#fbfcfb;padding:8px 10px}.v215-caja{display:flex;flex-wrap:wrap;gap:16px}
+.v215-caja>div{flex:1 1 320px;min-width:0;overflow-x:auto}.v215-caja h4{margin:2px 0 6px;font-size:13px}

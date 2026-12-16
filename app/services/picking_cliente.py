@@ -88,7 +88,22 @@ def sin_lote(ts):
             f["pares"].append((t, l, q))
             if not f["lotes"]:
                 f["lotes"] = pk.lot_options(t, l)
+            if "otros_almacenes" not in f:
+                f["otros_almacenes"] = _en_otros_almacenes(l.product_code, t.warehouse_code)
     return list(out.values())
+
+
+def _en_otros_almacenes(code, almacen):
+    """V214: lotes del producto con stock en otros almacenes (p. ej. «Tránsito de Producción»): físicamente pueden estar
+    en el almacén, pero en el sistema falta el traslado; no se pueden picar ni guiar hasta trasladarlos en SAP."""
+    from ..models import StockLot, Warehouse
+    out = []
+    for lot in db().execute(select(StockLot).where(StockLot.product_code == code, StockLot.warehouse_code != almacen,
+                                                   StockLot.cantidad > 0).order_by(StockLot.warehouse_code)).scalars():
+        w = db().get(Warehouse, lot.warehouse_code)
+        out.append({"lote": lot.lote, "almacen": lot.warehouse_code, "nombre": w.nombre if w else "",
+                    "cantidad": lot.cantidad, "estado": lot.estado})
+    return out
 
 
 def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None):

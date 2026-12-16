@@ -146,6 +146,10 @@ documentos y se marcan como tales.
 | V209 | Picking manual: filas «sin lote recomendado» con lo que falta | — | 208 |
 | V210 | Logo de la marca en el picking | — | 209 |
 | V211 | «✎ Editar» funciona en la pestaña MANUAL | — | 208 |
+| V212 | Logos de marca: una sola fila por marca | — | 209 |
+| V213 | GR y MP en cadena (PT → MP → GR); valorizado legible | — | 210 |
+| V214 | Aviso de lote en otro almacén (falta traslado en SAP) | — | 210 |
+| V215 | Pendiente por producto: totales por grupo y marca desplegables por cliente | — | 210 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

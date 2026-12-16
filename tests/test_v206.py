@@ -54,3 +54,27 @@ def test_merma_promedio_de_los_partes(s):
     _bom(s, [("PT-2064", "GR-2064", 1)])
     comps, _ = pp.componentes([{"codigo": "PT-2064", "a_producir": 10.0}])
     assert abs(comps[0]["necesario"] - 50 * 1.05) < 1e-3
+
+
+def test_v213_en_cadena_pt_mp_gr(s):
+    """V213: «para PT se usa MP para procesar y para MP se utiliza GR»: la MP que falta se explota en GR; si la MP
+    también se vende, su falta suma lo pendiente de sus OV."""
+    s.add_all([Product(code="PT-2131", descripcion="MAIZ FICTICIO * 5 KG", um="UND", peso_kg=5),
+               Product(code="MP-2131", descripcion="MAIZ FICTICIO", um="KG")])
+    s.flush()
+    _bom(s, [("PT-2131", "MP-2131", 1), ("MP-2131", "GR-2131", 1)])
+    comps, _ = pp.componentes([{"codigo": "PT-2131", "a_producir": 18.0}])
+    c = {x["codigo"]: x for x in comps}
+    mp = 18 * 5 * 1.03
+    assert abs(c["MP-2131"]["necesario"] - mp) < 1e-2 and abs(c["MP-2131"]["falta"] - mp) < 1e-2
+    assert c["MP-2131"]["se_produce_con"] == ["GR-2131"]
+    assert abs(c["GR-2131"]["necesario"] - mp * 1.03) < 1e-2
+    assert [x["grupo"] for x in comps][:2] == ["MP", "GR"]
+    # la MP también se vende: 10 kg pendientes en OV, 4 libres
+    filas = [{"codigo": "PT-2131", "a_producir": 18.0},
+             {"codigo": "MP-2131", "a_producir": 6.0, "por_picar": 10.0, "libre": 4.0, "en_produccion": 0.0,
+              "en_partes": 0.0}]
+    comps, _ = pp.componentes(filas)
+    c = {x["codigo"]: x for x in comps}
+    assert abs(c["MP-2131"]["falta"] - (mp + 10 - 4)) < 1e-2
+    assert abs(c["GR-2131"]["necesario"] - (mp + 6) * 1.03) < 1e-2
