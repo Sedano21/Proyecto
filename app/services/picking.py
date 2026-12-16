@@ -43,8 +43,22 @@ def _fecha_programada(order, hoy=None):
     hoy = hoy or date.today()
     antes = int(param("dias_picking_antes_despacho", 1) or 0)
     f = max(hoy, order.fecha_compromiso - timedelta(days=antes))
+    from .calendar import day_factor, holidays
     from .dias_no_laborables import es_no_laborable, siguiente_habil  # V27: el almacén no labora ese día
-    return siguiente_habil("Almacén", f) if es_no_laborable("Almacén", f) else f
+    fer = holidays()
+
+    def _no_labora(d):
+        return day_factor(d, fer) <= 0 or es_no_laborable("Almacén", d)
+    if not _no_labora(f):
+        return f
+    # V207: «los despachos para el lunes deben picarse el sábado»: si el día previo al despacho no se labora (domingo,
+    # feriado o día no laborable del almacén), se pica el día hábil anterior, nunca antes de hoy
+    d = f - timedelta(days=1)
+    while d >= hoy:
+        if not _no_labora(d):
+            return d
+        d -= timedelta(days=1)
+    return siguiente_habil("Almacén", f)
 
 
 def _warehouses(order):
