@@ -42,11 +42,13 @@ def _folio(d):
 
 
 # ------------------------------------------------------------------ órdenes (abiertas y cerradas)
-def rows_ordenes(sl, desde, cambios_desde=None):
+def rows_ordenes(sl, desde, cambios_desde=None, docnums=None):
     from .sap_v29 import clase_de, nombre_serie
     filtro = f"(DocDate ge '{desde.isoformat()}' or DocDueDate ge '{desde.isoformat()}')"
     if cambios_desde:
         filtro += f" and UpdateDate ge '{cambios_desde.isoformat()}'"
+    if docnums:  # V201: releer órdenes puntuales (las que el módulo tiene abiertas y SAP ya no)
+        filtro = "(" + " or ".join(f"DocNum eq {int(n)}" for n in docnums) + ")"
     out = []
     for o in sl.get_all("Orders", {"$filter": filtro,
                                    "$select": "DocNum,DocDate,DocDueDate,CardName,DocumentStatus,Cancelled,DocType,Series,"
@@ -79,6 +81,30 @@ def rows_ordenes(sl, desde, cambios_desde=None):
                         "cantidad": q, "entregado": max(q - pend, 0.0) if estado != "CANCELADA" else 0.0,
                         "linea_cerrada": ln.get("LineStatus") == "bost_Close", "total": float(ln.get("LineTotal") or 0),
                         "igv": float(ln.get("TaxTotal") or 0)})
+    return out
+
+
+def revisar_abiertas(sl, desde, ya_leidas=()):
+    """V201: «hay muchas órdenes que están cerradas en SAP» y en el módulo seguían abiertas: SAP no siempre cambia la
+    fecha de actualización de la orden al cerrarla (por la entrega o a mano), y la lectura incremental no la traía. Se
+    pide a SAP solo el número de las órdenes abiertas; las que el módulo tiene abiertas y SAP no, se releen completas
+    (quedan cerradas o anuladas con sus entregas). Solo lectura."""
+    filtro = (f"DocumentStatus eq 'bost_Open' and Cancelled eq 'tNO' and "
+              f"(DocDate ge '{desde.isoformat()}' or DocDueDate ge '{desde.isoformat()}')")
+    abiertas_sap = {str(o.get("DocNum")) for o in sl.get_all("Orders", {"$filter": filtro, "$select": "DocNum,DocumentStatus,Cancelled"})
+                    if (o.get("DocumentStatus") or "bost_Open") == "bost_Open" and (o.get("Cancelled") or "tNO") != "tYES"}
+    locales = {}
+    for docnum, serie in db().execute(select(SapOrderLine.docnum, SapOrderLine.serie)
+                                      .where(SapOrderLine.estado == "ABIERTA")).all():
+        locales.setdefault(docnum, serie)
+    viejas = sorted(n for n in locales if n not in abiertas_sap and n not in set(ya_leidas) and str(n).isdigit())
+    out = []
+    for i in range(0, len(viejas), 20):
+        grupo = viejas[i:i + 20]
+        for f in rows_ordenes(sl, desde, docnums=grupo):
+            # el mismo número puede existir en otra serie: solo la de esta orden
+            if f["docnum"] in locales and (not locales[f["docnum"]] or f["serie"] == locales[f["docnum"]]):
+                out.append(f)
     return out
 
 
@@ -213,6 +239,14 @@ def sync_historial(user, sl=None, completo=False):
         if propio:
             sl.login()
         ordenes = rows_ordenes(sl, desde, cambios)
+        abiertas_err, releidas = "", 0
+        if not completo:  # V201: cerrar en el módulo lo que SAP ya cerró aunque no haya cambiado su fecha de actualización
+            try:
+                extra = revisar_abiertas(sl, desde, {f["docnum"] for f in ordenes})
+                releidas = len({f["docnum"] for f in extra})
+                ordenes += extra
+            except Exception as e:  # noqa: BLE001  (lo demás se guarda igual)
+                abiertas_err = str(e)[:200]
         movs = rows_guias(sl, desde, cambios)
         try:
             movs += rows_consumos(sl, desde, cambios)
@@ -247,6 +281,10 @@ def sync_historial(user, sl=None, completo=False):
            "guias": len({m["docentry"] for m in movs if m["tipo"] == "GUIA"}),
            "consumos": len({m["docentry"] for m in movs if m["tipo"] == "CONSUMO"}),
            "producciones": len({m["docentry"] for m in movs if m["tipo"] == "PRODUCCION"})}
+    if not completo:
+        res["abiertas_releidas"] = releidas
+        if abiertas_err:
+            res["abiertas_error"] = abiertas_err
     if consumo_err:
         res["consumos_error"] = consumo_err
     if prod_err:
