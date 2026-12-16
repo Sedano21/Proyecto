@@ -150,6 +150,8 @@ documentos y se marcan como tales.
 | V213 | GR y MP en cadena (PT → MP → GR); valorizado legible | — | 210 |
 | V214 | Aviso de lote en otro almacén (falta traslado en SAP) | — | 210 |
 | V215 | Pendiente por producto: totales por grupo y marca desplegables por cliente | — | 210 |
+| V216 | Riesgo de no entregar; límite de picking 3/2 días hábiles por peso; plan en PDF o imagen | — | 211 |
+| V217 | Planificación automática por línea y día (capacidades de la hoja del Jefe de Producción) | — | 211 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

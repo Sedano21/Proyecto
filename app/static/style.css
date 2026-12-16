@@ -1545,3 +1545,6 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v215-total td{border-top:2px solid var(--ink,#1f2937);background:#f7f7f2}
 .v215-det>td{background:#fbfcfb;padding:8px 10px}.v215-caja{display:flex;flex-wrap:wrap;gap:16px}
 .v215-caja>div{flex:1 1 320px;min-width:0;overflow-x:auto}.v215-caja h4{margin:2px 0 6px;font-size:13px}
+/* V217: plan automático por línea y día */
+.v217-grilla td{vertical-align:top;min-width:120px}.v217-it{border-bottom:1px dashed #e4e7ec;padding:2px 0;font-size:12px}
+.v217-pct{margin-top:4px;color:#475467}.v217-lleno{background:#fdecea}

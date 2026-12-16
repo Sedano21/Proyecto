@@ -4880,3 +4880,32 @@ PARAMS += [
      "Logo de cada marca (nombre de la marca → archivo de imagen) que se muestra en el picking en lugar del nombre.",
      "DEFINIDO", f"{V210}: «en vez de eso de CANTACLARO sería mejor poner el logo de la marca que se pide»"),
 ]
+
+
+# --- V216 (16-dic-2026): límite de picking por peso del pedido y riesgo de no entregar
+V216 = "Observaciones del usuario del 16-dic-2026 (V216)"
+_F216 = (f"{V216}: «el límite del picking para pedidos que superen los 3 tn es tres días hábiles antes del despacho, "
+         "para pedidos menores a esa tonelada es 2 días antes»")
+PARAMS += [
+    ("picking_umbral_kg", 3000, "float", "Almacén",
+     "Peso del pedido (kg pendientes) por encima del cual el picking se programa con más anticipación.", "DEFINIDO", _F216),
+    ("picking_dias_habiles_mayor", 3, "int", "Almacén",
+     "Días hábiles antes del despacho en que se programa el picking de los pedidos que superan el umbral de peso.",
+     "DEFINIDO", _F216),
+    ("picking_dias_habiles_menor", 2, "int", "Almacén",
+     "Días hábiles antes del despacho en que se programa el picking de los pedidos que no superan el umbral de peso.",
+     "DEFINIDO", _F216),
+]
+PARAMS += [
+    ("plan_respaldos", [], "list", "Producción",
+     "Planes de Producción subidos en PDF o imagen como respaldo de la semana: [{semana, archivo, nombre, user, ts}].",
+     "DEFINIDO", f"{V216}: «acá debe permitir también subir en PDF o imagen»"),
+]
+V217 = "Observaciones del usuario del 16-dic-2026 (V217)"
+PARAMS += [
+    ("plan_auto_capacidades", {}, "dict", "Producción",
+     "Ajustes de la capacidad por día de cada línea para la planificación automática (por defecto, las cuotas de la "
+     "hoja del Jefe de Producción: Truer 24 000 kg, IQ+ 28 000 kg, Raumak 1 y 2 46 080 und, Raumak 3 5 760 und, "
+     "Famipack 19 200 und, envasado manual 500 G 1 440 und y 5 KG 2 400 und, selección manual 2 400 kg).",
+     "DEFINIDO", f"{V217}: «toma la capacidad que dice la hoja y selección manual… el histórico»"),
+]

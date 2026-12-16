@@ -241,6 +241,13 @@ def plan():
         from ..services import plan_excel
         per = request.form.get("periodo") or "DIA"
         fs = request.files.get("archivo")
+        if fs and fs.filename.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic")):
+            # V216: el plan en PDF o foto se guarda como respaldo de la semana (visible para todos); las cantidades se
+            # cargan con el Excel (el PDF impreso de Excel no se puede leer con seguridad)
+            from ..services import plan_respaldo
+            return act(lambda: plan_respaldo.guardar(g.user, fs, request.form.get("semana") or None),
+                       "Plan guardado como respaldo de la semana (PDF o imagen). Para que el sistema tome las cantidades, "
+                       "súbalo en Excel.", url_for("prod.plan", periodo=per))
         if not fs or not fs.filename.lower().endswith((".xlsx", ".xlsm")):
             from flask import flash
             flash("Elija el Excel del plan (.xlsx).", "error")
@@ -419,7 +426,8 @@ def plan():
         if k not in _recetas:
             _recetas[k] = _ps.receta(code, cant)
         return _recetas[k]
-    return render_template("prod_plan.html", capa=capa, semana_filas=_ps.filas(_sd, _sh), semana_rango=(_sd, _sh),
+    from ..services import plan_respaldo as _pr216
+    return render_template("prod_plan.html", capa=capa, respaldos=_pr216.recientes(), semana_filas=_ps.filas(_sd, _sh), semana_rango=(_sd, _sh),
                            rmin=param("plan_capacidad_min_pct", 80), rmax=param("plan_capacidad_max_pct", 100),
                            puede_prod=_puede_prod, excel_dia=_ps.del_dia(dia_linea) if d["periodo"] == "DIA" else [],
                            ejecutado_op=_ps.EJECUTADO_OPCIONES,
@@ -708,3 +716,57 @@ def lines_admin():
     rows = list(db().execute(select(ProductionLine).order_by(ProductionLine.orden, ProductionLine.code)).scalars())
     return render_template("v88_lineas.html", rows=rows, tipos_proceso=lp.TIPOS_PROCESO, tipos_producto=lp.TIPOS_PRODUCTO,
                            puede="produccion.configurar" in g.perms)
+
+
+# ------------------------------------------------------------------ V216: riesgo de no entregar
+@bp.route("/riesgo-entrega")
+@perm_required("produccion.ver", "almacen.consolidado", "ov.ver")
+def delivery_risk():
+    """V216: cruce de la programación de producción con el picking: a tiempo, en riesgo, no programado."""
+    from ..services import riesgo_entrega as re_
+    hasta = f_date("hasta")
+    q = (request.args.get("q") or "").strip()
+    cliente = (request.args.get("cliente") or "").strip()
+    estado = (request.args.get("estado") or "").strip().upper()
+    lineas = re_.calcular(hasta, q, cliente)
+    estados, fechas = re_.resumen(lineas)
+    ver = [x for x in lineas if (x["estado"] == estado if estado else x["estado"] in ("NO_PROGRAMADO", "EN_RIESGO", "A_TIEMPO"))]
+    if request.args.get("excel"):
+        import io
+        from flask import send_file
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Riesgo de no entregar"
+        ws.append(["Estado", "Despacho", "Límite de picking", "OV", "Cliente", "Código", "Producto", "Pendiente",
+                   "Picado", "Estado del picado", "Falta picar", "Con stock libre", "Programado", "Fin de producción",
+                   "No programado", "kg no programado"])
+        for x in lineas:
+            ws.append([re_.ESTADOS[x["estado"]][0], x["despacho"], x["limite_picking"], x["ov"], x["cliente"],
+                       x["codigo"], x["descripcion"], x["pedido"], x["picado"], x["estado_picado"], x["falta_picar"],
+                       x["con_stock"], x["programado"], x["fin_produccion"], x["no_programado"], x["kg_no_programado"]])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="riesgo_de_no_entregar.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return render_template("v216_riesgo.html", lineas=ver, estados=estados, fechas=fechas, estado=estado, q=q,
+                           cliente=cliente, hasta=hasta, textos=re_.ESTADOS)
+
+
+# ------------------------------------------------------------------ V217: planificación automática
+@bp.route("/plan-automatico", methods=["GET", "POST"])
+@perm_required("produccion.ver")
+def plan_auto():
+    """V217: propuesta de plan por línea y día (capacidades de la hoja del Jefe de Producción) con lo no programado del
+    cruce con el picking y la MP que falta; el Jefe la pasa al plan diario."""
+    from ..services import plan_auto as pa
+    dias = min(max(int(request.values.get("dias") or 14), 3), 31)
+    if request.method == "POST":
+        if "produccion.programar" not in g.perms:
+            abort(403)
+        codigos = request.form.getlist("codigo") or None
+        return act(lambda: pa.aplicar(g.user, pa.proponer(dias), codigos),
+                   lambda n: f"Propuesta pasada al plan diario: {n} fila(s). Revíselas en Planeamiento.",
+                   url_for("prod.plan", periodo="SEMANA"))
+    prop = pa.proponer(dias)
+    return render_template("v217_plan_auto.html", p=prop, dias=dias, caps=pa.capacidades())

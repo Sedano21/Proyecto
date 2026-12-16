@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty %}
+{% block title %}Planificación automática{% endblock %}
+{% block content %}<div class="page-head"><div><h1>Planificación automática</h1>
+<p class="sub">Propuesta por línea y día, como la hoja del Jefe de Producción: lo que no está programado para las OV (cruce con el picking) y la MP que falta para producirlo. Se asigna primero lo que despacha antes, con la capacidad libre de cada línea, desde mañana.</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('prod.delivery_risk') }}">Riesgo de no entregar</a> <a class="btn sec" href="{{ url_for('prod.plan', periodo='SEMANA') }}">Planeamiento</a></div></div>
+<form class="card row filters noprint" method="get"><div><label>Días a planificar</label><input type="number" name="dias" min="3" max="31" value="{{ dias }}"></div><div><button>Ver</button></div></form>
+<details class="card v208-como"><summary><b>Capacidad por día de cada línea</b> (de la hoja del Jefe de Producción; sábado media jornada; domingo, feriado o día no laborable, 0)</summary>
+<ul class="small v208-pasos">{% for k, c in caps.items() %}<li><b>{{ c.nombre }}</b>: {{ '{:,.0f}'.format(c.cap) }} {{ c.um|lower }}{{ ' (si el producto no tiene histórico)' if k == 'SEL_MANUAL' }}</li>{% endfor %}</ul>
+<p class="small muted">La línea de cada producto es donde más se produjo en sus partes del último año; si no tiene partes, queda «sin línea» para que la asigne el Jefe de Producción.</p></details>
+{% set ns = namespace(tarde=0, sinl=0, sinc=0) %}{% for it in p['items'] %}{% if it.estado == 'TARDE' %}{% set ns.tarde = ns.tarde + 1 %}{% elif it.estado == 'SIN_LINEA' %}{% set ns.sinl = ns.sinl + 1 %}{% elif it.estado == 'SIN_CAPACIDAD' %}{% set ns.sinc = ns.sinc + 1 %}{% endif %}{% endfor %}
+<div class="kpis"><div class="kpi"><span>Por planificar</span><b>{{ p['items']|length }}</b><small>producto(s) y fecha límite</small></div>
+<div class="kpi {{ 'alert' if ns.tarde }}"><span>Terminan después del despacho</span><b>{{ ns.tarde }}</b></div>
+<div class="kpi {{ 'warn' if ns.sinl }}"><span>Sin línea (asigna el Jefe)</span><b>{{ ns.sinl }}</b></div>
+<div class="kpi {{ 'warn' if ns.sinc }}"><span>Sin capacidad en el rango</span><b>{{ ns.sinc }}</b></div></div>
+<div class="card"><h3>Plan propuesto por línea y día</h3><div class="tw"><table class="small v217-grilla"><tr><th>Línea</th>{% for d in p.dias %}<th>{{ ['LUN','MAR','MIÉ','JUE','VIE','SÁB','DOM'][d.weekday()] }} {{ d.strftime('%d/%m') }}</th>{% endfor %}</tr>
+{% for l, g in p.grilla.items() %}<tr><td><b>{{ g.nombre }}</b><div class="small muted">{{ '{:,.0f}'.format(g.cap) }} {{ g.um|lower }}/día</div></td>
+{% for d in p.dias %}{% set x = g.dias[d] %}<td class="{{ 'v217-lleno' if x.pct and x.pct > 100 }}">{% for i in x['items'] %}<div class="v217-it"><b>{{ i.codigo }}</b> {{ '{:,.0f}'.format(i.cantidad) }}<div class="muted">{{ i.descripcion[:34] }}</div></div>{% endfor %}{% if x.cap %}<div class="v217-pct small">{% if x.ya > 0.5 %}ya: {{ '{:,.0f}'.format(x.ya) }} · {% endif %}{{ x.pct|int if x.pct is not none else 0 }} %</div>{% else %}<div class="muted small">no labora</div>{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div></div>
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="dias" value="{{ dias }}"><h3>Detalle</h3><div class="tw"><table class="small apilable"><tr><th></th><th>Producto</th><th>Para</th><th class="r">Cantidad</th><th>Línea</th><th>Límite</th><th>Despacho</th><th>Días</th><th>Estado</th></tr>
+{% for it in p['items'] %}<tr class="{{ 'v197-falta' if it.estado in ('TARDE', 'SIN_LINEA', 'SIN_CAPACIDAD') }}"><td>{% if it.dias %}<input type="checkbox" name="codigo" value="{{ it.codigo }}" checked aria-label="Pasar {{ it.codigo }} al plan">{% endif %}</td>
+<td data-label="Producto"><b>{{ it.codigo }}</b> <span class="small">{{ it.descripcion }}</span></td>
+<td data-label="Para" class="small">{{ it.tipo }}{% if it.ovs %}<br>OV {{ it.ovs|join(', ') }}<br>{{ it.clientes|join(', ') }}{% endif %}</td>
+<td class="r" data-label="Cantidad">{{ it.cantidad|n }}</td><td data-label="Línea">{{ caps[it.linea].nombre if it.linea in caps else (it.linea or '—') }}</td>
+<td data-label="Límite">{{ it.limite|d }}</td><td data-label="Despacho">{{ it.despacho|d if it.despacho else '—' }}</td>
+<td data-label="Días" class="small">{% for d in it.dias %}<div>{{ d.fecha|d }}: {{ d.cantidad|n }}</div>{% else %}—{% endfor %}</td>
+<td data-label="Estado">{% set e = {'A_TIEMPO': ('A tiempo', 'ok'), 'DESPUES_DEL_LIMITE': ('Después del límite de picking', 'warn'), 'TARDE': ('Termina después del despacho', 'err'), 'SIN_LINEA': ('Sin línea: asígnela', 'warn'), 'SIN_CAPACIDAD': ('Sin capacidad en el rango', 'err')}[it.estado] %}<span class="b {{ e[1] }} small">{{ e[0] }}</span>{% if it.sin_capacidad %}<div class="small err">faltan {{ it.sin_capacidad|n }}</div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9">{{ empty('No hay nada sin programar para las OV abiertas.', 'chart') }}</td></tr>{% endfor %}</table></div>
+{% if 'produccion.programar' in g.perms and p['items'] %}<p><button data-confirm="¿Pasar los productos marcados al plan diario? Quedan como «SISTEMA» y se pueden editar en Planeamiento.">Pasar lo marcado al plan</button></p>{% endif %}</form>
+{% endblock %}

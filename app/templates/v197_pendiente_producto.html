@@ -3,7 +3,7 @@
 {% endblock %}
 {% block content %}<div class="page-head"><div><h1>Pendiente por producto</h1>
 <p class="sub">De las OV abiertas, por producto: lo que falta despachar, cuánto ya está picado, cuánto queda pendiente, si hay stock libre o algo en producción y cuánto falta producir. Cada producto muestra la suma de cada cliente; abra «Ver las OV» para el detalle.</p></div>
-<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.pending_by_product', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Excel</a></div></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.pending_by_product', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Excel</a> <a class="btn sec" href="{{ url_for('prod.delivery_risk') }}">Riesgo de no entregar</a></div></div>
 <form class="card row filters noprint" method="get">
 <div><label>Despacho hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() if hasta }}"></div>
 <div class="grow"><label>Producto (código o nombre)</label><input name="q" value="{{ q }}" placeholder="p. ej. PT-006 o lenteja"></div>

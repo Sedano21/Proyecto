@@ -39,26 +39,51 @@ def staff(warehouse_code, roles=ROLES_PICKING):
     return [u for u in db().execute(q).scalars() if u.almacen and wh_in(warehouse_code, [u.almacen])]
 
 
-def _fecha_programada(order, hoy=None):
-    hoy = hoy or date.today()
-    antes = int(param("dias_picking_antes_despacho", 1) or 0)
-    f = max(hoy, order.fecha_compromiso - timedelta(days=antes))
-    from .calendar import day_factor, holidays
-    from .dias_no_laborables import es_no_laborable, siguiente_habil  # V27: el almacén no labora ese día
-    fer = holidays()
+def dias_picking(order):
+    """V216: «el límite del picking para pedidos que superen las 3 t es tres días hábiles antes del despacho; para
+    pedidos menores, 2 días antes»."""
+    from .orders import saldo_kg
+    umbral = float(param("picking_umbral_kg", 3000) or 3000)
+    if saldo_kg(order) > umbral + 1e-9:
+        return int(param("picking_dias_habiles_mayor", 3) or 0)
+    return int(param("picking_dias_habiles_menor", 2) or 0)
 
-    def _no_labora(d):
-        return day_factor(d, fer) <= 0 or es_no_laborable("Almacén", d)
-    if not _no_labora(f):
-        return f
-    # V207: «los despachos para el lunes deben picarse el sábado»: si el día previo al despacho no se labora (domingo,
-    # feriado o día no laborable del almacén), se pica el día hábil anterior, nunca antes de hoy
-    d = f - timedelta(days=1)
-    while d >= hoy:
-        if not _no_labora(d):
-            return d
+
+def habiles_antes(fecha, n, area="Almacén"):
+    """El día hábil que queda n días hábiles antes de la fecha (sábado cuenta; domingo, feriado o día no laborable
+    del área no)."""
+    from .calendar import day_factor, holidays
+    from .dias_no_laborables import es_no_laborable
+    fer = holidays()
+    d = fecha
+    for _ in range(int(n)):
         d -= timedelta(days=1)
-    return siguiente_habil("Almacén", f)
+        for _ in range(30):
+            if day_factor(d, fer) > 0 and not es_no_laborable(area, d):
+                break
+            d -= timedelta(days=1)
+    return d
+
+
+def limite_picking(order):
+    """V216: fecha límite del picking de la OV (3 o 2 días hábiles antes del despacho, según su peso)."""
+    return habiles_antes(order.fecha_compromiso, dias_picking(order))
+
+
+def _fecha_programada(order, hoy=None):
+    """Día en que se programa el picking: el límite de picking de la OV (V216: 3 días hábiles antes del despacho si el
+    pedido supera 3 t; si no, 2), nunca antes de hoy; si hoy no se labora, el siguiente día hábil. V207: los días que no
+    se laboran (domingo, feriado, no laborable del almacén) se saltan hacia atrás: «los del lunes se pican el sábado»."""
+    hoy = hoy or date.today()
+    from .calendar import day_factor, holidays
+    from .dias_no_laborables import es_no_laborable, siguiente_habil
+    f = limite_picking(order)
+    if f >= hoy:
+        return f
+    fer = holidays()
+    if day_factor(hoy, fer) <= 0 or es_no_laborable("Almacén", hoy):
+        return siguiente_habil("Almacén", hoy)
+    return hoy
 
 
 def _warehouses(order):

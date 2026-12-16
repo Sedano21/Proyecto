@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty %}
+{% block title %}Riesgo de no entregar{% endblock %}
+{% block content %}<div class="page-head"><div><h1>Riesgo de no entregar</h1>
+<p class="sub">Cruce de la programación de producción con el picking de las OV abiertas: lo que falta picar se cubre primero con el stock libre y luego con lo programado, en orden de fecha de despacho.</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('prod.delivery_risk', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Excel</a> <a class="btn sec" href="{{ url_for('prod.plan', periodo='SEMANA') }}">Planeamiento</a> <a class="btn" href="{{ url_for('prod.plan_auto') }}">Planificar lo no programado</a></div></div>
+<form class="card row filters noprint" method="get">
+<div><label>Despacho hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() if hasta }}"></div>
+<div class="grow"><label>Producto</label><input name="q" value="{{ q }}" placeholder="código o nombre"></div>
+<div class="grow"><label>Cliente</label><input name="cliente" value="{{ cliente }}" placeholder="nombre o RUC"></div>
+<div><label>Estado</label><select name="estado"><option value="">Con producción (a tiempo, en riesgo, no programado)</option>{% for k, v in textos.items() %}<option value="{{ k }}" {{ 'selected' if estado == k }}>{{ v[0] }}</option>{% endfor %}</select></div>
+<div><button>Ver</button></div></form>
+<details class="card v208-como"><summary><b>¿Cómo se clasifica?</b></summary><ul class="small v208-pasos">
+<li><b class="err">No programado</b>: lo que falta picar no está cubierto con stock libre ni con la programación.</li>
+<li><b>En riesgo</b>: está programado, pero la producción termina después del día de despacho.</li>
+<li><b>A tiempo</b>: está programado y termina a más tardar el día de despacho.</li>
+<li>Se distingue lo <b>picado total</b>, <b>parcial</b> o <b>sin picar</b>. El <b>límite de picking</b> es 3 días hábiles antes del despacho si el pedido supera 3 t; si no, 2. Si la producción termina después de ese límite, se marca ⏰.</li></ul></details>
+<div class="kpis">{% for e in estados %}<a class="kpi {{ {'err': 'alert', 'warn': 'warn', 'ok': 'ok', 'info': ''}.get(e.cls, '') }}" href="{{ url_for('prod.delivery_risk', hasta=hasta.isoformat() if hasta else None, q=q or None, cliente=cliente or None, estado=e.estado) }}"><span>{{ e.texto }}</span><b>{{ e.ovs }} OV</b><small>{{ e.lineas }} línea(s) · {{ '{:,.0f}'.format(e.kg) }} kg</small></a>{% endfor %}</div>
+{% if fechas %}<div class="card"><h3>Por fecha de despacho (en riesgo y no programado)</h3><div class="tw"><table class="small apilable"><tr><th>Despacho</th><th class="r">OV</th><th class="r">kg no programado</th><th class="r">kg en riesgo</th></tr>
+{% for f in fechas %}<tr><td data-label="Despacho"><b>{{ f.fecha|d }}</b></td><td class="r" data-label="OV">{{ f.ovs }}</td><td class="r" data-label="No programado"><b class="err">{{ '{:,.0f}'.format(f.no_programado) }}</b></td><td class="r" data-label="En riesgo">{{ '{:,.0f}'.format(f.en_riesgo) }}</td></tr>{% endfor %}</table></div></div>{% endif %}
+<div class="card"><div class="tw"><table class="small apilable"><tr><th>Estado</th><th>Despacho</th><th>Límite picking</th><th>OV · Cliente</th><th>Producto</th><th class="r">Pendiente</th><th>Picado</th><th class="r">Falta picar</th><th class="r">Con stock</th><th class="r">Programado</th><th>Fin de producción</th><th class="r">No programado</th></tr>
+{% for x in lineas %}{% set t = textos[x.estado] %}<tr class="{{ 'v197-falta' if x.estado in ('NO_PROGRAMADO', 'EN_RIESGO') }}"><td data-label="Estado"><span class="b {{ t[1] }} small">{{ t[0].split(':')[0] }}</span></td>
+<td data-label="Despacho"><b>{{ x.despacho|d }}</b></td><td data-label="Límite picking">{{ x.limite_picking|d }}{% if x.tarde_para_picking %} <span title="La producción termina después del límite de picking">⏰</span>{% endif %}</td>
+<td data-label="OV"><a href="{{ url_for('com.order_detail', oid=x.oid) }}">{{ x.ov }}</a><div class="small">{{ x.cliente }}</div></td>
+<td data-label="Producto"><b>{{ x.codigo }}</b> <span class="small">{{ x.descripcion }}</span></td>
+<td class="r" data-label="Pendiente">{{ x.pedido|n }}</td><td data-label="Picado"><span class="b {{ 'ok' if x.estado_picado == 'TOTAL' else ('warn' if x.estado_picado == 'PARCIAL' else '') }} small">{{ {'TOTAL': 'Total', 'PARCIAL': 'Parcial', 'SIN PICAR': 'Sin picar'}[x.estado_picado] }}</span> {{ x.picado|n }}</td>
+<td class="r" data-label="Falta picar"><b>{{ x.falta_picar|n }}</b></td><td class="r" data-label="Con stock">{{ x.con_stock|n if x.con_stock else '—' }}</td>
+<td class="r" data-label="Programado">{{ x.programado|n if x.programado else '—' }}</td>
+<td data-label="Fin de producción">{% for p in x.planes %}<div class="small">{{ p.fecha|d }}: {{ p.cantidad|n }}{{ ' · ' ~ p.linea if p.linea }}</div>{% else %}—{% endfor %}</td>
+<td class="r" data-label="No programado">{% if x.no_programado %}<b class="err">{{ x.no_programado|n }}</b>{% else %}—{% endif %}</td></tr>
+{% else %}<tr><td colspan="12">{{ empty('Nada con este filtro.', 'chart') }}</td></tr>{% endfor %}</table></div></div>
+{% endblock %}
