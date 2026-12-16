@@ -133,10 +133,46 @@ def resumen(filas):
     return sorted(grupos.values(), key=lambda g: (orden.get(g["grupo"], 99), g["grupo"])), total
 
 
+PREFIJOS_GRANO = ("MP", "GR", "C3")  # grano a granel: se pide en kilos
+
+
+def merma_producto(code):
+    """V206: merma (%) para producir el artículo: el promedio de sus partes de producción terminados (desmedro / peso
+    de entrada) de los últimos días; si no hay, la del maestro del artículo; si no, la global; si no, 3 %.
+    Devuelve (pct, origen)."""
+    from datetime import timedelta
+
+    from .core import param
+    from .prod_analytics import CERRADOS_EXCLUIR, _merma_kg
+    desde = date.today() - timedelta(days=int(param("merma_pendiente_dias", 180) or 180))
+    ent = mer = 0.0
+    for r in db().execute(select(ProductionReport).where(ProductionReport.product_code == code,
+                                                         ProductionReport.fecha >= desde)).scalars():
+        if r.estado in CERRADOS_EXCLUIR or not r.peso_entrada_kg:
+            continue
+        ent += r.peso_entrada_kg
+        mer += _merma_kg(r)
+    if ent > 1e-9:
+        return round(100.0 * mer / ent, 2), "promedio de sus partes"
+    p = db().get(Product, code)
+    if p is not None and p.merma_pct is not None:
+        return float(p.merma_pct), "maestro del artículo"
+    g = param("merma_pct_global")
+    if g is not None:
+        return float(g), "merma global"
+    return float(param("merma_pendiente_pct", 3) or 3), "aproximada"
+
+
 def componentes(filas):
     """«Cuánto GR y cuánto MP necesito para producir lo pendiente»: lo que falta producir de cada producto por su lista
-    de materiales vigente, sumado por componente, frente al stock libre del componente."""
+    de materiales vigente, sumado por componente, frente al stock libre del componente.
+
+    V206: el grano (MP/GR) se calcula en kilos: unidades a producir × presentación (kg por unidad) × la cantidad por kg
+    de la lista de materiales, más la merma (promedio registrado del producto o ≈3 %). Si la lista ya trae el grano por
+    unidad (p. ej. 5 kg por bolsa de 5 kg) no se vuelve a multiplicar. El desmedro (merma de salida) no se pide."""
     from ..models import BOMLine, BOMVersion
+    from .orders import kg_unidad
+    from .production import is_desmedro
     from .stock import libre_real
     v = db().execute(select(BOMVersion).where(BOMVersion.activa.is_(True))).scalars().first()
     if v is None:
@@ -144,13 +180,30 @@ def componentes(filas):
     falta = {f["codigo"]: f["a_producir"] for f in filas if f["a_producir"] > 1e-9}
     if not falta:
         return [], True
-    nec = {}
+    nec, mermas, kgs = {}, {}, {}
     for b in db().execute(select(BOMLine).where(BOMLine.version_id == v.id, BOMLine.padre.in_(list(falta)))).scalars():
-        q = falta[b.padre] * (b.cantidad or 0) / (b.cantidad_bom or 1)
+        if is_desmedro(b.componente, b.componente_desc):
+            continue
+        por = (b.cantidad or 0) / (b.cantidad_bom or 1)
+        q = falta[b.padre] * por
+        grano = grupo_de(b.componente) in PREFIJOS_GRANO
+        if grano:
+            if b.padre not in kgs:
+                kgs[b.padre] = kg_unidad(db().get(Product, b.padre)) or 1.0
+                mermas[b.padre] = merma_producto(b.padre) if v.incluye_merma != "SI" else (0.0, "ya en la lista")
+            kg = kgs[b.padre]
+            # la lista trae el grano por kilo del producto (≈1 kg por kg): se multiplica por la presentación
+            if abs(por - 1) <= 0.15 and abs(kg - 1) > 1e-9:
+                q = falta[b.padre] * kg * por
+            q *= 1 + mermas[b.padre][0] / 100.0
         x = nec.setdefault(b.componente, {"codigo": b.componente, "descripcion": b.componente_desc,
-                                          "grupo": grupo_de(b.componente), "um": b.um, "necesario": 0.0, "para": set()})
+                                          "grupo": grupo_de(b.componente), "um": "KG" if grano else b.um,
+                                          "necesario": 0.0, "para": set(), "merma": set()})
         x["necesario"] += q
         x["para"].add(b.padre)
+        if grano:
+            x["merma"].add(f"{b.padre}: {falta[b.padre]:g} und × {kgs[b.padre]:g} kg + {mermas[b.padre][0]:g} % "
+                           f"({mermas[b.padre][1]})")
     if not nec:
         return [], True
     libre = {c: 0.0 for c in nec}
@@ -163,6 +216,7 @@ def componentes(filas):
         x["libre"] = round(libre[c], 3)
         x["falta"] = round(max(x["necesario"] - x["libre"], 0), 3)
         x["para"] = sorted(x["para"])
+        x["merma"] = sorted(x["merma"])
         out.append(x)
     orden = {"GR": 0, "MP": 1}
     out.sort(key=lambda x: (orden.get(x["grupo"], 9), -x["falta"], x["codigo"]))

@@ -1247,10 +1247,10 @@ def pending_by_product():
             wg.append([gr["grupo"], gr["productos"], gr["pendiente"], gr["picado"], gr["a_producir"], gr["kg_pendiente"],
                        gr["kg_a_producir"], gr["valor"].get("SOLES", 0), gr["valor"].get("DOLARES", 0)])
         wc = wb.create_sheet("GR y MP necesarios")
-        wc.append(["Grupo", "Componente", "Descripción", "Necesario", "Stock libre", "Falta", "UM", "Para"])
+        wc.append(["Grupo", "Componente", "Descripción", "Necesario", "Stock libre", "Falta", "UM", "Para", "Cálculo (kg y merma)"])
         for x in comps:
             wc.append([x["grupo"], x["codigo"], x["descripcion"], x["necesario"], x["libre"], x["falta"], x["um"],
-                       ", ".join(x["para"])])
+                       ", ".join(x["para"]), " · ".join(x.get("merma") or [])])
         wd = wb.create_sheet("Detalle por cliente")
         wd.append(["Código", "Cliente", "OV", "Fecha de despacho", "Pedido", "Despachado", "Picado", "Pendiente"])
         for f in filas:

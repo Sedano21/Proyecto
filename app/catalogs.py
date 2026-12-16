@@ -4858,3 +4858,16 @@ ALERT_TYPES += [
      "almacén, jefe de logística, jefatura de operaciones, coordinador de distribución… e ir mapeando un reporte»",
      "Comercial cambió en SAP cantidades o productos de una OV que ya se está picando: revisar el picking.", False),
 ]
+
+
+# --- V206 (16-dic-2026): GR/MP necesarios = unidades × presentación (kg) + merma
+V206 = "Observaciones del usuario del 16-dic-2026 (V206)"
+PARAMS += [
+    ("merma_pendiente_pct", 3, "float", "Producción",
+     "Merma (%) que se suma al grano (MP/GR) necesario para producir lo pendiente cuando el producto no tiene merma "
+     "registrada en sus partes de producción ni en el maestro.", "DEFINIDO",
+     f"{V206}: «debes multiplicar unidades por presentación… incluye merma aprox de 3% o la promedio que tengas registrado»"),
+    ("merma_pendiente_dias", 180, "int", "Producción",
+     "Días hacia atrás de partes de producción terminados con que se calcula la merma promedio de cada producto.",
+     "DEFINIDO", f"{V206}"),
+]

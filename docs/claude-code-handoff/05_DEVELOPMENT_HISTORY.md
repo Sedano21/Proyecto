@@ -140,6 +140,7 @@ documentos y se marcan como tales.
 | V203 | `_tablero_picking`: cuadro de avance por despacho del cliente | — | 202 |
 | V204 | Bandeja de Calidad: productos en fumigación | — | 203 |
 | V205 | Cambios de SAP en las OV: se aplican, aviso rojo y alerta con picking iniciado, reporte | — | 204 |
+| V206 | GR/MP necesarios en kilos (unidades × presentación) con merma | — | 205 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

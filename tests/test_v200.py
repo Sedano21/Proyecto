@@ -27,7 +27,8 @@ def test_grupos_valorizado_y_componentes(app, s, U, new_order):
     comps, hay = pp.componentes([{"codigo": "PT-905", "a_producir": 100.0}])  # 100 unidades por producir
     assert hay and {c["codigo"] for c in comps} == {"GR-905", "MP-905"}
     gr = next(c for c in comps if c["codigo"] == "GR-905")
-    assert abs(gr["necesario"] - 50) < 1e-6 and gr["falta"] == max(gr["necesario"] - gr["libre"], 0)
+    # V206 (regla del usuario): al grano se le suma la merma (sin partes ni maestro: ≈3 %)
+    assert abs(gr["necesario"] - 50 * 1.03) < 1e-6 and gr["falta"] == max(gr["necesario"] - gr["libre"], 0)
     assert pp.componentes([{"codigo": "PT-905", "a_producir": 0.0}]) == ([], True)
     html = _cliente(app, "jefe.operaciones").get("/almacen/pendiente-producto?q=PT-905").get_data(as_text=True)
     assert "Por grupo" in html and "GR y MP necesarios" in html and "Valorizado" in html and "En proceso (partes)" in html
