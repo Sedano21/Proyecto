@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty, b %}
+{% block content %}<div class="page-head"><div><h1>Cambios de SAP en las OV</h1><p class="sub">Lo que Comercial agregó, quitó o cambió en SAP en las OV (cantidades y productos). Los que llegaron con el picking iniciado se marcan en rojo.</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.ov_cambios_sap', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Excel</a></div></div>
+<form class="card row filters noprint" method="get"><div><label>Desde</label><input type="date" name="desde" value="{{ desde.isoformat() if desde }}"></div><div><label>Hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() if hasta }}"></div>
+<div class="grow"><label>OV, cliente o producto</label><input name="q" value="{{ q }}"></div><div><button>Ver</button></div></form>
+<div class="kpis"><div class="kpi"><span>Cambios</span><b>{{ filas|length }}</b></div><div class="kpi warn"><span>Con el picking iniciado</span><b>{{ filas|selectattr('picking')|list|length }}</b></div><div class="kpi"><span>OV afectadas</span><b>{{ filas|map(attribute='ov')|unique|list|length }}</b></div></div>
+<div class="card"><div class="tw"><table class="small apilable"><tr><th>Fecha</th><th>OV</th><th>Cliente</th><th>Despacho</th><th>Producto</th><th>Cambio</th><th class="r">Antes</th><th class="r">Después</th><th>Picking</th><th>Visto por</th></tr>
+{% for f in filas %}<tr class="{{ 'v205-fila' if f.picking }}"><td data-label="Fecha">{{ f.ts.strftime('%d/%m/%Y %H:%M') }}</td><td data-label="OV">{% if f.oid %}<a href="{{ url_for('com.order_detail', oid=f.oid) }}">{{ f.ov }}</a>{% else %}{{ f.ov }}{% endif %}</td><td data-label="Cliente">{{ f.cliente }}</td><td data-label="Despacho">{{ f.despacho }}</td>
+<td data-label="Producto"><b>{{ f.producto }}</b></td><td data-label="Cambio">{{ {'AGREGADO': 'Se agregó', 'QUITADO': 'Se quitó', 'AUMENTO': 'Aumentó', 'REDUCCION': 'Bajó'}[f.tipo] }}{% if f.devolver %} · devolver {{ f.devolver|n }}{% endif %}</td>
+<td class="r" data-label="Antes">{{ f.antes|n }}</td><td class="r" data-label="Después"><b>{{ f.despues|n }}</b></td><td data-label="Picking">{% if f.picking %}<span class="b ALTA">iniciado</span>{% else %}<span class="muted">no</span>{% endif %}</td><td data-label="Visto">{{ f.visto or '—' }}</td></tr>
+{% else %}<tr><td colspan="10">{{ empty('No hay cambios de SAP en OV con ese filtro.', 'info') }}</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

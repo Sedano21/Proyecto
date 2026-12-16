@@ -1310,6 +1310,13 @@ def _c_ov(b, user, opciones):
                     sin_cambio += 1
                     continue
                 cambios = {"fecha_compromiso": _date(d0["fecha_compromiso"]), "lines": lines}
+                if alertar and actual != nuevo:
+                    # V205: las cantidades y productos que Comercial cambia en SAP se aplican a la OV; con el picking
+                    # iniciado, además, aviso rojo en el picking y alerta urgente (y siempre al reporte de cambios)
+                    from .ov_cambios_sap import aplicar as _aplicar_sap
+                    if _aplicar_sap(o, user, lines, _date(d0["fecha_compromiso"]), f"Carga de SAP {b.archivo}"):
+                        modificadas += 1
+                        continue
                 if alertar:
                     if o.fecha_compromiso != _date(d0["fecha_compromiso"]):
                         conc.add("OV", numero, "Fecha comprometida", f"{_date(d0['fecha_compromiso']):%d/%m/%Y}",

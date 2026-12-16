@@ -139,6 +139,7 @@ documentos y se marcan como tales.
 | V202 | `ov_sap._fecha_desde_sap`; `preschedule` con `puede_picar`; `programar_pendientes`; asignar por OV | — | 202 |
 | V203 | `_tablero_picking`: cuadro de avance por despacho del cliente | — | 202 |
 | V204 | Bandeja de Calidad: productos en fumigación | — | 203 |
+| V205 | Cambios de SAP en las OV: se aplican, aviso rojo y alerta con picking iniciado, reporte | — | 204 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

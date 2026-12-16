@@ -802,7 +802,8 @@ def picking_task(tid):
         if actual and not any(x["actual"] for x in xs):
             xs.insert(0, {"lote": actual, "fp": None, "fv": None, "libre": None, "ok": True, "motivo": "", "actual": True})
         return xs
-    return render_template("picking_task.html", stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
+    cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([t.order])  # V205
+    return render_template("picking_task.html", cambios_sap=cambios_sap, stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
                            lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
                            sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
@@ -966,7 +967,8 @@ def picking_customer(cid, fecha, almacen):
     mis_recs = _registros_para_corregir(vts)  # V195
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
-    return render_template("picking_cliente.html", stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+    cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
+    return render_template("picking_cliente.html", cambios_sap=cambios_sap, stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
@@ -1176,6 +1178,42 @@ def sap_dispatch_check():
 
 
 # ------------------------------------------------------------------ V66: marcha blanca de almacén
+@bp.route("/ov-cambio-sap/<int:aid>/visto", methods=["POST"])
+@perm_required("picking.validar_final", "picking.asignar")
+def ov_cambio_sap_visto(aid):
+    """V205: quien valida marca como visto el cambio de SAP en una OV con el picking iniciado."""
+    from ..services import ov_cambios_sap as ocs
+    volver = request.form.get("volver") or ""
+    dest = volver if volver.startswith("/") and not volver.startswith("//") else url_for("alm.ov_cambios_sap")
+    return act(lambda: ocs.marcar_visto(g.user, aid), "Cambio marcado como visto.", dest)
+
+
+@bp.route("/cambios-sap-ov")
+@perm_required("ov.ver", "picking.validar_final", "almacen.consolidado")
+def ov_cambios_sap():
+    """V205: reporte de lo que Comercial cambió en SAP en las OV."""
+    from ..services import ov_cambios_sap as ocs
+    desde, hasta, q = f_date("desde"), f_date("hasta"), (request.args.get("q") or "").strip()
+    filas = ocs.reporte(desde, hasta, q)
+    if request.args.get("excel"):
+        import io
+        from flask import send_file
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Cambios de SAP en OV"
+        ws.append(["Fecha", "OV", "Cliente", "Despacho", "Producto", "Cambio", "Antes", "Después", "Devolver al rack",
+                   "Picking iniciado", "Visto por"])
+        for f in filas:
+            ws.append([f["ts"].strftime("%d/%m/%Y %H:%M"), f["ov"], f["cliente"], f["despacho"], f["producto"], f["tipo"],
+                       f["antes"], f["despues"], f.get("devolver") or 0, "Sí" if f["picking"] else "No", f["visto"]])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="cambios_sap_ov.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return render_template("v205_cambios_sap.html", filas=filas, desde=desde, hasta=hasta, q=q)
+
+
 @bp.route("/pendiente-producto")
 @perm_required("almacen.consolidado", "produccion.ver", "ov.ver", "stock.ver")
 def pending_by_product():

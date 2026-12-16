@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import csrf, b, ic %}
-{% block content %}<div class="page-head"><div><h1>Picking de {{ cli.nombre }}</h1>
+{% block content %}{% include '_v205_aviso.html' %}<div class="page-head"><div><h1>Picking de {{ cli.nombre }}</h1>
 <p class="sub">Despacho del <b>{{ dia|d }}</b> · almacén <b>{{ almacen }}</b> · {{ ts|length }} OV en un solo picking. Se pickea una sola vez la suma de cada producto y lote; el sistema lo reparte entre las OV.</p></div>
 <div>{{ b(res.estado) }}</div></div>
 {% set hist_ts = ts %}{% include '_v199_historial.html' %}

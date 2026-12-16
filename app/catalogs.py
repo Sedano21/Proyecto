@@ -4847,3 +4847,14 @@ PARAMS += [
      "Días hacia adelante (por fecha de despacho) en que se programa el picking de las OV que se pueden picar y aún no lo "
      "tienen (también con cobertura incompleta).", "DEFINIDO", _F202),
 ]
+
+
+# --- V205 (16-dic-2026): cambios de cantidades/productos de SAP se aplican; con picking iniciado, aviso y alerta
+V205 = "Observaciones del usuario del 16-dic-2026 (V205)"
+ALERT_TYPES += [
+    ("OV_CAMBIO_SAP_PICKING", "OV cambiada en SAP con el picking iniciado", "Almacén", "OV", "ALTA",
+     ["COORD_LOGISTICA", "LIDER_ALMACEN", "ASIST_ALMACEN", "JEFE_LOGISTICA", "JEFE_OPERACIONES", "COORD_DISTRIBUCION"],
+     "DEFINIDO", f"{V205}: «desde que inicia el picado… alerta a coordinador de logística, líder operativo, asistente de "
+     "almacén, jefe de logística, jefatura de operaciones, coordinador de distribución… e ir mapeando un reporte»",
+     "Comercial cambió en SAP cantidades o productos de una OV que ya se está picando: revisar el picking.", False),
+]

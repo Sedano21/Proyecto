@@ -252,10 +252,13 @@ def test_conciliacion_ov_alerta_sin_modificar(s, U, tmp_path, today):
     wb.save(p)
     res = up.confirm(up.create_batch(U("coord.ventas"), "OV", p, "ovs.xlsx"), U("coord.ventas"))
     s.commit()
-    d = s.query(SapDiscrepancy).filter_by(referencia="SAP-9001", product_code="PT-905").one()
-    assert d.valor_sap == "500" and d.valor_modulo == "400" and res["ov_modificadas"] == 0
-    assert [l.cantidad for l in o.lines if l.product_code == "PT-905"] == [400]  # no se cambia: se alerta
-    assert alerts_of(s, "CONCILIACION_OV")
+    # V205 (regla cambiada a pedido del usuario): las cantidades/productos que cambian en SAP se aplican solos a la
+    # OV y quedan en el reporte de cambios (antes solo se alertaba sin modificar)
+    from app.models import AuditLog
+    assert res["ov_modificadas"] == 1
+    assert [l.cantidad for l in o.lines if l.product_code == "PT-905" and l.activa] == [500]
+    assert not s.query(SapDiscrepancy).filter_by(referencia="SAP-9001", product_code="PT-905").count()
+    assert s.query(AuditLog).filter_by(accion="OV_CAMBIO_SAP").count() == 1
 
 
 def test_conciliacion_despachos_guia_y_factura(s, U, tmp_path, new_order):

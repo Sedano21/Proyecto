@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf, ic, empty %}
-{% block content %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('alm.picking_schedule', fecha=t.fecha.isoformat()) }}"><span aria-hidden="true">‹</span> Programación de picking</a></p>
+{% block content %}{% include '_v205_aviso.html' %}<p class="small"><a class="btn sec small btn-volver" href="{{ url_for('alm.picking_schedule', fecha=t.fecha.isoformat()) }}"><span aria-hidden="true">‹</span> Programación de picking</a></p>
 <div class="page-head"><div><h1>Picking OV {{ o.numero }}</h1><p class="sub">{{ b(t.estado) }} · {{ t.warehouse_code }} · programado {{ t.fecha|d }} · {{ o.customer.nombre }}</p></div>
 <div class="row">{% if can('picking.asignar') and t.estado != 'LISTO' %}<a class="btn sec" href="#asignar">{{ ic('users') }}Asignar o modificar</a>{% endif %}<a class="btn sec" href="{{ url_for('alm.picking_format', tid=t.id) }}">{{ ic('file') }}Imprimir formato</a>{% if t.estado != 'LISTO' %}<a class="btn" href="{{ url_for('alm.picking_task', tid=t.id, modo='escaneo') }}#formato">{{ ic('search') }}Picking con escaneo</a>{% endif %}</div></div>
 {% if sugeridos %}<p class="small muted">Por volumen ({{ sugeridos.kg|n }} kg) se sugieren <b>{{ sugeridos.personas }}</b> persona(s); puede asignar las que necesite, no hay un máximo.</p>{% endif %}
