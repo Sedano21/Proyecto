@@ -262,3 +262,41 @@ def estado_escaneo(ts, producto):
     total, hecho = sum(pedido(l) for _, l in pares), sum(min(l.preparado or 0, pedido(l)) for _, l in pares)
     return {"ok": True, "line_id": producto, "picado": round(sum(l.preparado or 0 for l in mias), 6),
             "pedido": round(sum(pedido(l) for l in mias), 6), "por_ov": por_ov, "quien": pk.quien_pico(mias), "avance": round(100.0 * hecho / total, 1) if total else 0.0}
+
+
+# ------------------------------------------------------------------ V196: validar el despacho del cliente de una vez
+def _por_validar(ts):
+    from .picking_validacion import por_validar
+    return [t for t in ts if por_validar(t)]
+
+
+def validar_todas(user, ts, faltante=True, fecha_faltante=None, fecha_saldo=None, comentario=""):
+    """V196: «validar por cliente y fecha de despacho, todo como un consolidado, para no estar validando OV por OV».
+    Valida de una vez todas las OV por validar del despacho. Si alguna salió incompleta, lo que falta va como faltante de
+    la misma OV (fecha para volver a picar) o como saldo en otra OV, igual para todas. Las OV sin nada picado no se
+    validan aquí: se reprograman una por una."""
+    from .picking_validacion import validar
+    xs = _por_validar(ts)
+    if not xs:
+        raise BusinessError("No hay OV por validar en este despacho.")
+    sin_nada = [t for t in xs if sum(l.preparado or 0 for l in t.order.lines if l.activa) <= 1e-9]
+    validadas = []
+    for t in xs:
+        if t in sin_nada:
+            continue
+        validar(t, user, fecha_saldo, comentario, faltante=faltante, fecha_faltante=fecha_faltante)
+        validadas.append(t.order.numero)
+    if not validadas:
+        raise BusinessError("Ninguna OV tiene algo picado: reprograme cada una desde su pantalla («La OV no sale»).")
+    return {"validadas": validadas, "pendientes": [t.order.numero for t in sin_nada]}
+
+
+def devolver_todas(user, ts, motivo):
+    """V196: devuelve a los auxiliares todas las OV por validar del despacho (con el mismo motivo)."""
+    from .picking_validacion import devolver
+    xs = _por_validar(ts)
+    if not xs:
+        raise BusinessError("No hay OV por validar en este despacho.")
+    for t in xs:
+        devolver(t, user, motivo)
+    return len(xs)

@@ -545,7 +545,18 @@ def picking_schedule():
             por_cli.setdefault(t.order.customer, []).append(t)
         adelantar = sorted(por_cli.items(), key=lambda kv: kv[0].nombre if kv[0] else "")
     from ..services.almacen_v66 import productos_de_ordenes
-    return render_template("picking_schedule.html", rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
+    def avance_cli(tareas):  # V196: avance del picking del cliente (picado frente a lo pedido, todas sus OV)
+        from ..services.picking_validacion import _objetivo
+        ords = {t.order_id: t.order for t in tareas}.values()
+        obj = hecho = 0.0
+        for o in ords:
+            for l in o.lines:
+                if l.activa:
+                    ob = _objetivo(l)
+                    obj += ob
+                    hecho += min(l.preparado or 0, ob)
+        return round(100.0 * hecho / obj, 1) if obj else 100.0
+    return render_template("picking_schedule.html", avance_cli=avance_cli, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
                            adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
                            arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 1) or 0),
                            clientes=clientes, cliente=cli, grupos=grupos, secciones=secciones,
@@ -847,11 +858,17 @@ def picking_customer(cid, fecha, almacen):
                                           f.get("observacion", ""), f.get("falta") == "1"),
             "anotar_sticker": lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
                                                         f_date("fv"), f_float("cantidad"), f.get("observacion", "")),
+            # V196: validar o devolver todo el despacho del cliente de una vez
+            "validar_todas": lambda: pc.validar_todas(g.user, ts, f.get("modo") != "SALDO", f_date("fecha_faltante"),
+                                                      f_date("fecha_saldo"), f.get("comentario", "")),
+            "devolver_todas": lambda: pc.devolver_todas(g.user, ts, f.get("motivo", "")),
         }.get(acc) or abort(400)
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",
                "anotar_sticker": "Lote del sticker anotado como picado y repartido entre las OV: se avisó para liquidarlo "
                                  "en SAP. La guía espera esa liquidación.",
+               "validar_todas": "Despacho validado: las OV pasan al despacho y se generan sus pre-guías.",
+               "devolver_todas": "Devuelto a los auxiliares para corregir.",
                "listo": "Listo: las OV quedan por validar por el Líder Operativo antes de pasar al despacho."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (

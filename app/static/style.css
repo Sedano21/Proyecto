@@ -1502,3 +1502,5 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v189-falta{color:#b42318}
 .v189-auto{align-items:center}
 .v193-dif{color:#b42318;font-weight:600}
+.v196-todas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
+.v196-avance{display:inline-flex;align-items:center;gap:6px;min-width:150px}.v196-avance .v196-bar{flex:1;height:8px;border-radius:6px;background:#e6ebe8;overflow:hidden;min-width:70px}.v196-avance .v196-bar span{display:block;height:100%;background:var(--brand,#0a6b3a)}

@@ -12,7 +12,22 @@
 
 {% if res.por_validar %}<div class="card v157-por-validar"><h3>{{ ic('alert') }} Por validar</h3>
 <p class="small">Lo picado de {{ res.por_validar|length }} OV espera la validación (todas se validan; se indica si no coincide con lo asignado: lote cambiado, incompleta o sin picar). El Líder Operativo, el Coordinador de Almacén o el Jefe de Logística decide si sale, se corrige o se reprograma:</p>
-<ul class="small">{% for t in res.por_validar %}<li><a href="{{ url_for('alm.picking_task', tid=t.id) }}#validacion-final">OV <b>{{ t.order.numero }}</b></a>: {% for d in t.validacion_final.diferencias %}{{ d.producto }} — {{ d.detalle }}{{ '; ' if not loop.last }}{% else %}coincide con lo asignado{% endfor %}</li>{% endfor %}</ul></div>{% endif %}
+<ul class="small">{% for t in res.por_validar %}<li><a href="{{ url_for('alm.picking_task', tid=t.id) }}#validacion-final">OV <b>{{ t.order.numero }}</b></a>: {% for d in t.validacion_final.diferencias %}{{ d.producto }} — {{ d.detalle }}{{ '; ' if not loop.last }}{% else %}coincide con lo asignado{% endfor %}</li>{% endfor %}</ul>
+{% if can('picking.validar_final') %}{# V196: validar todo el despacho del cliente de una vez (no OV por OV) #}
+{% set ns196 = namespace(falta=false) %}{% for t in res.por_validar %}{% for d in t.validacion_final.diferencias if d.tipo == 'INCOMPLETO' %}{% set ns196.falta = true %}{% endfor %}{% endfor %}
+<div class="v196-todas"><form method="post" class="v172-accion ok" data-confirm="¿Validar las {{ res.por_validar|length }} OV del despacho? Pasan al despacho y se generan sus pre-guías.">{{ csrf() }}<input type="hidden" name="accion" value="validar_todas">
+<h4>{{ ic('check') }} Validar todo el despacho ({{ res.por_validar|length }} OV)</h4>
+{% if ns196.falta %}<fieldset class="v187-modo"><legend class="small"><b>Las OV que salieron incompletas: ¿qué pasa con lo que falta?</b></legend>
+<label class="v187-op"><input type="radio" name="modo" value="FALTANTE" checked> <span><b>Faltante en la misma OV</b> (se vuelve a picar; guía aparte)</span></label>
+<label for="v196-ff">Fecha para volver a picar</label><input id="v196-ff" type="date" name="fecha_faltante" min="{{ hoy.isoformat() }}" max="{{ dia.isoformat() }}" value="{{ [hoy, dia]|min }}">
+<label class="v187-op"><input type="radio" name="modo" value="SALDO"> <span><b>Saldo en otra OV</b></span></label>
+<label for="v196-fs">Fecha del saldo</label><input id="v196-fs" type="date" name="fecha_saldo" min="{{ hoy.isoformat() }}"></fieldset>{% endif %}
+<label for="v196-com">Comentario (opcional)</label><input id="v196-com" name="comentario">
+<button class="v172-btn">{{ ic('check') }} Validar las {{ res.por_validar|length }} OV</button>
+<p class="small muted">Las OV sin nada picado no se validan aquí: se reprograman desde su pantalla.</p></form>
+<form method="post" class="v172-accion" data-confirm="¿Devolver todo el despacho a los auxiliares para corregir?">{{ csrf() }}<input type="hidden" name="accion" value="devolver_todas">
+<h4>↩ Devolver todo para corregir</h4><label class="req" for="v196-mot">Qué deben corregir</label><input id="v196-mot" name="motivo" required>
+<button class="v172-btn sec">↩ Devolver las {{ res.por_validar|length }} OV</button></form></div>{% endif %}</div>{% endif %}
 {% set pasos_listo = res.estado == 'LISTO' %}<ol class="steps" aria-label="Avance del picking"><li class="{{ 'done' if res.estado != 'PROGRAMADO' else 'now' }}">1. Iniciar con foto</li><li class="{{ 'now' if res.estado == 'EN_PROCESO' else ('done' if pasos_listo else '') }}">2. Picar (escaneo o manual)</li><li class="{{ 'done' if pasos_listo or (res.por_validar and res.estado == 'EN_PROCESO' and not ts|selectattr('estado', 'equalto', 'EN_PROCESO')|rejectattr('validacion_final.estado', 'equalto', 'POR_VALIDAR')|list) else '' }}">3. Todo listo (foto)</li><li class="{{ 'now' if res.por_validar else ('done' if pasos_listo else '') }}">4. Validación final del líder</li></ol>
 {% if res.estado == 'PROGRAMADO' %}<form class="card" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="accion" value="iniciar"><h3>1. Iniciar el picking</h3>
 <div class="row"><div class="grow"><label class="req" for="pc-f1">Foto al iniciar</label><input id="pc-f1" type="file" name="foto" accept="image/*" capture="environment" required></div><div class="row-end"><button>Iniciar las {{ ts|length }} OV</button></div></div></form>{% endif %}
