@@ -58,6 +58,15 @@ def generate(order, user=None):
                     "fp": r.lot.fecha_fab.isoformat() if r.lot.fecha_fab else "",
                     "por_liquidar": r.lot.estado == "POR_LIQUIDAR"}  # V177: anotado del sticker
                    for r in res]
+        # V195: si en el picking se corrigió la FP o la FV del sticker, la pre-guía lleva la del registro
+        from ..models import PickingRecord
+        for rec in db().execute(select(PickingRecord).where(PickingRecord.line_id == l.id).order_by(PickingRecord.id)).scalars():
+            for x in lotes_l:
+                if x["lote"].upper() == (rec.lote or "").upper():
+                    if rec.fecha_produccion:
+                        x["fp"] = rec.fecha_produccion.isoformat()
+                    if rec.fecha_venc:
+                        x["fv"] = rec.fecha_venc.isoformat()
         pedido = l.cantidad
         if anteriores:
             prep = max(prep - ya_prod.get(l.product_code, 0), 0)

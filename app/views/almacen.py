@@ -681,7 +681,14 @@ def picking_task(tid):
             "devolver": lambda: pv.devolver(t, g.user, f.get("motivo", "")),
             # V181: quien valida corrige al final lo picado (lote y cantidad)
             "corregir_picado": lambda: __import__("app.services.picking_correccion", fromlist=["x"]).corregir(
-                t, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f.get("motivo", "")),
+                t, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f.get("motivo", ""),
+                f_date("fp"), f_date("fv")),
+            # V195: el auxiliar pide corregir lo ya guardado; lo autoriza el líder u otro responsable
+            "solicitar_correccion": lambda: __import__("app.services.picking_correccion", fromlist=["x"]).solicitar(
+                t, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f_date("fp"), f_date("fv"),
+                f.get("motivo", "")),
+            "resolver_correccion": lambda: __import__("app.services.picking_correccion", fromlist=["x"]).resolver(
+                t, g.user, f.get("sol_id"), f.get("aprobar") == "1", f.get("comentario", "")),
             "reprogramar": lambda: pv.reprogramar(t, g.user, f_date("fecha"), f.get("motivo", "")),
         }.get(acc) or abort(400)
         destino = url_for("alm.picking_task", tid=tid) + ("#formato" if acc in ("iniciar", "registrar", "cambiar_lote", "agregar_lote", "anotar_sticker") else "")
@@ -693,6 +700,8 @@ def picking_task(tid):
                "validar_final": "Picking validado: pasa al despacho.", "devolver": "Devuelto a los auxiliares para corregir.",
                "reprogramar": "OV reprogramada: se avisó al ejecutivo.",
                "corregir_picado": "Corrección guardada: se ajustaron la reserva, lo picado y la pre-guía.",
+               "solicitar_correccion": "Corrección solicitada: le llega al Líder Operativo y a los responsables para autorizarla.",
+               "resolver_correccion": "Solicitud resuelta.",
                "agregar_lote": "Lote adicional agregado: complete lo picado de ese lote.",
                "anotar_sticker": "Lote del sticker anotado como picado: se avisó a Operaciones, Logística y Producción "
                                  "para liquidarlo en SAP. La guía espera esa liquidación.",
@@ -747,6 +756,23 @@ def picking_task(tid):
                            hoy=__import__("datetime").date.today(),
                            avance=__import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order),
                            comparar=__import__("app.services.picking_validacion", fromlist=["x"]).comparar)
+
+
+def _registros_para_corregir(ts):
+    """V195: lo ya guardado de estas OV que el auxiliar puede pedir corregir (mientras se puede corregir)."""
+    from ..models import PickingRecord
+    from ..services.picking import _es_asignado
+    from ..services.picking_correccion import puede_corregir
+    if _solo_ver_picking():
+        return []
+    out = []
+    for t in ts:
+        if not _es_asignado(t, g.user) or not puede_corregir(t)[0]:
+            continue
+        pend = {x.get("record_id") for x in t.solicitudes or [] if x.get("estado") == "PENDIENTE"}
+        for r in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id).order_by(PickingRecord.id)).scalars():
+            out.append((r, t, r.id in pend))
+    return out
 
 
 def _sticker(ts, accion, volver, consolidado=False):
@@ -853,7 +879,8 @@ def picking_customer(cid, fecha, almacen):
                     "alt": alt}
         return None
     stk = _sticker(vts, back_v, back_v + sep + "modo=manual#formato", consolidado=True)  # V177
-    return render_template("picking_cliente.html", stk=stk, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+    mis_recs = _registros_para_corregir(vts)  # V195
+    return render_template("picking_cliente.html", stk=stk, mis_recs=mis_recs, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),

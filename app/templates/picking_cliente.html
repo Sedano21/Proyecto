@@ -39,7 +39,7 @@
 <label>Motivo</label><select name="motivo" required>{% for k, v in motivos.items() %}<option value="{{ k }}" {{ 'selected' if k == 'LOTE_AGOTADO' }}>{{ v[0] }}</option>{% endfor %}</select>
 <label>Observación</label><input name="observacion" required placeholder="Ej.: del lote reservado solo había 3">
 <p><button class="small">Usar este lote</button></p></form></details>{% endif %}{% elif f.pendiente <= 0 %}{{ b('LISTO') }}{% else %}<span class="muted small">inicie el picking</span>{% endif %}</td></tr>
-{% else %}<tr><td colspan="9" class="muted">Las OV no tienen lotes reservados en este almacén.</td></tr>{% endfor %}</table></div>{% include '_v177_sticker.html' %}</div></div>
+{% else %}<tr><td colspan="9" class="muted">Las OV no tienen lotes reservados en este almacén.</td></tr>{% endfor %}</table></div>{% include '_v177_sticker.html' %}{% include '_v195_pedir.html' %}</div></div>
 <script>(function () {  // V164: ESCANEADO / MANUAL dentro del paso 2 de la pantalla conjunta
   var card = document.getElementById('formato'); if (!card) return;
   card.querySelectorAll('[data-modo]').forEach(function (b) { b.addEventListener('click', function () { var m = b.getAttribute('data-modo');

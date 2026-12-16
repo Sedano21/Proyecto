@@ -129,6 +129,7 @@ documentos y se marcan como tales.
 | V188 | Stock: `reservado_picado`, `recomendado_qty`, `libre_real` | — | 194 |
 | V189 | Sin asignación automática al programar; `asignar_automatico` (botón del consolidado); `desasignar_automaticas_una_vez` | — | 194 |
 | V190–V194 | `_jefe_operaciones_todo`; OV del ejecutivo por canal; Stock por grupo/orden; `kg_sap_ultima_carga`; `quien_pico` | — | 195 |
+| V195 | `picking_correccion.solicitar/resolver`; permiso `picking.autorizar_correccion`; FP/FV corregidas en el registro y la pre-guía | 0090 | 196 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

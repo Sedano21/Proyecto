@@ -14,6 +14,7 @@
 {% if t.fin_ts %}<tr><td>Listo para despacho</td><td>{{ t.fin_ts|d }}{% if t.foto_listo %} · <a href="{{ url_for('main.evidence', name=t.foto_listo) }}">foto</a>{% endif %}</td></tr>{% endif %}
 {% if t.observacion %}<tr><td>Observaciones</td><td style="white-space:pre-line">{{ t.observacion }}</td></tr>{% endif %}</table></div>
 {% include '_v157_validacion.html' %}
+{% include '_v195_solicitudes.html' %}
 {% include '_v181_corregir.html' %}
 
 {% if user.id in t.asignados or can('picking.asignar') %}

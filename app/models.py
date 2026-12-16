@@ -545,6 +545,9 @@ class PickingTask(Base):
     cambios_lote: Mapped[list] = mapped_column(JSON, default=list)
     # V157: validación final del picking {estado: COINCIDE|POR_VALIDAR|OBSERVADO|VALIDADO|REPROGRAMADO, diferencias, ...}
     validacion_final: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # V195: correcciones de lo ya picado que pide el auxiliar [{id, record_id, lote, cantidad, fp, fv, motivo, estado,
+    # user, ts, resuelto_por, resuelto_ts, comentario}]
+    solicitudes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     order = relationship("SalesOrder")
 

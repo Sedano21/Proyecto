@@ -16,6 +16,7 @@ from . import lotes as _lotes
 from .core import BusinessError, audit, has_perm
 
 PERM = "picking.validar_final"
+PERM_AUTORIZA = "picking.autorizar_correccion"  # V195
 MOTIVO = "CORRECCION"
 
 
@@ -34,14 +35,16 @@ def puede_corregir(t):
     return False, "Aún no se ha picado: se corrige lo ya registrado."
 
 
-def corregir(t, user, record_id, lote, cantidad, motivo):
+def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None):
+    """Corrige un registro del picking: lote y/o cantidad (V181) y, V195, la FP y la FV del sticker (solo en el registro
+    del picking y la pre-guía; el lote del sistema, que viene de SAP, no se toca)."""
     from .picking import bultos_de, tomar_lote
     from .picking_validacion import _objetivo, diferencias
     from ..models import StockLot
     from .stock import _release
-    if not has_perm(user, PERM):
-        raise BusinessError("Corrigen lo picado quienes validan: Líder Operativo, Coordinador o Asistente de Almacén, "
-                            "Jefe o Coordinador de Logística.")
+    if not (has_perm(user, PERM) or has_perm(user, PERM_AUTORIZA)):
+        raise BusinessError("Corrigen lo picado quienes validan o autorizan: Líder Operativo, Coordinador o Supervisor de "
+                            "Almacén, Jefe de Logística o Jefe de Operaciones.")
     ok, porque = puede_corregir(t)
     if not ok:
         raise BusinessError(porque)
@@ -60,8 +63,24 @@ def corregir(t, user, record_id, lote, cantidad, motivo):
     line = rec.line
     q1, lote1 = rec.cantidad or 0, rec.lote
     lote2 = (lote or "").strip() or lote1
+    if fp and fv and fv <= fp:
+        raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción.")
+    cambia_fechas = (fp is not None and fp != rec.fecha_produccion) or (fv is not None and fv != rec.fecha_venc)
     if _lotes.misma(lote1, lote2) and abs(q2 - q1) <= 1e-9:
-        raise BusinessError("No hay nada que corregir: es el mismo lote y la misma cantidad.")
+        if not cambia_fechas:
+            raise BusinessError("No hay nada que corregir: es el mismo lote, la misma cantidad y las mismas fechas.")
+        # V195: solo cambian la FP o la FV del sticker
+        antes_f = (rec.fecha_produccion, rec.fecha_venc)
+        rec.fecha_produccion = fp or rec.fecha_produccion
+        rec.fecha_venc = fv or rec.fecha_venc
+        rec.comentario = (f"{rec.comentario} · fechas corregidas por {user.nombre}: {motivo}".strip(" ·"))[:250]
+        cambio = {"ts": now().isoformat(timespec="seconds"), "user": user.nombre, "producto": rec.line.product_code,
+                  "lote_anterior": lote1, "cantidad_anterior": q1, "lote_nuevo": lote1, "cantidad": q1, "motivo": MOTIVO,
+                  "observacion": f"FP/FV: {_f(antes_f[0])}/{_f(antes_f[1])} → {_f(rec.fecha_produccion)}/"
+                                 f"{_f(rec.fecha_venc)}. {motivo}", "corregido_por": user.nombre}
+        t.cambios_lote = list(t.cambios_lote or []) + [cambio]
+        _despues(t, user, cambio)
+        return cambio
     obj = _objetivo(line)
     total = (line.preparado or 0) - q1 + q2
     if total > obj + 1e-9:
@@ -70,6 +89,7 @@ def corregir(t, user, record_id, lote, cantidad, motivo):
         raise BusinessError(f"La OV ya pasó como completa: con esta corrección faltarían {obj - total:g} de "
                             f"{line.product_code} y saldría con menos de lo pedido sin saldo reprogramado. Complete con "
                             "otro lote o avise al ejecutivo.")
+    quien = rec.user_id  # V194: lo picado sigue siendo de quien lo picó
     db().refresh(line, with_for_update=True)  # V173
     r0 = sum(r.cantidad or 0 for r in line.reservations if r.estado == "ACTIVA")
     # 1) se quita lo registrado (lo picado y su reserva en ese lote)
@@ -117,13 +137,23 @@ def corregir(t, user, record_id, lote, cantidad, motivo):
                      if _lotes.misma(x.lote, lote2) and (x.cantidad or 0) > 0), None)
         line.preparado = (line.preparado or 0) + q2
         db().add(PickingRecord(order_id=t.order_id, line_id=line.id, task_id=t.id, lote=lot2.lote, cantidad=q2,
-                               bultos=bultos_de(line.product, q2), fecha_produccion=lot2.fecha_fab,
-                               fecha_venc=lot2.fecha_venc, comentario=f"Corregido por {user.nombre}: {motivo}"[:250],
-                               user_id=user.id))
+                               bultos=bultos_de(line.product, q2), fecha_produccion=fp or lot2.fecha_fab,
+                               fecha_venc=fv or lot2.fecha_venc, comentario=f"Corregido por {user.nombre}: {motivo}"[:250],
+                               user_id=quien or user.id))
     cambio = {"ts": now().isoformat(timespec="seconds"), "user": user.nombre, "producto": line.product_code,
               "lote_anterior": lote1, "cantidad_anterior": q1, "lote_nuevo": lot2.lote if lot2 else "", "cantidad": q2,
               "motivo": MOTIVO, "observacion": motivo, "corregido_por": user.nombre}
     t.cambios_lote = list(t.cambios_lote or []) + [cambio]
+    _despues(t, user, cambio)
+    return cambio
+
+
+def _f(d):
+    return d.strftime("%d/%m/%Y") if d else "—"
+
+
+def _despues(t, user, cambio):
+    from .picking_validacion import diferencias
     db().flush()
     vf = dict(t.validacion_final or {})
     if vf.get("estado") == "POR_VALIDAR":
@@ -135,3 +165,90 @@ def corregir(t, user, record_id, lote, cantidad, motivo):
         guides.generate(o, user)
     audit(user, "PICKING_CORREGIDO", "SalesOrder", o.numero, dict(cambio, tarea=t.id))
     return cambio
+
+
+# ------------------------------------------------------------------ V195: el auxiliar pide, el responsable autoriza
+def _fecha(x):
+    from datetime import date
+    if x in (None, ""):
+        return None
+    if isinstance(x, date):
+        return x
+    return date.fromisoformat(str(x)[:10])
+
+
+def solicitar(t, user, record_id, lote="", cantidad=None, fp=None, fv=None, motivo=""):
+    """V195: «editar lo ya guardado en picking bajo autorización»: quien picó pide corregir el lote, la cantidad, la FP o la
+    FV de un registro; lo autoriza el Líder Operativo, el Coordinador o Supervisor de Almacén, el Jefe de Logística o el
+    Jefe de Operaciones (cualquiera de ellos)."""
+    from .picking import _es_asignado
+    from . import alerts
+    if not _es_asignado(t, user):
+        raise BusinessError("Este picking no le fue asignado.")
+    ok, porque = puede_corregir(t)
+    if not ok:
+        raise BusinessError(porque)
+    rec = db().get(PickingRecord, int(record_id or 0))
+    if rec is None or rec.task_id != t.id:
+        raise BusinessError("Registro no encontrado en este picking.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise BusinessError("Indique el motivo (qué cambió a último momento).")
+    lote = (lote or "").strip()
+    q = float(cantidad) if cantidad not in (None, "") else None
+    fp, fv = _fecha(fp), _fecha(fv)
+    if fp and fv and fv <= fp:
+        raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción.")
+    cambia = ((lote and not _lotes.misma(lote, rec.lote)) or (q is not None and abs(q - (rec.cantidad or 0)) > 1e-9)
+              or (fp and fp != rec.fecha_produccion) or (fv and fv != rec.fecha_venc))
+    if not cambia:
+        raise BusinessError("No hay nada que corregir: indique el lote, la cantidad o las fechas correctas.")
+    if any(x.get("estado") == "PENDIENTE" and x.get("record_id") == rec.id for x in t.solicitudes or []):
+        raise BusinessError("Ese registro ya tiene una corrección pendiente de autorizar.")
+    sol = {"id": len(t.solicitudes or []) + 1, "record_id": rec.id, "producto": rec.line.product_code,
+           "lote_actual": rec.lote, "cantidad_actual": rec.cantidad,
+           "fp_actual": rec.fecha_produccion.isoformat() if rec.fecha_produccion else "",
+           "fv_actual": rec.fecha_venc.isoformat() if rec.fecha_venc else "",
+           "lote": lote or rec.lote, "cantidad": q if q is not None else rec.cantidad,
+           "fp": fp.isoformat() if fp else "", "fv": fv.isoformat() if fv else "", "motivo": motivo,
+           "estado": "PENDIENTE", "user": user.nombre, "user_id": user.id, "ts": now().isoformat(timespec="seconds")}
+    t.solicitudes = list(t.solicitudes or []) + [sol]
+    alerts.emit("PICKING_CORRECCION_SOLICITADA", f"Autorizar corrección del picking de la OV {t.order.numero}",
+                f"{user.nombre} pide corregir {sol['producto']} lote {rec.lote} × {rec.cantidad:g} → lote {sol['lote']} × "
+                f"{sol['cantidad']:g}" + (f", FP {sol['fp']}" if sol["fp"] else "") + (f", FV {sol['fv']}" if sol["fv"] else "")
+                + f". Motivo: {motivo}.", "PickingTask", t.id, prioridad="ALTA",
+                extra_users=[t.asignado_por] if t.asignado_por else None, creado_por=user,
+                dedup_key=f"PICK_CORR:{t.id}:{sol['id']}")
+    audit(user, "PICKING_CORRECCION_SOLICITADA", "SalesOrder", t.order.numero, dict(sol, tarea=t.id))
+    return sol
+
+
+def resolver(t, user, sol_id, aprobar, comentario=""):
+    """V195: autoriza (se aplica la corrección) o rechaza (con motivo) la solicitud del auxiliar."""
+    from . import alerts
+    if not has_perm(user, PERM_AUTORIZA):
+        raise BusinessError("Autoriza el Líder Operativo, el Coordinador o Supervisor de Almacén, el Jefe de Logística o el "
+                            "Jefe de Operaciones.")
+    sols = [dict(x) for x in t.solicitudes or []]
+    sol = next((x for x in sols if x.get("id") == int(sol_id or 0)), None)
+    if sol is None or sol.get("estado") != "PENDIENTE":
+        raise BusinessError("Esa solicitud ya no está pendiente.")
+    comentario = (comentario or "").strip()
+    if aprobar:
+        corregir(t, user, sol["record_id"], sol["lote"], sol["cantidad"],
+                 f"Autorizado a pedido de {sol['user']}: {sol['motivo']}" + (f" ({comentario})" if comentario else ""),
+                 _fecha(sol.get("fp")), _fecha(sol.get("fv")))
+    elif not comentario:
+        raise BusinessError("Indique por qué se rechaza.")
+    sol.update({"estado": "AUTORIZADA" if aprobar else "RECHAZADA", "resuelto_por": user.nombre,
+                "resuelto_ts": now().isoformat(timespec="seconds"), "comentario": comentario})
+    t.solicitudes = sols
+    alerts.close_by_system(f"PICK_CORR:{t.id}:{sol['id']}", f"{'Autorizada' if aprobar else 'Rechazada'} por {user.nombre}")
+    alerts.emit("PICKING_CORRECCION_RESUELTA",
+                f"Corrección del picking de la OV {t.order.numero} {'autorizada' if aprobar else 'rechazada'}",
+                f"{user.nombre} {'autorizó' if aprobar else 'rechazó'} la corrección de {sol['producto']} lote "
+                f"{sol['lote_actual']}." + (f" {comentario}" if comentario else ""), "PickingTask", t.id,
+                extra_users=[sol["user_id"]], creado_por=user)
+    audit(user, "PICKING_CORRECCION_" + ("AUTORIZADA" if aprobar else "RECHAZADA"), "SalesOrder", t.order.numero,
+          dict(sol, tarea=t.id))
+    return sol

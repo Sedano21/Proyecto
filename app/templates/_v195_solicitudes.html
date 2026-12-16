@@ -1,0 +1,12 @@
+{# V195: correcciones de lo ya picado que pidieron los auxiliares: las autoriza o rechaza un responsable. Necesita: t #}
+{% set pend = (t.solicitudes or [])|selectattr('estado', 'equalto', 'PENDIENTE')|list %}
+{% if pend and can('picking.autorizar_correccion') %}<section class="card v195-sol" id="solicitudes"><h3>{{ ic('alert') }} Correcciones por autorizar ({{ pend|length }})</h3>
+<p class="small muted">El auxiliar pide cambiar lo que ya registró (cambio de último momento). Al autorizar se aplica: lote, cantidad y fechas; se ajustan la reserva, lo picado y la pre-guía.</p>
+{% for x in pend %}<div class="v195-item"><p><b>{{ x.producto }}</b> · pidió <b>{{ x.user }}</b> ({{ x.ts[:16]|replace('T', ' ') }})<br>
+Lote {{ x.lote_actual }} × {{ x.cantidad_actual|n }}{% if x.fp_actual or x.fv_actual %} · FP {{ x.fp_actual or '—' }} / FV {{ x.fv_actual or '—' }}{% endif %}
+→ <b>lote {{ x.lote }} × {{ x.cantidad|n }}</b>{% if x.fp or x.fv %} · <b>FP {{ x.fp or 'igual' }} / FV {{ x.fv or 'igual' }}</b>{% endif %}<br><span class="small">Motivo: {{ x.motivo }}</span></p>
+<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="resolver_correccion"><input type="hidden" name="sol_id" value="{{ x.id }}">
+<div class="grow"><label for="v195-c{{ x.id }}">Comentario (obligatorio para rechazar)</label><input id="v195-c{{ x.id }}" name="comentario"></div>
+<div><button name="aprobar" value="1">{{ ic('check') }} Autorizar</button> <button class="sec" name="aprobar" value="0">Rechazar</button></div></form></div>{% endfor %}</section>{% endif %}
+{% set hechas = (t.solicitudes or [])|rejectattr('estado', 'equalto', 'PENDIENTE')|list %}
+{% if hechas %}<details class="card small"><summary>Correcciones solicitadas ({{ hechas|length }})</summary>{% for x in hechas %}<div>{{ x.ts[:16]|replace('T', ' ') }} · {{ x.user }} · {{ x.producto }} lote {{ x.lote_actual }} → {{ x.lote }} × {{ x.cantidad|n }} · <b>{{ x.estado|lower }}</b> por {{ x.resuelto_por }}{{ ': ' ~ x.comentario if x.comentario }}</div>{% endfor %}</details>{% endif %}

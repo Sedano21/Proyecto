@@ -23,11 +23,15 @@
   }
   window.cargaMostrar = mostrar; window.cargaOcultar = ocultar;
   window.addEventListener('pageshow', ocultar);   // al volver con «atrás» la página viene de la caché
-  window.addEventListener('pagehide', function () { clearTimeout(timer); });
+  window.addEventListener('pagehide', function () { clearTimeout(timer); clearTimeout(seguro); });
+  // V196: seguro: si se mostró el gato para cambiar de página y la página no cambió (p. ej. era una descarga), se quita
+  var seguro = null;
+  function vigilar() { clearTimeout(seguro); seguro = setTimeout(ocultar, 45000); }
 
   function esDescarga(url, el) {
     if (el && (el.hasAttribute('download') || el.hasAttribute('data-descarga'))) return true;
-    return /([?&](salida|formato|export|exportar)=(xlsx|excel|pdf|csv|pptx|zip))|\/(excel|pdf|xlsx|csv|exportar|export|descargar)(\/|\?|$)/i.test(url);
+    // V196: también ?excel=1, ?pdf=1, ?xls=1… (p. ej. «Exportar Excel» del control de costos de importación)
+    return /([?&](salida|formato|export|exportar)=(xlsx|excel|pdf|csv|pptx|zip))|([?&](excel|pdf|xls|xlsx|csv|descargar)=(1|si|true)(&|$))|\/(excel|pdf|xlsx|csv|exportar|export|descargar)(\/|\?|$)/i.test(url);
   }
 
   // descargas: el servidor responde con una cookie al terminar de generar el archivo; mientras, se ve el gato
@@ -208,7 +212,7 @@
     if (a.closest('[data-lista]') && a.closest('.pag, [data-parcial]') && url.pathname === location.pathname) {
       e.preventDefault(); cargarParcial(url.toString(), true); return;
     }
-    mostrar();
+    mostrar(); vigilar();
   }, false);
 
   // ---------------------------------------------------------------- selects que navegan solos (onchange=submit)

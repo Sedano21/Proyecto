@@ -4805,3 +4805,28 @@ JOP_TODO_ROLE = "JEFE_OPERACIONES"
 JOP_TODO_AREAS = ["Distribución", "Almacén", "Logística", "Producción"]
 JOP_TODO_FUENTE = ("Observaciones del usuario del 16-dic-2026 (V190): «Jefatura de Operaciones… ejecutar todo de todos "
                    "los perfiles de distribución, almacén, logística y producción… ¿en todo el sistema? Sí»")
+
+
+# --- V195 (16-dic-2026): editar lo ya guardado en el picking, con autorización
+V195 = "Observaciones del usuario del 16-dic-2026 (V195)"
+_F195 = (f"{V195}: «editar lo ya guardado en picking bajo autorización de líder operativo, coordinador de almacén, "
+         "supervisor de almacén, jefe de logística, jefe de operaciones; cualquiera puede autorizar»")
+_AUT195 = ["LIDER_ALMACEN", "ASIST_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP", "SUPERV_ALMACEN", "JEFE_LOGISTICA",
+           "JEFE_OPERACIONES"]  # V66: el Asistente de Almacén tiene todo lo del Líder
+PERMISSIONS += [("picking.autorizar_correccion",
+                 "Autorizar la corrección de lo ya picado (lote, cantidad, fecha de producción y de vencimiento)",
+                 "Almacén", "aprobacion")]
+for _r in _AUT195:
+    if not any(x[0] == "picking.autorizar_correccion" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("picking.autorizar_correccion", "DEFINIDO", _F195))
+ALERT_TYPES += [
+    ("PICKING_CORRECCION_SOLICITADA", "Autorizar corrección de lo ya picado", "Almacén", "Picking", "ALTA", list(_AUT195),
+     "DEFINIDO", _F195, "Un auxiliar pide cambiar el lote, la cantidad o las fechas de lo que ya registró en el picking.",
+     False),
+    ("PICKING_CORRECCION_RESUELTA", "Corrección del picking autorizada o rechazada", "Almacén", "Picking", "MEDIA", [],
+     "DEFINIDO", _F195, "Se avisa a quien pidió la corrección.", False),
+]
+ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"PICKING_CORRECCION_RESUELTA"}
+PARAMS = [(k, dict(v, PICKING_CORRECCION_SOLICITADA=list(_AUT195)), *rest) if k == "tareas_del_cargo" else (k, v, *rest)
+          for k, v, *rest in PARAMS]
+PARAMS_AGREGAR += [("tareas_del_cargo", {"PICKING_CORRECCION_SOLICITADA": list(_AUT195)}, _F195)]

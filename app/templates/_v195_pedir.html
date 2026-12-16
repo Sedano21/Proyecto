@@ -1,0 +1,12 @@
+{# V195: el auxiliar pide corregir lo que ya guardó (cambio de último momento); lo autoriza un responsable. Necesita: mis_recs #}
+{% if mis_recs %}<details class="card v195-pedir" id="pedir-correccion"><summary><b>¿Cambió algo a último momento?</b> Pedir corrección de lo ya guardado (lote, cantidad, FP o FV)</summary>
+<p class="small muted">La corrección la autoriza el Líder Operativo, el Coordinador o Supervisor de Almacén, el Jefe de Logística o el Jefe de Operaciones. Al autorizarla se aplica sola.</p>
+<div class="tw"><table class="small apilable"><tr><th>OV</th><th>Producto</th><th>Lote</th><th class="r">Cantidad</th><th>FP / FV</th><th>Picó</th><th></th></tr>
+{% for r, tk, pendiente in mis_recs %}<tr><td data-label="OV">{{ tk.order.numero }}</td><td data-label="Producto"><b>{{ r.line.product_code }}</b></td><td data-label="Lote">{{ r.lote }}</td><td class="r" data-label="Cantidad">{{ r.cantidad|n }}</td><td data-label="FP / FV">{{ r.fecha_produccion|d }} / {{ r.fecha_venc|d }}</td><td data-label="Picó">{{ r.user.nombre if r.user }}</td>
+<td>{% if pendiente %}<span class="b MEDIA">por autorizar</span>{% else %}<details class="small"><summary>Pedir corrección</summary>
+<form method="post" action="{{ url_for('alm.picking_task', tid=tk.id) }}" class="stack-form" data-confirm="¿Enviar la corrección para que la autoricen?">{{ csrf() }}<input type="hidden" name="accion" value="solicitar_correccion"><input type="hidden" name="record_id" value="{{ r.id }}"><input type="hidden" name="volver" value="{{ volver_url }}">
+<label>Lote correcto</label><input name="lote" value="{{ r.lote }}" autocapitalize="characters">
+<label>Cantidad correcta</label><input type="number" name="cantidad" step="any" min="0" value="{{ r.cantidad }}">
+<div class="row"><div><label>F. producción</label><input type="date" name="fp" value="{{ r.fecha_produccion.isoformat() if r.fecha_produccion }}"></div><div><label>F. vencimiento</label><input type="date" name="fv" value="{{ r.fecha_venc.isoformat() if r.fecha_venc }}"></div></div>
+<label class="req">Motivo</label><input name="motivo" required placeholder="Ej.: el sticker dice otro lote / se cambió una caja">
+<p><button class="small">Enviar para autorizar</button></p></form></details>{% endif %}</td></tr>{% endfor %}</table></div></details>{% endif %}
