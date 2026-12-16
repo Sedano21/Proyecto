@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty %}
+{% block title %}Pendiente por producto{% endblock %}
+{% block content %}<div class="page-head"><div><h1>Pendiente por producto</h1>
+<p class="sub">De las OV abiertas: cuánto falta despachar, cuánto ya está picado, el stock libre, lo que ya se pidió a Producción y cuánto falta producir. Abra un producto para ver a qué clientes y OV corresponde.</p></div>
+<div class="row noprint"><a class="btn sec" href="{{ url_for('alm.pending_by_product', **dict(request.args.to_dict(), excel=1)) }}">{{ ic('download') }} Excel</a></div></div>
+<form class="card row filters noprint" method="get">
+<div><label>Despacho hasta</label><input type="date" name="hasta" value="{{ hasta.isoformat() if hasta }}"></div>
+<div class="grow"><label>Producto (código o nombre)</label><input name="q" value="{{ q }}" placeholder="p. ej. PT-006 o lenteja"></div>
+<div><label>Grupo</label><select name="grupo"><option value="">(todos)</option>{% for gr in grupos %}<option {{ 'selected' if grupo == gr }}>{{ gr }}</option>{% endfor %}</select></div>
+<div><button>Ver</button></div></form>
+<div class="kpis"><div class="kpi"><span>Pendiente por despachar</span><b>{{ tot.pendiente|n }}</b><small>{{ filas|length }} producto(s)</small></div>
+<div class="kpi"><span>Ya picado</span><b>{{ tot.picado|n }}</b></div>
+<div class="kpi {{ 'warn' if tot.a_producir > 0 }}"><span>A producir</span><b>{{ tot.a_producir|n }}</b><small>pendiente − picado − stock libre − lo mayor entre en producción y en partes</small></div></div>
+<div class="card"><div class="tw"><table class="small apilable v197-tabla"><tr><th>Producto</th><th class="r">Pendiente por despachar</th><th class="r">Picado</th><th class="r" title="Disponible que nadie ha picado (lo solo recomendado cuenta como libre)">Stock libre</th><th class="r" title="Pedido a Producción en curso, por liquidar">En producción</th><th class="r" title="Ya registrado en los partes de producción, aún sin liquidar (tiempo real)">En partes</th><th class="r">A producir</th><th>Clientes</th></tr>
+{% for f in filas %}<tr class="{{ 'v197-falta' if f.a_producir > 0 }}"><td data-label="Producto"><b>{{ f.codigo }}</b> {{ f.descripcion }}</td>
+<td class="r" data-label="Pendiente"><b>{{ f.pendiente|n }}</b></td><td class="r" data-label="Picado">{{ f.picado|n }}</td><td class="r" data-label="Stock libre">{{ f.libre|n }}</td>
+<td class="r" data-label="En producción">{{ f.en_produccion|n }}</td><td class="r" data-label="En partes">{{ f.en_partes|n }}</td><td class="r" data-label="A producir">{% if f.a_producir > 0 %}<b class="err">{{ f.a_producir|n }}</b>{% else %}<span class="b ok">cubierto</span>{% endif %}</td>
+<td data-label="Clientes"><details class="small"><summary>{{ f.clientes }} cliente(s) · {{ f.detalle|length }} OV</summary>
+<table class="small"><tr><th>Cliente</th><th>OV</th><th>Despacho</th><th class="r">Pedido</th><th class="r">Despachado</th><th class="r">Picado</th><th class="r">Pendiente</th></tr>
+{% for d in f.detalle %}<tr><td>{{ d.cliente }}</td><td><a href="{{ url_for('com.order_detail', oid=d.oid) }}">{{ d.ov }}</a></td><td>{{ d.fecha|d }}</td><td class="r">{{ d.pedido|n }}</td><td class="r">{{ d.despachado|n }}</td><td class="r">{{ d.picado|n }}</td><td class="r"><b>{{ d.pendiente|n }}</b></td></tr>{% endfor %}</table></details></td></tr>
+{% else %}<tr><td colspan="8">{{ empty('No hay OV abiertas con pendiente para ese filtro.', 'chart') }}</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

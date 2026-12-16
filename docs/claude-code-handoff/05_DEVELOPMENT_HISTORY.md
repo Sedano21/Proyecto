@@ -131,6 +131,7 @@ documentos y se marcan como tales.
 | V190–V194 | `_jefe_operaciones_todo`; OV del ejecutivo por canal; Stock por grupo/orden; `kg_sap_ultima_carga`; `quien_pico` | — | 195 |
 | V195 | `picking_correccion.solicitar/resolver`; permiso `picking.autorizar_correccion`; FP/FV corregidas en el registro y la pre-guía | 0090 | 196 |
 | V196 | `picking_cliente.validar_todas/devolver_todas`; avance % por cliente en la programación | — | 197 |
+| V197 | `pendiente_producto.calcular`, pantalla «Pendiente por producto» con Excel | — | 198 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

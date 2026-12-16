@@ -1107,6 +1107,42 @@ def sap_dispatch_check():
 
 
 # ------------------------------------------------------------------ V66: marcha blanca de almacén
+@bp.route("/pendiente-producto")
+@perm_required("almacen.consolidado", "produccion.ver", "ov.ver", "stock.ver")
+def pending_by_product():
+    """V197: por producto, lo pendiente por despachar, lo picado, el stock libre, lo en producción y lo que falta producir,
+    con el detalle por cliente y OV."""
+    from ..services import pendiente_producto as pp
+    hasta = f_date("hasta")
+    grupo = (request.args.get("grupo") or "").strip().upper()
+    q = (request.args.get("q") or "").strip()
+    filas = pp.calcular(hasta, grupo if grupo in pp.GRUPOS else "", q)
+    if request.args.get("excel"):
+        import io
+        from flask import send_file
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Por producto"
+        ws.append(["Código", "Descripción", "Pendiente por despachar", "Picado", "Stock libre", "En producción",
+                   "En partes (sin liquidar)", "A producir", "Clientes"])
+        for f in filas:
+            ws.append([f["codigo"], f["descripcion"], f["pendiente"], f["picado"], f["libre"], f["en_produccion"],
+                       f["en_partes"], f["a_producir"], f["clientes"]])
+        wd = wb.create_sheet("Detalle por cliente")
+        wd.append(["Código", "Cliente", "OV", "Fecha de despacho", "Pedido", "Despachado", "Picado", "Pendiente"])
+        for f in filas:
+            for d in f["detalle"]:
+                wd.append([f["codigo"], d["cliente"], d["ov"], d["fecha"], d["pedido"], d["despachado"], d["picado"],
+                           d["pendiente"]])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="pendiente_por_producto.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return render_template("v197_pendiente_producto.html", filas=filas, hasta=hasta, grupo=grupo, q=q, grupos=pp.GRUPOS,
+                           tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "a_producir")})
+
+
 @bp.route("/consolidado")
 @perm_required("almacen.consolidado", "picking.ver")
 def consolidated():
