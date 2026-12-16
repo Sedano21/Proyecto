@@ -45,11 +45,14 @@ def calcular(hasta=None, grupo="", q=""):
             if q and q not in code.upper() and q not in ((p.descripcion if p else "") or "").upper():
                 continue
             f = filas.setdefault(code, {"codigo": code, "descripcion": p.descripcion if p else "", "pendiente": 0.0,
-                                        "picado": 0.0, "detalle": []})
+                                        "picado": 0.0, "detalle": [], "valor": {}, "grupo": grupo_de(code)})
             picado = min(l.preparado or 0, pend)
             f["pendiente"] += pend
             f["picado"] += picado
-            f["detalle"].append({"cliente": o.customer.nombre if o.customer else "—", "ov": o.numero, "oid": o.id,
+            mon = (o.moneda or "SOLES").upper()  # V200: valorizado de lo pendiente con el precio de la OV
+            f["valor"][mon] = round(f["valor"].get(mon, 0.0) + pend * (l.precio_unitario or 0), 2)
+            f["detalle"].append({"valor": round(pend * (l.precio_unitario or 0), 2), "moneda": mon,
+                                 "cliente": o.customer.nombre if o.customer else "—", "ov": o.numero, "oid": o.id,
                                  "fecha": o.fecha_compromiso, "estado": o.estado, "pedido": l.cantidad or 0,
                                  "despachado": l.despachado or 0, "picado": picado, "pendiente": pend})
     if not filas:
@@ -64,10 +67,12 @@ def calcular(hasta=None, grupo="", q=""):
                                                           ProductionRequest.estado.in_(SOL_PENDIENTES))).scalars():
         en_prod[r.product_code] += max((r.cantidad or 0) - liquidated_qty(r), 0)
     en_partes = partes_sin_liquidar(codes)
+    prog_partes = partes_sin_liquidar(codes, ("PROGRAMADO",))  # V200: partes ya programados que aún no corren
     out = []
     for c, f in filas.items():
         f["libre"] = round(libre[c], 6)
-        f["en_produccion"] = round(en_prod[c], 6)
+        # V200: «Programado»: lo pedido a Producción por liquidar o los partes programados (lo mayor, sin duplicar)
+        f["en_produccion"] = round(max(en_prod[c], prog_partes.get(c, 0.0)), 6)
         f["en_partes"] = round(en_partes.get(c, 0.0), 6)
         en_curso = max(f["en_produccion"], f["en_partes"])
         f["a_producir"] = round(max(f["pendiente"] - f["picado"] - f["libre"] - en_curso, 0), 6)
@@ -81,13 +86,13 @@ def calcular(hasta=None, grupo="", q=""):
 PARTES_SIN_LIQUIDAR = ("EN PROCESO", "PAUSADO", "PENDIENTE", "LIQ. EXT. PENDIENTE")
 
 
-def partes_sin_liquidar(codes):
+def partes_sin_liquidar(codes, estados=None):
     """Lo producido en los partes que aún no se liquidan, en la unidad de venta del producto: las unidades del parte o,
     si no las tiene, los kg de salida entre los kg por unidad."""
     from .orders import kg_unidad
     out = {}
     for r in db().execute(select(ProductionReport).where(ProductionReport.product_code.in_(list(codes)),
-                                                         ProductionReport.estado.in_(PARTES_SIN_LIQUIDAR))).scalars():
+                                                         ProductionReport.estado.in_(estados or PARTES_SIN_LIQUIDAR))).scalars():
         if r.unidades:
             q = r.unidades
         else:
@@ -95,3 +100,70 @@ def partes_sin_liquidar(codes):
             q = (r.granel_kg or 0) / ku if ku else 0.0
         out[r.product_code] = out.get(r.product_code, 0.0) + (q or 0)
     return out
+
+
+
+# ------------------------------------------------------------------ V200: totales por grupo, valorizado y GR/MP necesarios
+def grupo_de(code):
+    """Grupo del artículo por el prefijo del código (PT, MQ, AB, GR, MP, EN, ME, SU…)."""
+    import re
+    m = re.match(r"[A-Za-z]+", code or "")
+    return m.group(0).upper()[:3] if m else ""
+
+
+def resumen(filas):
+    """Por grupo: pendiente, picado y a producir (en su unidad y en kg) y el valorizado; y el total."""
+    from .orders import kg_unidad
+    grupos, total = {}, {"kg_pendiente": 0.0, "kg_a_producir": 0.0, "valor": {}}
+    for f in filas:
+        ku = kg_unidad(db().get(Product, f["codigo"]))
+        g = grupos.setdefault(f["grupo"], {"grupo": f["grupo"], "productos": 0, "pendiente": 0.0, "picado": 0.0,
+                                           "a_producir": 0.0, "kg_pendiente": 0.0, "kg_a_producir": 0.0, "valor": {}})
+        g["productos"] += 1
+        for k in ("pendiente", "picado", "a_producir"):
+            g[k] = round(g[k] + f[k], 6)
+        g["kg_pendiente"] = round(g["kg_pendiente"] + f["pendiente"] * ku, 3)
+        g["kg_a_producir"] = round(g["kg_a_producir"] + f["a_producir"] * ku, 3)
+        total["kg_pendiente"] = round(total["kg_pendiente"] + f["pendiente"] * ku, 3)
+        total["kg_a_producir"] = round(total["kg_a_producir"] + f["a_producir"] * ku, 3)
+        for mon, v in f["valor"].items():
+            g["valor"][mon] = round(g["valor"].get(mon, 0.0) + v, 2)
+            total["valor"][mon] = round(total["valor"].get(mon, 0.0) + v, 2)
+    orden = {x: i for i, x in enumerate(("PT", "MQ", "AB", "GR", "MP", "EN", "ME", "SU"))}
+    return sorted(grupos.values(), key=lambda g: (orden.get(g["grupo"], 99), g["grupo"])), total
+
+
+def componentes(filas):
+    """«Cuánto GR y cuánto MP necesito para producir lo pendiente»: lo que falta producir de cada producto por su lista
+    de materiales vigente, sumado por componente, frente al stock libre del componente."""
+    from ..models import BOMLine, BOMVersion
+    from .stock import libre_real
+    v = db().execute(select(BOMVersion).where(BOMVersion.activa.is_(True))).scalars().first()
+    if v is None:
+        return [], False
+    falta = {f["codigo"]: f["a_producir"] for f in filas if f["a_producir"] > 1e-9}
+    if not falta:
+        return [], True
+    nec = {}
+    for b in db().execute(select(BOMLine).where(BOMLine.version_id == v.id, BOMLine.padre.in_(list(falta)))).scalars():
+        q = falta[b.padre] * (b.cantidad or 0) / (b.cantidad_bom or 1)
+        x = nec.setdefault(b.componente, {"codigo": b.componente, "descripcion": b.componente_desc,
+                                          "grupo": grupo_de(b.componente), "um": b.um, "necesario": 0.0, "para": set()})
+        x["necesario"] += q
+        x["para"].add(b.padre)
+    if not nec:
+        return [], True
+    libre = {c: 0.0 for c in nec}
+    for lot in db().execute(select(StockLot).where(StockLot.product_code.in_(list(nec)), StockLot.cantidad > 0,
+                                                   StockLot.estado == "DISPONIBLE")).scalars():
+        libre[lot.product_code] += libre_real(lot)
+    out = []
+    for c, x in nec.items():
+        x["necesario"] = round(x["necesario"], 3)
+        x["libre"] = round(libre[c], 3)
+        x["falta"] = round(max(x["necesario"] - x["libre"], 0), 3)
+        x["para"] = sorted(x["para"])
+        out.append(x)
+    orden = {"GR": 0, "MP": 1}
+    out.sort(key=lambda x: (orden.get(x["grupo"], 9), -x["falta"], x["codigo"]))
+    return out, True

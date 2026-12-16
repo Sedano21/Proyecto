@@ -1130,6 +1130,8 @@ def pending_by_product():
     grupo = (request.args.get("grupo") or "").strip().upper()
     q = (request.args.get("q") or "").strip()
     filas = pp.calcular(hasta, grupo if grupo in pp.GRUPOS else "", q)
+    grupos_res, total = pp.resumen(filas)  # V200
+    comps, hay_bom = pp.componentes(filas)
     if request.args.get("excel"):
         import io
         from flask import send_file
@@ -1137,11 +1139,24 @@ def pending_by_product():
         wb = Workbook()
         ws = wb.active
         ws.title = "Por producto"
-        ws.append(["Código", "Descripción", "Pendiente por despachar", "Picado", "Stock libre", "En producción",
-                   "En partes (sin liquidar)", "A producir", "Clientes"])
+        ws.append(["Grupo", "Código", "Descripción", "Pendiente por despachar", "Picado", "Stock libre",
+                   "Programado (producción)", "En proceso (partes)", "A producir", "Valorizado S/", "Valorizado US$",
+                   "Clientes"])
         for f in filas:
-            ws.append([f["codigo"], f["descripcion"], f["pendiente"], f["picado"], f["libre"], f["en_produccion"],
-                       f["en_partes"], f["a_producir"], f["clientes"]])
+            ws.append([f["grupo"], f["codigo"], f["descripcion"], f["pendiente"], f["picado"], f["libre"],
+                       f["en_produccion"], f["en_partes"], f["a_producir"], f["valor"].get("SOLES", 0),
+                       f["valor"].get("DOLARES", 0), f["clientes"]])
+        wg = wb.create_sheet("Por grupo")
+        wg.append(["Grupo", "Productos", "Pendiente", "Picado", "A producir", "kg pendiente", "kg a producir",
+                   "Valorizado S/", "Valorizado US$"])
+        for gr in grupos_res:
+            wg.append([gr["grupo"], gr["productos"], gr["pendiente"], gr["picado"], gr["a_producir"], gr["kg_pendiente"],
+                       gr["kg_a_producir"], gr["valor"].get("SOLES", 0), gr["valor"].get("DOLARES", 0)])
+        wc = wb.create_sheet("GR y MP necesarios")
+        wc.append(["Grupo", "Componente", "Descripción", "Necesario", "Stock libre", "Falta", "UM", "Para"])
+        for x in comps:
+            wc.append([x["grupo"], x["codigo"], x["descripcion"], x["necesario"], x["libre"], x["falta"], x["um"],
+                       ", ".join(x["para"])])
         wd = wb.create_sheet("Detalle por cliente")
         wd.append(["Código", "Cliente", "OV", "Fecha de despacho", "Pedido", "Despachado", "Picado", "Pendiente"])
         for f in filas:
@@ -1152,7 +1167,9 @@ def pending_by_product():
         wb.save(buf)
         return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="pendiente_por_producto.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    from ..models import now as _now
     return render_template("v197_pendiente_producto.html", filas=filas, hasta=hasta, grupo=grupo, q=q, grupos=pp.GRUPOS,
+                           grupos_res=grupos_res, total=total, comps=comps, hay_bom=hay_bom, ahora=_now(),
                            tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "a_producir")})
 
 
