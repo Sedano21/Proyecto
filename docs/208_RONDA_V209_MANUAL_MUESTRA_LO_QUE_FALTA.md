@@ -32,3 +32,11 @@ La lista MANUAL arma una fila por producto y **lote recomendado**. Desde V169 la
 - `tests/test_v209.py`: 2 pruebas.
 
 Sin migración.
+
+## V211: «✎ Editar» en MANUAL
+
+> No deja editar en manual, recién sale la pestaña cuando voy para scanner.
+
+**Causa:** la ventana de edición estaba dentro de la pestaña ESCANEADO. En MANUAL esa pestaña está oculta, así que la ventana se abría sin verse y aparecía recién al cambiar de pestaña.
+
+**Arreglo:** la ventana pasa al cuerpo de la página al cargar (`_v155_escaneo.html`). Se probó en un navegador: en MANUAL, «✎ Editar» abre la ventana «Editar lo picado» a la vista.

@@ -145,6 +145,7 @@ documentos y se marcan como tales.
 | V208 | Pendiente por producto didáctico (sin lo picado, por cliente, partes terminados aparte) | — | 207 |
 | V209 | Picking manual: filas «sin lote recomendado» con lo que falta | — | 208 |
 | V210 | Logo de la marca en el picking | — | 209 |
+| V211 | «✎ Editar» funciona en la pestaña MANUAL | — | 208 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

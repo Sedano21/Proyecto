@@ -53,6 +53,8 @@
   function mostrar(ok, msg, el) { el = el || res; if (!el) return; el.hidden = false; el.className = 'esc-res ' + (ok === true ? 'ok' : (ok === null ? 'warn' : 'err')); el.textContent = msg; vibrar(ok); }
   // ---- aviso grande ----
   var M = document.getElementById('v157-modal'), MC = document.getElementById('v157-cambio');
+  // V211: el aviso vive fuera de las pestañas: en MANUAL el escaneo está oculto y «✎ Editar» no se veía
+  if (M && M.parentNode !== document.body) document.body.appendChild(M);
   function cerrar() { M.hidden = true; MC.hidden = true; document.body.classList.remove('v157-abierto'); }
   function modal(tipo, titulo, html, botones) {
     M.className = 'v157-modal ' + tipo; M.querySelector('.v157-ico').textContent = tipo === 'err' ? '✗' : (tipo === 'ok' ? '✓' : '⚠');
