@@ -519,6 +519,7 @@ def picking_schedule():
     if cli.isdigit():  # filtro opcional por cliente
         rows = [t for t in rows if t.order.customer_id == int(cli)]
         secciones = [(a, b, [t for t in ts if t.order.customer_id == int(cli)]) for a, b, ts in secciones]
+    tablero = _tablero_picking(rows + [t for t in antiguos if not cli.isdigit() or t.order.customer_id == int(cli)])  # V203
 
     def _por_cliente(ts):  # programación organizada por cliente
         gr = {}
@@ -556,13 +557,57 @@ def picking_schedule():
                     obj += ob
                     hecho += min(l.preparado or 0, ob)
         return round(100.0 * hecho / obj, 1) if obj else 100.0
-    return render_template("picking_schedule.html", avance_cli=avance_cli, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
+    return render_template("picking_schedule.html", avance_cli=avance_cli, tablero=tablero, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
                            adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
                            arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 1) or 0),
                            clientes=clientes, cliente=cli, grupos=grupos, secciones=secciones,
                            usuarios=pk.users_by_id(), almacen=wh, personal=personal,
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
+
+
+def _tablero_picking(tareas):
+    """V203: cuadro de la programación: una fila por despacho del cliente (cliente, fecha de despacho y almacén) con su
+    avance, quién está asignado, cuántas OV sin asignar y su estado; primero los atrasados, luego hoy, mañana y así."""
+    from datetime import date as _d
+    from ..services.picking_validacion import _objetivo, estado as _est_val
+    hoy = _d.today()
+    grupos = {}
+    for t in tareas:
+        k = (t.order.customer_id, t.order.fecha_compromiso, t.warehouse_code)
+        gr = grupos.setdefault(k, {"cliente": t.order.customer, "fecha": t.order.fecha_compromiso, "almacen": t.warehouse_code,
+                                   "tareas": {}})
+        gr["tareas"][t.order_id] = t  # una por OV (la más reciente, p. ej. la del faltante)
+    out = []
+    for gr in grupos.values():
+        ts = list(gr["tareas"].values())
+        obj = hecho = 0.0
+        for t in ts:
+            for l in t.order.lines:
+                if l.activa:
+                    ob = _objetivo(l)
+                    obj += ob
+                    hecho += min(l.preparado or 0, ob)
+        est = {t.estado for t in ts}
+        if est == {"LISTO"}:
+            estado = "PICADO"
+        elif any(_est_val(t) == "POR_VALIDAR" for t in ts):
+            estado = "POR_VALIDAR"
+        elif "EN_PROCESO" in est:
+            estado = "EN_PROCESO"
+        else:
+            estado = "POR_PICAR"
+        asignados = sorted({i for t in ts for i in (t.asignados or [])})
+        f = gr["fecha"]
+        gr.update({"ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
+                   "sin_asignar": sum(1 for t in ts if t.estado != "LISTO" and not t.asignados), "estado": estado,
+                   "atrasado": bool(f and f < hoy and estado != "PICADO"),
+                   "cuando": "Atrasado" if f and f < hoy and estado != "PICADO" else (
+                       "Hoy" if f == hoy else ("Mañana" if f == hoy + __import__("datetime").timedelta(days=1)
+                                               else (f"{f:%d/%m}" if f else "—")))})
+        out.append(gr)
+    out.sort(key=lambda g: (0 if g["atrasado"] else 1, g["fecha"] or _d.max, g["cliente"].nombre if g["cliente"] else ""))
+    return out
 
 
 def _despacho_completo(secciones, otros=()):
@@ -780,6 +825,16 @@ def presentacion_de(descripcion):
             "cls": "v199-grande" if (kg or 0) >= 1 else ("v199-chica" if kg else "")}
 
 
+def _tareas_marcadas(ts, f):
+    """V202: en «Asignar» se marcan las OV que van a esta(s) persona(s)."""
+    if not f.get("con_tid"):
+        return ts
+    sel = [t for t in ts if str(t.id) in f.getlist("tid")]
+    if not sel:
+        raise BusinessError("Marque al menos una OV para asignar.")
+    return sel
+
+
 def _registros_para_corregir(ts):
     """V195: lo ya guardado de estas OV que el auxiliar puede pedir corregir (mientras se puede corregir)."""
     from ..models import PickingRecord
@@ -860,8 +915,9 @@ def picking_customer(cid, fecha, almacen):
         acc = f.get("accion")
         fn = {
             "validar_plan": lambda: pc.validar_plan(g.user, ts),
-            "asignar": lambda: pc.asignar(g.user, ts, f.getlist("persona"), None, f.get("comentario", ""),
-                                          f.getlist("reporta")),
+            # V202: solo las OV marcadas (cada grupo de OV a su auxiliar)
+            "asignar": lambda: pc.asignar(g.user, _tareas_marcadas(ts, f), f.getlist("persona"), None,
+                                          f.get("comentario", ""), f.getlist("reporta")),
             "iniciar": lambda: pc.iniciar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_ini")),
             "registrar": lambda: pc.registrar(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
                                               f_float("bultos")),
@@ -1284,6 +1340,8 @@ def consolidated_assign():
                         for n in f.getlist("ov")) if o is not None]
     volver = f.get("volver") or ""
     dest = volver if volver.startswith("/") and not volver.startswith("//") else url_for("alm.consolidated")
+    if not ords:  # V202
+        return act(lambda: (_ for _ in ()).throw(BusinessError("Marque al menos una OV para asignar.")), "", dest)
     return act(lambda: pk.asignar_consolidado(g.user, ords, f.getlist("persona"), f.get("almacen", "")),
                lambda r: f"Picking asignado ({r['tareas']} tarea(s)" + (f", {r['creadas']} nueva(s)" if r["creadas"] else "")
                + ").", dest)

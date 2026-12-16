@@ -4830,3 +4830,20 @@ ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"PICKING_CORRECCION_RESUELTA"}
 PARAMS = [(k, dict(v, PICKING_CORRECCION_SOLICITADA=list(_AUT195)), *rest) if k == "tareas_del_cargo" else (k, v, *rest)
           for k, v, *rest in PARAMS]
 PARAMS_AGREGAR += [("tareas_del_cargo", {"PICKING_CORRECCION_SOLICITADA": list(_AUT195)}, _F195)]
+
+
+# --- V202 (16-dic-2026): fecha de despacho desde SAP y picking de todas las OV del despacho
+V202 = "Observaciones del usuario del 16-dic-2026 (V202)"
+_F202 = (f"{V202}: «hay OV que se han cambiado fechas de despacho en el SAP por parte de Comercial y no se ve reflejado "
+         "en el módulo… debes validar que todo se esté actualizando según el SAP»")
+ALERT_TYPES += [
+    ("OV_FECHA_CAMBIADA_SAP", "Fecha de despacho de la OV cambiada en SAP", "Almacén", "OV", "MEDIA",
+     ["LIDER_ALMACEN", "ASIST_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP", "COORD_DISTRIBUCION", "ASIST_DISTRIBUCION"],
+     "DEFINIDO", _F202, "La OV tomó la nueva fecha de SAP; su picking no iniciado se movió a esa fecha.", False),
+]
+ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"OV_FECHA_CAMBIADA_SAP"}
+PARAMS += [
+    ("picking_programar_dias", 7, "int", "Almacén",
+     "Días hacia adelante (por fecha de despacho) en que se programa el picking de las OV que se pueden picar y aún no lo "
+     "tienen (también con cobertura incompleta).", "DEFINIDO", _F202),
+]

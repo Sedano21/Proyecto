@@ -62,12 +62,23 @@ def tasks_of(order):
 
 def preschedule(order, user=None, hoy=None):
     """Preprograma el picking de la OV (una tarea por almacén) con el auxiliar de menor carga ese día."""
-    from .orders import ready_for_preparation
-    if not ready_for_preparation(order):
+    from .orders import puede_picar
+    # V202: también las OV con cobertura incompleta (desde V169 se pica lo que hay): así la programación tiene todas las
+    # OV del despacho del cliente, como la lista de OV y el consolidado
+    if not puede_picar(order) or order.estado == "PREPARADA":
         return []
     existentes = {t.warehouse_code for t in tasks_of(order)}
     nuevas = []
-    for wh in _warehouses(order):
+    whs = _warehouses(order)
+    if not whs and not existentes:  # sin nada reservado: el almacén principal del primer producto
+        from .stock import principal_warehouses
+        for l in order.lines:
+            if l.activa:
+                ws = principal_warehouses(l.product)
+                if ws:
+                    whs = [ws[0].code]
+                    break
+    for wh in whs:
         if wh in existentes:
             continue
         fecha = _fecha_programada(order, hoy)
@@ -833,3 +844,19 @@ def quien_pico(lineas):
         if rec.user is not None:
             out[rec.user.nombre] = round(out.get(rec.user.nombre, 0) + (rec.cantidad or 0), 6)
     return {k: v for k, v in out.items() if v > 1e-9}
+
+
+
+def programar_pendientes(user=None, dias=None, hoy=None):
+    """V202: OV abiertas que se pueden picar y aún no tienen picking (p. ej. las que llegaron con cobertura incompleta):
+    se programan, para que la programación tenga todas las OV del despacho. Hasta «dias» de anticipación."""
+    from .orders import puede_picar
+    hoy = hoy or date.today()
+    dias = int(param("picking_programar_dias", 7) if dias is None else dias)
+    n = 0
+    q = select(SalesOrder).where(SalesOrder.estado.in_(("EVALUADA", "EN_PREPARACION")),
+                                 SalesOrder.fecha_compromiso <= hoy + timedelta(days=dias))
+    for o in db().execute(q).scalars():
+        if puede_picar(o) and not tasks_of(o):
+            n += len(preschedule(o, user, hoy))
+    return n

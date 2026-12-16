@@ -136,6 +136,8 @@ documentos y se marcan como tales.
 | V199 | `editar_auxiliar` + ventana de edición; historial de ediciones; reserva queda recomendada al quitar; total del producto y presentación en MANUAL | — | 199 |
 | V200 | `pendiente_producto.resumen/componentes`; valorizado; programado vs. en proceso; recarga cada 5 min | — | 200 |
 | V201 | `sap_v31.revisar_abiertas` en la lectura incremental: relee las órdenes que SAP ya no tiene abiertas | — | 201 |
+| V202 | `ov_sap._fecha_desde_sap`; `preschedule` con `puede_picar`; `programar_pendientes`; asignar por OV | — | 202 |
+| V203 | `_tablero_picking`: cuadro de avance por despacho del cliente | — | 202 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

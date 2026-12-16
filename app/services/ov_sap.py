@@ -159,6 +159,53 @@ def estado_sap(orders):
     return out
 
 
+def fechas_sap(orders):
+    """V202: {order_id: fecha de despacho (DocDueDate) en SAP} de las OV abiertas en SAP (lectura por API)."""
+    from collections import Counter
+    from ..models import SapOrderLine
+    por_num = {n: o.id for o in orders for n in _nums(o)}
+    cnt = defaultdict(Counter)
+    nums = list(por_num)
+    for i in range(0, len(nums), 500):
+        for ln in db().execute(select(SapOrderLine).where(SapOrderLine.docnum.in_(nums[i:i + 500]),
+                                                          SapOrderLine.estado == "ABIERTA")).scalars():
+            if ln.fecha_entrega:
+                cnt[por_num[ln.docnum]][ln.fecha_entrega] += 1
+    return {oid: c.most_common(1)[0][0] for oid, c in cnt.items()}
+
+
+ESTADOS_FECHA_SAP = ("REGISTRADA", "EVALUADA", "EN_PREPARACION", "PREPARADA", "PROGRAMADA", "BLOQUEADA", "DESPACHO_PARCIAL")
+
+
+def _fecha_desde_sap(o, nueva, user=None):
+    """V202: «hay OV a las que Comercial cambió la fecha de despacho en SAP y no se refleja en el módulo»: la OV toma la
+    fecha de SAP; su picking aún no iniciado pasa a la nueva fecha y la pre-guía sin validar también. Se avisa a Almacén
+    y Distribución. Lo ya iniciado no se toca (lo ve el líder)."""
+    from .picking import _fecha_programada, tasks_of
+    if o.estado not in ESTADOS_FECHA_SAP:
+        return False
+    antes = o.fecha_compromiso
+    o.fecha_compromiso = nueva
+    movidas = []
+    for t in tasks_of(o):
+        if t.estado == "PROGRAMADO":
+            t.fecha = _fecha_programada(o)
+            movidas.append(t.id)
+    pg = dict(o.preguia or {})
+    if pg and pg.get("estado") in ("POR_VALIDAR", "OBSERVADA"):
+        pg["fecha_guia"] = nueva.isoformat()
+        o.preguia = pg
+    from . import alerts
+    alerts.emit("OV_FECHA_CAMBIADA_SAP", f"OV {o.numero}: despacho cambiado en SAP al {nueva:%d/%m/%Y}",
+                f"Cliente {o.customer.nombre if o.customer else '-'}. Antes: "
+                + (f"{antes:%d/%m/%Y}" if antes else "sin fecha")
+                + ". El picking no iniciado se movió a la nueva fecha; si ya está en una ruta, revísela.", "SalesOrder", o.id,
+                dedup_key=f"OV_FECHA_SAP:{o.id}:{nueva.isoformat()}")
+    audit(user, "OV_FECHA_DESDE_SAP", "SalesOrder", o.numero,
+          {"antes": antes.isoformat() if antes else "", "despues": nueva.isoformat(), "picking_movido": movidas})
+    return True
+
+
 def _repartir(o, guias):
     """Lo guiado por producto repartido entre las líneas activas de la OV (hasta lo pedido). {line_id: cantidad}."""
     tot = defaultdict(float)
@@ -201,9 +248,14 @@ def sincronizar(user=None, orders=None):
         return res
     guias = guias_de(orders)
     sap = estado_sap(orders)
+    fechas = fechas_sap(orders)  # V202: la fecha de despacho que Comercial cambió en SAP
+    res["fechas"] = []
     for o in orders:
         gs = guias.get(o.id, [])
         est_sap = sap.get(o.id)
+        if est_sap == "ABIERTA" and fechas.get(o.id) and fechas[o.id] != o.fecha_compromiso:
+            if _fecha_desde_sap(o, fechas[o.id], user):
+                res["fechas"].append(o.numero)
         antes = o.estado
         if gs:
             rep = _repartir(o, gs)

@@ -83,6 +83,8 @@ def _pasos(user, today):
         # V170: lotes con más de 6 meses desde su producción: aviso diario a Inventarios
         ("lotes_fuera_de_plazo", lambda: __import__("app.services.semaforo_lotes", fromlist=["x"]).avisar_lotes_antiguos(today)),
         # V177: lote anotado del sticker en el picking sin liquidar en SAP pasado el plazo: aviso URGENTE
+        # V202: OV que se pueden picar sin picking programado (p. ej. con cobertura incompleta)
+        ("picking_pendiente", lambda: __import__("app.services.picking", fromlist=["x"]).programar_pendientes(None, hoy=today)),
         ("lotes_por_liquidar", lambda: __import__("app.services.lote_por_liquidar", fromlist=["x"]).avisar_urgentes()),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),

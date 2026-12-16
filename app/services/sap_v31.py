@@ -298,6 +298,8 @@ def sync_historial(user, sl=None, completo=False):
     r54 = _sinc(None)
     res["ov_desde_sap"] = {k: len(v) for k, v in r54.items()}
     res["ov_reactivadas"] = len(_react(None))
+    from .picking import programar_pendientes  # V202: las OV que se pueden picar y aún no tienen picking
+    res["picking_programado"] = programar_pendientes(None)
     from .compras_ov import revisar  # V53: compras por OV ya atendidas (guías, OV cerrada o anulada)
     res["compras_ov"] = revisar(user)
     set_param("sap_ordenes_ultimo", dict(res, ts=now().isoformat(timespec="minutes")), user)

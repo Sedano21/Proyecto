@@ -121,7 +121,8 @@ def test_flujo_web_ov_y_detalles(app):
         assert c2.get(f"/almacen/cargas/{b.id}").status_code == 200
         assert c2.get(f"/almacen/cargas/{b.id}?filtro=todas").status_code == 200
     assert c2.get(f"/ov/{o.id}").status_code == 200
-    assert c2.get(f"/ov/preparacion/{o.id}").status_code == 200
+    r = c2.get(f"/ov/preparacion/{o.id}")  # V202: con picking programado (también con cobertura incompleta) lleva al picking
+    assert r.status_code == 200 or (r.status_code == 302 and "/almacen/picking/" in r.headers["Location"])
 
 
 def test_carga_por_web_y_entrega_con_evidencia(app, tmp_path):
