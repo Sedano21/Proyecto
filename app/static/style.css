@@ -1516,3 +1516,4 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 /* V203: cuadro de avance del picking por cliente */
 .v203-fila[data-href]{cursor:pointer}.v203-fila[data-href]:hover td{background:var(--brand2,#eef7f1)}
 .v203-atrasado td:first-child{box-shadow:inset 3px 0 0 #b42318}.v203-atrasado td:first-child b{color:#b42318}
+.v204-vence td:first-child{box-shadow:inset 3px 0 0 #b42318}

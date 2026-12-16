@@ -56,7 +56,33 @@ def inbox():
     data = q13.inbox()
     zonas, externos = _zonas()
     return render_template("cal_bandeja.html", **data, rep={r.id: q13.repack_detail(r) for r in data["reempaques"]},
-                           cats=OBS_CATEGORIAS, zonas=zonas, externos=externos, hoy=date.today())
+                           cats=OBS_CATEGORIAS, zonas=zonas, externos=externos, hoy=date.today(),
+                           en_fumigacion=productos_en_fumigacion())
+
+
+def productos_en_fumigacion(hoy=None):
+    """V204: «en la bandeja de Calidad, los productos en fumigación: qué productos, cantidad, dónde se encuentra
+    (contenedor 1, 2, patio…), fecha de inicio, de liberación y tiempo de fumigación»."""
+    from sqlalchemy import select
+    from ..db import db
+    from ..models import StockLot
+    hoy = hoy or date.today()
+
+    def _d(v):
+        try:
+            return date.fromisoformat(str(v)[:10]) if v else None
+        except ValueError:
+            return None
+    out = []
+    for l in db().execute(select(StockLot).where(StockLot.estado == "EN_FUMIGACION", StockLot.cantidad > 0)).scalars():
+        fu = l.fumigacion or {}
+        ini, lib = _d(fu.get("inicio")), _d(fu.get("liberacion"))
+        out.append({"lot": l, "lugar": fu.get("zona") or fu.get("lugar") or l.ubicacion or "", "inicio": ini,
+                    "liberacion": lib, "dias": (hoy - ini).days if ini else None,
+                    "previstos": (lib - ini).days if ini and lib else None,
+                    "faltan": (lib - hoy).days if lib else None})
+    out.sort(key=lambda x: (x["liberacion"] or date.max, x["lot"].product_code))
+    return out
 
 
 @bp.route("/lote/<int:lid>/observar", methods=["POST"])
