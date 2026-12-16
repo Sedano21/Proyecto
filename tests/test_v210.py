@@ -32,3 +32,20 @@ def test_pantalla_de_logos(app, s, U):
                content_type="multipart/form-data")
     assert r.status_code in (200, 302)
     assert lm.logo_de("MARCA FICTICIA 2").startswith("logo_marca")
+
+
+def test_v212_una_sola_marca_sin_repetir(app, s, U):
+    """V212: «aquí es por marca nomás, no tiene por qué repetirse»."""
+    assert lm.marca_de("LENTEJA FICTICIA * 500 G - MARCA FICTICIA * PAQUETE 4 UNID") == "MARCA FICTICIA"
+    assert lm.normalizar("MARCA\u00a0 FICTICIA ") == "MARCA FICTICIA"
+    from app.services.core import set_param
+    set_param("logos_marca", {"MARCA FICTICIA * PAQUETE 4 UNID": "logo_a.png", "MARCA  FICTICIA": "logo_b.png"}, U("sistemas"))
+    s.commit()
+    assert lm.logo_de("Marca Ficticia") in ("logo_a.png", "logo_b.png")
+    assert [m["marca"] for m in lm.marcas()].count("MARCA FICTICIA") == 1
+    lm.guardar(U("sistemas"), "MARCA FICTICIA * PAQUETE 4 UNID", "logo_c.png")
+    s.commit()
+    assert param("logos_marca") == {"MARCA FICTICIA": "logo_c.png"}
+    lm.quitar(U("sistemas"), "marca ficticia")
+    s.commit()
+    assert lm.logo_de("MARCA FICTICIA") == ""

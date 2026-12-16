@@ -10,17 +10,31 @@ from ..models import Product
 from .core import BusinessError, audit, param, set_param
 
 
+def normalizar(marca):
+    """V212: una sola marca aunque la descripción diga «CANTACLARO * PAQUETE 4 UNID» o tenga espacios de más o
+    invisibles: se toma lo que va antes del « * », en mayúsculas y con los espacios normalizados."""
+    import re
+    import unicodedata
+    m = unicodedata.normalize("NFKC", marca or "").replace("\xa0", " ").replace("\u200b", "").split("*")[0]
+    return re.sub(r"\s+", " ", m).strip(" .-").upper()
+
+
 def marca_de(descripcion):
     partes = [x.strip() for x in (descripcion or "").split(" - ") if x.strip()]
-    return partes[-1].upper() if len(partes) > 1 else ""
+    return normalizar(partes[-1]) if len(partes) > 1 else ""
 
 
 def logos():
-    return {str(k).upper(): v for k, v in (param("logos_marca", {}) or {}).items() if v}
+    out = {}
+    for k, v in (param("logos_marca", {}) or {}).items():
+        n = normalizar(str(k))
+        if v and n and n not in out:
+            out[n] = v
+    return out
 
 
 def logo_de(marca):
-    return logos().get((marca or "").strip().upper(), "")
+    return logos().get(normalizar(marca), "")
 
 
 def marcas():
@@ -37,7 +51,7 @@ def marcas():
 
 
 def guardar(user, marca, archivo):
-    marca = (marca or "").strip().upper()
+    marca = normalizar(marca)
     if not marca:
         raise BusinessError("Indique la marca.")
     if not archivo:
@@ -45,7 +59,8 @@ def guardar(user, marca, archivo):
     if archivo.lower().endswith((".pdf", ".heic")):
         raise BusinessError("El logo debe ser una imagen jpg, png o webp.")
     d = dict(param("logos_marca", {}) or {})
-    antes = d.get(marca, "")
+    antes = logo_de(marca)
+    d = {k: v for k, v in d.items() if normalizar(str(k)) != marca}  # sin duplicados de la misma marca
     d[marca] = archivo
     set_param("logos_marca", d, user)
     audit(user, "LOGO_MARCA", "Param", "logos_marca", {"marca": marca, "antes": antes, "despues": archivo})
@@ -53,11 +68,12 @@ def guardar(user, marca, archivo):
 
 
 def quitar(user, marca):
-    marca = (marca or "").strip().upper()
+    marca = normalizar(marca)
     d = dict(param("logos_marca", {}) or {})
-    if marca not in d:
+    antes = logo_de(marca)
+    if not antes:
         raise BusinessError("Esa marca no tiene logo.")
-    antes = d.pop(marca)
+    d = {k: v for k, v in d.items() if normalizar(str(k)) != marca}
     set_param("logos_marca", d, user)
     audit(user, "LOGO_MARCA_QUITADO", "Param", "logos_marca", {"marca": marca, "antes": antes})
     return marca

@@ -26,3 +26,15 @@ Los logos los sube la empresa desde la pantalla: no se incluyen en el código.
 - `tests/test_v210.py`: 2 pruebas.
 
 Sin migración.
+
+## V212: una sola fila por marca
+
+> Pero aquí es por marca nomás, no tiene por qué repetirse.
+
+**Causa:** la marca se tomaba tal cual de la descripción. Por eso «CANTACLARO * PAQUETE 4 UNID» salía como otra marca, y «COSECHA ANDINA» aparecía dos veces por espacios de más o invisibles.
+
+**Arreglo** (`logos_marca.normalizar`):
+- la marca es lo que va antes del « * », en mayúsculas y con los espacios normalizados (también los invisibles);
+- la lista muestra **una fila por marca**, y el logo de la marca vale para todos sus productos, también los «* PAQUETE 4 UNID»;
+- los logos ya subidos se siguen usando: si una misma marca quedó guardada con dos nombres, se usa uno;
+- al guardar o quitar el logo de una marca se limpian sus duplicados.
