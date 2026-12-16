@@ -19,7 +19,7 @@ from ..models import Product, ProductionReport, ProductionRequest, SalesOrder, S
 from .stock import ORDEN_ESTADOS_CERRADOS
 
 ESTADOS_FUERA = set(ORDEN_ESTADOS_CERRADOS) | {"BORRADOR", "BLOQUEADA", "REGULARIZADA", "REGULARIZACION_OBSERVADA"}
-GRUPOS = ("PT", "MQ", "AB", "GR", "MP")
+GRUPOS = ("PT", "MQ", "AB", "GR", "MP", "EN", "ME", "SU")  # V198: + EN, ME y SU
 
 
 def calcular(hasta=None, grupo="", q=""):

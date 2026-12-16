@@ -39,3 +39,10 @@ def test_ejecutivo_ve_sus_ov_y_las_de_su_canal(app, s, U, new_order):
     html = c.get("/ov/?mias=0").get_data(as_text=True)
     assert o.numero in html  # cliente de su canal
     assert o.numero in _cliente(app, "coord.ventas").get("/ov/?mias=0").get_data(as_text=True)
+
+
+def test_v198_grupos_en_y_me(app, s, U):
+    html = _cliente(app, "lider.almacen").get("/almacen/stock?grupo=EN").get_data(as_text=True)
+    assert ">EN</a>" in html and ">ME</a>" in html and ">SU</a>" in html
+    codigos = re.findall(r'<tr id="lote\d+"><td>([A-Z]{2})-', html)
+    assert set(codigos) <= {"EN"}

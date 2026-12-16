@@ -62,7 +62,7 @@ def lot_review():
                            lotes=lotes)
 
 
-GRUPOS_STOCK = ("GR", "MP", "MQ", "PT", "AB")  # V192: grupos de artículo por el prefijo del código
+GRUPOS_STOCK = ("GR", "MP", "MQ", "PT", "AB", "EN", "ME", "SU")  # V192 (V198: + EN, ME y SU): grupos por el prefijo del código
 
 
 @bp.route("/stock")

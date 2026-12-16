@@ -43,3 +43,9 @@
 - Pruebas: `tests/test_v190.py`, `tests/test_v191_192.py` y `tests/test_v193_194.py`. Por el cambio de permisos autorizado se actualizaron `test_controles::test_matriz_permisos_reglas_documentadas` y `test_v17::test_jefatura_de_operaciones_y_despacho_parcial` (ahora valida conteos).
 
 Sin migración.
+
+## V198 (16-dic-2026): grupos EN, ME y SU
+
+- **Pedido:** «acá faltan los códigos EN y ME para los filtros… agrega también el SU».
+- Los chips de grupo de «Stock y reservas» (`GRUPOS_STOCK`) y el filtro de «Pendiente por producto» (`pendiente_producto.GRUPOS`) ahora incluyen **EN** y **SU** (insumos y suministros) y **ME** (desmedro).
+- Prueba: `tests/test_v191_192.py::test_v198_grupos_en_y_me`.

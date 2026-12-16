@@ -132,6 +132,7 @@ documentos y se marcan como tales.
 | V195 | `picking_correccion.solicitar/resolver`; permiso `picking.autorizar_correccion`; FP/FV corregidas en el registro y la pre-guía | 0090 | 196 |
 | V196 | `picking_cliente.validar_todas/devolver_todas`; avance % por cliente en la programación | — | 197 |
 | V197 | `pendiente_producto.calcular`, pantalla «Pendiente por producto» con Excel | — | 198 |
+| V198 | Grupos EN, ME y SU en Stock y en Pendiente por producto | — | 195 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
