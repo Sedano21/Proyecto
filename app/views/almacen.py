@@ -759,8 +759,8 @@ def picking_task(tid):
                "solicitar_correccion": "Corrección solicitada: le llega al Líder Operativo y a los responsables para autorizarla.",
                "resolver_correccion": "Solicitud resuelta.",
                "agregar_lote": "Lote adicional agregado: complete lo picado de ese lote.",
-               "anotar_sticker": "Lote del sticker anotado como picado: se avisó a Operaciones, Logística y Producción "
-                                 "para liquidarlo en SAP. La guía espera esa liquidación.",
+               "anotar_sticker": "Lote anotado como picado: se avisó a Operaciones, Logística y Producción para "
+                                 "liquidarlo o trasladarlo en SAP. La guía espera hasta que SAP lo traiga.",
                "asignar": "Asignación guardada."}.get(acc, "Picking actualizado.")
         return act(fn, msg, destino)
     from ..models import PickingRecord
@@ -878,6 +878,7 @@ def _sticker(ts, accion, volver, consolidado=False):
     if not productos:
         return None
     return {"productos": productos, "campo": "producto" if consolidado else "line_id", "accion": accion, "volver": volver,
+            "almacen": abiertas[0].warehouse_code,  # V218: «¿No encuentra el lote en ALM-001?»
             "check": url_for("alm.picking_find_lot", tid=abiertas[0].id)}
 
 
@@ -939,8 +940,8 @@ def picking_customer(cid, fecha, almacen):
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",
                "registrar_sin_lote": "Registrado con el lote elegido y repartido entre las OV.",
-               "anotar_sticker": "Lote del sticker anotado como picado y repartido entre las OV: se avisó para liquidarlo "
-                                 "en SAP. La guía espera esa liquidación.",
+               "anotar_sticker": "Lote anotado como picado y repartido entre las OV: se avisó para liquidarlo o "
+                                 "trasladarlo en SAP. La guía espera hasta que SAP lo traiga.",
                "validar_todas": "Despacho validado: las OV pasan al despacho y se generan sus pre-guías.",
                "devolver_todas": "Devuelto a los auxiliares para corregir.",
                "listo": "Listo: las OV quedan por validar por el Líder Operativo antes de pasar al despacho."}[acc]
@@ -1734,6 +1735,14 @@ def picking_find_lot(tid):
         prod = (request.args.get("producto") or "").strip()
         x = lpl.en_sistema(prod, t.warehouse_code, lote)
         out["en_sistema"] = {"lote": x.lote, "estado": x.estado, "cantidad": x.cantidad} if x is not None else None
+        o2 = lpl.en_otro_almacen(prod, t.warehouse_code, lote) if x is None else None  # V218
+        if o2 is not None:
+            from ..models import Warehouse as _W
+            w2 = db().get(_W, o2.warehouse_code)
+            out["en_otro_almacen"] = {"lote": o2.lote, "almacen": o2.warehouse_code, "nombre": w2.nombre if w2 else "",
+                                      "cantidad": o2.cantidad, "destino": t.warehouse_code,
+                                      "fp": o2.fecha_fab.isoformat() if o2.fecha_fab else "",
+                                      "fv": o2.fecha_venc.isoformat() if o2.fecha_venc else ""}
         ya = next((y for y in db().execute(select(StockLot).where(StockLot.product_code == prod,
                                                                   StockLot.warehouse_code == t.warehouse_code,
                                                                   StockLot.estado == lpl.ESTADO)).scalars()

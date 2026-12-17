@@ -1,9 +1,13 @@
 {# V177: lote del sticker que no está en SAP ni en el módulo. Necesita: stk = {productos: [{valor, sku, texto, falta}],
    campo: 'line_id'|'producto', check: url de búsqueda, accion: url del POST, volver: url o ''} #}
 {% if stk and stk.productos %}
-<details class="card v177-sticker" id="sticker"><summary><b>¿No encuentra el lote en el sistema?</b> Anotar el lote del sticker (falta liquidar en SAP)</summary>
-<p class="small muted">Solo cuando el lote que tiene en la mano no aparece en la lista ni al escanear (Producción aún no lo liquidó en SAP). Escriba el lote: si está en el sistema se lo indicamos; si no, se habilitan las fechas del sticker. Cuenta como picado, se avisa a Jefatura de Operaciones, Coordinación de Logística y Producción para liquidarlo, y la guía espera esa liquidación.</p>
-<form method="post" action="{{ stk.accion }}" class="stack-form v177-form" data-check="{{ stk.check }}" data-confirm="¿Anotar este lote del sticker como picado? Se avisa para liquidarlo en SAP.">{{ csrf() }}<input type="hidden" name="accion" value="anotar_sticker">{% if stk.volver %}<input type="hidden" name="volver" value="{{ stk.volver }}">{% endif %}
+<details class="card v177-sticker" id="sticker"><summary><b>¿No encuentra el lote en {{ stk.almacen or 'el sistema' }}?</b> Anotar el lote del sticker (falta liquidar o trasladar en SAP)</summary>
+<p class="small muted">Solo cuando el lote que tiene en la mano no aparece en la lista ni al escanear. Escriba el lote:</p>
+<ul class="small muted"><li>si está en {{ stk.almacen or 'este almacén' }}, se lo indicamos para que lo registre en la lista;</li>
+<li>si en SAP está en <b>otro almacén</b> (por ejemplo Tránsito de Producción), se anota con sus fechas de SAP y se avisa para hacer el <b>traslado en SAP</b>;</li>
+<li>si no está en ningún almacén, se habilitan las fechas del sticker y se avisa para <b>liquidarlo en SAP</b>.</li></ul>
+<p class="small muted">Cuenta como picado; se avisa a Jefatura de Operaciones, Coordinación de Logística y Producción, y la guía espera ese traslado o liquidación.</p>
+<form method="post" action="{{ stk.accion }}" class="stack-form v177-form" data-check="{{ stk.check }}" data-confirm="¿Anotar este lote como picado? Se avisa para liquidarlo o trasladarlo en SAP.">{{ csrf() }}<input type="hidden" name="accion" value="anotar_sticker">{% if stk.volver %}<input type="hidden" name="volver" value="{{ stk.volver }}">{% endif %}
 <label class="req" for="v177-prod">Producto</label><select id="v177-prod" name="{{ stk.campo }}" required><option value="">Elija el producto</option>{% for p in stk.productos %}<option value="{{ p.valor }}" data-sku="{{ p.sku }}" data-falta="{{ p.falta }}">{{ p.texto }} · faltan {{ p.falta|n }}</option>{% endfor %}</select>
 <label class="req" for="v177-lote">Lote del sticker</label><input id="v177-lote" name="lote" required autocomplete="off" autocapitalize="characters" placeholder="Tal como figura en el sticker">
 <p class="v177-msg small" aria-live="polite"></p>
@@ -31,8 +35,15 @@
         if (lote.value.trim().toUpperCase() !== v) return;
         if (d.en_sistema) { bloquear('✗ El lote <b>' + esc(d.en_sistema.lote) + '</b> sí está en el sistema: regístrelo en la lista, escanéelo o use «Completar con otro lote».', 'err'); return; }
         resto.disabled = false;
+        if (d.en_otro_almacen) {  // V218: está en SAP, pero en otro almacén: falta el traslado
+          var x = d.en_otro_almacen;
+          if (x.fp) { fp.value = x.fp; fp.readOnly = true; } if (x.fv) { fv.value = x.fv; fv.readOnly = true; }
+          msg.className = 'v177-msg small warn v214-otro';
+          msg.innerHTML = '⚠ El lote <b>' + esc(x.lote) + '</b> está en SAP en <b>' + esc(x.almacen) + (x.nombre ? ' · ' + esc(x.nombre) : '') + '</b> (' + esc(x.cantidad) + '), no en ' + esc(x.destino) + '. Puede anotarlo como picado con sus fechas de SAP: se avisa para hacer el <b>traslado en SAP de ' + esc(x.almacen) + ' a ' + esc(x.destino) + '</b> y la guía espera ese traslado.';
+          return;
+        }
         if (d.anotado) { fp.value = d.anotado.fp; fv.value = d.anotado.fv; fp.readOnly = fv.readOnly = true;
-          msg.className = 'v177-msg small warn'; msg.innerHTML = 'Este lote ya fue anotado del sticker (por liquidar en SAP): se suma a lo anotado con sus mismas fechas.'; }
+          msg.className = 'v177-msg small warn'; msg.innerHTML = 'Este lote ya fue anotado en el picking (falta liquidarlo o trasladarlo en SAP): se suma a lo anotado con sus mismas fechas.'; }
         else { msg.className = 'v177-msg small warn'; msg.innerHTML = '⚠ El lote <b>' + esc(v) + '</b> no está en SAP ni en el módulo: anote las fechas del sticker.'; }
       }).catch(function () { bloquear('✗ No se pudo revisar el lote: revise la conexión e intente de nuevo.', 'err'); });
   }

@@ -69,7 +69,9 @@ def diferencias(t):
         elif c.get("por_liquidar"):  # V177: lote del sticker que no está en SAP ni en el módulo
             out.append({"tipo": "LOTE_POR_LIQUIDAR", "producto": c.get("producto", ""),
                         "detalle": f"Lote del sticker {c.get('lote_nuevo', '')} (FP {_f(c.get('fp'))}, FV {_f(c.get('fv'))}) "
-                                   f"× {c.get('cantidad', 0):g}: no está en SAP ni en el módulo, por liquidar en SAP"
+                                   f"× {c.get('cantidad', 0):g}: "
+                                   + (f"en SAP está en {c['traslado_de']}, falta el traslado en SAP" if c.get("traslado_de")
+                                      else "no está en SAP ni en el módulo, por liquidar en SAP")
                                    + (f" · {c['observacion']}" if c.get("observacion") else "")})
         elif c.get("lote_anterior"):
             out.append({"tipo": "LOTE_CAMBIADO", "producto": c.get("producto", ""),

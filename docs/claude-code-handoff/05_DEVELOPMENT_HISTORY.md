@@ -152,6 +152,7 @@ documentos y se marcan como tales.
 | V215 | Pendiente por producto: totales por grupo y marca desplegables por cliente | — | 210 |
 | V216 | Riesgo de no entregar; límite de picking 3/2 días hábiles por peso; plan en PDF o imagen | — | 211 |
 | V217 | Planificación automática por línea y día (capacidades de la hoja del Jefe de Producción) | — | 211 |
+| V218 | Lote del picking en otro almacén: se anota y se pide el traslado en SAP | — | 212 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

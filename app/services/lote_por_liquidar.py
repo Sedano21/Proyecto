@@ -40,6 +40,26 @@ def en_sistema(producto, almacen, lote):
         if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 1e-9), None)
 
 
+def en_otro_almacen(producto, almacen, lote):
+    """V218: el lote existe en SAP con existencias en OTRO almacén (p. ej. ALM-003 · Tránsito de Producción): no falta
+    liquidarlo, falta el traslado en SAP al almacén del picking."""
+    return next((x for x in db().execute(select(StockLot).where(
+        StockLot.product_code == producto, StockLot.warehouse_code != almacen, StockLot.estado != ESTADO)
+        .order_by(StockLot.cantidad.desc())).scalars()
+        if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 1e-9), None)
+
+
+def traslado_de(lot):
+    """V218: el almacén desde el que falta trasladar el lote anotado ("" si lo que falta es liquidarlo)."""
+    o = (lot.origen or "") if lot is not None else ""
+    return o.split(":", 1)[1] if o.startswith("TRASLADO:") else ""
+
+
+def falta_txt(lot):
+    w = traslado_de(lot)
+    return f"falta el traslado en SAP de {w} a {lot.warehouse_code}" if w else "por liquidar en SAP"
+
+
 def _pendiente(line):
     return max((line.cantidad or 0) - (line.despachado or 0) - (line.preparado or 0), 0)
 
@@ -60,6 +80,10 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     lote = (lote or "").strip().upper()
     if not lote:
         raise BusinessError("Escriba el lote tal como figura en el sticker.")
+    otro = en_otro_almacen(line.product_code, t.warehouse_code, lote)  # V218: está en SAP, pero en otro almacén
+    if otro is not None:
+        fp = otro.fecha_fab or fp
+        fv = otro.fecha_venc or fv
     if fp is None or fv is None:
         raise BusinessError("La fecha de producción y la de vencimiento del sticker son obligatorias.")
     if fp > date.today():
@@ -99,8 +123,11 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                 "complete con un lote que ya está usando.")
     if lot is None:
         lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
-                       estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(), origen=ORIGEN,
-                       verificado=False, motivo_estado="Anotado del sticker en el picking: falta liquidar en SAP")
+                       estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(),
+                       origen=f"TRASLADO:{otro.warehouse_code}" if otro is not None else ORIGEN, verificado=False,
+                       motivo_estado=(f"Picado en {t.warehouse_code}; en SAP está en {otro.warehouse_code}: falta el "
+                                      "traslado en SAP" if otro is not None
+                                      else "Anotado del sticker en el picking: falta liquidar en SAP"))
         s.add(lot)
         s.flush()
     lot.cantidad = (lot.cantidad or 0) + q
@@ -129,9 +156,10 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     t.cambios_lote = list(t.cambios_lote or []) + [{
         "ts": now().isoformat(timespec="seconds"), "user": user.nombre, "producto": line.product_code,
         "lote_anterior": ", ".join(dict.fromkeys(anteriores)), "lote_nuevo": lot.lote, "cantidad": q, "motivo": MOTIVO,
-        "observacion": obs or "Lote del sticker: no está en SAP ni en el módulo", "por_liquidar": True,
+        "observacion": obs or ("Lote en " + traslado_de(lot) + ": falta el traslado en SAP" if traslado_de(lot)
+                               else "Lote del sticker: no está en SAP ni en el módulo"), "por_liquidar": True, "traslado_de": traslado_de(lot),
         "fp": fp.isoformat(), "fv": fv.isoformat(), "lote_anterior_queda": "Disponible"}]
-    record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker (por liquidar en SAP). {obs}".strip())
+    record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker ({falta_txt(lot)}). {obs}".strip())
     _avisar(lot, t, user)
     audit(user, "LOTE_POR_LIQUIDAR_ANOTADO", "SalesOrder", t.order.numero,
           {"tarea": t.id, "producto": line.product_code, "lote": lot.lote, "fp": fp.isoformat(), "fv": fv.isoformat(),
@@ -146,14 +174,22 @@ def _ovs(lot):
 def _mensaje(lot, t=None, user=None):
     quien = f"{user.nombre} anotó del sticker en el picking" if user is not None else "Se anotó del sticker en el picking"
     cliente = f" (cliente {t.order.customer.nombre})" if t is not None and t.order.customer else ""
-    return (f"{quien} el lote {lot.lote} de {lot.product_code} {lot.product.descripcion if lot.product else ''} en "
+    base = (f"{quien} el lote {lot.lote} de {lot.product_code} {lot.product.descripcion if lot.product else ''} en "
             f"{lot.warehouse_code}: FP {lot.fecha_fab:%d/%m/%Y}, FV {lot.fecha_venc:%d/%m/%Y}, {lot.cantidad:g} unidades "
-            f"picadas para la(s) OV {', '.join(_ovs(lot))}{cliente}. No está en SAP ni en el módulo: liquídelo en SAP para "
-            "que salga la guía. Al actualizar el stock de SAP se une solo y este aviso se cierra.")
+            f"picadas para la(s) OV {', '.join(_ovs(lot))}{cliente}. ")
+    w = traslado_de(lot)
+    if w:  # V218
+        return base + (f"En SAP el lote está en {w}, no en {lot.warehouse_code}: haga el traslado en SAP de {w} a "
+                       f"{lot.warehouse_code} para que salga la guía. Al actualizar el stock de SAP se une solo y este "
+                       "aviso se cierra.")
+    return base + ("No está en SAP ni en el módulo: liquídelo en SAP para que salga la guía. Al actualizar el stock de "
+                   "SAP se une solo y este aviso se cierra.")
 
 
 def _avisar(lot, t, user):
-    a = alerts.emit("LOTE_POR_LIQUIDAR", f"Liquidar en SAP: lote {lot.lote} de {lot.product_code} (picking)",
+    titulo = (f"Trasladar en SAP de {traslado_de(lot)} a {lot.warehouse_code}: lote {lot.lote} de {lot.product_code} "
+              "(picking)" if traslado_de(lot) else f"Liquidar en SAP: lote {lot.lote} de {lot.product_code} (picking)")
+    a = alerts.emit("LOTE_POR_LIQUIDAR", titulo,
                     _mensaje(lot, t, user), "StockLot", lot.id, creado_por=user, dedup_key=f"LOTE_LIQ:{lot.id}")
     if a is not None and a.mensaje != _mensaje(lot, t, user):  # se anotó más del mismo lote: el aviso dice el total
         a.mensaje = _mensaje(lot, t, user)
@@ -173,8 +209,17 @@ def pendientes_de_orden(order):
 def bloquea_guia(order):
     xs = pendientes_de_orden(order)
     if xs:
-        return ("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})" for x in xs)
-                + ", anotado del sticker en el picking. Cuando la actualización de SAP lo traiga se habilita sola.")
+        liq = [x for x in xs if not traslado_de(x)]
+        tra = [x for x in xs if traslado_de(x)]
+        partes = []
+        if liq:
+            partes.append("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})"
+                                                                                    for x in liq)
+                          + ", anotado del sticker en el picking.")
+        if tra:  # V218
+            partes.append("La guía espera el traslado en SAP " + ", ".join(
+                f"del lote {x.lote} ({x.product_code}) de {traslado_de(x)} a {x.warehouse_code}" for x in tra) + ".")
+        return " ".join(partes) + " Cuando la actualización de SAP lo traiga se habilita sola."
     return ""
 
 
@@ -264,8 +309,10 @@ def avisar_urgentes(ahora=None):
         lot = db().get(StockLot, int(a.dedup_key.split(":")[1]))
         if not es(lot):
             continue
-        alerts.emit("LOTE_POR_LIQUIDAR", f"URGENTE: liquidar en SAP el lote {lot.lote} de {lot.product_code}",
-                    f"Lleva más de {horas:g} h sin liquidar y la guía de la(s) OV {', '.join(_ovs(lot))} espera. "
+        alerts.emit("LOTE_POR_LIQUIDAR", (f"URGENTE: trasladar en SAP el lote {lot.lote} de {lot.product_code} de "
+                                          f"{traslado_de(lot)} a {lot.warehouse_code}" if traslado_de(lot) else
+                                          f"URGENTE: liquidar en SAP el lote {lot.lote} de {lot.product_code}"),
+                    f"Lleva más de {horas:g} h sin resolver y la guía de la(s) OV {', '.join(_ovs(lot))} espera. "
                     + _mensaje(lot), "StockLot", lot.id, prioridad="ALTA", dedup_key=f"LOTE_LIQ_URG:{lot.id}")
         n += 1
     return n
