@@ -332,11 +332,16 @@ def import_workers(user, path):
     filas = list(ws.iter_rows(values_only=True))
     if not filas:
         raise BusinessError("El archivo está vacío.")
-    cab = [str(c or "").strip().lower() for c in filas[0]]
+    # V227: el encabezado puede no estar en la primera fila (p. ej. una fila vacía arriba): se busca en las primeras 15
+    _noms = ("nombre", "nombres", "colaborador", "apellidos y nombres", "nombres y apellidos", "trabajador", "personal")
+    h = next((k for k, f in enumerate(filas[:15])
+              if any(str(c or "").strip().lower() in _noms for c in f)), 0)
+    cab = [str(c or "").strip().lower() for c in filas[h]]
+    filas = filas[h:]
 
     def col(*nombres):
         return next((i for i, c in enumerate(cab) if c in nombres), None)
-    i_nom, i_doc = col("nombre", "colaborador", "apellidos y nombres"), col("documento", "dni", "doc")
+    i_nom, i_doc = col(*_noms), col("documento", "dni", "doc", "nro documento", "n° documento", "ce")
     i_pue, i_lin, i_ext = col("puesto", "cargo"), col("línea", "linea"), col("externo")
     if i_nom is None:
         raise BusinessError("Falta la columna «Nombre».")
