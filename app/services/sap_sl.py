@@ -1306,15 +1306,29 @@ def push_delivery(o, preguia, sl=None):
         pos += 1
     if not lines:
         raise BusinessError("La pre-guía no tiene cantidades preparadas.")
+    from .guia_datos import propuesta as _prop
     body = {"CardCode": o.customer.codigo_sap or "", "DocDate": preguia.get("fecha_guia"), "TaxDate": preguia.get("fecha_guia"),
-            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(o),
+            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(
+                o, oc=_prop(o, preguia).get("oc", "")),
             "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
     own = sl is None
     sl = sl or ServiceLayer()
     if own:
         sl.login()
     try:
+        # V219: lo que la asistente escribe a mano en SAP (serie, tipo de operación, motivo, transporte, conductor,
+        # placa, fecha de traslado, OC), propuesto por la pre-guía y revisado por Distribución
+        from .guia_datos import campos_sap
+        cab, lin, datos = campos_sap(sl, o, preguia)
+        for k, v in cab.items():
+            if v not in (None, ""):
+                body[k] = v
+        for k, v in lin.items():
+            for d in lines:
+                d.setdefault(k, v)
         r = sl._req("POST", "DeliveryNotes", body)
+        r = dict(r or {})
+        r["_serie"], r["_folio"] = datos.get("serie"), body.get("FolioNumber")
     finally:
         if own:
             sl.logout()

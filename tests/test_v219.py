@@ -1,0 +1,83 @@
+"""V219 (17-dic-2026): la pre-guía propone y envía a SAP lo que la asistente escribe a mano: serie, tipo de operación,
+motivo, transporte, conductor, placa, fecha de traslado y OC; correlativo único de la guía interna 001. Ficticio."""
+from datetime import date, timedelta
+
+import pytest
+
+from app.services import guia_datos as gd
+from app.services.core import BusinessError, param, set_param
+
+from .test_v10 import FakeSL
+from .test_v12 import _route
+
+
+class _SL(FakeSL):
+    def get_all(self, path, params=None):
+        if path == "DeliveryNotes":
+            serie = "001" if "001" in str(params) else "T001"
+            return [{"DocEntry": 1, "FolioPrefixString": serie, "Series": 55 if serie == "T001" else 66,
+                     "U_EXX_TIPOOPER": "01", "DocumentLines": [{"U_EXX_TIPOOPER": "01"}]}]
+        if path == "UserFieldsMD":
+            return [{"Name": "PLACA", "Description": "Placa del vehículo", "ValidValuesMD": []},
+                    {"Name": "CONDUC", "Description": "Nombre del conductor", "ValidValuesMD": []},
+                    {"Name": "MODTRA", "Description": "Modalidad de transporte",
+                     "ValidValuesMD": [{"Value": "01", "Description": "Público"}, {"Value": "02", "Description": "Privado"}]},
+                    {"Name": "FECTRA", "Description": "Fecha de inicio de traslado", "ValidValuesMD": []}]
+        return []
+
+    def _req(self, method, path, body=None, headers=None):
+        self.llamadas.append((method, path, body, headers))
+        return {"DocEntry": 9, "DocNum": 3009} if path == "DeliveryNotes" else {}
+
+
+def _lista(s, U, cust):
+    from app.services import guides
+    from app.services import orders as osvc
+    r, o = _route(s, U, cust)
+    o.sap_docentry, o.sap_docnum, o.oc_numero = 77, "900077", "OC-FICT-1"
+    o.lines[0].preparado = 5
+    osvc.finish_preparation(o, U("coord.almacen"))
+    return r, o, guides
+
+
+def test_propuesta_y_envio_a_sap(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    d = gd.propuesta(o)
+    assert d["tipo_operacion"] == "01" and d["serie"] == "T001" and d["transporte"] == "privado"
+    assert d["placa"] == r.vehicle.placa and d["conductor_nombre"] == r.driver.nombre and d["oc"] == "OC-FICT-1"
+    nueva = (date.today() + timedelta(days=2)).isoformat()
+    guides.review(U("coord.distribucion"), o, {"fecha_traslado": nueva, "serie": "T001", "tipo_operacion": "01"})
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    sl = _SL()
+    sap = guides.try_push(o, U("coord.distribucion"), sl)
+    m, p, body, _ = [x for x in sl.llamadas if x[1] == "DeliveryNotes"][-1]
+    assert m == "POST" and body["Series"] == 55 and body["U_EXX_TIPOOPER"] == "01"
+    assert body["U_PLACA"] == r.vehicle.placa and body["U_CONDUC"] == r.driver.nombre and body["U_MODTRA"] == "02"
+    assert body["U_FECTRA"] == nueva and body["NumAtCard"] == "OC-FICT-1" and "FolioNumber" not in body
+    assert sap["docnum"] == "3009" and sap["serie"] == "T001"
+
+
+def test_guia_interna_001_correlativo_unico(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    o.modalidad_entrega = "RECOJO"
+    assert gd.propuesta(o)["serie"] == "001"
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    sap = guides.try_push(o, U("coord.distribucion"), _SL())
+    assert sap["estado"] == "PENDIENTE" and "guia_interna_ultimo" in sap["error"]  # falta el último número
+    set_param("guia_interna_ultimo", 120, U("sistemas"))
+    sl = _SL()
+    sap = guides.try_push(o, U("coord.distribucion"), sl)
+    body = [x for x in sl.llamadas if x[1] == "DeliveryNotes"][-1][2]
+    assert body["FolioPrefixString"] == "001" and body["FolioNumber"] == 121 and body["Series"] == 66
+    assert sap["estado"] == "ENVIADA" and param("guia_interna_ultimo") == 121
+
+
+def test_muestra_queda_pendiente_y_series_validas(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    o.tipo_venta = "Muestra comercial"
+    assert gd.propuesta(o)["tipo_operacion"] == "13" and gd.propuesta(o)["motivo"] in ("Muestra", "Venta")
+    with pytest.raises(BusinessError, match="Serie"):
+        gd.guardar({}, {"serie": "X99"})
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    sap = guides.try_push(o, U("coord.distribucion"), _SL())
+    assert sap["estado"] == "PENDIENTE" and "muestra" in sap["error"].lower()

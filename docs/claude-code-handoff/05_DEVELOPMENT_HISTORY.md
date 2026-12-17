@@ -153,6 +153,7 @@ documentos y se marcan como tales.
 | V216 | Riesgo de no entregar; límite de picking 3/2 días hábiles por peso; plan en PDF o imagen | — | 211 |
 | V217 | Planificación automática por línea y día (capacidades de la hoja del Jefe de Producción) | — | 211 |
 | V218 | Lote del picking en otro almacén: se anota y se pide el traslado en SAP | — | 212 |
+| V219 | Datos de la guía en SAP (serie, tipo de operación, transporte, conductor, OC); correlativo 001 | — | 213 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

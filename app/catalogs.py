@@ -4909,3 +4909,13 @@ PARAMS += [
      "Famipack 19 200 und, envasado manual 500 G 1 440 und y 5 KG 2 400 und, selección manual 2 400 kg).",
      "DEFINIDO", f"{V217}: «toma la capacidad que dice la hoja y selección manual… el histórico»"),
 ]
+
+
+# --- V219 (17-dic-2026): datos de la guía de remisión en la pre-guía y su envío a SAP
+V219 = "Observaciones del usuario del 17-dic-2026 (V219)"
+PARAMS += [
+    ("guia_interna_ultimo", None, "int", "Distribución",
+     "Último número usado de la guía interna (serie 001, una sola para todos). El módulo da el siguiente al crear la guía "
+     "en SAP, para que dos personas no saquen el mismo número.", "PENDIENTE",
+     f"{V219}: «es una sola serie para todos, pero luego vemos ello»"),
+]

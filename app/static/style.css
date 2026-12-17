@@ -1548,3 +1548,5 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 /* V217: plan automático por línea y día */
 .v217-grilla td{vertical-align:top;min-width:120px}.v217-it{border-bottom:1px dashed #e4e7ec;padding:2px 0;font-size:12px}
 .v217-pct{margin-top:4px;color:#475467}.v217-lleno{background:#fdecea}
+/* V219: datos de la guía en SAP dentro de la pre-guía */
+.v219-guia{border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:8px 12px;margin:8px 0}

@@ -147,7 +147,11 @@ def try_push(order, user=None, sl=None):
                 sap["estado"] = "ENVIADA"
         else:
             r = sap_sl.push_delivery(order, pg, sl)
-            sap.update({"estado": "ENVIADA", "docnum": str(r.get("DocNum") or ""), "docentry": r.get("DocEntry")})
+            sap.update({"estado": "ENVIADA", "docnum": str(r.get("DocNum") or ""), "docentry": r.get("DocEntry"),
+                        "serie": r.get("_serie") or "", "folio": r.get("_folio") or ""})
+            if r.get("_serie") == "001" and r.get("_folio"):  # V219: correlativo único de la guía interna
+                from .guia_datos import confirmar_interna
+                confirmar_interna(r["_folio"], user)
             _to_file(order, sap["docnum"], user)
         sap["error"] = ""
     except BusinessError as e:
@@ -318,6 +322,8 @@ def review(user, order, form):
     for k in ("llegada", "motivo", "observaciones_guia"):
         if k in form:
             pg[k] = (form.get(k) or "").strip()[:300]
+    from .guia_datos import guardar as _guardar_guia  # V219: serie, tipo de operación, transporte, conductor, OC…
+    pg = _guardar_guia(pg, form)
     items = []
     quitados = []
     motivo_q = (form.get("motivo_quitar") or "").strip()

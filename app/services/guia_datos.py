@@ -1,0 +1,140 @@
+"""V219 (17-dic-2026): datos de la guía de remisión que hoy la asistente de distribución escribe a mano en SAP.
+
+Según la capacitación (transcripción del 16/17-dic-2026) y las respuestas del usuario:
+- Tipo de operación: 01 venta; 13 muestra (el 92 ya no se usa).
+- Serie:
+  - T001: venta que despachamos nosotros; el número lo pone SAP;
+  - 001: guía interna cuando el cliente recoge; el número es manual. El módulo lleva el correlativo: una sola serie para
+    todos, así dos personas no sacan el mismo número;
+  - T003: traslado a otro lado (entre almacenes o locales propios);
+  - 07: devolución.
+- Motivo de traslado: venta o muestra.
+- Transporte: privado con la flota propia; público cuando va un transportista externo. El indicador solo va si es público.
+- Fecha de inicio del traslado: la de la guía, editable (se reprograma).
+- OC (si falta, se escribe), nombre del cliente y comentario.
+- Conductor y vehículo: de la ruta que sube Distribución.
+La pre-guía propone todo esto; Distribución lo revisa y, al validar, la guía se crea en SAP con esos datos (autorizado
+por el usuario el 17-dic-2026). Las muestras quedan pendientes: el usuario definirá luego sus campos en SAP."""
+from ..db import db
+from ..models import Route
+from .core import BusinessError, audit, param, set_param
+
+SERIES = {"T001": "Venta (la despachamos nosotros; número de SAP)", "001": "Guía interna (el cliente recoge; número del módulo)",
+          "T003": "Traslado a otro lado (almacenes o locales propios)", "07": "Devolución"}
+TIPOS_OPERACION = {"01": "Venta", "13": "Muestra"}
+MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empresa", "Devolución")
+SERIE_INTERNA = "001"
+
+
+def es_muestra(order):
+    return "MUESTRA" in (order.tipo_venta or "").upper()
+
+
+def _transporte(order):
+    from .guides import _stop
+    st = _stop(order)
+    r = db().get(Route, st.route_id) if st is not None else None
+    if r is None:
+        return {}
+    v, d = r.vehicle, r.driver
+    externo = bool((v is not None and not v.propio) or (d is not None and (d.empresa or "").strip()) or r.requiere_externo)
+    return {"modalidad": "publico" if externo else "privado",
+            "placa": v.placa if v is not None else "", "marca": (v.marca if v is not None else "") or "",
+            "conductor_nombre": d.nombre if d is not None else "", "licencia": (d.licencia if d is not None else "") or "",
+            "transportista_nombre": (d.empresa if d is not None else "") or "", "ruta_id": r.id}
+
+
+def propuesta(order, pg=None):
+    """Lo que la pre-guía propone (lo ya revisado manda)."""
+    pg = pg or (order.preguia or {})
+    ya = dict(pg.get("guia") or {})
+    muestra = es_muestra(order)
+    tr = _transporte(order)
+    base = {
+        "tipo_operacion": "13" if muestra else "01",
+        "serie": SERIE_INTERNA if (order.modalidad_entrega or "").upper() == "RECOJO" else "T001",
+        "motivo": pg.get("motivo") or ("Muestra" if muestra else "Venta"),
+        "transporte": tr.get("modalidad") or ("privado" if (order.modalidad_entrega or "").upper() != "RECOJO" else ""),
+        "fecha_traslado": pg.get("fecha_guia") or (order.fecha_compromiso.isoformat() if order.fecha_compromiso else ""),
+        "oc": order.oc_numero or "",
+        "cliente": order.customer.nombre if order.customer else "",
+        "placa": tr.get("placa", ""), "marca": tr.get("marca", ""), "conductor_nombre": tr.get("conductor_nombre", ""),
+        "licencia": tr.get("licencia", ""), "transportista_nombre": tr.get("transportista_nombre", ""),
+        "numero": "",
+    }
+    base.update({k: v for k, v in ya.items() if v not in (None, "")})
+    base["indicador"] = base.get("transporte") == "publico"  # «esto cuando es público es un indicador; si no, no»
+    return base
+
+
+CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
+          "conductor_nombre", "licencia", "transportista_nombre")
+
+
+def guardar(pg, form):
+    """Lo que Distribución revisa en la pre-guía (formulario de revisión)."""
+    g = dict(pg.get("guia") or {})
+    for k in CAMPOS:
+        if k in form:
+            g[k] = (form.get(k) or "").strip()[:160]
+    if g.get("serie") and g["serie"] not in SERIES:
+        raise BusinessError("Serie de guía no válida.")
+    if g.get("tipo_operacion") and g["tipo_operacion"] not in TIPOS_OPERACION:
+        raise BusinessError("Tipo de operación no válido (01 venta, 13 muestra).")
+    pg["guia"] = g
+    return pg
+
+
+class _G:
+    """Adaptador para reutilizar los campos de la guía de remisión de la localización (guias_sunat, V48)."""
+    def __init__(self, d):
+        from datetime import date
+        self.placa = d.get("placa") or ""
+        self.motivo = d.get("motivo") or ""
+        try:
+            self.fecha_traslado = date.fromisoformat(d.get("fecha_traslado")) if d.get("fecha_traslado") else None
+        except ValueError:
+            self.fecha_traslado = None
+        self.transporte = {"modalidad": d.get("transporte") or "", "conductor_nombre": d.get("conductor_nombre") or "",
+                           "licencia": d.get("licencia") or "", "marca": d.get("marca") or "",
+                           "transportista_nombre": d.get("transportista_nombre") or ""}
+
+
+def campos_sap(sl, order, pg):
+    """Campos de la entrega en SAP: serie, campos de la localización (tipo de operación y los que la asistente deja en
+    sus entregas de esa serie) y los de la guía de remisión (transporte, conductor, placa, motivo, fecha)."""
+    from .guias_sunat import _metas_entrega, campos_de_entregas, campos_guia_remision
+    d = propuesta(order, pg)
+    if d["tipo_operacion"] == "13":
+        raise BusinessError("Guía de muestra: sus campos en SAP aún no están definidos; regístrela en SAP como hoy "
+                            "(pendiente de definir con el usuario).")
+    cab, lin = {}, {}
+    udf = campos_de_entregas(sl, d["serie"])
+    cab.update(udf.get("cabecera", {}))
+    lin.update(udf.get("lineas", {}))
+    if udf.get("series"):
+        cab["Series"] = udf["series"]
+    cab.update(campos_guia_remision(_G(d), _metas_entrega(sl)))
+    # la fecha de contabilización y del documento las pone SAP; la de inicio del traslado va en el campo de la guía
+    if d.get("oc"):
+        cab["NumAtCard"] = d["oc"][:100]  # referencia del cliente (la OC) en SAP
+    if d["serie"] == SERIE_INTERNA:
+        cab["FolioPrefixString"] = SERIE_INTERNA
+        cab["FolioNumber"] = int(d.get("numero") or 0) or proximo_interna()
+    return cab, lin, d
+
+
+def proximo_interna():
+    ult = param("guia_interna_ultimo", None)
+    if ult in (None, ""):
+        raise BusinessError("Falta indicar el último número usado de la guía interna 001 (Configuración → "
+                            "«guia_interna_ultimo»): la guía queda pendiente en SAP hasta entonces.")
+    return int(ult) + 1
+
+
+def confirmar_interna(numero, user=None):
+    """Tras crear la guía en SAP: el contador de la serie 001 avanza (no se gastan números si SAP rechaza)."""
+    ult = param("guia_interna_ultimo", None)
+    if numero and (ult in (None, "") or int(numero) > int(ult)):
+        set_param("guia_interna_ultimo", int(numero), user)
+        audit(user, "GUIA_INTERNA_NUMERO", "Param", "guia_interna_ultimo", {"numero": int(numero)})

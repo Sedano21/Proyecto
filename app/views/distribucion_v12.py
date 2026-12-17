@@ -226,7 +226,9 @@ def preguia_detail(oid):
             return None
         return it["cantidad"] if (p.um or "").upper().startswith("K") else (it["cantidad"] * p.peso_kg if p.peso_kg else None)
     editable = pg.get("estado") in ("POR_VALIDAR", "OBSERVADA") and "distribucion.guia_modificar" in g.perms
-    return render_template("preguia_detail.html", o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
+    from ..services import guia_datos as _gd  # V219
+    return render_template("preguia_detail.html", gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
                            doc_r=doc_r, peso_de=peso_de, ruc=param("empresa_ruc", ""),
                            print_mode=request.args.get("imprimir") == "1",
                            lapiz="distribucion.guia_modificar" in g.perms and pg.get("estado") == "VALIDADA")
