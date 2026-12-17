@@ -154,6 +154,7 @@ documentos y se marcan como tales.
 | V217 | Planificación automática por línea y día (capacidades de la hoja del Jefe de Producción) | — | 211 |
 | V218 | Lote del picking en otro almacén: se anota y se pide el traslado en SAP | — | 212 |
 | V219 | Datos de la guía en SAP (serie, tipo de operación, transporte, conductor, OC); correlativo 001 | — | 213 |
+| V220 | Consolidado: «sin asignar» también para OV con todo listo y algo por preparar; «por validar (líder)» | — | 213 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

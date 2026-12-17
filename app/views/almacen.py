@@ -1366,6 +1366,7 @@ def _asignar_consolidado(d):
             personal[defecto] = pk.staff(defecto)
         out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],
                   "sin_asignar": [o.numero for o in ords if pk.sin_asignar(o)],  # V189: botón en color de alerta
+                  "por_validar": [o.numero for o in ords if pk.por_validar_lider(o)],  # V220
                   "personal": personal, "ya": ya, "pendientes": pend, "sin_almacen": sin_alm, "defecto": defecto}
     return out
 

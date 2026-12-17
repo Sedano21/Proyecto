@@ -793,7 +793,16 @@ def asignar_consolidado(user, ordenes, user_ids, almacen_defecto=""):
                 db().flush()
                 todas.append(t)
                 creadas += 1
-        tareas += [t for t in todas if t.estado != "LISTO"]
+        abiertas = [t for t in todas if t.estado != "LISTO"]
+        if not abiertas and todas and _falta_preparar(o) and not por_validar_lider(o):
+            # V220: todo listo pero aún falta preparar: otra tarea en el mismo almacén para lo que falta
+            t = PickingTask(order_id=o.id, warehouse_code=todas[-1].warehouse_code, fecha=_fecha_programada(o),
+                            asignados=[], observacion=f"Lo que aún falta picar de la OV {o.numero}.")
+            db().add(t)
+            db().flush()
+            abiertas = [t]
+            creadas += 1
+        tareas += abiertas
     if not tareas:
         raise BusinessError("El picking de estas OV ya está listo para despacho.")
     for t in tareas:
@@ -806,12 +815,26 @@ def asignar_consolidado(user, ordenes, user_ids, almacen_defecto=""):
 
 
 # ------------------------------------------------------------------ V189: asignación automática solo con el botón
+def _falta_preparar(order):
+    return any(l.activa and (l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0) > 1e-9 for l in order.lines)
+
+
+def por_validar_lider(order):
+    """V220: su picking terminó y espera la validación final del Líder Operativo (no hay nada que asignar)."""
+    from .picking_validacion import por_validar
+    ts = tasks_of(order)
+    return bool(ts) and not any(t.estado != "LISTO" for t in ts) and any(por_validar(t) for t in ts)
+
+
 def sin_asignar(order):
-    """La OV no tiene a nadie asignado en su picking pendiente (o aún no tiene tarea)."""
+    """La OV no tiene a nadie asignado en su picking pendiente (o aún no tiene tarea). V220: también si todas sus
+    tareas están listas pero aún le falta preparar algo (p. ej. SAP aumentó la cantidad) y no espera validación."""
     ts = tasks_of(order)
     if not ts:
         return True
-    return any(t.estado != "LISTO" and not (t.asignados or []) for t in ts)
+    if any(t.estado != "LISTO" and not (t.asignados or []) for t in ts):
+        return True
+    return not any(t.estado != "LISTO" for t in ts) and _falta_preparar(order) and not por_validar_lider(order)
 
 
 def asignar_automatico(user, grupos, almacen_defecto=""):

@@ -45,3 +45,15 @@ Transcripción de la capacitación de la asistente de distribución sobre cómo 
 - `tests/test_v219.py`: 3 pruebas.
 
 Sin migración.
+
+## V220: Consolidado del picking, «sin asignar» que no aparecía
+
+> En el consolidado del picking hay partes donde sale «Asignar auxiliares», pero no sale que falta asignar con el amarillo: debería salir «sin asignar».
+
+**Causa:** el aviso amarillo solo miraba las tareas de picking **abiertas** sin auxiliar. Una OV con todas sus tareas en «listo», pero a la que aún le falta preparar algo (por ejemplo, SAP aumentó la cantidad o quedó un saldo), no tiene tarea abierta. Por eso no se marcaba, aunque nadie estuviera a cargo de lo que falta.
+
+**Qué cambia** (`picking.sin_asignar`, `por_validar_lider` y `asignar_consolidado`):
+- Esa OV sale **«sin asignar»** en amarillo y cuenta en «OV sin auxiliar asignado».
+- Al asignarla, se crea otra tarea en el mismo almacén para lo que falta, con las personas elegidas.
+- Si su picking terminó y **espera la validación final del líder**, el botón dice **«por validar (líder)»**: no hay nada que asignar; lo que falte lo crea la validación como faltante (V187).
+- Prueba: `tests/test_v220.py`.
