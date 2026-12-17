@@ -1550,3 +1550,7 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v217-pct{margin-top:4px;color:#475467}.v217-lleno{background:#fdecea}
 /* V219: datos de la guía en SAP dentro de la pre-guía */
 .v219-guia{border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:8px 12px;margin:8px 0}
+/* V224: avance del picking por cliente compacto y plegable */
+.v224-sum{cursor:pointer;padding:2px 0}.v224-sum b{font-size:15px}
+.v224-compacta td,.v224-compacta th{padding:4px 6px;white-space:nowrap}.v224-compacta td:nth-child(2){white-space:normal;min-width:140px}
+.v224-compacta .v196-bar{width:60px}

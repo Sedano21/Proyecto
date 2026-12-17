@@ -5,6 +5,7 @@
 <p class="small muted">Solo cuando el lote que tiene en la mano no aparece en la lista ni al escanear. Escriba el lote:</p>
 <ul class="small muted"><li>si está en {{ stk.almacen or 'este almacén' }}, se lo indicamos para que lo registre en la lista;</li>
 <li>si en SAP está en <b>otro almacén</b> (por ejemplo Tránsito de Producción), se anota con sus fechas de SAP y se avisa para hacer el <b>traslado en SAP</b>;</li>
+<li>si está aquí pero <b>SAP tiene menos de lo que hay en físico</b>, primero se registra lo que dice SAP y aquí se anota <b>lo que se picó por encima</b>, para <b>regularizar el stock en SAP</b>;</li>
 <li>si no está en ningún almacén, se habilitan las fechas del sticker y se avisa para <b>liquidarlo en SAP</b>.</li></ul>
 <p class="small muted">Cuenta como picado; se avisa a Jefatura de Operaciones, Coordinación de Logística y Producción, y la guía espera ese traslado o liquidación.</p>
 <form method="post" action="{{ stk.accion }}" class="stack-form v177-form" data-check="{{ stk.check }}" data-confirm="¿Anotar este lote como picado? Se avisa para liquidarlo o trasladarlo en SAP.">{{ csrf() }}<input type="hidden" name="accion" value="anotar_sticker">{% if stk.volver %}<input type="hidden" name="volver" value="{{ stk.volver }}">{% endif %}
@@ -33,8 +34,15 @@
     fetch(f.getAttribute('data-check') + '?sticker=1&lote=' + encodeURIComponent(v) + '&producto=' + encodeURIComponent(o.getAttribute('data-sku')), {credentials: 'same-origin'})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (lote.value.trim().toUpperCase() !== v) return;
-        if (d.en_sistema) { bloquear('✗ El lote <b>' + esc(d.en_sistema.lote) + '</b> sí está en el sistema: regístrelo en la lista, escanéelo o use «Completar con otro lote».', 'err'); return; }
+        if (d.en_sistema) { bloquear('✗ El lote <b>' + esc(d.en_sistema.lote) + '</b> está en ' + esc('{{ stk.almacen or "este almacén" }}') + (d.en_sistema.disponible ? ' con <b>' + esc(d.en_sistema.disponible) + '</b> disponibles para esta OV' : '') + ': regístrelos primero en la lista, escanéelos o use «Completar con otro lote». Si picó más de eso, vuelva aquí después para anotar el resto.', 'err'); return; }
         resto.disabled = false;
+        if (d.falta_stock) {  // V226: el lote está en SAP aquí, pero ya no le queda stock de SAP para esta OV
+          var y = d.falta_stock;
+          if (y.fp) { fp.value = y.fp; fp.readOnly = true; } if (y.fv) { fv.value = y.fv; fv.readOnly = true; }
+          msg.className = 'v177-msg small warn v214-otro';
+          msg.innerHTML = '⚠ El lote <b>' + esc(y.lote) + '</b> está en SAP en ' + esc(y.almacen) + ' con solo <b>' + esc(y.sap) + '</b> y ya se usó para esta OV. Anote aquí <b>lo que picó por encima</b> de lo que dice SAP: se avisa para <b>regularizar el stock en SAP</b> y la guía espera esa regularización.';
+          return;
+        }
         if (d.en_otro_almacen) {  // V218: está en SAP, pero en otro almacén: falta el traslado
           var x = d.en_otro_almacen;
           if (x.fp) { fp.value = x.fp; fp.readOnly = true; } if (x.fv) { fv.value = x.fv; fv.readOnly = true; }

@@ -18,6 +18,7 @@ def test_cuadro_ordenado_y_con_enlace(app, s, U, new_order):
     html = _cliente(app, "jefe.operaciones").get("/almacen/picking").get_data(as_text=True)
     assert "Avance del picking por cliente" in html
     tabla = html.split("v203-tabla")[1].split("</table>")[0]
-    assert tabla.index(o1.customer.nombre) < tabla.index(o2.customer.nombre)  # el atrasado primero
-    assert "Atrasado" in tabla and "Mañana" in tabla and "sin asignar" in tabla
-    assert f"/almacen/picking/cliente/{o1.customer_id}/" in tabla and U("aux.almacen2").nombre in tabla
+    # V225 (regla del usuario): solo despachos de hoy en adelante; el de ayer ya no sale en el cuadro
+    assert f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}" not in tabla
+    assert "Atrasado" not in tabla and "Mañana" in tabla
+    assert f"/almacen/picking/cliente/{o2.customer_id}/" in tabla and U("aux.almacen2").nombre in tabla

@@ -572,8 +572,11 @@ def _tablero_picking(tareas):
     from datetime import date as _d
     from ..services.picking_validacion import _objetivo, estado as _est_val
     hoy = _d.today()
+    # V224/V225: «solo las fechas de despacho donde estamos situados: hoy, mañana y las próximas»
     grupos = {}
     for t in tareas:
+        if t.order.fecha_compromiso and t.order.fecha_compromiso < hoy:
+            continue
         k = (t.order.customer_id, t.order.fecha_compromiso, t.warehouse_code)
         gr = grupos.setdefault(k, {"cliente": t.order.customer, "fecha": t.order.fecha_compromiso, "almacen": t.warehouse_code,
                                    "tareas": {}})
@@ -1736,6 +1739,17 @@ def picking_find_lot(tid):
         prod = (request.args.get("producto") or "").strip()
         x = lpl.en_sistema(prod, t.warehouse_code, lote)
         out["en_sistema"] = {"lote": x.lote, "estado": x.estado, "cantidad": x.cantidad} if x is not None else None
+        if x is not None:  # V226: está en SAP, pero ya no queda stock de SAP para esta OV: se anota lo que excede
+            from ..services.picking_cliente import _lineas_producto
+            lineas_p = [l for tt, l in _lineas_producto([t], prod)] or [l for l in t.order.lines if l.product_code == prod]
+            disp = sum(lpl.disponible_en(t, l, x) for l in lineas_p)
+            if disp <= 1e-9:
+                out["falta_stock"] = {"lote": x.lote, "sap": x.cantidad, "almacen": t.warehouse_code,
+                                      "fp": x.fecha_fab.isoformat() if x.fecha_fab else "",
+                                      "fv": x.fecha_venc.isoformat() if x.fecha_venc else ""}
+                out["en_sistema"] = None
+            else:
+                out["en_sistema"]["disponible"] = disp
         o2 = lpl.en_otro_almacen(prod, t.warehouse_code, lote) if x is None else None  # V218
         if o2 is not None:
             from ..models import Warehouse as _W

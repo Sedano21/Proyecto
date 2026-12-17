@@ -13,9 +13,9 @@
 <div><button class="sec">Ver</button></div><div><a class="btn sec" href="{{ url_for('alm.picking_format', fecha=ref.isoformat(), almacen=almacen) }}">Formato de control del día</a></div></form>
 <p class="small">Periodo: {{ desde|d }}{% if hasta != desde %} – {{ hasta|d }}{% endif %}</p>
 {% if tablero %}{# V203: cuadro: atrasados, hoy, mañana y así; clic en la fila = detalle (picking conjunto del cliente) #}
-<section class="card v203-tablero"><h3>Avance del picking por cliente</h3>
-<p class="small muted">Primero los atrasados, luego hoy, mañana y los días siguientes (por fecha de despacho). Toque una fila para ver el detalle. Para un solo cliente use el filtro «Cliente» de arriba.</p>
-<div class="tw"><table class="small apilable v203-tabla"><tr><th>Despacho</th><th>Cliente</th><th>Almacén</th><th class="r">OV</th><th>Avance</th><th>Asignados</th><th>Estado</th></tr>
+{# V224/V225: se puede achicar (toque el título) y solo muestra los despachos de hoy en adelante #}<details class="card v203-tablero" open><summary class="v224-sum"><b>Avance del picking por cliente</b> <span class="small muted">· {{ tablero|length }} despacho(s){% set hoy_n = tablero|selectattr('cuando', 'equalto', 'Hoy')|list %}{% if hoy_n %} · <b>{{ hoy_n|length }} hoy</b>{% endif %} · toque para achicar o abrir</span></summary>
+<p class="small muted">Despachos de hoy, mañana y los días siguientes (por fecha de despacho). Toque una fila para ver el detalle. Para un solo cliente use el filtro «Cliente» de arriba.</p>
+<div class="tw"><table class="small v203-tabla v224-compacta"><tr><th>Despacho</th><th>Cliente</th><th>Almacén</th><th class="r">OV</th><th>Avance</th><th>Asignados</th><th>Estado</th></tr>
 {% for x in tablero %}{% set url = url_for('alm.picking_customer', cid=x.cliente.id, fecha=x.fecha.isoformat(), almacen=x.almacen) if x.cliente and x.fecha else '' %}
 <tr class="v203-fila {{ 'v203-atrasado' if x.atrasado }}"{% if url %} data-href="{{ url }}" tabindex="0" role="link"{% endif %}>
 <td data-label="Despacho"><b>{{ x.cuando }}</b><div class="small muted">{{ x.fecha|d }}</div></td>
@@ -23,7 +23,7 @@
 <td data-label="Almacén">{{ x.almacen }}</td><td class="r" data-label="OV">{{ x.ovs }}</td>
 <td data-label="Avance"><span class="v196-avance"><span class="v196-bar"><span style="width:{{ x.avance }}%"></span></span><b>{{ x.avance|round|int }} %</b></span></td>
 <td data-label="Asignados">{% for u in x.asignados %}{{ u|usuario_nombre }}{{ ', ' if not loop.last }}{% else %}<span class="muted">—</span>{% endfor %}{% if x.sin_asignar %} <span class="b ALTA small">{{ x.sin_asignar }} sin asignar</span>{% endif %}</td>
-<td data-label="Estado">{{ b({'PICADO': 'Picado', 'POR_VALIDAR': 'Por validar', 'EN_PROCESO': 'En proceso', 'POR_PICAR': 'Por picar'}[x.estado], {'PICADO': 'ok', 'POR_VALIDAR': 'MEDIA', 'EN_PROCESO': 'info', 'POR_PICAR': 'warn'}[x.estado]) }}{% if x.atrasado %} <span class="b ALTA small">atrasado</span>{% endif %}</td></tr>{% endfor %}</table></div></section>
+<td data-label="Estado">{{ b({'PICADO': 'Picado', 'POR_VALIDAR': 'Por validar', 'EN_PROCESO': 'En proceso', 'POR_PICAR': 'Por picar'}[x.estado], {'PICADO': 'ok', 'POR_VALIDAR': 'MEDIA', 'EN_PROCESO': 'info', 'POR_PICAR': 'warn'}[x.estado]) }}{% if x.atrasado %} <span class="b ALTA small">atrasado</span>{% endif %}</td></tr>{% endfor %}</table></div></details>
 <script>document.querySelectorAll('.v203-fila[data-href]').forEach(function (r) { function ir(e) { if (e.target.closest('a')) return; location.href = r.getAttribute('data-href'); }
   r.addEventListener('click', ir); r.addEventListener('keydown', function (e) { if (e.key === 'Enter') ir(e); }); });</script>{% endif %}
 {% if grupos %}<p class="small muted">Agrupado por cliente: abra un cliente para ver sus OV y los productos a preparar.</p>{% for titulo, clave, grupos_s in secciones %}{% if titulo %}<h2 class="v128-sec" id="sec-{{ clave }}">{{ titulo }} <span class="small muted">· {{ grupos_s|map(attribute=1)|map('length')|sum }} OV</span></h2>{% endif %}

@@ -158,6 +158,8 @@ documentos y se marcan como tales.
 | V221 | Rastreo de navieras por BL (DCSA), alertas de ETA y roleo | 0091 | 214 |
 | V222 | Buscador por cliente y OV en Preparación (picking) | — | 214 |
 | V223 | Plan semanal en PDF: se lee por día y línea y se carga como el Excel | — | 214 |
+| V224–V225 | Avance del picking por cliente plegable y solo de hoy en adelante | — | 214 |
+| V226 | Lote con menos stock en SAP que lo picado: se anota lo que excede y se pide regularizar en SAP | — | 212 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

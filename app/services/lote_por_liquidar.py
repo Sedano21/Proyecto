@@ -49,6 +49,21 @@ def en_otro_almacen(producto, almacen, lote):
         if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 1e-9), None)
 
 
+FALTA_STOCK = "FALTA_STOCK"  # V226: el lote está en SAP en este almacén, pero con menos stock del que se picó
+
+
+def falta_stock(lot):
+    return lot is not None and (lot.origen or "") == FALTA_STOCK
+
+
+def disponible_en(t, line, real):
+    """V226: lo que la línea aún puede picar del lote real: lo suyo recomendado sin picar + lo que puede tomar."""
+    from .picking import _picado_en, tomable
+    propio = sum(max((r.cantidad or 0) - _picado_en(line, r.lot), 0) for r in line.reservations
+                 if r.estado == "ACTIVA" and r.lot_id == real.id)
+    return propio + max(tomable(real, t.order), 0)
+
+
 def traslado_de(lot):
     """V218: el almacén desde el que falta trasladar el lote anotado ("" si lo que falta es liquidarlo)."""
     o = (lot.origen or "") if lot is not None else ""
@@ -56,6 +71,8 @@ def traslado_de(lot):
 
 
 def falta_txt(lot):
+    if falta_stock(lot):
+        return "falta regularizar el stock en SAP"
     w = traslado_de(lot)
     return f"falta el traslado en SAP de {w} a {lot.warehouse_code}" if w else "por liquidar en SAP"
 
@@ -80,7 +97,16 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     lote = (lote or "").strip().upper()
     if not lote:
         raise BusinessError("Escriba el lote tal como figura en el sticker.")
-    otro = en_otro_almacen(line.product_code, t.warehouse_code, lote)  # V218: está en SAP, pero en otro almacén
+    real = en_sistema(line.product_code, t.warehouse_code, lote)
+    if real is not None:
+        # V226: el lote está en SAP, pero con menos stock del que hay en físico: lo que excede se anota aquí
+        disp = disponible_en(t, line, real)
+        if disp > 1e-9:
+            raise BusinessError(f"El lote {real.lote} de {line.product_code} sí está en el sistema con {disp:g} "
+                                "disponibles para esta OV: regístrelos primero en la lista (o escanéelos). Aquí solo se "
+                                "anota lo que se picó por encima del stock de SAP.")
+        fp, fv = real.fecha_fab or fp, real.fecha_venc or fv
+    otro = en_otro_almacen(line.product_code, t.warehouse_code, lote) if real is None else None  # V218
     if otro is not None:
         fp = otro.fecha_fab or fp
         fv = otro.fecha_venc or fv
@@ -100,10 +126,6 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
         raise BusinessError(f"Ya se picó todo lo pedido de {line.product_code}: ya completó.")
     if q > falta + 1e-9:
         raise BusinessError(f"De {line.product_code} solo faltan {falta:g}.")
-    real = en_sistema(line.product_code, t.warehouse_code, lote)
-    if real is not None:
-        raise BusinessError(f"El lote {real.lote} de {line.product_code} sí está en el sistema: regístrelo en la lista, "
-                            "escanéelo o use «Completar con otro lote». Solo se anota del sticker el lote que no aparece.")
     s = db()
     lot = next((x for x in s.execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                             StockLot.warehouse_code == t.warehouse_code,
@@ -124,8 +146,11 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     if lot is None:
         lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
                        estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(),
-                       origen=f"TRASLADO:{otro.warehouse_code}" if otro is not None else ORIGEN, verificado=False,
-                       motivo_estado=(f"Picado en {t.warehouse_code}; en SAP está en {otro.warehouse_code}: falta el "
+                       origen=(FALTA_STOCK if real is not None else
+                               f"TRASLADO:{otro.warehouse_code}" if otro is not None else ORIGEN), verificado=False,
+                       motivo_estado=(f"Picado por encima del stock de SAP del lote ({real.cantidad:g}): falta "
+                                      "regularizar el stock en SAP" if real is not None else
+                                      f"Picado en {t.warehouse_code}; en SAP está en {otro.warehouse_code}: falta el "
                                       "traslado en SAP" if otro is not None
                                       else "Anotado del sticker en el picking: falta liquidar en SAP"))
         s.add(lot)
@@ -157,7 +182,7 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
         "ts": now().isoformat(timespec="seconds"), "user": user.nombre, "producto": line.product_code,
         "lote_anterior": ", ".join(dict.fromkeys(anteriores)), "lote_nuevo": lot.lote, "cantidad": q, "motivo": MOTIVO,
         "observacion": obs or ("Lote en " + traslado_de(lot) + ": falta el traslado en SAP" if traslado_de(lot)
-                               else "Lote del sticker: no está en SAP ni en el módulo"), "por_liquidar": True, "traslado_de": traslado_de(lot),
+                               else "Lote del sticker: no está en SAP ni en el módulo"), "por_liquidar": True, "traslado_de": traslado_de(lot), "falta_stock": falta_stock(lot),
         "fp": fp.isoformat(), "fv": fv.isoformat(), "lote_anterior_queda": "Disponible"}]
     record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker ({falta_txt(lot)}). {obs}".strip())
     _avisar(lot, t, user)
@@ -177,6 +202,16 @@ def _mensaje(lot, t=None, user=None):
     base = (f"{quien} el lote {lot.lote} de {lot.product_code} {lot.product.descripcion if lot.product else ''} en "
             f"{lot.warehouse_code}: FP {lot.fecha_fab:%d/%m/%Y}, FV {lot.fecha_venc:%d/%m/%Y}, {lot.cantidad:g} unidades "
             f"picadas para la(s) OV {', '.join(_ovs(lot))}{cliente}. ")
+    if falta_stock(lot):  # V226
+        from .stock import reserved_qty  # noqa: F401
+        reales = [x for x in db().execute(select(StockLot).where(StockLot.product_code == lot.product_code,
+                                                                StockLot.warehouse_code == lot.warehouse_code,
+                                                                StockLot.estado != ESTADO)).scalars()
+                  if _lotes.misma(x.lote, lot.lote)]
+        sap = sum(x.cantidad or 0 for x in reales)
+        return base + (f"En SAP el lote tiene solo {sap:g} en {lot.warehouse_code}: se picaron {lot.cantidad:g} más de lo "
+                       "que dice SAP. Regularice el stock en SAP (liquidación o ajuste) para que salga la guía. Cuando "
+                       "SAP tenga el stock se une solo y este aviso se cierra.")
     w = traslado_de(lot)
     if w:  # V218
         return base + (f"En SAP el lote está en {w}, no en {lot.warehouse_code}: haga el traslado en SAP de {w} a "
@@ -187,7 +222,9 @@ def _mensaje(lot, t=None, user=None):
 
 
 def _avisar(lot, t, user):
-    titulo = (f"Trasladar en SAP de {traslado_de(lot)} a {lot.warehouse_code}: lote {lot.lote} de {lot.product_code} "
+    titulo = (f"Regularizar stock en SAP: lote {lot.lote} de {lot.product_code} (se picó más de lo que dice SAP)"
+              if falta_stock(lot) else
+              f"Trasladar en SAP de {traslado_de(lot)} a {lot.warehouse_code}: lote {lot.lote} de {lot.product_code} "
               "(picking)" if traslado_de(lot) else f"Liquidar en SAP: lote {lot.lote} de {lot.product_code} (picking)")
     a = alerts.emit("LOTE_POR_LIQUIDAR", titulo,
                     _mensaje(lot, t, user), "StockLot", lot.id, creado_por=user, dedup_key=f"LOTE_LIQ:{lot.id}")
@@ -209,8 +246,9 @@ def pendientes_de_orden(order):
 def bloquea_guia(order):
     xs = pendientes_de_orden(order)
     if xs:
-        liq = [x for x in xs if not traslado_de(x)]
+        liq = [x for x in xs if not traslado_de(x) and not falta_stock(x)]
         tra = [x for x in xs if traslado_de(x)]
+        reg = [x for x in xs if falta_stock(x)]
         partes = []
         if liq:
             partes.append("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})"
@@ -219,6 +257,9 @@ def bloquea_guia(order):
         if tra:  # V218
             partes.append("La guía espera el traslado en SAP " + ", ".join(
                 f"del lote {x.lote} ({x.product_code}) de {traslado_de(x)} a {x.warehouse_code}" for x in tra) + ".")
+        if reg:  # V226
+            partes.append("La guía espera que se regularice en SAP el stock del lote " + ", ".join(
+                f"{x.lote} ({x.product_code}, {x.cantidad:g} picados por encima de SAP)" for x in reg) + ".")
         return " ".join(partes) + " Cuando la actualización de SAP lo traiga se habilita sola."
     return ""
 
@@ -235,6 +276,11 @@ def al_cargar_stock(b, user, almacenes):
         if not reales:
             continue
         real = next((x for x in reales if x.estado == "DISPONIBLE"), reales[0])
+        if falta_stock(p):  # V226: solo cuando SAP ya tiene el stock para lo picado (regularizado)
+            from .stock import reserved_qty
+            ocupado = reserved_qty(real) + sum(r.cantidad or 0 for r in real.reservations if r.estado == "CONSUMIDA")
+            if (real.cantidad or 0) + 1e-9 < ocupado + (p.cantidad or 0):
+                continue
         ordenes = set()
         movido = 0.0
         for r in list(p.reservations):

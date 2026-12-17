@@ -105,3 +105,13 @@ Respuestas del usuario:
   - `app/services/plan_pdf.py` (nuevo), `app/services/plan_semanal.py` y `app/views/produccion.py`;
   - `requirements.txt` (`pdfplumber`, se instala con la actualización del servidor);
   - `tests/test_v223.py` (PDF ficticio con el mismo formato).
+
+## V224: «Avance del picking por cliente» plegable y solo del mes
+
+> Así se ve, debes arreglarlo: ese apartado de avance del picking por cliente debería poder achicarse porque a veces trae mucha información, y lo de otros meses no debería aparecer, solo del mes.
+
+- El cuadro de Programación de picking **se pliega y se despliega** tocando su título. El título dice cuántos despachos hay y cuántos atrasados.
+- **Solo muestra los despachos de hoy, mañana y los días siguientes** (V225: «que salga solo las fechas de despacho donde estamos situados, de hoy y mañana y próximas fechas»). Ya no salen fechas pasadas, como los atrasados de septiembre.
+- En el celular ya **no se apila** cada despacho en una tarjeta larga: es una tabla compacta, una fila por despacho, que se desliza de lado.
+- `tests/test_v203.py` se actualizó a la regla nueva: el despacho de ayer ya no sale en el cuadro.
+- Archivos: `app/views/almacen.py` (`_tablero_picking`), `app/templates/picking_schedule.html`, `app/templates/base.html`, `app/static/style.css` (versión 1.8.2) y `tests/test_v224.py`.

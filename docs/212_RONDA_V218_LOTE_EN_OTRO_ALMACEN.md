@@ -31,3 +31,23 @@ Respuesta y propuesta aceptada por el usuario («sí, hazlo así»):
 - `tests/test_v218.py`: 2 pruebas.
 
 Sin migración.
+
+## V226: el lote está en ALM-001, pero SAP tiene menos stock del que hay en físico
+
+> Acaban de picar una OV con PT-200, lote 320044IS. El lote sí está cargado en SAP, pero solo hay 31 en stock en SAP y en el sistema; en físico tienen más (picaron 92). También debería dejar registrar la cantidad que falta, como dijimos de la liquidación, abajo en «¿No encuentra el lote en ALM-001?», para que luego lo regularice quien tenga la responsabilidad.
+
+- **Primero se registra lo que dice SAP**, en la lista o con el escaneo (en el ejemplo, los 31). Mientras quede stock de SAP del lote para esa OV, el formulario lo indica y pide registrarlo en la lista.
+- **Lo que se picó por encima** (en el ejemplo, 61) se anota en «¿No encuentra el lote en ALM-001?»:
+  - el formulario avisa que el lote está con solo N en SAP;
+  - la FP y la FV se llenan con las de SAP;
+  - cuenta como picado.
+- Queda marcado **«falta regularizar el stock en SAP»** (`origen = FALTA_STOCK`):
+  - la **alerta** dice «Regularizar stock en SAP: lote … (se picó más de lo que dice SAP)», con lo que tiene SAP y lo picado de más;
+  - va a los mismos responsables de la liquidación: Jefatura de Operaciones, Coordinación de Logística y Producción;
+  - la **validación del líder** lo muestra como «se picó más de lo que dice SAP, falta regularizar el stock en SAP»;
+  - la **guía espera** esa regularización.
+- **Cuando la actualización de stock de SAP trae el lote con stock suficiente** para todo lo picado, lo anotado se une solo al lote y el aviso se cierra. Si SAP todavía no lo tiene, no se une y la guía sigue esperando.
+- Archivos:
+  - `app/services/lote_por_liquidar.py` (`disponible_en`, `falta_stock`, mensajes y unión con SAP) y `app/services/picking_validacion.py`;
+  - `app/views/almacen.py` (búsqueda del lote) y `app/templates/_v177_sticker.html`;
+  - `tests/test_v226.py`.
