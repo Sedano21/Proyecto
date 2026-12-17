@@ -79,3 +79,34 @@ Con esto quedan programados los 10 casos propuestos.
 - V229: `app/services/picking_casos.py` (nuevo), `lote_por_liquidar.py` (vuelve el lote al cargar stock) y la plantilla `_v229_casos.html`.
 
 Sin migración.
+
+## V231: lo que falta de un picking ya empezado no pide otra foto de inicio
+
+> A esa OV le asignaron un auxiliar y, al querer picar por OV, sale primero «Inicie el picking (paso 1)» cuando ya habían comenzado ese picking. Hicieron una modificación de la OV y le volvieron a asignar la OV para picar lo que falta, o editar si es menos, pero le sale el error de volver a iniciar el picking con su foto antes de registrar. No debería aparecer si ya comenzó el picking: solo volver a tomar el tiempo cuando le reasignen y el auxiliar entre al picking, y terminar el tiempo cuando lo vuelve a enviar al validador.
+
+- **Causa:** cuando la OV recibe otra tarea para lo que falta (faltante, cambio de la OV, «sin asignar» de V220), esa tarea nace «Programada» y pedía la foto de inicio de nuevo.
+- **Ahora** (`picking.reanudar`): si la OV ya tiene una tarea iniciada con foto o algo ya picado, la tarea nueva **no pide otra foto**.
+  - Cuando el auxiliar asignado **entra** al picking (o registra o escanea), la tarea pasa a **En proceso**.
+  - Su **tiempo empieza en ese momento** y termina cuando la vuelve a enviar al validador («Todo listo»).
+  - Usa la foto de inicio de la tarea anterior y queda en la bitácora («PICKING_REANUDADO»).
+- Un picking nuevo, que nunca empezó, sigue pidiendo su foto de inicio.
+- Prueba: `tests/test_v231.py`.
+
+## V232: picking después de que SAP aumentó la OV (caso 2 reportado)
+
+> Le sale el mensaje de que aumentó (está bien, para tenerlo en cuenta), pero el error es otro: al escanear no deja sumar lo que falta. En el escáner sale «picado» tanto, pero en «Pickeado» sale otra cantidad y dice Gabriel Astete, cuando el asignado es otra persona. Al intentar aumentar por manual ese lote sale «0 libre», cuando en el sistema sale 3 libre. Abajo, en «No está en ALM-001», salía «tiene 3 libres, regístrelos primero», pero al registrarlos arriba da error.
+
+**Causas y arreglos:**
+1. **«Se excede lo reservado para la línea (590)» al escanear.** Lo picado no podía pasar de lo **recomendado** a la línea, y tras el aumento en SAP (504 → 624) lo recomendado no había subido.
+   - Ahora, salvo un despacho parcial aprobado, se puede picar **hasta lo pedido** (`orders.register_picking`).
+   - La reserva sigue a lo picado, como en V169.
+2. **«Pickeado» duplicado** (1 218 en vez de 609). Cuando la línea queda con **dos reservas del mismo lote** (pasa tras un aumento), lo picado de ese lote se sumaba en cada una.
+   - Ahora se reparte entre ellas y se cuenta una sola vez, igual que «quién picó» (`picking_cliente.consolidado`).
+   - Sale el nombre de **quien registró** cada cantidad: lo que picó Gabriel Astete antes de la reasignación sigue a su nombre, y lo nuevo sale a nombre del asignado actual.
+3. **«El lote … solo tiene 0 libre» en manual, cuando el stock muestra 3 libres.**
+   - «Completar con otro lote» y «Cambiar lote» miraban solo lo **sin ninguna reserva**.
+   - La pantalla de stock cuenta como libre lo **solo recomendado** a otras OV (V188), y el escaneo ya lo podía tomar (V169).
+   - Ahora el manual también: toma lo recomendado a otras OV (a esas se les recalcula otro lote) con `picking.liberar_blandas`.
+   - Con esto, el aviso «tiene N disponibles, regístrelos primero» del formulario de abajo y el registro de arriba usan la misma cuenta.
+
+Prueba: `tests/test_v232.py`.

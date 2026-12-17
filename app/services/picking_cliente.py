@@ -45,9 +45,21 @@ def consolidado(ts):
             if not l.activa:
                 continue
             res = [r for r in l.reservations if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code]
+            # V232: si la línea tiene dos reservas del mismo lote (p. ej. tras un aumento de la OV), lo picado de ese lote
+            # se reparte entre ellas en orden y no se cuenta dos veces
+            restante = {}
+            for r in res:
+                k_l = r.lot.lote.upper()
+                if k_l not in restante:
+                    restante[k_l] = sum(x.cantidad or 0 for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote))
+            ultimo = {}
+            for r in res:
+                ultimo[r.lot.lote.upper()] = r.id
             for r in res:
                 suyos = [x for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote)]
-                hecho = sum(x.cantidad or 0 for x in suyos)
+                k_l = r.lot.lote.upper()
+                hecho = restante[k_l] if ultimo[k_l] == r.id else min(r.cantidad or 0, restante[k_l])
+                restante[k_l] = max(restante[k_l] - hecho, 0)
                 k = (l.product_code, r.lot.lote.upper())
                 f = filas.setdefault(k, {"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                                          "lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc,
@@ -55,7 +67,10 @@ def consolidado(ts):
                                          "total": 0.0, "hecho": 0.0, "detalle": [], "product": l.product})
                 f["total"] += r.cantidad or 0
                 f["hecho"] += hecho
-                for x in suyos:  # V194: quién picó
+                for x in suyos:  # V194: quién picó (V232: cada registro una sola vez)
+                    if x.id in f.setdefault("_vistos", set()):
+                        continue
+                    f["_vistos"].add(x.id)
                     if x.user is not None:
                         f.setdefault("quien", {})[x.user.nombre] = round(f.setdefault("quien", {}).get(x.user.nombre, 0)
                                                                          + (x.cantidad or 0), 6)

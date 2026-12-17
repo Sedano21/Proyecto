@@ -251,6 +251,27 @@ def start(t, user, foto):
                     avisar_lote_bloqueado(t, user, r.lot, r.cantidad, "inició el picking con")
 
 
+def reanudar(t, user):
+    """V231: el picking de la OV ya había empezado (otra tarea suya con foto de inicio o algo ya picado) y le volvieron a
+    asignar lo que falta (faltante, cambio de la OV, «sin asignar»…): no se pide otra foto de inicio. Al entrar o
+    registrar el auxiliar asignado, la tarea pasa a «En proceso» y su tiempo empieza en ese momento (termina cuando la
+    vuelve a enviar al validador)."""
+    if t is None or t.estado != "PROGRAMADO" or not _es_asignado(t, user):
+        return False
+    previas = [x for x in tasks_of(t.order) if x.id != t.id and x.foto_inicio]
+    picado = any((l.preparado or 0) > 1e-9 for l in t.order.lines if l.activa)
+    if not previas and not picado:
+        return False
+    if (t.order.validacion_almacen or {}).get("estado") == "PENDIENTE":
+        return False
+    t.estado, t.inicio_ts = "EN_PROCESO", now()
+    t.foto_inicio = (previas[-1].foto_inicio if previas else "") or t.foto_inicio or ""
+    audit(user, "PICKING_REANUDADO", "SalesOrder", t.order.numero,
+          {"tarea": t.id, "motivo": "el picking de la OV ya había empezado: sin nueva foto de inicio"})
+    db().flush()
+    return True
+
+
 def restringido_para(lot, customer):
     """V126: Calidad restringió el lote para este cliente (solo a otros clientes, o excepto este)."""
     rc = (lot.restriccion_clientes or {}) if lot is not None else {}
@@ -327,6 +348,7 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     from .orders import register_picking
     if not _es_asignado(t, user):
         raise BusinessError("Este picking no le fue asignado.")
+    reanudar(t, user)  # V231
     if t.estado == "PROGRAMADO":
         raise BusinessError("Inicie el picking con su foto antes de registrar.")
     if t.estado == "LISTO":
@@ -421,6 +443,34 @@ def lotes_del_despacho(t, producto, excluir_linea=None):
                 continue
             out |= {r.lot_id for r in l.reservations if r.estado in ("ACTIVA", "CONSUMIDA")}
     return out
+
+
+def liberar_blandas(lot, order, necesita, user=None):
+    """V232: para tomar `necesita` de un lote que no tiene tanto libre, se quita lo solo recomendado (sin picar) a otras
+    OV, como al escanear (V169); a esas OV se les recalcula otro lote. Devuelve las OV afectadas."""
+    from .stock import _release, evaluate_order, free_qty
+    falta = necesita - free_qty(lot)
+    afectadas = []
+    for r in sorted([r for r in lot.reservations if r.estado == "ACTIVA" and r.line.order_id != order.id],
+                    key=lambda r: -r.id):
+        if falta <= 1e-9:
+            break
+        x = min(_blanda(r), falta)
+        if x <= 1e-9:
+            continue
+        if x >= (r.cantidad or 0) - 1e-9:
+            _release(r, f"Lote picado para la OV {order.numero}")
+        else:
+            r.cantidad -= x
+        falta -= x
+        afectadas.append(r.line.order)
+    db().flush()
+    for o in {x.id: x for x in afectadas}.values():
+        try:
+            evaluate_order(o, user, "REEVALUACION")
+        except BusinessError:
+            pass
+    return afectadas
 
 
 def tomable(lot, order):
@@ -579,8 +629,10 @@ def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observac
     qty = min(float(cantidad or res.cantidad), res.cantidad)
     if qty <= 0:
         raise BusinessError("Cantidad inválida.")
-    if free_qty(nuevo) + 1e-9 < qty:
-        raise BusinessError(f"El lote {nuevo.lote} solo tiene {free_qty(nuevo):g} libre.")
+    if tomable(nuevo, t.order) + 1e-9 < qty:  # V232: lo solo recomendado a otras OV también se puede tomar
+        raise BusinessError(f"El lote {nuevo.lote} solo tiene {tomable(nuevo, t.order):g} disponibles para esta OV "
+                            "(lo demás ya está picado o reservado).")
+    liberar_blandas(nuevo, t.order, qty, user)
     texto, estado_dest = MOTIVOS_CAMBIO_LOTE[motivo]
     viejo = res.lot
     if qty < res.cantidad - 1e-9:
@@ -628,6 +680,7 @@ def escaneo_sumar(t, user, line_id, lote, unidades):
     db().refresh(line, with_for_update=True)  # V173: un escaneo a la vez por línea (picking simultáneo)
     if not _es_asignado(t, user):
         raise BusinessError("Este picking no le fue asignado.")
+    reanudar(t, user)  # V231
     if t.estado != "EN_PROCESO":
         raise BusinessError("Inicie el picking con su foto antes de registrar.")
     _no_por_validar(t)
@@ -736,8 +789,10 @@ def add_lot(t, user, line_id, lot_id, cantidad, observacion=""):
     q = min(float(cantidad or falta), falta)
     if q <= 0:
         raise BusinessError("Cantidad inválida.")
-    if free_qty(lot) + 1e-9 < q:
-        raise BusinessError(f"El lote {lot.lote} solo tiene {free_qty(lot):g} libre.")
+    if tomable(lot, t.order) + 1e-9 < q:  # V232: igual que el stock «libre» de la pantalla (V188)
+        raise BusinessError(f"El lote {lot.lote} solo tiene {tomable(lot, t.order):g} disponibles para esta OV "
+                            "(lo demás ya está picado o reservado).")
+    liberar_blandas(lot, t.order, q, user)
     r = Reservation(ov_line_id=line.id, lot_id=lot.id, cantidad=q, estado="ACTIVA")
     db().add(r)
     line.reservations.append(r)

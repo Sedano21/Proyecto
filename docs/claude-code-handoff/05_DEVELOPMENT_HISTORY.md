@@ -164,6 +164,8 @@ documentos y se marcan como tales.
 | V228 | Casuísticas de picking: lote bloqueado o vida útil con aviso, EAN a Sistemas, fechas del sticker | — | 216 |
 | V229 | Picking: no hay en físico (3 avisos), sobrante, otra ubicación, tolerancia en kg | — | 216 |
 | V230 | Picking: sticker ilegible se separa para desmontaje (motivo nuevo en Desembalaje) | — | 216 |
+| V231 | Lo que falta de un picking ya empezado no pide otra foto; el tiempo empieza al entrar | — | 216 |
+| V232 | Picking tras aumento en SAP: se pica hasta lo pedido, sin doble conteo, libre como en stock | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

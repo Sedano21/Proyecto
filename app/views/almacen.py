@@ -916,6 +916,9 @@ def picking_customer(cid, fecha, almacen):
         abort(403)
     if not _solo_ver_picking() and pc.unir_nuevas(g.user, ts):  # V178: OV que llegaron con el picking ya iniciado
         db().commit()
+    if request.method == "GET" and not _solo_ver_picking() and \
+            any([pk.reanudar(x, g.user) for x in ts]):  # V231: lo que falta de un picking ya empezado: sin otra foto
+        db().commit()
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
     # V180: al tocar una OV de «OV incluidas» se ve y se pica solo esa OV (primero el total, luego por OV)
     sel = next((t for t in ts if str(t.id) == (request.args.get("ov") or "")), None)

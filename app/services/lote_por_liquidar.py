@@ -88,6 +88,8 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     from .stock import _release
     if not _es_asignado(t, user):
         raise BusinessError("Este picking no le fue asignado.")
+    from .picking import reanudar
+    reanudar(t, user)  # V231
     if t.estado != "EN_PROCESO":
         raise BusinessError("Inicie el picking con su foto antes de registrar." if t.estado == "PROGRAMADO"
                             else "El picking ya está listo para despacho.")

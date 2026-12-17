@@ -1160,8 +1160,12 @@ def register_picking(order, user, line_id, cantidad, lote, auto_preparar=True, r
     if cantidad <= 0:
         raise BusinessError("Cantidad inválida.")
     objetivo = _prep_target(line)
+    if order.decision_parcial != "APROBADA":
+        # V232: la reserva sigue a lo picado (V169): si SAP aumentó la OV, se puede picar hasta lo pedido aunque lo
+        # recomendado aún no alcance (sin despacho parcial aprobado)
+        objetivo = max(objetivo, (line.cantidad or 0) - (line.despachado or 0))
     if line.preparado + cantidad > objetivo + 1e-9:
-        raise BusinessError(f"Se excede lo reservado para la línea ({objetivo:g}).")
+        raise BusinessError(f"Se excede lo pedido para la línea ({objetivo:g}).")
     line.preparado += cantidad
     if order.estado == "EVALUADA":
         order.estado = "EN_PREPARACION"
