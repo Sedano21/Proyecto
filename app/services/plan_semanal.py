@@ -223,7 +223,11 @@ def _puede(user):
 def importar(user, path, nombre=""):
     """Guarda todas las filas de la hoja y enlaza al plan diario las reconocidas. Devuelve el resumen."""
     _puede(user)
-    filas, hoja = leer(path)
+    if str(path).lower().endswith(".pdf"):  # V223: la hoja semanal del Jefe de Producción impresa en PDF
+        from .plan_pdf import leer as leer_pdf
+        filas, hoja = leer_pdf(path)
+    else:
+        filas, hoja = leer(path)
     if not filas:
         raise BusinessError("La hoja de programación no tiene filas con datos.")
     fechas = [x["fecha"] for x in filas if x["fecha"]]

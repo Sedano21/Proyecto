@@ -564,13 +564,19 @@ def change_request(rid, decision):
 @perm_required("preparacion.registrar", "ov.ver")
 def preparation():
     queue = osvc.preparation_queue(con_picking=True)  # V179: también las OV con picking programado
+    # V222: buscador por cliente (nombre o RUC) o número de OV (del módulo o de SAP)
+    buscar = (request.args.get("q") or "").strip().upper()
+    if buscar:
+        queue = [o for o in queue if buscar in (o.numero or "").upper() or buscar in str(o.sap_docnum or "").upper()
+                 or (o.customer is not None and (buscar in (o.customer.nombre or "").upper()
+                                                 or buscar in (o.customer.ruc or "").upper()))]
     cortes = {}
     for o in queue:
         cortes.setdefault(o.corte or "Sin corte configurado", []).append(o)
     from ..services.core import param
     from ..services import facturas_reserva as frsvc
     from ..services.almacen_v66 import productos_de_ordenes
-    return render_template("prep_list.html", cortes=cortes, progress=__import__("app.services.picking_validacion", fromlist=["x"]).avance, consol=productos_de_ordenes, tiempos=param("tiempos_preparacion", {}),
+    return render_template("prep_list.html", buscar=request.args.get("q") or "", cortes=cortes, progress=__import__("app.services.picking_validacion", fromlist=["x"]).avance, consol=productos_de_ordenes, tiempos=param("tiempos_preparacion", {}),
                            peso=lambda o: osvc.order_weight_kg(o)[0], reservas=frsvc.por_preparar(),
                            puede_crear_fr=bool(g.perms & {"preparacion.registrar", "picking.asignar", "facturas_reserva.aprobar"}))
 

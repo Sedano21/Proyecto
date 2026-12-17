@@ -511,3 +511,32 @@ def abastecimiento_grano():
     nombre = pg._norm(request.args.get("g", ""))
     r = pg.calcular().get(nombre) or abort(404)
     return render_template("v60_grano.html", r=r, hoy=date.today())
+
+
+# ------------------------------------------------------------------ V221: rastreo de navieras por BL
+@bp.route("/importaciones/rastreo", methods=["GET", "POST"])
+@perm_required("importaciones.ver", "importaciones.seguimiento", "importaciones.gestionar")
+def imports_tracking():
+    from ..services import navieras as nv
+    back = url_for("v24.imports_tracking")
+    if request.method == "POST":
+        f = request.form
+        acc = f.get("accion")
+        if acc == "consultar":
+            return act(lambda: nv.actualizar(forzar=True, user=g.user),
+                       lambda r: f"Consulta hecha: {r['consultadas']} BL consultado(s), {r['cambios']} cambio(s) de ETA, "
+                                 f"{r['roleos']} posible(s) roleo(s), {r['errores']} con error, {r['sin_conexion']} sin API "
+                                 "(registrar a mano).", back)
+        fila = db().get(ImportFollowup, int(f.get("id") or 0)) or abort(404)
+        if acc == "datos":
+            return act(lambda: nv.guardar_datos(g.user, fila, f.get("naviera"), f.get("bl"), f.get("nave", "")),
+                       "Naviera y BL guardados.", back)
+        if acc == "eta":
+            return act(lambda: nv.registrar_manual(g.user, fila, f_date("eta"), f.get("nave", ""), f.get("nota", "")),
+                       lambda r: "ETA registrada." + (" Cambió la fecha: se avisó." if r["cambio_eta"] else "")
+                                 + (" Cambió la nave (posible roleo): se avisó." if r["roleo"] else ""), back)
+        abort(400)
+    return render_template("v221_rastreo.html", filas=nv.tablero(), navieras=nv.NAVIERAS,
+                           conectadas={k: nv.conectada(k) for k in nv.NAVIERAS},
+                           puede="importaciones.gestionar" in g.perms,
+                           horas=__import__("app.services.core", fromlist=["x"]).param("navieras_horas_consulta", 12))

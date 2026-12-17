@@ -241,7 +241,37 @@ def plan():
         from ..services import plan_excel
         per = request.form.get("periodo") or "DIA"
         fs = request.files.get("archivo")
-        if fs and fs.filename.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic")):
+        if fs and fs.filename.lower().endswith(".pdf"):
+            # V223: el PDF de la hoja semanal del Jefe de Producción se lee (días, líneas, productos y cantidades) y se
+            # carga como el Excel; además queda como respaldo de la semana
+            from ..services import plan_respaldo
+            from ..services import plan_semanal as _ps223
+
+            def _pdf():
+                d = os.path.join(current_app.config["UPLOAD_DIR"], "plan")
+                os.makedirs(d, exist_ok=True)
+                ruta = os.path.join(d, f"{datetime.now():%Y%m%d%H%M%S}_{secure_filename(fs.filename)}")
+                fs.save(ruta)
+                try:
+                    res = _ps223.importar(g.user, ruta, fs.filename)
+                except Exception as e:  # noqa: BLE001 — PDF que no es la hoja semanal: queda solo como respaldo
+                    db().rollback()
+                    fs.stream.seek(0)
+                    plan_respaldo.guardar(g.user, fs, None)
+                    return {"error": str(e) if isinstance(e, BusinessError) else "no se reconoce el formato"}
+                fs.stream.seek(0)
+                plan_respaldo.guardar(g.user, fs, res["desde"].isoformat() if res.get("desde") else None)
+                return res
+
+            def _msg(r):
+                if r.get("error"):
+                    return (f"El PDF no se pudo leer como plan semanal ({r['error']}). Quedó guardado como respaldo de la "
+                            "semana; para que el sistema tome las cantidades, súbalo en Excel.")
+                return (f"Plan semanal leído del PDF: {r['filas']} fila(s) del {r['desde']:%d/%m} al {r['hasta']:%d/%m}; "
+                        f"{r['en_plan']} entraron al plan diario y {r['sin_producto']} no coinciden con un artículo del "
+                        "maestro (quedan marcadas en «Plan semanal»).")
+            return act(_pdf, _msg, url_for("prod.plan", periodo=per))
+        if fs and fs.filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".heic")):
             # V216: el plan en PDF o foto se guarda como respaldo de la semana (visible para todos); las cantidades se
             # cargan con el Excel (el PDF impreso de Excel no se puede leer con seguridad)
             from ..services import plan_respaldo

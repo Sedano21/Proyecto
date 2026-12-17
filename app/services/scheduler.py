@@ -86,6 +86,8 @@ def _pasos(user, today):
         # V202: OV que se pueden picar sin picking programado (p. ej. con cobertura incompleta)
         ("picking_pendiente", lambda: __import__("app.services.picking", fromlist=["x"]).programar_pendientes(None, hoy=today)),
         ("lotes_por_liquidar", lambda: __import__("app.services.lote_por_liquidar", fromlist=["x"]).avisar_urgentes()),
+        # V221: rastreo de navieras por BL (cada «navieras_horas_consulta» horas; el resto de pasadas no consulta)
+        ("navieras", lambda: __import__("app.services.navieras", fromlist=["x"]).actualizar()),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),
         ("lotes_observados", lambda: quality_v13.check_observed(today)),

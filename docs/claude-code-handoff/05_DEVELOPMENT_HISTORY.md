@@ -155,6 +155,9 @@ documentos y se marcan como tales.
 | V218 | Lote del picking en otro almacén: se anota y se pide el traslado en SAP | — | 212 |
 | V219 | Datos de la guía en SAP (serie, tipo de operación, transporte, conductor, OC); correlativo 001 | — | 213 |
 | V220 | Consolidado: «sin asignar» también para OV con todo listo y algo por preparar; «por validar (líder)» | — | 213 |
+| V221 | Rastreo de navieras por BL (DCSA), alertas de ETA y roleo | 0091 | 214 |
+| V222 | Buscador por cliente y OV en Preparación (picking) | — | 214 |
+| V223 | Plan semanal en PDF: se lee por día y línea y se carga como el Excel | — | 214 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

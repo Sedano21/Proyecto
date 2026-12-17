@@ -12,3 +12,4 @@ pywebpush>=2.0.3,<2.1
 py-vapid>=1.9.2,<1.9.3
 cryptography>=42,<46
 anthropic>=1,<2
+pdfplumber>=0.11,<0.12

@@ -4919,3 +4919,33 @@ PARAMS += [
      "en SAP, para que dos personas no saquen el mismo número.", "PENDIENTE",
      f"{V219}: «es una sola serie para todos, pero luego vemos ello»"),
 ]
+
+
+# --- V221 (17-dic-2026): rastreo de navieras por BL
+V221 = "Observaciones del usuario del 17-dic-2026 (V221)"
+_F221 = (f"{V221}: «que se actualice automáticamente sin errores y que Operaciones esté enterado»; la alerta a gerentes, "
+         "jefatura de operaciones, jefatura de logística, coordinador de logística, supervisor de almacén 1524 y 1560")
+_NAV = ["GERENCIA_GENERAL", "GERENCIA_OPERACIONES", "JEFE_OPERACIONES", "JEFE_LOGISTICA", "COORD_LOGISTICA",
+        "SUPERV_ALMACEN", "IMPORTACIONES"]
+ALERT_TYPES += [
+    ("IMPORT_ETA_CAMBIADA", "La naviera cambió la fecha de llegada (ETA)", "Importaciones", "Seguimiento", "ALTA", _NAV,
+     "DEFINIDO", _F221, "La ETA del BL se movió: revisar retiro, almacén y lo que depende de esa importación.", False),
+    ("IMPORT_ROLEO", "Posible roleo: cambió la nave del BL", "Importaciones", "Seguimiento", "ALTA", _NAV,
+     "DEFINIDO", _F221, "La naviera cambió la nave del embarque: la carga pudo quedar para la siguiente salida.", False),
+    ("IMPORT_NAVIERA_SIN_DATO", "Importación sin dato de la naviera", "Importaciones", "Seguimiento", "MEDIA",
+     ["IMPORTACIONES", "COORD_LOGISTICA"], "DEFINIDO", _F221,
+     "Hace días que no hay ETA de la naviera para el BL: revisar el portal y registrarla a mano.", False),
+]
+PARAMS += [
+    ("navieras_api", {"MSC": {"base": ""}, "HLAG": {"base": ""}, "ONE": {"base": ""}, "ZIM": {"base": ""},
+                      "EGLV": {"base": ""}, "CMA": {"base": ""}}, "dict", "Importaciones",
+     "URL del API de rastreo (DCSA Track & Trace) de cada naviera; se obtiene al registrarse en su portal. La clave va "
+     "en la variable de entorno del servidor NAVIERA_<CODIGO>_HEADERS (JSON con las cabeceras), nunca aquí.",
+     "PENDIENTE", _F221),
+    ("navieras_horas_consulta", 12, "float", "Importaciones",
+     "Cada cuántas horas se consulta a la naviera cada BL en tránsito (recomendado 12: dos veces al día).", "DEFINIDO",
+     f"{V221}: «tú proponme lo más recomendado para no gastar tantos toques»"),
+    ("navieras_dias_sin_dato", 3, "int", "Importaciones",
+     "Días sin ETA de la naviera (API o manual) tras los que se avisa a Importación y Coordinación de Logística.",
+     "DEFINIDO", _F221),
+]
