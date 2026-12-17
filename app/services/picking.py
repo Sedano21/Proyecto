@@ -291,6 +291,30 @@ def avisar_lote_bloqueado(t, user, lot, cantidad=None, accion="está picando"):
     return True
 
 
+def _avisar_fechas(t, user, lot, lote, fp, fv):
+    """V228: el sticker dice otra FP o FV que SAP, o el lote no tiene fechas en SAP: se pica igual (con las del sticker
+    si las anotaron) y se avisa a Inventarios y Calidad para corregirlas en SAP."""
+    if lot is None:
+        return
+    difs = []
+    if fp and lot.fecha_fab and fp != lot.fecha_fab:
+        difs.append(f"FP del sticker {fp:%d/%m/%Y} ≠ SAP {lot.fecha_fab:%d/%m/%Y}")
+    if fv and lot.fecha_venc and fv != lot.fecha_venc:
+        difs.append(f"FV del sticker {fv:%d/%m/%Y} ≠ SAP {lot.fecha_venc:%d/%m/%Y}")
+    sin = [x for x, v in (("FP", lot.fecha_fab), ("FV", lot.fecha_venc)) if not v]
+    if sin:
+        anot = ", ".join(f"{k} del sticker {v:%d/%m/%Y}" for k, v in (("FP", fp), ("FV", fv)) if v)
+        difs.append(f"el lote no tiene {' ni '.join(sin)} en SAP" + (f" (anotaron {anot})" if anot else
+                                                                    " y no se anotaron las del sticker"))
+    if not difs:
+        return
+    alerts.emit("PICKING_FECHAS_STICKER", f"Fechas del lote {lot.lote} de {lot.product_code}: corregir en SAP",
+                f"{getattr(user, 'nombre', '')} picó el lote {lot.lote} de {lot.product_code} ({lot.warehouse_code}) para "
+                f"la OV {t.order.numero}: " + "; ".join(difs) + ". Se picó igual; corrija las fechas en SAP.",
+                "StockLot", lot.id, creado_por=user if getattr(user, "id", None) else None,
+                dedup_key=f"PICK_FECHAS:{lot.id}:{fp}:{fv}")
+
+
 def bultos_de(product, cantidad):
     """Bultos o cajas según las unidades por bulto del artículo (None si no está configurado)."""
     if product is None or not product.unidades_por_bulto or cantidad is None:
@@ -324,6 +348,7 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
                            fecha_venc=fecha_venc or (lot.fecha_venc if lot else None),
                            comentario=(comentario or "").strip(), user_id=user.id))
     avisar_lote_bloqueado(t, user, picado, cantidad, "registró en el picking")  # V125
+    _avisar_fechas(t, user, picado or lot, lote, fecha_produccion, fecha_venc)  # V228
     if lot and fecha_venc and lot.fecha_venc and fecha_venc != lot.fecha_venc:
         alerts.emit("CARGA_INCONGRUENCIA", f"Picking OV {order.numero}: vencimiento distinto al del sistema",
                     f"Lote {lote}: registrado {fecha_venc:%d/%m/%Y}, sistema {lot.fecha_venc:%d/%m/%Y}.", "SalesOrder",
@@ -422,8 +447,14 @@ def tomar_lote(t, user, line, lote, q):
     # V173: si dos auxiliares escanean el mismo lote a la vez, el segundo espera al primero y ve el saldo ya actualizado
     db().refresh(lot, with_for_update=True)
     ok, porque = lot_usable(lot, t.order.fecha_compromiso, t.order.customer)
+    aviso_lote = ""
     if not ok:
-        raise BusinessError(f"El lote {lot.lote} no se puede usar: {porque}.")
+        # V228: el inventario no está sincerado: se pica con normalidad y queda registrado. Lote bloqueado por Calidad
+        # (no disponible) → la guía espera su liberación; vida útil o plazo del cliente → lo ve quien valida. Lo que
+        # no se permite: vencido, almacén no habilitado o restringido por Calidad para este cliente.
+        if not param("picking_permitir_lote_observado", True) or porque.startswith(("Vencido", "Almacén", "Calidad:")):
+            raise BusinessError(f"El lote {lot.lote} no se puede usar: {porque}.")
+        aviso_lote = porque
     propias = [r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id == lot.id]
     pendiente = sum(r.cantidad or 0 for r in propias) - _picado_en(line, lot)
     falta = q - max(pendiente, 0)
@@ -501,9 +532,23 @@ def tomar_lote(t, user, line, lote, q):
               "motivo": "Lote distinto al recomendado" if anteriores else "Lote adicional (lo recomendado no alcanzaba)",
               "observacion": ("tomado de lo recomendado a la(s) OV " + ", ".join(sorted({o.numero for o in afectadas})))
               if afectadas else "", "estado_lote_anterior": "DISPONIBLE (reserva liberada)" if anteriores else ""}
+    if aviso_lote:  # V228: lo ve quien valida (y Calidad si el lote está bloqueado)
+        cambio["aviso_lote"] = aviso_lote
+        _avisar_validador(t, user, lot, aviso_lote)
     t.cambios_lote = list(t.cambios_lote or []) + [cambio]
     audit(user, "PICKING_TOMA_LOTE", "SalesOrder", t.order.numero, cambio)
     return cambio
+
+
+def _avisar_validador(t, user, lot, porque):
+    """V228: «picar normal pero la alerta le llega al encargado que valida para que lo tenga en cuenta al validar»."""
+    alerts.emit("PICKING_LOTE_CON_AVISO", f"Al validar: lote {lot.lote} de {lot.product_code} ({porque}) · OV {t.order.numero}",
+                f"{user.nombre} picó el lote {lot.lote} de {lot.product_code} para "
+                f"{t.order.customer.nombre if t.order.customer else '-'} (despacho {t.order.fecha_compromiso:%d/%m/%Y}): "
+                f"{porque}. Téngalo en cuenta al validar el picking."
+                + (" La guía espera que Calidad libere el lote." if lot.estado != "DISPONIBLE" else ""),
+                "PickingTask", t.id, creado_por=user if getattr(user, "id", None) else None,
+                dedup_key=f"PICK_AVISO:{t.id}:{lot.id}")
 
 
 def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observacion):

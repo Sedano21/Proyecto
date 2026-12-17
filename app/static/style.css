@@ -1554,3 +1554,8 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v224-sum{cursor:pointer;padding:2px 0}.v224-sum b{font-size:15px}
 .v224-compacta td,.v224-compacta th{padding:4px 6px;white-space:nowrap}.v224-compacta td:nth-child(2){white-space:normal;min-width:140px}
 .v224-compacta .v196-bar{width:60px}
+/* V228: fechas del sticker en el registro manual */
+.v228-fechas{flex-basis:100%;margin-top:4px}.v228-fechas label{display:inline-flex;gap:4px;align-items:center;margin-right:8px}
+.v228-form{flex-wrap:wrap!important}
+/* V229: otros casos del lote en el picking manual */
+.v229-casos{margin-top:4px}.v229-casos form{margin:4px 0;gap:6px}

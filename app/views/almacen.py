@@ -572,10 +572,17 @@ def _tablero_picking(tareas):
     from datetime import date as _d
     from ..services.picking_validacion import _objetivo, estado as _est_val
     hoy = _d.today()
-    # V224/V225: «solo las fechas de despacho donde estamos situados: hoy, mañana y las próximas»
+    # V224/V225/V228: «solo por el día actual, por mañana y los próximos cercanos del mes»: de hoy a N días
+    # («picking_avance_dias», 7) sin pasar del fin de mes; mañana siempre
+    from calendar import monthrange as _mr
+    from ..services.core import param as _param
+    fin_mes = hoy.replace(day=_mr(hoy.year, hoy.month)[1])
+    tope = max(min(hoy + __import__("datetime").timedelta(days=int(_param("picking_avance_dias", 7) or 7)), fin_mes),
+               hoy + __import__("datetime").timedelta(days=1))
     grupos = {}
     for t in tareas:
-        if t.order.fecha_compromiso and t.order.fecha_compromiso < hoy:
+        f0 = t.order.fecha_compromiso
+        if f0 and (f0 < hoy or f0 > tope):
             continue
         k = (t.order.customer_id, t.order.fecha_compromiso, t.warehouse_code)
         gr = grupos.setdefault(k, {"cliente": t.order.customer, "fecha": t.order.fecha_compromiso, "almacen": t.warehouse_code,
@@ -926,11 +933,21 @@ def picking_customer(cid, fecha, almacen):
                                           f.get("comentario", ""), f.getlist("reporta")),
             "iniciar": lambda: pc.iniciar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_ini")),
             "registrar": lambda: pc.registrar(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
-                                              f_float("bultos")),
+                                              f_float("bultos"), f_date("fp"), f_date("fv")),  # V228: fechas del sticker
             # V209: lo que no tiene lote recomendado, con el lote que eligió el auxiliar
             "registrar_sin_lote": lambda: pc.registrar_sin_lote(g.user, vts, f.get("producto", ""),
                                                                 f.get("lote_otro") or f.get("lote", ""),
                                                                 f_float("cantidad", True), f_float("bultos")),
+            # V229: casuísticas del picking (no hay en físico, sobrante, otra ubicación)
+            "no_hay": lambda: __import__("app.services.picking_casos", fromlist=["x"]).no_hay(
+                g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
+                f.get("producto", ""), f.get("lote", ""), f.get("nota", "")),
+            "sobrante": lambda: __import__("app.services.picking_casos", fromlist=["x"]).sobrante(
+                g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
+                f.get("producto", ""), f.get("lote", ""), f_float("cantidad"), f.get("nota", "")),
+            "ubicacion_real": lambda: __import__("app.services.picking_casos", fromlist=["x"]).ubicacion_real(
+                g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
+                f.get("producto", ""), f.get("lote", ""), f.get("ubicacion", "")),
             "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
                                           f.get("observacion", ""), f.get("falta") == "1"),
             "anotar_sticker": lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
@@ -943,6 +960,9 @@ def picking_customer(cid, fecha, almacen):
         msg = {"validar_plan": "Planificación validada para todas las OV.", "asignar": "Asignación guardada para todas las OV.", "iniciar": "Picking iniciado para todas las OV.",
                "registrar": "Registrado y repartido entre las OV.",
                "registrar_sin_lote": "Registrado con el lote elegido y repartido entre las OV.",
+               "no_hay": "Registrado que no hay el lote en físico: se avisó a Inventarios.",
+               "sobrante": "Sobrante registrado: queda la tarea de devolverlo a su ubicación.",
+               "ubicacion_real": "Ubicación del lote actualizada.",
                "anotar_sticker": "Lote anotado como picado y repartido entre las OV: se avisó para liquidarlo o "
                                  "trasladarlo en SAP. La guía espera hasta que SAP lo traiga.",
                "validar_todas": "Despacho validado: las OV pasan al despacho y se generan sus pre-guías.",
@@ -950,7 +970,8 @@ def picking_customer(cid, fecha, almacen):
                "listo": "Listo: las OV quedan por validar por el Líder Operativo antes de pasar al despacho."}[acc]
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (
-            sep + "modo=manual#formato" if acc in ("registrar", "registrar_sin_lote", "anotar_sticker") else ("#formato" if acc == "iniciar" else ""))
+            sep + "modo=manual#formato" if acc in ("registrar", "registrar_sin_lote", "anotar_sticker", "no_hay", "sobrante",
+                                                  "ubicacion_real") else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(vts)
     from ..services.orders import prep_progress
@@ -1724,6 +1745,17 @@ def picking_find_lot(tid):
             p = db().get(Product, gt.product_code) if gt.product_code else None
             out["ean"] = {"gtin": gt.gtin, "tipo": gt.tipo, "sku": gt.product_code,
                           "descripcion": p.descripcion if p else f"{gt.marca} {gt.descripcion} {gt.contenido} {gt.unidad}".strip()}
+        if (gt is None or not gt.product_code) and len(ean) >= 8:  # V228: EAN no registrado: avisa a Sistemas
+            from ..services import alerts as _al
+            pedidos = ", ".join(sorted({l.product_code for l in t.order.lines if l.activa}))[:200]
+            _al.emit("PICKING_EAN_NO_REGISTRADO", f"EAN no registrado: {ean}",
+                     f"{g.user.nombre} escaneó el código {ean} en el picking de la OV {t.order.numero} "
+                     f"({t.order.customer.nombre if t.order.customer else '-'}), que pide {pedidos}. "
+                     + ("Está en la tabla GS1 sin código SAP. " if gt is not None else "No está en la tabla GS1 ↔ SAP. ")
+                     + "Regístrelo (Configuración → tabla GS1) para que no vuelva a pasar.",
+                     "PickingTask", t.id, creado_por=g.user, dedup_key=f"EAN_NOREG:{ean}")
+            db().commit()
+            out["avisado_sistemas"] = True
     if lote:
         for x in db().execute(select(StockLot).where(func.upper(StockLot.lote) == lote, StockLot.cantidad > 0)
                               .order_by(StockLot.id).limit(10)).scalars():

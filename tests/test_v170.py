@@ -37,8 +37,9 @@ def test_plazo_desde_produccion_por_defecto_y_por_cliente(s, U, new_order):
     assert lot_usable(nuevo, o.fecha_compromiso, o.customer)[0]
     assert not lot_usable(mes, o.fecha_compromiso, o.customer)[0]  # el cliente acepta solo 1 mes
     assert cc.plazo_produccion_meses(o.customer, nuevo.product) == 1
-    with pytest.raises(BusinessError, match="desde su producción"):
-        pk.escaneo_sumar(t, U("aux.almacen2"), line.id, "L905M170", 1)
+    # V228 (regla del usuario, caso 3): fuera del plazo del cliente se pica con normalidad y avisa a quien valida
+    pk.escaneo_sumar(t, U("aux.almacen2"), line.id, "L905M170", 1)
+    assert any("desde su producción" in (c.get("aviso_lote") or "") for c in t.cambios_lote)
 
 
 def test_maximo_de_lotes_por_producto_en_todo_el_despacho(s, U, new_order):

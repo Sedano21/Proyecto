@@ -157,9 +157,9 @@
       if (e && e.sku) {
         modal('err', 'Está picando OTRA PRESENTACIÓN', 'Lo que está picando: <b>' + esc(e.sku) + '</b> ' + esc(e.descripcion) + ' (' + esc(code.length === 14 ? 'paquete' : 'unidad') + ')<br><br>La OV pide:<br>' + pedido() + '<br><br>No lo pique. Solo se puede cambiar de lote, no de producto.', [{t: 'Volver', cls: 'sec', fn: cerrar}]);
       } else if (e) {
-        modal('err', 'Código sin producto asignado', 'El código ' + esc(code) + ' (' + esc(e.descripcion) + ') está en la tabla de EAN pero sin código SAP. Avise al encargado (Configuración → tabla GS1) y use MANUAL mientras tanto.', [{t: 'Volver', cls: 'sec', fn: cerrar}]);
+        modal('err', 'Código sin producto asignado', 'El código ' + esc(code) + ' (' + esc(e.descripcion) + ') está en la tabla de EAN pero sin código SAP. Se avisó a Sistemas (Configuración → tabla GS1); use MANUAL mientras tanto.', [{t: 'Volver', cls: 'sec', fn: cerrar}]);
       } else {
-        modal('err', 'Código de barras no registrado', 'El código ' + esc(code) + ' no está en la tabla de EAN ↔ SAP del módulo. Revise que sea el código de la unidad o del paquete. La OV pide:<br>' + pedido(), [{t: 'Volver', cls: 'sec', fn: cerrar}]);
+        modal('err', 'Código de barras no registrado', 'El código ' + esc(code) + ' no está en la tabla de EAN ↔ SAP del módulo. Revise que sea el código de la unidad o del paquete.' + (d && d.avisado_sistemas ? '<br><b>Se avisó a Sistemas para registrarlo.</b> Use MANUAL mientras tanto.' : '') + '<br>La OV pide:<br>' + pedido(), [{t: 'Volver', cls: 'sec', fn: cerrar}]);
       }
     });
   }

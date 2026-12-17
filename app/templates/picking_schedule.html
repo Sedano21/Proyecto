@@ -14,7 +14,7 @@
 <p class="small">Periodo: {{ desde|d }}{% if hasta != desde %} – {{ hasta|d }}{% endif %}</p>
 {% if tablero %}{# V203: cuadro: atrasados, hoy, mañana y así; clic en la fila = detalle (picking conjunto del cliente) #}
 {# V224/V225: se puede achicar (toque el título) y solo muestra los despachos de hoy en adelante #}<details class="card v203-tablero" open><summary class="v224-sum"><b>Avance del picking por cliente</b> <span class="small muted">· {{ tablero|length }} despacho(s){% set hoy_n = tablero|selectattr('cuando', 'equalto', 'Hoy')|list %}{% if hoy_n %} · <b>{{ hoy_n|length }} hoy</b>{% endif %} · toque para achicar o abrir</span></summary>
-<p class="small muted">Despachos de hoy, mañana y los días siguientes (por fecha de despacho). Toque una fila para ver el detalle. Para un solo cliente use el filtro «Cliente» de arriba.</p>
+<p class="small muted">Despachos de hoy, mañana y los próximos días cercanos del mes (por fecha de despacho). Toque una fila para ver el detalle. Para un solo cliente use el filtro «Cliente» de arriba.</p>
 <div class="tw"><table class="small v203-tabla v224-compacta"><tr><th>Despacho</th><th>Cliente</th><th>Almacén</th><th class="r">OV</th><th>Avance</th><th>Asignados</th><th>Estado</th></tr>
 {% for x in tablero %}{% set url = url_for('alm.picking_customer', cid=x.cliente.id, fecha=x.fecha.isoformat(), almacen=x.almacen) if x.cliente and x.fecha else '' %}
 <tr class="v203-fila {{ 'v203-atrasado' if x.atrasado }}"{% if url %} data-href="{{ url }}" tabindex="0" role="link"{% endif %}>

@@ -60,6 +60,9 @@ def diferencias(t):
         else:
             juntos[k] = dict(c)
     for c in juntos.values():
+        if c.get("aviso_lote"):  # V228: lote bloqueado o fuera de la vida útil del cliente, picado igual
+            out.append({"tipo": "LOTE_CON_AVISO", "producto": c.get("producto", ""),
+                        "detalle": f"Lote {c.get('lote_nuevo', '')} picado con aviso: {c['aviso_lote']}"})
         if c.get("motivo") == "CORRECCION":  # V181: lo corrigió quien valida
             out.append({"tipo": "CORREGIDO", "producto": c.get("producto", ""),
                         "detalle": f"Corregido por {c.get('corregido_por', '')}: lote {c.get('lote_anterior', '')} × "

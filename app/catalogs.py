@@ -4953,3 +4953,54 @@ PARAMS += [
      "Días sin ETA de la naviera (API o manual) tras los que se avisa a Importación y Coordinación de Logística.",
      "DEFINIDO", _F221),
 ]
+
+
+# --- V228 (17-dic-2026): casuísticas del picking con el inventario sin sincerar
+V228 = "Observaciones del usuario del 17-dic-2026 (V228)"
+_F228 = (f"{V228}: «el inventario es un caos, no está sincerado… que les deje picar con normalidad porque si no no vamos "
+         "a poder avanzar, pero todo registrando como el historial»")
+ALERT_TYPES += [
+    ("PICKING_LOTE_CON_AVISO", "Lote picado con aviso: revisarlo al validar", "Almacén", "Picking", "ALTA",
+     ["LIDER_ALMACEN", "ASIST_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "JEFE_OPERACIONES"], "DEFINIDO",
+     f"{V228}: «picar normal pero la alerta le llega al encargado que valida para que tenga en cuenta al validar»",
+     "Se picó un lote bloqueado por Calidad o fuera de la vida útil que pide el cliente: revisarlo al validar.", False),
+    ("PICKING_EAN_NO_REGISTRADO", "EAN escaneado que no está registrado", "Sistemas", "Picking", "ALTA",
+     ["SISTEMAS"], "DEFINIDO", f"{V228}: «el 5 solo avisa al escanear y me debe llegar a mí, al área de Sistemas»",
+     "Se escaneó un código de barras que no está en el maestro de EAN: registrarlo para que no vuelva a pasar.", False),
+    ("PICKING_FECHAS_STICKER", "Fechas del sticker distintas a SAP o lote sin fechas", "Almacén", "Inventario", "MEDIA",
+     ["COORD_ALMACEN", "COORD_ALMACEN_MP", "SUPERV_CALIDAD", "JEFE_CALIDAD", "JEFE_OPERACIONES"], "DEFINIDO", _F228,
+     "El sticker dice otra FP o FV que SAP, o el lote no tiene fechas: corregirlas en SAP.", False),
+]
+PARAMS += [
+    ("picking_permitir_lote_observado", True, "bool", "Almacén",
+     "Permitir picar un lote bloqueado por Calidad o fuera de la vida útil del cliente (queda registrado, avisa a quien "
+     "valida y, si está bloqueado, la guía espera que Calidad lo libere). No se permite vencido ni restringido para el "
+     "cliente.", "DEFINIDO", _F228),
+]
+PARAMS += [
+    ("picking_avance_dias", 7, "int", "Almacén",
+     "Días hacia adelante que muestra «Avance del picking por cliente» (sin pasar del fin de mes; mañana siempre).",
+     "DEFINIDO", f"{V228}: «que solo salga por el día actual, por mañana y próximos cercanos del mes»"),
+]
+
+
+# --- V229 (17-dic-2026): más casuísticas del picking
+V229 = "Observaciones del usuario del 17-dic-2026 (V229)"
+_F229 = (f"{V229}: «el 10… puede dejar de recomendarse pero a la 3.ª vez quizá, o quizá luego lo rellenen ese lote con más "
+         "porque se olvidaron de registrar… hay que mejorar esa lógica»")
+ALERT_TYPES += [
+    ("PICKING_LOTE_SIN_FISICO", "El picking reporta que no hay el lote en físico", "Almacén", "Inventario", "ALTA",
+     ["COORD_ALMACEN", "COORD_ALMACEN_MP", "SUPERV_ALMACEN", "JEFE_LOGISTICA", "JEFE_OPERACIONES"], "DEFINIDO", _F229,
+     "SAP tiene stock del lote, pero en físico no está: contar. A la 3.ª vez deja de recomendarse.", False),
+    ("PICKING_SOBRANTE", "Sobrante del picking: devolver a su ubicación", "Almacén", "Picking", "MEDIA",
+     ["LIDER_ALMACEN", "ASIST_ALMACEN", "SUPERV_ALMACEN"], "DEFINIDO", f"{V229}: casos de picking (sobrante)",
+     "Se picó más de lo pedido: devolver el sobrante a su ubicación.", False),
+]
+PARAMS += [
+    ("picking_no_hay_veces", 3, "int", "Almacén",
+     "Avisos «no hay en físico» (en pickings distintos y con la misma cantidad en SAP) tras los que el lote deja de "
+     "recomendarse hasta que Inventarios lo cuente o SAP traiga otra cantidad.", "DEFINIDO", _F229),
+    ("picking_tolerancia_kg_pct", 2, "float", "Almacén",
+     "Tolerancia (%) del peso real frente a lo pedido en el picking de productos en kilos (granel o sacos).", "DEFINIDO",
+     f"{V229}: casos de picking (peso real del granel)"),
+]

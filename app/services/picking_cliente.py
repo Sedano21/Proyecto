@@ -201,7 +201,7 @@ def iniciar(user, ts, foto):
         pk.start(t, user, foto)
 
 
-def registrar(user, ts, producto, lote, cantidad, bultos=None):
+def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None):
     """Lo pickeado de un producto y lote para todo el cliente: se reparte entre las OV en orden (fecha y número)."""
     if cantidad is None or cantidad <= 0:
         raise BusinessError("Indique la cantidad pickeada.")
@@ -209,8 +209,22 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None):
     if fila is None:
         raise BusinessError("Ese producto y lote no está en este picking.")
     if cantidad > fila["pendiente"] + 1e-9:
-        raise BusinessError(f"Se pickeó {cantidad:g} pero solo faltan {fila['pendiente']:g} de {producto} lote {fila['lote']} "
-                            "para las OV de este cliente. Si sobra, no lo cargue al despacho.")
+        # V229 (caso 8): granel o sacos en kilos: el peso real puede pasar lo pedido dentro de la tolerancia; se registra
+        # lo pedido y el peso real queda anotado. Si pasa la tolerancia, el resto va como sobrante (lo decide el líder).
+        from .core import param
+        from .orders import unit_for
+        tol = float(param("picking_tolerancia_kg_pct", 2) or 0) / 100.0
+        es_kg = fila.get("product") is not None and unit_for(fila["product"]) == "KG"
+        if es_kg and cantidad <= fila["pendiente"] * (1 + tol) + 1e-9 and fila["pendiente"] > 1e-9:
+            extra = cantidad - fila["pendiente"]
+            audit(user, "PICKING_PESO_REAL", "SalesOrder", ",".join(sorted({d["ov"] for d in fila["detalle"]})),
+                  {"producto": producto, "lote": fila["lote"], "pedido": fila["pendiente"], "real": cantidad,
+                   "extra": round(extra, 3)})
+            cantidad = fila["pendiente"]
+        else:
+            raise BusinessError(f"Se pickeó {cantidad:g} pero solo faltan {fila['pendiente']:g} de {producto} lote "
+                                f"{fila['lote']} para las OV de este cliente. Registre {fila['pendiente']:g} y lo que "
+                                "sobra en «¿Picó de más? Registrar sobrante» (se devuelve a su ubicación).")
     resto = cantidad
     for d in fila["detalle"]:
         falta = max(d["cantidad"] - d["hecho"], 0)
@@ -218,7 +232,7 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None):
             continue
         q = min(resto, falta)
         b = round(bultos * q / cantidad, 2) if bultos else None
-        pk.record(d["tarea"], user, d["line_id"], q, fila["lote"], bultos=b)
+        pk.record(d["tarea"], user, d["line_id"], q, fila["lote"], fecha_produccion=fp, fecha_venc=fv, bultos=b)
         resto -= q
     return cantidad
 

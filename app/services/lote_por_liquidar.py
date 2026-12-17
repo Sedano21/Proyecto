@@ -243,7 +243,23 @@ def pendientes_de_orden(order):
     return out
 
 
+def bloqueados_calidad(order):
+    """V228: lotes picados para la OV que Calidad aún no libera (bloqueados, observados, en fumigación…)."""
+    out = []
+    for l in order.lines:
+        for r in l.reservations:
+            if r.estado in ("ACTIVA", "CONSUMIDA") and r.lot is not None and r.lot.estado not in ("DISPONIBLE", ESTADO) \
+                    and r.lot not in out:
+                out.append(r.lot)
+    return out
+
+
 def bloquea_guia(order):
+    cal = bloqueados_calidad(order)  # V228
+    if cal:
+        from .stock import ESTADOS_LABEL
+        return ("La guía espera que Calidad libere el lote " + ", ".join(
+            f"{x.lote} ({x.product_code}, {ESTADOS_LABEL.get(x.estado, x.estado).lower()})" for x in cal) + ".")
     xs = pendientes_de_orden(order)
     if xs:
         liq = [x for x in xs if not traslado_de(x) and not falta_stock(x)]
@@ -329,6 +345,11 @@ def al_cargar_stock(b, user, almacenes):
         s.delete(p)
         s.flush()
         unidos += 1
+    try:  # V229: el lote que dejó de recomendarse por «no hay en físico» vuelve si SAP trae otra cantidad
+        from .picking_casos import revisar_rellenados
+        revisar_rellenados()
+    except Exception:  # noqa: BLE001 — no detiene la carga de stock
+        pass
     return unidos
 
 
