@@ -27,6 +27,7 @@ from .core import BusinessError, audit, has_perm, param
 
 MOTIVOS = OrderedDict([("RECHAZO_CLIENTE", "Pedido rechazado por el cliente"), ("DEVOLUCION", "Devolución"),
                        ("OBSERVACION_CALIDAD", "Observación de Calidad"), ("VENCIMIENTO_PROXIMO", "Vencimiento próximo"),
+                       ("STICKER_ILEGIBLE", "Sticker ilegible (no se ve el lote ni la fecha)"),  # V230
                        ("OTRO", "Otro")])
 ESTADOS = OrderedDict([("REGISTRADO", "Por decidir Calidad"), ("APROBADO", "Por ejecutar"), ("EJECUTADO", "Ejecutado"),
                        ("RECHAZADO", "No procede")])

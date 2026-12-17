@@ -945,6 +945,9 @@ def picking_customer(cid, fecha, almacen):
             "sobrante": lambda: __import__("app.services.picking_casos", fromlist=["x"]).sobrante(
                 g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
                 f.get("producto", ""), f.get("lote", ""), f_float("cantidad"), f.get("nota", "")),
+            "ilegible": lambda: __import__("app.services.picking_casos", fromlist=["x"]).ilegible(  # V230
+                g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
+                f.get("producto", ""), f_float("cantidad"), f.get("nota", "")),
             "ubicacion_real": lambda: __import__("app.services.picking_casos", fromlist=["x"]).ubicacion_real(
                 g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
                 f.get("producto", ""), f.get("lote", ""), f.get("ubicacion", "")),
@@ -963,6 +966,7 @@ def picking_customer(cid, fecha, almacen):
                "no_hay": "Registrado que no hay el lote en físico: se avisó a Inventarios.",
                "sobrante": "Sobrante registrado: queda la tarea de devolverlo a su ubicación.",
                "ubicacion_real": "Ubicación del lote actualizada.",
+               "ilegible": "Registrado: separado a un costado para desmontaje (no se picó). Complete con otro lote.",
                "anotar_sticker": "Lote anotado como picado y repartido entre las OV: se avisó para liquidarlo o "
                                  "trasladarlo en SAP. La guía espera hasta que SAP lo traiga.",
                "validar_todas": "Despacho validado: las OV pasan al despacho y se generan sus pre-guías.",
@@ -971,7 +975,7 @@ def picking_customer(cid, fecha, almacen):
         volver = f.get("volver") or ""
         dest = volver if volver.startswith("/") and not volver.startswith("//") else back_v + (
             sep + "modo=manual#formato" if acc in ("registrar", "registrar_sin_lote", "anotar_sticker", "no_hay", "sobrante",
-                                                  "ubicacion_real") else ("#formato" if acc == "iniciar" else ""))
+                                                  "ubicacion_real", "ilegible") else ("#formato" if acc == "iniciar" else ""))
         return act(fn, msg, dest)  # V115: la asignación desde la lista de clientes vuelve a la lista
     filas = pc.consolidado(vts)
     from ..services.orders import prep_progress

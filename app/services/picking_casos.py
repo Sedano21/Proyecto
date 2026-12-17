@@ -134,3 +134,26 @@ def tarea_de(ts, producto):
         if any(l.activa and l.product_code == producto for l in t.order.lines):
             return t
     raise BusinessError(f"{producto} no está en este picking.")
+
+
+# ------------------------------------------------------------------ caso 4: sticker ilegible
+def ilegible(user, t, producto, cantidad, nota=""):
+    """V230: «en el caso de sticker ilegible no se pica: se separa para desmontaje (no se ve el lote ni la fecha). El
+    Líder Operativo y el Asistente lo reportan, lo separan a un costado y lo derivan a desmontaje; se reprocesa a granel
+    o se vende como merma». No cuenta como picado: queda en el historial y avisa para registrar el desembalaje."""
+    q = float(cantidad or 0)
+    if q <= 0:
+        raise BusinessError("Indique cuántas unidades separó.")
+    detalle = {"tarea": t.id, "ov": t.order.numero, "producto": producto, "cantidad": q,
+               "nota": (nota or "").strip()[:200], "ts": now().isoformat(timespec="minutes"), "user": user.nombre}
+    audit(user, "PICKING_STICKER_ILEGIBLE", "PickingTask", t.id, detalle)
+    t.observacion = ((t.observacion + "\n") if t.observacion else "") + \
+        f"{user.nombre}: {q:g} de {producto} con sticker ilegible separados para desmontaje (no se picaron)."
+    alerts.emit("PICKING_STICKER_ILEGIBLE", f"Separado para desmontaje: {q:g} de {producto} con sticker ilegible",
+                f"En el picking de la OV {t.order.numero} ({t.warehouse_code}) se separaron a un costado {q:g} de "
+                f"{producto} porque el sticker no deja ver el lote ni la fecha; no se picaron."
+                + (f" Nota: {detalle['nota']}." if detalle["nota"] else "")
+                + " Regístrelo en «Desembalaje de PT» (motivo «Sticker ilegible») para reprocesarlo a granel, o "
+                "véndalo como merma. Complete lo de la OV con otro lote.",
+                "PickingTask", t.id, creado_por=user, dedup_key=f"ILEG:{t.id}:{producto}:{q:g}")
+    return detalle

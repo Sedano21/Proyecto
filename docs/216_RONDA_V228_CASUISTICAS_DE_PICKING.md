@@ -55,9 +55,18 @@ En el registro MANUAL, cada fila de lote tiene **«Otro caso con este lote…»*
 
 `tests/test_v170.py`: el lote fuera del plazo que acepta el cliente ya no se rechaza al escanearlo. Se pica y queda con aviso para quien valida (caso 3, regla del usuario).
 
-## Pendiente
+## V230: caso 4, sticker ilegible
 
-**Caso 4 (sin sticker o ilegible):** necesita definir quién asigna el lote real (Inventarios o Calidad) y desde qué pantalla. Mientras tanto se usa «¿No encuentra el lote en ALM-001?» escribiendo lo que se lea del sticker.
+> En el caso de sticker ilegible no se pica: se separa para desmontaje. Hay varios en los que no se ve el lote ni la fecha. El Líder Operativo y el Asistente lo reportan, lo separan y lo derivan a desmontaje; se manda a reprocesar para ser granel o se vende como merma. Se separa a un costado.
+
+- En «Otro caso con este lote…», **«Sticker ilegible: separar para desmontaje»** (unidades y una nota opcional):
+  - **no cuenta como picado**: la OV se completa con otro lote;
+  - queda en el historial y en la observación del picking;
+  - avisa con **PICKING_STICKER_ILEGIBLE** a Líder, Asistente, Coordinación y Supervisión de Almacén y Jefatura de Operaciones, para que lo registren en **Desembalaje de PT**.
+- Desembalaje tiene el **motivo nuevo «Sticker ilegible»**. Desde ahí se reprocesa a granel, con el flujo de V82 y la aprobación de Calidad, o se decide venderlo como merma.
+- Prueba: `tests/test_v229.py::test_v230_sticker_ilegible_se_separa_para_desmontaje`.
+
+Con esto quedan programados los 10 casos propuestos.
 
 ## Archivos
 

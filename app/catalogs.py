@@ -5004,3 +5004,15 @@ PARAMS += [
      "Tolerancia (%) del peso real frente a lo pedido en el picking de productos en kilos (granel o sacos).", "DEFINIDO",
      f"{V229}: casos de picking (peso real del granel)"),
 ]
+
+
+# --- V230 (17-dic-2026): sticker ilegible en el picking → se separa para desmontaje
+V230 = "Observaciones del usuario del 17-dic-2026 (V230)"
+ALERT_TYPES += [
+    ("PICKING_STICKER_ILEGIBLE", "Producto con sticker ilegible separado para desmontaje", "Almacén", "Picking", "MEDIA",
+     ["LIDER_ALMACEN", "ASIST_ALMACEN", "COORD_ALMACEN", "SUPERV_ALMACEN", "JEFE_OPERACIONES"], "DEFINIDO",
+     f"{V230}: «en el caso de sticker ilegible no se pica y se separa para desmontaje… se reporta, se separa y se deriva "
+     "a desmontaje; se manda a reprocesar para ser granel o vender como merma»",
+     "No se pica: registrar el desembalaje (motivo «Sticker ilegible») para reprocesarlo a granel o venderlo como merma.",
+     False),
+]

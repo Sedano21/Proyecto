@@ -48,3 +48,21 @@ def test_sobrante_y_ubicacion(app, s, U, new_order):
     assert r.status_code == 302
     s.expire_all()
     assert res.lot.ubicacion == "RACK Z.9" and res.lot.ubicacion_hist[-1]["a"] == "RACK Z.9"
+
+
+def test_v230_sticker_ilegible_se_separa_para_desmontaje(app, s, U, new_order):
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    c, _ = _web(app, "aux.almacen2")
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/{t.warehouse_code}"
+    h = c.get(url + "?modo=manual").get_data(as_text=True)
+    assert "Sticker ilegible: separar para desmontaje" in h
+    antes = line.preparado or 0
+    r = c.post(url, data={"_csrf": csrf(c, url + "?modo=manual"), "accion": "ilegible", "producto": "PT-905",
+                          "cantidad": "4", "nota": "sin lote ni fecha"})
+    assert r.status_code == 302
+    s.expire_all()
+    assert (line.preparado or 0) == antes  # no se pica
+    a = s.query(Alert).filter(Alert.type_code == "PICKING_STICKER_ILEGIBLE").one()
+    assert "desmontaje" in a.titulo
+    from app.services.desembalaje import MOTIVOS
+    assert "STICKER_ILEGIBLE" in MOTIVOS
