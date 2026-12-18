@@ -132,3 +132,5 @@ Prueba: `tests/test_v232.py`.
   - una tabla de producto · pedido · picado · **FALTA**;
   - los cambios de lote y las correcciones van plegados en «Ver cambios de lote y correcciones».
 - Prueba: `tests/test_v235.py`. Por la urgencia se subió tras correr las pruebas de picking (30); la suite completa se corre después.
+
+Prueba antigua ajustada después de la suite completa (1 290 de 1 291 pasaron): `tests/test_v27.py::test_dia_no_laborable_replanifica` esperaba mover 1 picking al registrar un día no laborable. Con la regla de V216 (picking 2 o 3 días hábiles antes del despacho), según el día en que corre la prueba, la tarea propia de la OV cae en ese mismo día y se mueven 2. Ahora la prueba cuenta los pickings de ese día. Es solo la prueba; el programa no cambió.

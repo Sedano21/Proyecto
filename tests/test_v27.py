@@ -66,9 +66,11 @@ def test_dia_no_laborable_replanifica(app, s, U, new_order):
     assert production.day_factor(manana) == 0
     with pytest.raises(BusinessError, match="no labora"):
         rm.create_manual(U("coord.distribucion"), manana, {"tipo_transportista": "TRABAJADOR"}, [o.id])
+    del_dia = len([x for x in dnl.afectados("Almacén", manana) if x["tipo"] == "PICKING"])
     r = dnl.replanificar(U("jefe.logistica"), d)
     s.commit()
-    assert r["movidos"] == 1 and s.get(PickingTask, t.id).fecha == r["destino"] > manana
+    # V216: la tarea propia de la OV puede caer ese mismo día (2-3 días hábiles antes del despacho): se mueven todas
+    assert r["movidos"] == del_dia >= 1 and s.get(PickingTask, t.id).fecha == r["destino"] > manana
     assert d.replanificado and dp.id and dd.id
     html = _cliente(app, "jefe.logistica").get("/dias-no-laborables").get_data(as_text=True)
     assert "Días no laborables por área" in html and "Inventario general" in html
