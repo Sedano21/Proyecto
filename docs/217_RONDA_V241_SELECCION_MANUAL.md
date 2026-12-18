@@ -49,3 +49,10 @@ Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una f
   SELECCIÓN, HORA INICIO, HORA FINAL, REFRIGERIO, # 1, SALDO - KG, TOTAL DESMEDRO, T. HORAS X COLA., TOTAL HORAS,
   TOTAL DE SACOS, TOTAL MP - KG, TOTAL, % REND. GLOBAL, % DESM y RATIO, cada automática con su fórmula escrita debajo.
 - Las horas usan el reloj normal del celular o la computadora (sin el selector grande de flechas que se veía mal).
+
+## V242 (18-dic-2026): hora de subida o registro en la lista de OV
+Pedido: «para las OV debe salir a qué hora lo están subiendo o registrando… sale la fecha de subida pero no la hora».
+En «Órdenes de venta» y en «Estado de las OV», debajo de la fecha de emisión sale «subida dd/mm hh:mm» (OV que llegó de
+SAP: hora en que el módulo la recibió) o «registrada dd/mm hh:mm» (OV registrada en el módulo), en hora de Perú
+(`SalesOrder.creado_ts`). La hora exacta en que Comercial la creó en SAP (campo DocTime) no se lee aún: cambiar la
+lectura de SAP requiere autorización. Prueba: `tests/test_v242.py`.
