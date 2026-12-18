@@ -2,7 +2,7 @@
 {% block title %}Selección manual{% endblock %}
 {% block content %}{# V241: el parte de la hoja «SEL. MANUAL», fácil de llenar; lo automático se calcula solo #}
 <div class="page-head"><div><h1>Selección manual</h1>
-<p class="muted">Llene <b>1</b> y <b>2</b>. Lo de <b>3</b> se calcula solo (como en la hoja «SEL. MANUAL»).</p></div></div>
+<p class="muted">Llene <b>1</b> y <b>2</b>. Lo de <b>3</b> se calcula solo (como en la hoja «SEL. MANUAL»). La liquidación la hace otro asistente de Producción.</p></div></div>
 {% if rep %}<p><a href="{{ url_for('prod.sel_manual') }}">{{ ic('plus') }} Registrar otra selección</a></p>{% endif %}
 {% set bloqueado = rep and rep.estado not in sm.ESTADOS %}
 <form method="post" class="v241" id="v241-form">{{ csrf() }}
@@ -15,7 +15,7 @@
 <div><label class="req">Calidad</label><div class="v241-opc">{% for x in sm.CALIDADES %}<label><input type="radio" name="calidad" value="{{ x }}" {{ 'checked' if v.calidad == x }} required> {{ x|title }}</label>{% endfor %}</div></div>
 <div><label for="v241-lote">Lote</label><input id="v241-lote" name="lote" list="v241-lotes" value="{{ v.lote or '' }}" autocomplete="off" placeholder="Elija o escriba"><datalist id="v241-lotes"></datalist></div>
 <div><label class="req" for="v241-peso">Kg de cada saco</label><input id="v241-peso" type="number" name="peso_saco" step="any" min="0.01" value="{{ v.peso_saco or '' }}" required inputmode="decimal"><div class="v241-opc small">{% for k in (40, 50) %}<button type="button" class="sec small" data-peso="{{ k }}">{{ k }} kg</button>{% endfor %}</div></div>
-<div><label for="v241-of">OF</label><input id="v241-of" name="of" value="{{ v.of or '' }}" inputmode="numeric"></div>
+<div><label for="v241-of">OF (si la tiene)</label><input id="v241-of" name="of" value="{{ v.of or '' }}" inputmode="numeric"></div>
 <div><label for="v241-cli">Cliente (si es para uno)</label><input id="v241-cli" name="cliente" value="{{ v.cliente or '' }}" placeholder="o STOCK"></div>
 <div class="v241-ancho"><label for="v241-obs">Observación</label><input id="v241-obs" name="observacion" value="{{ v.observacion or '' }}"></div>
 </div></section>

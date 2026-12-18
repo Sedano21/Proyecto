@@ -33,7 +33,7 @@ Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una f
 | % REND. GLOBAL, % DESM | % rendimiento, % desmedro | automático |
 | RATIO = TOTAL MP / TOTAL HORAS | Kg por hora | automático |
 | OF, CLIENTE, OBSERVACION | OF, Cliente, Observación | la encargada |
-| ESTADO | «Aún se está seleccionando» (EN PROCESO) o «Terminó: falta liquidar» (PENDIENTE) | la encargada; LIQUIDADO lo pone la liquidación |
+| ESTADO | «Aún se está seleccionando» (EN PROCESO) o «Ya terminó la selección» (PENDIENTE de liquidar) | la encargada; la liquidación (LIQUIDADO) la hace otro asistente de Producción: ella no liquida |
 
 - Se guarda como parte de producción de la línea `SEL_MANUAL` (`ProductionReport`: `mp_kg` = kg seleccionados,
   `peso_entrada_kg` = total, `desmedro_kg`, `sacos`, `peso_saco_kg`, `saldo_mp_kg`, `colaboradores` con horas y kg por

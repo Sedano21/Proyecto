@@ -29,7 +29,9 @@ PERM = "produccion.sel_manual"
 TURNOS = ["TURNO 1", "TURNO 2", "FERIADO Y DOMINGO"]
 CALIDADES = ["SUPERIOR", "EXTRA"]
 FIJOS = ["ZARANDA", "EXTERNO"]  # filas que no son una selectora (máquina zaranda o personal externo)
-ESTADOS = {"EN PROCESO": "Aún se está seleccionando", "PENDIENTE": "Terminó: falta liquidar"}
+# V241: la encargada solo dice si terminó; la liquidación la hace otro asistente de Producción (el parte le queda
+# PENDIENTE de liquidar)
+ESTADOS = {"EN PROCESO": "Aún se está seleccionando", "PENDIENTE": "Ya terminó la selección"}
 MAX_FILAS = 12
 
 
