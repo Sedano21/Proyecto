@@ -69,6 +69,7 @@ SPECS = {
                  "um": ["Unidad de medida"], "peso": ["Peso"], "tipo": ["T"], "comentarios": ["Comentarios"],
                  "precio": ["P. Unitario SOLES", "Precio Unitario", "P. Unitario", "Precio unitario SOLES", "Precio"],
                  "tipo_venta": ["Tipo de Venta", "Tipo de venta"],
+                 "hora_creacion": ["Hora de creación", "Hora de Creación", "Hora de creacion"],  # V243
                  "forma_pago": ["Forma de pago", "Condición de pago", "Condicion de pago", "Términos de pago"],
                  "moneda": ["Moneda"], "descuento": ["Descuento"], "tax_code": ["TaxCode", "Tax Code", "Código de impuesto"],
                  "codigo_cliente": ["Código de cliente", "Código SN", "CardCode"],
@@ -1212,6 +1213,19 @@ def _c_stock(b, user, opciones):
             "base_inicial": primera, "diferencias_sap": diferencias, "lotes_del_sticker_liquidados": liquidados}
 
 
+def _hora_sap(o, d):
+    """V243: fecha y hora en que Comercial creó la OV en SAP (DocDate + DocTime: «15:29:00», «15:29» o «1529»)."""
+    h = _txt(d.get("hora_creacion")).replace(".", ":")
+    f = o.fecha_emision
+    if not h or f is None or o.sap_creado_ts is not None:
+        return
+    import re as _re
+    m = _re.match(r"^(\d{1,2}):?(\d{2})(?::?(\d{2}))?", h)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return
+    o.sap_creado_ts = datetime.combine(f, datetime.min.time()).replace(hour=int(m.group(1)), minute=int(m.group(2)))
+
+
 def _poner_variantes(lot, var):
     """V240: «hay productos registrados con el mismo lote pero con fecha de producción y vencimiento diferente… si trae
     SAP debe mostrarse para que puedan picar con normalidad»: la cantidad ya va sumada en el lote; con más de una FP/FV
@@ -1338,8 +1352,10 @@ def _c_ov(b, user, opciones):
                 o.forma_pago = _txt(d0.get("forma_pago"))[:60]
                 o.moneda = ((_txt(d0.get("moneda")) or "SOLES").upper())[:10]
                 o.clase = clase
+                _hora_sap(o, d0)
                 creadas += 1
             else:
+                _hora_sap(o, d0)
                 actual = {l.product_code: l.cantidad for l in o.lines if l.activa}
                 nuevo = {l["product_code"]: l["cantidad"] for l in lines}
                 precios = {l.product_code: round(l.precio_unitario or 0, 6) for l in o.lines if l.activa}

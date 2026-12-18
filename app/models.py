@@ -454,6 +454,8 @@ class SalesOrder(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     creado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     creado_ts: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # V243: fecha y hora en que Comercial creó la OV en SAP (DocDate + DocTime); vacío si no se pudo leer
+    sap_creado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     evaluado_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     prep_inicio: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     prep_fin: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

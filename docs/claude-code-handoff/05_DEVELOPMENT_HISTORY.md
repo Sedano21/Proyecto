@@ -176,6 +176,7 @@ documentos y se marcan como tales.
 | V240 | Mismo lote con otra FP/FV en SAP: se carga sumado con sus fechas; manual y escaneo eligen la del sticker | 0092 | 216 |
 | V241 | Rol Asistente de Producción – Selección Manual y parte como la hoja «SEL. MANUAL» | — | 217 |
 | V242 | Lista y estado de OV: hora de subida (SAP) o de registro (módulo) | — | 217 |
+| V243 | Hora en que Comercial creó la OV en SAP (DocTime), autorizado | 0093 | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

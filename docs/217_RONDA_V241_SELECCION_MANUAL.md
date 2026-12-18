@@ -56,3 +56,10 @@ En «Órdenes de venta» y en «Estado de las OV», debajo de la fecha de emisi�
 SAP: hora en que el módulo la recibió) o «registrada dd/mm hh:mm» (OV registrada en el módulo), en hora de Perú
 (`SalesOrder.creado_ts`). La hora exacta en que Comercial la creó en SAP (campo DocTime) no se lee aún: cambiar la
 lectura de SAP requiere autorización. Prueba: `tests/test_v242.py`.
+
+## V243 (18-dic-2026): hora en que Comercial creó la OV en SAP
+Autorizado por el usuario («Leer hora de SAP»). La lectura de OV abiertas de SAP pide también `DocTime`; la OV guarda
+`sap_creado_ts` (fecha de emisión + esa hora; migración `0093`, aditiva) y la lista, el estado y el detalle de la OV
+muestran «creada en SAP dd/mm hh:mm» además de «subida dd/mm hh:mm». Si SAP no aceptara el campo, la carga sigue como
+antes (sin la hora) y queda un aviso en el registro. Las OV ya cargadas toman la hora en la próxima sincronización.
+Prueba: `tests/test_v242.py`.

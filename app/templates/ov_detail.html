@@ -67,7 +67,7 @@
 <tr><td>Condición del cliente</td><td>{% if o.customer.vida_util_min_dias %}Vida útil mínima {{ o.customer.vida_util_min_dias }} días. {% endif %}{% set cc = cond_cliente(o.customer) %}{% if cc %}<b>{{ cc }}</b>{% elif not o.customer.vida_util_min_dias %}Sin condiciones registradas{% endif %}</td></tr>
 {% if penal %}<tr><td>Penalidad estimada</td><td>{% for x in penal %}<div class="small">{{ x.texto|capitalize }}: {% if x.monto is not none %}<b class="{{ 'err' if x.riesgo }}">S/ {{ '{:,.2f}'.format(x.monto) }}</b>{% else %}<span class="muted">monto no definido</span>{% endif %}{% if x.riesgo %} <span class="b ALTA">en riesgo</span>{% endif %} <span class="muted">— {{ x.base }}</span></div>{% endfor %}</td></tr>{% endif %}
 <tr><td>Emisión / comprometida</td><td>{{ o.fecha_emision|d }} / <b>{{ o.fecha_compromiso|d }}</b> · corte {{ o.corte or '-' }}</td></tr>
-<tr><td>Ingresada al sistema</td><td>{{ o.creado_ts.strftime('%d/%m/%Y %H:%M') if o.creado_ts else '-' }} <span class="small muted">· {{ dias_atencion }} día(s) de la emisión a la fecha comprometida</span></td></tr>
+{% if o.sap_creado_ts %}<tr><td>Creada en SAP</td><td>{{ o.sap_creado_ts.strftime('%d/%m/%Y %H:%M') }}</td></tr>{% endif %}<tr><td>Ingresada al sistema</td><td>{{ o.creado_ts.strftime('%d/%m/%Y %H:%M') if o.creado_ts else '-' }} <span class="small muted">· {{ dias_atencion }} día(s) de la emisión a la fecha comprometida</span></td></tr>
 <tr><td>Ejecutivo comercial</td><td>{{ o.vendedor_nombre or '-' }}</td></tr>
 <tr><td>Canal de precios</td><td>{{ o.canal_precio or 'según ficha del cliente' }}</td></tr>
 <tr><td>Subtotal / IGV / total</td><td>S/ {{ '{:,.2f}'.format(tot.subtotal) }} + IGV S/ {{ '{:,.2f}'.format(tot.igv) }} = <b>S/ {{ '{:,.2f}'.format(tot.total) }}</b>

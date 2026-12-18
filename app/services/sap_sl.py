@@ -251,9 +251,16 @@ def _bp_index(sl, codes):
 
 def rows_ov(sl):
     vend = {x["SalesEmployeeCode"]: x.get("SalesEmployeeName", "") for x in sl.get_all("SalesPersons")}
-    ords = sl.get_all("Orders", {"$filter": "DocumentStatus eq 'bost_Open'",
-                                 "$select": "DocNum,DocDate,DocDueDate,CardCode,CardName,Comments,SalesPersonCode,Address2,"
-                                            "DocCurrency,PaymentGroupCode,DocType,Series,DocumentLines"})
+    campos = ("DocNum,DocDate,DocDueDate,CardCode,CardName,Comments,SalesPersonCode,Address2,"
+              "DocCurrency,PaymentGroupCode,DocType,Series,DocumentLines")
+    try:  # V243 (autorizado por el usuario): también la hora en que Comercial creó la OV en SAP
+        ords = sl.get_all("Orders", {"$filter": "DocumentStatus eq 'bost_Open'", "$select": campos + ",DocTime"})
+    except SapConnectionError:
+        raise
+    except Exception:  # noqa: BLE001  si SAP no acepta el campo, la carga sigue como antes (sin la hora)
+        import logging
+        logging.getLogger("operaciones").warning("SAP no devolvió DocTime de las OV: se cargan sin la hora")
+        ords = sl.get_all("Orders", {"$filter": "DocumentStatus eq 'bost_Open'", "$select": campos})
     bps = _bp_index(sl, [o.get("CardCode") for o in ords])
     from .sap_v29 import clase_de, nombre_serie  # V29: orden de venta u orden de servicio (por el código de la serie)
     series = {}
@@ -278,7 +285,7 @@ def rows_ov(sl):
                           "Unidad de medida": ln.get("UoMCode") or ln.get("MeasureUnit") or "",
                           "P. Unitario SOLES": ln.get("Price"), "Moneda": o.get("DocCurrency") or "",
                           "Comentarios": o.get("Comments") or "", "TaxCode": ln.get("TaxCode") or "",
-                          "Clase": clase, "Serie": serie})
+                          "Clase": clase, "Serie": serie, "Hora de creación": o.get("DocTime") or ""})
     # V7: las OV cerradas recientemente se traen solo para cerrar en el módulo las que SAP ya atendió (no se importan)
     desde = (date.today() - timedelta(days=7)).isoformat()
     for o in sl.get_all("Orders", {"$filter": f"DocumentStatus eq 'bost_Close' and UpdateDate ge '{desde}'",
