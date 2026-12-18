@@ -539,11 +539,19 @@ def picking_schedule():
         secciones = [(a, b, [t for t in ts if t.order.customer_id == int(cli)]) for a, b, ts in secciones]
     tablero = _tablero_picking(rows + [t for t in antiguos if not cli.isdigit() or t.order.customer_id == int(cli)])  # V203
 
+    from ..services import picking_informe as _pi
+    historial_ov = {}
+
     def _por_cliente(ts):  # programación organizada por cliente
         gr = {}
         for t in ts:
             gr.setdefault(t.order.customer, []).append(t)
-        return sorted(gr.items(), key=lambda kv: kv[0].nombre if kv[0] else "")
+        out = []
+        for c, xs in gr.items():  # V249: una fila por OV (su picking más reciente); lo anterior, como historial
+            ult, hist = _pi.ultimas_por_ov(xs)
+            historial_ov.update(hist)
+            out.append((c, ult))
+        return sorted(out, key=lambda kv: kv[0].nombre if kv[0] else "")
     secciones = [(a, b, _por_cliente(ts)) for a, b, ts in secciones]
     grupos = [x for _, _, gs in secciones for x in gs]
     personal = {w: pk.staff(w) for w in sorted({t.warehouse_code for t in rows} | ({wh} if wh else set()))}
@@ -575,7 +583,9 @@ def picking_schedule():
                     obj += ob
                     hecho += min(l.preparado or 0, ob)
         return round(100.0 * hecho / obj, 1) if obj else 100.0
-    return render_template("picking_schedule.html", avance_cli=avance_cli, tablero=tablero, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
+    return render_template("picking_schedule.html", avance_cli=avance_cli, historial_ov=historial_ov,
+                           estado_grupo=lambda ts: (_pi.ESTADOS[_pi.estado_de(ts)], _pi.CLASES[_pi.estado_de(ts)]),
+                           estado_ov=lambda t: (_pi.ESTADOS[_pi.estado_tarea(t)], _pi.CLASES[_pi.estado_tarea(t)]), tablero=tablero, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
                            adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
                            arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 1) or 0),
                            clientes=clientes, cliente=cli, grupos=grupos, secciones=secciones,

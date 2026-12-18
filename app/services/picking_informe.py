@@ -42,6 +42,42 @@ def estado_tarea(t):
     return "POR_PICAR"
 
 
+def estado_de(tareas):
+    """V249: estado del despacho del cliente (varias OV), con la misma regla del avance del picking (V245)."""
+    es = [estado_tarea(t) for t in tareas]
+    abiertos = [e for e in es if e != "POR_PICAR"]
+    if not abiertos:
+        return "POR_PICAR"
+    if "DEVUELTO" in abiertos:
+        return "DEVUELTO"
+    if "EN_PROCESO" in abiertos:
+        return "EN_PROCESO"
+    if any(e.startswith("CERRADO") for e in abiertos):
+        return "CERRADO_INCOMPLETO" if any(e.endswith("INCOMPLETO") for e in abiertos) else "CERRADO"
+    return "VALIDADO_INCOMPLETO" if "VALIDADO_INCOMPLETO" in abiertos else "VALIDADO"
+
+
+CLASES = {"POR_PICAR": "warn", "EN_PROCESO": "info", "CERRADO": "MEDIA", "CERRADO_INCOMPLETO": "ALTA", "VALIDADO": "ok",
+          "VALIDADO_INCOMPLETO": "MEDIA", "DEVUELTO": "ALTA"}
+
+
+def ultimas_por_ov(tareas):
+    """V249: «se está repitiendo la OV (se reabrió)»: una fila por OV y almacén (su picking más reciente) y los
+    anteriores como historial. Devuelve (ultimas, {id_de_la_ultima: [anteriores…]})."""
+    por = {}
+    for t in tareas:
+        por.setdefault((t.order_id, t.warehouse_code), []).append(t)
+    ultimas, hist = [], {}
+    for k, ts in por.items():
+        ts.sort(key=lambda x: x.id)
+        ultimas.append(ts[-1])
+        if len(ts) > 1:
+            hist[ts[-1].id] = ts[:-1]
+    orden = {t.id: i for i, t in enumerate(tareas)}
+    ultimas.sort(key=lambda t: orden.get(t.id, 0))
+    return ultimas, hist
+
+
 def _hhmm(v):
     if not v:
         return ""

@@ -49,7 +49,8 @@ def test_asignar_con_casillas_y_pendientes_de_dias_anteriores(app, s, U, new_ord
         t.estado = "LISTO"
     s.commit()
     html = _cliente(app, "lider.almacen").get(f"/almacen/picking?fecha={date.today().isoformat()}").get_data(as_text=True)
-    assert "pk-listo" in html and ">Picado<" in html and os_[0].numero not in html  # lo de ayer ya picado no se arrastra
+    # V249 (regla del usuario: los mismos nombres del avance): la tarjeta dice «Cerrado completo · por validar»
+    assert "pk-listo" in html and "Cerrado completo · por validar" in html and os_[0].numero not in html  # lo de ayer ya picado no se arrastra
 
 
 def test_muchos_toma_las_ov_del_cliente_para_esa_fecha(app, s, U, new_order, tmp_path):

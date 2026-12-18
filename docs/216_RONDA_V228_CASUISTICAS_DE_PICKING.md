@@ -260,3 +260,15 @@ pero con otra fecha que no está en SAP ni en el módulo… debe dejarlo ingresa
   aviso dice «Registrar en SAP: lote X con FP … · FV … (en físico, no está en SAP)». La guía espera ese registro.
   Cuando la carga de stock de SAP trae el lote con esas fechas (V240), se une sola y el aviso se cierra.
 - `tests/test_v177.py` se actualizó (regla cambiada por el usuario). Prueba: `tests/test_v247.py`.
+
+## V249 (18-dic-2026): una fila por OV en la Programación de picking (historial de la OV reabierta)
+Pedido: «se está repitiendo la OV, puede que se reabrió, pero no es óptimo que salga ahí; arriba dice 2 OV pero es la
+misma; es como un historial, piensa cómo ponerlo o dónde».
+- En la tarjeta del cliente cada OV sale **una sola vez** (su picking más reciente) y el conteo «N OV» cuenta OV, no
+  pickings (`picking_informe.ultimas_por_ov`). Los pickings anteriores de la OV reabierta van en **«Historial · N picking
+  anterior (reabierto)»**, plegado dentro de la fila, con su fecha, su estado y quién validó (enlace a cada uno).
+- El estado de la tarjeta y de cada OV usa los nombres del avance (V245): Por picar, Picando ahora, Cerrado completo /
+  incompleto · por validar, Completo / Incompleto · validado, Devuelto para corregir.
+- Picar por OV (tocar una OV en «OV incluidas»): lo escaneado y lo registrado a mano se queda solo en esa OV (ya probado
+  en `tests/test_v180.py`).
+- `tests/test_v121.py` se actualizó (nombre del estado). Prueba: `tests/test_v249.py`.
