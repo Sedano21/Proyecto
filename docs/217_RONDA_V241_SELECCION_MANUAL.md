@@ -23,7 +23,7 @@ Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una f
 | CALIDAD | Superior / Extra | la encargada |
 | LOTE | Lote (lista de lotes con stock del grano, o escribir) | la encargada |
 | PESO KG | Kg de cada saco (botones 40 y 50) | la encargada |
-| SELECCION, HORA INICIO, HORA FINAL, REFRIGERIO | Nombre, Entró, Salió, Refrigerio (por fila) | la encargada |
+| SELECCION, HORA INICIO, HORA FINAL, REFRIGERIO | Nombre (lista de la **asistencia de Producción**: solo quienes tienen línea, sublínea o puesto «selección» / «selección manual»; primero las que vinieron ese día y sin las que faltaron; más ZARANDA y EXTERNO), Entró, Salió, Refrigerio | la encargada |
 | # 1 … # 7 | Sacos llenos (en la hoja solo se usa # 1) | la encargada |
 | SALDO - KG, TOTAL DESMEDRO (por fila) | Kg sueltos, Desmedro (kg) | la encargada |
 | T. HORAS X COLA., TOTAL HORAS | Horas (por fila) y Horas trabajadas | automático |
@@ -32,7 +32,8 @@ Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una f
 | TOTAL DESMEDRO, TOTAL | Kg de desmedro, Total (MP + desmedro) | automático |
 | % REND. GLOBAL, % DESM | % rendimiento, % desmedro | automático |
 | RATIO = TOTAL MP / TOTAL HORAS | Kg por hora | automático |
-| OF, CLIENTE, OBSERVACION | OF, Cliente, Observación | la encargada |
+| CLIENTE, OBSERVACION | Cliente, Observación | la encargada |
+| OF | no está en su pantalla | la pone el asistente que liquida |
 | ESTADO | «Aún se está seleccionando» (EN PROCESO) o «Ya terminó la selección» (PENDIENTE de liquidar) | la encargada; la liquidación (LIQUIDADO) la hace otro asistente de Producción: ella no liquida |
 
 - Se guarda como parte de producción de la línea `SEL_MANUAL` (`ProductionReport`: `mp_kg` = kg seleccionados,

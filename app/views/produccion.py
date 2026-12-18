@@ -803,13 +803,20 @@ def plan_auto():
 
 
 # ------------------------------------------------------------------ V241: parte de selección manual (hoja «SEL. MANUAL»)
+def _fecha_o_hoy(iso):
+    try:
+        return date.fromisoformat(str(iso)[:10]) if iso else date.today()
+    except ValueError:
+        return date.today()
+
+
 def _sel_manual_form():
     f = request.form
     filas = [{"nombre": n, "inicio": i, "fin": fi, "refrigerio_min": r, "sacos": sc, "saldo_kg": sl, "desmedro_kg": d}
              for n, i, fi, r, sc, sl, d in zip(f.getlist("nombre"), f.getlist("inicio"), f.getlist("fin"),
                                                f.getlist("refrigerio_min"), f.getlist("sacos"), f.getlist("saldo_kg"),
                                                f.getlist("desmedro_kg"))]
-    datos = {k: f.get(k, "") for k in ("turno", "producto", "calidad", "lote", "peso_saco", "of", "cliente",
+    datos = {k: f.get(k, "") for k in ("turno", "producto", "calidad", "lote", "peso_saco", "cliente",
                                        "observacion", "estado")}
     datos["fecha"] = f_date("fecha")
     return datos, filas
@@ -850,5 +857,6 @@ def sel_manual(rid=None):
         filas = []
     filas = list(filas) + [{}] * max(sm.MAX_FILAS - len(filas), 0)
     return render_template("v241_sel_manual.html", rep=rep, sm=sm, v=val, filas=filas[:sm.MAX_FILAS],
-                           productos=sm.productos(), lotes=sm.lotes_por_producto(), nombres=sm.nombres(),
+                           productos=sm.productos(), lotes=sm.lotes_por_producto(),
+                           selectoras=sm.selectoras(_fecha_o_hoy(val.get("fecha"))),
                            recientes=sm.recientes(), hoy=date.today())

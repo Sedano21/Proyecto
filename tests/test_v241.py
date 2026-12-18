@@ -85,3 +85,25 @@ def test_errores_claros_y_se_queda_lo_escrito(app, s, U):
                                           "calidad": "EXTRA", "peso_saco": 50}, [])
     with pytest.raises(BusinessError):
         sm.guardar(U("vendedor1"), {}, [])
+
+
+def test_selectoras_salen_de_la_asistencia(app, s, U):
+    from app.models import Attendance, Worker
+    hoy = date.today()
+    ws = [Worker(nombre="SELECTORA UNO", area="Producción", linea="SELECCIÓN MANUAL"),
+          Worker(nombre="SELECTORA DOS", area="Producción", linea="", sublinea="Seleccion"),
+          Worker(nombre="SELECTORA FALTA", area="Producción", linea="SEL_MANUAL"),
+          Worker(nombre="MAQUINISTA R1", area="Producción", linea="R1"),
+          Worker(nombre="AUX ALMACEN", area="Logística", linea="SELECCION")]
+    s.add_all(ws)
+    s.flush()
+    s.add(Attendance(worker_id=ws[0].id, fecha=hoy, estado="ASISTENCIA"))
+    s.add(Attendance(worker_id=ws[2].id, fecha=hoy, estado="FALTA"))
+    s.commit()
+    nombres = sm.nombres(hoy)
+    assert nombres[0] == "SELECTORA UNO"  # vino hoy: primero
+    assert "SELECTORA DOS" in nombres and "SELECTORA FALTA" not in nombres
+    assert "MAQUINISTA R1" not in nombres and "AUX ALMACEN" not in nombres
+    assert nombres[-2:] == ["ZARANDA", "EXTERNO"]
+    html = _cliente(app, "asist.selmanual").get("/produccion/seleccion-manual").get_data(as_text=True)
+    assert 'value="SELECTORA UNO"' in html and "MAQUINISTA R1" not in html and 'name="of"' not in html

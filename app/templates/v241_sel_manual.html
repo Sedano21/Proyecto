@@ -15,17 +15,17 @@
 <div><label class="req">Calidad</label><div class="v241-opc">{% for x in sm.CALIDADES %}<label><input type="radio" name="calidad" value="{{ x }}" {{ 'checked' if v.calidad == x }} required> {{ x|title }}</label>{% endfor %}</div></div>
 <div><label for="v241-lote">Lote</label><input id="v241-lote" name="lote" list="v241-lotes" value="{{ v.lote or '' }}" autocomplete="off" placeholder="Elija o escriba"><datalist id="v241-lotes"></datalist></div>
 <div><label class="req" for="v241-peso">Kg de cada saco</label><input id="v241-peso" type="number" name="peso_saco" step="any" min="0.01" value="{{ v.peso_saco or '' }}" required inputmode="decimal"><div class="v241-opc small">{% for k in (40, 50) %}<button type="button" class="sec small" data-peso="{{ k }}">{{ k }} kg</button>{% endfor %}</div></div>
-<div><label for="v241-of">OF (si la tiene)</label><input id="v241-of" name="of" value="{{ v.of or '' }}" inputmode="numeric"></div>
 <div><label for="v241-cli">Cliente (si es para uno)</label><input id="v241-cli" name="cliente" value="{{ v.cliente or '' }}" placeholder="o STOCK"></div>
 <div class="v241-ancho"><label for="v241-obs">Observación</label><input id="v241-obs" name="observacion" value="{{ v.observacion or '' }}"></div>
 </div></section>
 
 <section class="card"><h2 class="v241-paso"><span>2</span> ¿Quiénes seleccionaron y cuánto?</h2>
 <p class="small muted">Una fila por selectora. La <b>zaranda</b> o el personal <b>externo</b> también van en una fila. Si aún no termina, deje la hora de salida vacía.</p>
-<datalist id="v241-nombres">{% for n in nombres %}<option value="{{ n }}">{% endfor %}</datalist>
+{% set sel = selectoras %}<datalist id="v241-nombres">{% for x in sel %}<option value="{{ x.nombre }}">{{ 'Vino hoy' if x.vino else ('' if x.vino is none else 'Selección manual') }}</option>{% endfor %}</datalist>
+{% if sel|length <= 2 %}<p class="small err">En la asistencia de Producción no hay personas de <b>selección manual</b>. Pida que las registren con la línea «Selección manual».</p>{% else %}<p class="small muted">Los nombres salen de la <b>asistencia de Producción</b> (solo las de selección manual{{ ' que vinieron ese día' if sel|selectattr('vino')|list }}). Toque la casilla del nombre para elegir.</p>{% endif %}
 <div class="tw"><table class="v241-tabla"><thead><tr><th>Nombre</th><th>Entró</th><th>Salió</th><th>Refrigerio</th><th class="r">Sacos llenos</th><th class="r">Kg sueltos</th><th class="r">Desmedro (kg)</th><th class="r">Horas</th><th class="r">Kg</th></tr></thead><tbody>
 {% for f in filas %}<tr class="v241-fila"{% if not f and loop.index > 4 and not (filas[loop.index0 - 1]) %} hidden{% endif %}>
-<td data-label="Nombre"><input name="nombre" list="v241-nombres" value="{{ f.nombre or '' }}" autocomplete="off" aria-label="Nombre fila {{ loop.index }}"></td>
+<td data-label="Nombre"><input name="nombre" list="v241-nombres" placeholder="Elija" value="{{ f.nombre or '' }}" autocomplete="off" aria-label="Nombre fila {{ loop.index }}"></td>
 <td data-label="Entró"><input type="time" name="inicio" value="{{ f.inicio or '' }}" aria-label="Hora de entrada"></td>
 <td data-label="Salió"><input type="time" name="fin" value="{{ f.fin or '' }}" aria-label="Hora de salida"></td>
 <td data-label="Refrigerio"><select name="refrigerio_min" aria-label="Refrigerio">{% for m, t in [(0, 'No'), (30, '30 min'), (45, '45 min'), (60, '1 hora'), (90, '1 h 30')] %}<option value="{{ m }}" {{ 'selected' if (f.refrigerio_min or 0)|int == m }}>{{ t }}</option>{% endfor %}</select></td>

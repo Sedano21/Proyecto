@@ -101,16 +101,41 @@ def lotes_por_producto():
     return out
 
 
-def nombres():
-    """Selectoras que ya aparecieron en partes de selección manual (para elegir sin escribir) y ZARANDA / EXTERNO."""
-    vistos = []
-    for r in db().execute(select(ProductionReport).where(ProductionReport.linea == LINEA)
-                          .order_by(ProductionReport.id.desc()).limit(200)).scalars():
-        for c in r.colaboradores or []:
-            n = (c.get("nombre") or "").strip().upper()
-            if n and n not in vistos and n not in FIJOS:
-                vistos.append(n)
-    return sorted(vistos) + FIJOS
+def _norm(t):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", (t or "").upper()) if unicodedata.category(c) != "Mn")
+
+
+def es_selectora(w, linea_dia=""):
+    """V241: en la asistencia de Producción, la persona es de selección manual si su línea (la de ese día o la
+    habitual), su sublínea o su puesto dicen «selección» / «selección manual»."""
+    txt = " ".join(_norm(x) for x in (linea_dia, w.linea, w.sublinea, w.puesto))
+    return "SEL_MANUAL" in txt or "SELECCION" in txt or "SEL. MANUAL" in txt
+
+
+def selectoras(fecha=None):
+    """V241: «las selectoras deben jalar de la asistencia de Producción, solo las personas que dicen selección /
+    selección manual»: activas en la asistencia de Producción; primero las que vinieron ese día (asistencia o
+    tardanza) y fuera las que faltaron. Devuelve [{nombre, vino}] + ZARANDA y EXTERNO."""
+    from ..models import Attendance, Worker
+    fecha = fecha or date.today()
+    marcas = {a.worker_id: a for a in db().execute(select(Attendance).where(Attendance.fecha == fecha)).scalars()}
+    out = []
+    for w in db().execute(select(Worker).where(Worker.activo.is_(True)).order_by(Worker.nombre)).scalars():
+        if (w.area or "Producción") != "Producción":
+            continue
+        a = marcas.get(w.id)
+        if not es_selectora(w, a.linea if a else ""):
+            continue
+        if a is not None and _norm(a.estado) not in ("ASISTENCIA", "TARDANZA"):
+            continue  # faltó, vacaciones o descanso médico ese día
+        out.append({"nombre": w.nombre.strip().upper(), "vino": a is not None})
+    out.sort(key=lambda x: (not x["vino"], x["nombre"]))
+    return out + [{"nombre": n, "vino": None} for n in FIJOS]
+
+
+def nombres(fecha=None):
+    return [x["nombre"] for x in selectoras(fecha)]
 
 
 def _filas(form_filas):
@@ -182,7 +207,8 @@ def guardar(user, datos, filas, rep=None):
         antes = {"kg": rep.mp_kg, "desmedro": rep.desmedro_kg, "sacos": rep.sacos, "estado": rep.estado}
     rep.fecha, rep.turno, rep.product_code, rep.mp_codigo = fecha, turno, p.code, p.code
     rep.lote = (datos.get("lote") or "").strip().upper()[:60]
-    rep.of = (datos.get("of") or "").strip()[:30]
+    if datos.get("of"):  # la OF la pone el asistente que liquida (la encargada no la llena)
+        rep.of = (datos.get("of") or "").strip()[:30]
     rep.cliente = (datos.get("cliente") or "").strip().upper()[:120]
     rep.observacion = (datos.get("observacion") or "").strip()
     rep.peso_saco_kg, rep.sacos, rep.saldo_mp_kg = peso, c["total_sacos"], c["saldo_kg"]
