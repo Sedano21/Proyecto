@@ -4,7 +4,7 @@ import os
 import time
 from datetime import date, datetime, timedelta
 
-from flask import (Blueprint, abort, flash, g, redirect, render_template, request, send_file, send_from_directory,
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, send_from_directory,
                    session, url_for)
 from sqlalchemy import select
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -534,7 +534,7 @@ def _alerts_status_calc():
     return {"abiertas": len(rows), "tareas": len(tareas), "criticas": len(criticas), "version": version, "cambios": cambios,
             "actualizar_seg": int(param("alerta_actualizacion_seg", 10) or 10),
             "ultimo_id": max([a.id for a in rows], default=0),
-            "recientes": [{"id": a.id, "titulo": a.titulo, "prioridad": a.prioridad,
+            "recientes": [{"id": a.id, "titulo": current_app.jinja_env.filters["titulo_alerta"](a), "prioridad": a.prioridad,
                            "tarea": alert_svc.can_act(g.user, a) and alert_svc.is_direct(g.user, a), "url": url_for("main.alert_detail", aid=a.id)}
                           for a in recientes],
             "consulta_seg": int(param("alerta_sonido_consulta_seg", 60) or 60),

@@ -1,10 +1,10 @@
 {% extends "base.html" %}{% from "_m.html" import b, csrf %}
 {% block content %}<div id="live-alert" data-live>{% set tarea_tipo = svc.is_task(a) %}{% set tarea = svc.can_act(user, a) %}{% set cerrada = svc.is_closed(a) %}{% set con_resp = a.asignado_a or a.asignado_rol %}
 <p class="small"><a class="btn sec small btn-volver" href="{{ url_for('main.alerts') }}"><span aria-hidden="true">‹</span> Alertas</a></p>
-<div class="page-head"><div><h1>{{ a.titulo }}</h1>
+<div class="page-head"><div><h1>{{ a|titulo_alerta }}</h1>
 <p class="sub">{% if tarea %}<span class="b warn">Acción requerida · tarea #{{ a.id }}</span>{% elif tarea_tipo %}<span class="b info">Información para su perfil · tarea #{{ a.id }}</span>{% else %}<span class="b info">Información · aviso #{{ a.id }}</span>{% endif %} {{ b(a.prioridad) }} {% set ea = estado_alerta(a) %}<span class="b {{ ea[0] }}">{{ ea[1] }}</span></p></div></div>
 <div class="card"><table class="kv">
-<tr><td>Qué ocurrió</td><td style="white-space:pre-line">{{ a.mensaje or a.titulo }}</td></tr>
+<tr><td>Qué ocurrió</td><td style="white-space:pre-line">{{ a.mensaje or (a|titulo_alerta) }}</td></tr>
 <tr><td>Tipo</td><td>{{ a.type.nombre }} · {{ ('Tarea: requiere aprobación o atención' if tarea else 'Tarea de otro perfil: usted la ve como información') if tarea_tipo else 'Informativa: se reconoce' }} <span class="muted small">(condición: {{ a.type.condicion }})</span></td></tr>
 <tr><td>Área / grupo</td><td>{{ a.area }} / {{ a.type.grupo }}</td></tr>
 <tr><td>Destinatarios</td><td>{% for r in a.roles %}{{ roles_nombre.get(r, r) }}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</td></tr>

@@ -41,3 +41,19 @@ def test_programacion_de_supervisores_sin_error(app, s, U, new_order):
     for u in ("superv.almacen", "superv.almacen.mp", "lider.almacen"):
         r = _cliente(app, u).get(f"/almacen/picking?fecha={t.fecha.isoformat()}")
         assert r.status_code == 200, u
+
+
+def test_alertas_antiguas_se_ven_con_el_cliente(app, s, U, new_order):
+    """V239: las alertas creadas antes de V237 (título «OV n…» guardado) se muestran con el cliente y sus OV; el dato
+    guardado no se toca."""
+    from app.models import Alert
+    from app.services import alerts
+    o = new_order([("PT-905", 2)])
+    a = alerts.emit("OV_FECHA_CAMBIADA_SAP", "x", "", "SalesOrder", o.id)
+    a.titulo = f"OV {o.numero}: despacho cambiado en SAP al 22/12/2026"  # como quedaron las antiguas
+    s.commit()
+    with app.test_request_context():
+        assert app.jinja_env.filters["titulo_alerta"](a) == f"{o.customer.nombre} · OV {o.numero}: despacho cambiado en SAP al 22/12/2026"
+    html = _cliente(app, "coord.distribucion").get(f"/alertas/{a.id}").get_data(as_text=True)
+    assert f"{o.customer.nombre} · OV {o.numero}: despacho cambiado" in html
+    assert s.get(Alert, a.id).titulo.startswith(f"OV {o.numero}")

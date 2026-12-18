@@ -392,6 +392,20 @@ def install(app):
         u = db().get(User, int(uid)) if str(uid).isdigit() else None
         return u.nombre if u else str(uid)
     app.jinja_env.filters["usuario_nombre"] = usuario_nombre
+
+    def titulo_alerta(a):  # V239: también las alertas ya creadas muestran el cliente y su conjunto de OV
+        titulo = getattr(a, "titulo", "") or ""
+        entidad, eid = getattr(a, "entidad", ""), getattr(a, "entidad_id", "")
+        if entidad not in ("SalesOrder", "PickingTask"):
+            return titulo
+        from flask import g as _g
+        from ..services.alerts import titulo_con_cliente
+        cache = _g.setdefault("_titulo_alerta", {})
+        k = (titulo, entidad, eid)
+        if k not in cache:
+            cache[k] = titulo_con_cliente(titulo, entidad, eid)
+        return cache[k]
+    app.jinja_env.filters["titulo_alerta"] = titulo_alerta
     app.jinja_env.filters["dia_semana"] = lambda n: ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
                                                        "domingo"][int(n) % 7]  # V74
 

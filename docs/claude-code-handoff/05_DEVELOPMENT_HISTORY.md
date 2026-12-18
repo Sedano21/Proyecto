@@ -172,6 +172,7 @@ documentos y se marcan como tales.
 | V236 | Avance del picking por cliente: cerrado, validado, incompleto validado, devuelto, reabierto | — | 216 |
 | V237 | Alertas con cliente y sus OV; cambio en SAP borra y vuelve a picar solo lo cambiado; urgente con pre-guía | — | 216 |
 | V238 | Consolidado: estado del pedido y quién picó; sin «sin asignar» si ya está validado; error 500 de la programación | — | 216 |
+| V239 | Alertas antiguas también se muestran con el cliente y sus OV (sin modificar lo guardado) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -191,3 +191,9 @@ es fecha y cambios de cantidad».
   asignar» (`picking.faltante_decidido`).
 - «Adelantar picking de otro día»: una fila por cliente, con el botón alineado y una frase que explica qué hace.
 - Prueba: `tests/test_v238.py`. `tests/test_v115.py` se actualizó por el título de alerta con el cliente (V237).
+
+## V239 (18-dic-2026): las alertas ya creadas también muestran el cliente
+
+Las alertas creadas antes de V237 tenían guardado «OV 1637415: …». Ahora se MUESTRAN como «CLIENTE · OV 1637415, …: …»
+en la lista de alertas, el detalle, el inicio, la bandeja de Gerencia, la campanita y el Excel (filtro `titulo_alerta`).
+El dato guardado no se modifica. Prueba: `tests/test_v238.py::test_alertas_antiguas_se_ven_con_el_cliente`.

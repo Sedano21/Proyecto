@@ -1,4 +1,5 @@
 """Construcción de filas para exportación a Excel (IF §19 'Permitir descargar/exportar registros')."""
+from flask import current_app
 from sqlalchemy import select
 
 from ..db import db
@@ -25,7 +26,7 @@ def build_rows(entidad, user):
                  l.origen] for l in s.execute(select(StockLot).where(StockLot.cantidad > 0)).scalars()]
     elif entidad == "alertas":
         h = ["#", "Tipo", "Título", "Área", "Prioridad", "Estado", "Creada", "Asignado a", "Cerrada", "Motivo", "Acción"]
-        rows = [[a.id, a.type_code, a.titulo, a.area, a.prioridad, a.estado, a.creado_ts,
+        rows = [[a.id, a.type_code, current_app.jinja_env.filters["titulo_alerta"](a), a.area, a.prioridad, a.estado, a.creado_ts,
                  a.asignado.nombre if a.asignado else "", a.cerrado_ts, a.motivo_cierre, a.accion_tomada]
                 for a in visible_alerts(user)]
     elif entidad == "auditoria":
