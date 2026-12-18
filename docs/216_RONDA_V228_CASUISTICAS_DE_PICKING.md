@@ -236,3 +236,15 @@ completo – validado o incompleto – validado, reabierto, etc.; en proceso sol
   validado**, **Devuelto para corregir**; con las etiquetas **reabierto**, **N validaciones** y **N OV por picar** (OV
   del mismo despacho que aún no empiezan).
 - `tests/test_v236.py` se actualizó (nombre del estado cerrado). Prueba: `tests/test_v245.py`.
+
+## V246 (18-dic-2026): informe del día del picking (PDF y Excel)
+Pedido: «que pueda arrojar un informe de lo que se hizo en picking durante el día en PDF y Excel».
+- En **Programación de picking**, junto a «Formato de control del día»: **Informe del día** → PDF o Excel (del día y
+  almacén filtrados). Lo descargan quienes asignan, ven o validan el picking (no los auxiliares).
+- Contenido (`app/services/picking_informe.py`, solo lectura): resumen (OV, clientes, registros, unidades, kg,
+  auxiliares, cerradas por validar, picando, por picar, validadas, incompletas, devueltas, cambios); por cliente y OV
+  (auxiliar, hora de inicio y cierre, estado con los nombres de V245, avance, quién validó o devolvió y a qué hora);
+  por auxiliar (OV, registros, unidades, kg, primera y última hora); detalle de lo picado (hora, auxiliar, cliente, OV,
+  producto, lote, FP, FV, cantidad, kg, cómo); cambios y correcciones del día. El Excel trae una hoja por sección.
+- Ruta `/almacen/picking/informe-dia?fecha=&almacen=&formato=xlsx` (`alm.picking_day_report`). Prueba:
+  `tests/test_v246.py`.

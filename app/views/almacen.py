@@ -465,6 +465,24 @@ def _picking_access():
     return any(p in g.perms for p in ("preparacion.registrar", "picking.asignar", "tareas.ejecutar"))
 
 
+@bp.route("/picking/informe-dia")
+@perm_required("picking.asignar", "picking.ver", "picking.validar_final")
+def picking_day_report():
+    """V246: informe de lo que se hizo en el picking durante el día (PDF o Excel)."""
+    import io
+    from flask import send_file
+    from ..services import picking_informe as pi
+    dia = f_date("fecha") or date.today()
+    alm = (request.args.get("almacen") or "").strip()
+    d = pi.informe(dia, alm)
+    nombre = f"informe_picking_{dia:%Y%m%d}" + (f"_{alm}" if alm else "")
+    if request.args.get("formato") == "xlsx":
+        return send_file(io.BytesIO(pi.xlsx(d)), as_attachment=True, download_name=nombre + ".xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return send_file(io.BytesIO(pi.pdf(d)), as_attachment=True, download_name=nombre + ".pdf",
+                     mimetype="application/pdf")
+
+
 @bp.route("/picking")
 @perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_schedule():
@@ -567,22 +585,9 @@ def picking_schedule():
 
 
 def _estado_tarea(t):
-    """V245: estado de una OV en el avance del picking (la tarea más reciente de la OV)."""
-    vf = t.validacion_final or {}
-    ev = vf.get("estado") or ""
-    incompleto = bool(vf.get("incompleto")) or vf.get("declarado") == "INCOMPLETO" or any(
-        (d or {}).get("tipo") == "INCOMPLETO" for d in (vf.get("diferencias") or []))
-    if ev == "OBSERVADO":
-        return "DEVUELTO"
-    if ev == "POR_VALIDAR":
-        return "CERRADO_INCOMPLETO" if incompleto else "CERRADO"
-    if ev in ("VALIDADO", "COINCIDE"):
-        return "VALIDADO_INCOMPLETO" if vf.get("incompleto") else "VALIDADO"
-    if t.estado == "LISTO":
-        return "CERRADO"
-    if t.estado == "EN_PROCESO":
-        return "EN_PROCESO"
-    return "POR_PICAR"
+    """V245: estado de una OV en el avance del picking (V246: la regla vive en picking_informe)."""
+    from ..services.picking_informe import estado_tarea
+    return estado_tarea(t)
 
 
 def _tablero_picking(tareas):
