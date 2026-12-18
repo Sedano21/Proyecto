@@ -57,6 +57,7 @@ DEMO_USERS = [
     ("jefe.produccion", "Jefe de Producción", "JEFE_PRODUCCION"),
     ("asist.produccion", "Asistente de Producción 1", "ASIST_PRODUCCION"),
     ("asist.produccion2", "Asistente de Producción 2", "ASIST_PRODUCCION"),
+    ("asist.selmanual", "Encargada de Selección Manual", "ASIST_PROD_SEL_MANUAL"),  # V241
     ("jefe.calidad", "Jefe de Calidad", "JEFE_CALIDAD"),
     ("superv.calidad", "Supervisor de Calidad", "SUPERV_CALIDAD"),
     ("asist.calidad", "Asistente de Calidad", "ASIST_CALIDAD"),

@@ -40,6 +40,8 @@ def lines_for(user):
     # V103: el Jefe y el Asistente de Producción registran en todas las líneas (se apoyan entre ellos)
     if user is not None and user.role_code in ("JEFE_PRODUCCION", "ASIST_PRODUCCION"):
         return todas
+    if user is not None and user.role_code == "ASIST_PROD_SEL_MANUAL":  # V241: solo su línea
+        return [l for l in todas if l == "SEL_MANUAL"] or ["SEL_MANUAL"]
     propias = user_scope(user).get("lineas")
     return [l for l in todas if l in propias] if propias else todas
 

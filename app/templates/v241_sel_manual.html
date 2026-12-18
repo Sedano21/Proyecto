@@ -1,0 +1,97 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}
+{% block title %}Selección manual{% endblock %}
+{% block content %}{# V241: el parte de la hoja «SEL. MANUAL», fácil de llenar; lo automático se calcula solo #}
+<div class="page-head"><div><h1>Selección manual</h1>
+<p class="muted">Llene <b>1</b> y <b>2</b>. Lo de <b>3</b> se calcula solo (como en la hoja «SEL. MANUAL»).</p></div></div>
+{% if rep %}<p><a href="{{ url_for('prod.sel_manual') }}">{{ ic('plus') }} Registrar otra selección</a></p>{% endif %}
+{% set bloqueado = rep and rep.estado not in sm.ESTADOS %}
+<form method="post" class="v241" id="v241-form">{{ csrf() }}
+<section class="card"><h2 class="v241-paso"><span>1</span> ¿Qué grano se selecciona?</h2>
+<div class="v241-grid">
+<div><label class="req" for="v241-fecha">Fecha</label><input id="v241-fecha" type="date" name="fecha" value="{{ v.fecha }}" max="{{ hoy.isoformat() }}" required><div class="small muted" id="v241-mes"></div></div>
+<div><label class="req">Turno</label><div class="v241-opc">{% for x in sm.TURNOS %}<label><input type="radio" name="turno" value="{{ x }}" {{ 'checked' if v.turno == x }} required> {{ {'TURNO 1': 'Turno 1', 'TURNO 2': 'Turno 2', 'FERIADO Y DOMINGO': 'Feriado o domingo'}[x] }}</label>{% endfor %}</div></div>
+<div class="v241-ancho"><label class="req" for="v241-prod">Grano (código MP o GR)</label><input id="v241-prod" name="producto" list="v241-prods" value="{{ v.producto }}" required autocomplete="off" placeholder="Escriba el nombre o el código, p. ej. FRIJOL">
+<datalist id="v241-prods">{% for p in productos %}<option value="{{ p.code }}">{{ p.code }} · {{ p.descripcion }}</option>{% endfor %}</datalist><div class="small" id="v241-prod-nombre"></div></div>
+<div><label class="req">Calidad</label><div class="v241-opc">{% for x in sm.CALIDADES %}<label><input type="radio" name="calidad" value="{{ x }}" {{ 'checked' if v.calidad == x }} required> {{ x|title }}</label>{% endfor %}</div></div>
+<div><label for="v241-lote">Lote</label><input id="v241-lote" name="lote" list="v241-lotes" value="{{ v.lote or '' }}" autocomplete="off" placeholder="Elija o escriba"><datalist id="v241-lotes"></datalist></div>
+<div><label class="req" for="v241-peso">Kg de cada saco</label><input id="v241-peso" type="number" name="peso_saco" step="any" min="0.01" value="{{ v.peso_saco or '' }}" required inputmode="decimal"><div class="v241-opc small">{% for k in (40, 50) %}<button type="button" class="sec small" data-peso="{{ k }}">{{ k }} kg</button>{% endfor %}</div></div>
+<div><label for="v241-of">OF</label><input id="v241-of" name="of" value="{{ v.of or '' }}" inputmode="numeric"></div>
+<div><label for="v241-cli">Cliente (si es para uno)</label><input id="v241-cli" name="cliente" value="{{ v.cliente or '' }}" placeholder="o STOCK"></div>
+<div class="v241-ancho"><label for="v241-obs">Observación</label><input id="v241-obs" name="observacion" value="{{ v.observacion or '' }}"></div>
+</div></section>
+
+<section class="card"><h2 class="v241-paso"><span>2</span> ¿Quiénes seleccionaron y cuánto?</h2>
+<p class="small muted">Una fila por selectora. La <b>zaranda</b> o el personal <b>externo</b> también van en una fila. Si aún no termina, deje la hora de salida vacía.</p>
+<datalist id="v241-nombres">{% for n in nombres %}<option value="{{ n }}">{% endfor %}</datalist>
+<div class="tw"><table class="v241-tabla"><thead><tr><th>Nombre</th><th>Entró</th><th>Salió</th><th>Refrigerio</th><th class="r">Sacos llenos</th><th class="r">Kg sueltos</th><th class="r">Desmedro (kg)</th><th class="r">Horas</th><th class="r">Kg</th></tr></thead><tbody>
+{% for f in filas %}<tr class="v241-fila"{% if not f and loop.index > 4 and not (filas[loop.index0 - 1]) %} hidden{% endif %}>
+<td data-label="Nombre"><input name="nombre" list="v241-nombres" value="{{ f.nombre or '' }}" autocomplete="off" aria-label="Nombre fila {{ loop.index }}"></td>
+<td data-label="Entró"><input type="time" name="inicio" value="{{ f.inicio or '' }}" aria-label="Hora de entrada"></td>
+<td data-label="Salió"><input type="time" name="fin" value="{{ f.fin or '' }}" aria-label="Hora de salida"></td>
+<td data-label="Refrigerio"><select name="refrigerio_min" aria-label="Refrigerio">{% for m, t in [(0, 'No'), (30, '30 min'), (45, '45 min'), (60, '1 hora'), (90, '1 h 30')] %}<option value="{{ m }}" {{ 'selected' if (f.refrigerio_min or 0)|int == m }}>{{ t }}</option>{% endfor %}</select></td>
+<td data-label="Sacos llenos" class="r"><input type="number" name="sacos" step="any" min="0" value="{{ f.sacos if f.sacos else '' }}" inputmode="decimal"></td>
+<td data-label="Kg sueltos" class="r"><input type="number" name="saldo_kg" step="any" min="0" value="{{ f.saldo_kg if f.saldo_kg else '' }}" inputmode="decimal"></td>
+<td data-label="Desmedro (kg)" class="r"><input type="number" name="desmedro_kg" step="any" min="0" value="{{ f.desmedro_kg if f.desmedro_kg else '' }}" inputmode="decimal"></td>
+<td data-label="Horas" class="r v241-auto" data-h>—</td><td data-label="Kg" class="r v241-auto" data-kg>—</td></tr>{% endfor %}
+</tbody></table></div>
+<button type="button" class="sec small" id="v241-mas">{{ ic('plus') }} Agregar otra fila</button>
+</section>
+
+<section class="card v241-res"><h2 class="v241-paso"><span>3</span> Resultado <small class="muted">(se calcula solo)</small></h2>
+<div class="v241-kpis">
+<div><b data-t="total_mp_kg">0</b><span>Kg seleccionados (MP)</span></div>
+<div><b data-t="total_desmedro_kg">0</b><span>Kg de desmedro</span></div>
+<div><b data-t="total_kg">0</b><span>Total (MP + desmedro)</span></div>
+<div><b data-t="rend_pct">—</b><span>% rendimiento</span></div>
+<div><b data-t="desm_pct">—</b><span>% desmedro</span></div>
+<div><b data-t="total_sacos">0</b><span>Sacos llenos</span></div>
+<div><b data-t="total_horas">0</b><span>Horas trabajadas</span></div>
+<div><b data-t="ratio_kg_hora">—</b><span>Kg por hora</span></div>
+</div>
+<p class="small muted">Kg seleccionados = sacos × kg de cada saco + kg sueltos − desmedro. Horas = salió − entró − refrigerio.</p>
+<fieldset class="v241-estado"><legend><b>¿Cómo va?</b></legend>{% for k, t in sm.ESTADOS.items() %}<label><input type="radio" name="estado" value="{{ k }}" {{ 'checked' if v.estado == k }}> {{ t }}</label>{% endfor %}</fieldset>
+{% if bloqueado %}<p class="err">Este parte ya está {{ rep.estado|lower }}: no se puede cambiar.</p>{% else %}<button class="v241-guardar">{{ ic('check') }} Guardar</button>{% endif %}
+</section>
+</form>
+
+<section class="card"><h2>Mis selecciones del último mes</h2>
+{% if recientes %}<div class="tw"><table class="small"><tr><th>Fecha</th><th>Grano</th><th>Calidad</th><th>Lote</th><th class="r">Kg seleccionados</th><th class="r">Desmedro</th><th class="r">% rend.</th><th>Estado</th><th></th></tr>
+{% for r in recientes %}<tr{% if rep and r.id == rep.id %} class="v241-actual"{% endif %}><td data-label="Fecha">{{ r.fecha|d }}</td><td data-label="Grano"><b>{{ r.product_code }}</b> {{ r.product.descripcion if r.product }}</td><td data-label="Calidad">{{ (r.indicadores or {}).get('calidad', '') }}</td><td data-label="Lote">{{ r.lote }}</td><td data-label="Kg" class="r">{{ r.mp_kg|n }}</td><td data-label="Desmedro" class="r">{{ r.desmedro_kg|n }}</td><td data-label="% rend." class="r">{{ '%.1f'|format(r.rendimiento_pct) if r.rendimiento_pct is not none else '—' }}</td><td data-label="Estado">{{ sm.ESTADOS.get(r.estado, r.estado|lower) }}</td><td><a href="{{ url_for('prod.sel_manual', rid=r.id) }}">{{ 'Ver' if r.estado not in sm.ESTADOS else 'Abrir / completar' }}</a></td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted small">Aún no hay selecciones registradas.</p>{% endif %}</section>
+
+<script>(function () {
+  var LOTES = {{ lotes|tojson }};
+  var DESC = { {% for p in productos %}{{ p.code|tojson }}: {{ (p.descripcion or '')|tojson }}{{ ',' if not loop.last }}{% endfor %} };
+  var F = document.getElementById('v241-form'), peso = document.getElementById('v241-peso'), prod = document.getElementById('v241-prod');
+  function num(x) { var v = parseFloat(String(x || '').replace(',', '.')); return isNaN(v) ? 0 : v; }
+  function horas(a, b, ref) { if (!a || !b) return 0; var p = a.split(':'), q = b.split(':'); var m1 = +p[0] * 60 + +p[1], m2 = +q[0] * 60 + +q[1]; if (m2 < m1) m2 += 1440; return Math.max((m2 - m1 - ref) / 60, 0); }
+  function f2(x) { return (Math.round(x * 100) / 100).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function calc() {
+    var kgS = num(peso.value), th = 0, sacos = 0, saldo = 0, desm = 0;
+    F.querySelectorAll('.v241-fila').forEach(function (tr) {
+      var g = function (n) { return tr.querySelector('[name=' + n + ']').value; };
+      var h = horas(g('inicio'), g('fin'), num(g('refrigerio_min'))), sc = num(g('sacos')), sl = num(g('saldo_kg')), ds = num(g('desmedro_kg'));
+      th += h; sacos += sc; saldo += sl; desm += ds;
+      var lleno = g('nombre') || sc || sl || ds || g('inicio');
+      tr.querySelector('[data-h]').textContent = lleno ? f2(h) : '—';
+      tr.querySelector('[data-kg]').textContent = (sc || sl) ? f2(sc * kgS + sl - ds) : '—';  // la zaranda solo saca desmedro
+    });
+    var mp = sacos * kgS + saldo - desm, tot = mp + desm;
+    var R = {total_mp_kg: f2(mp), total_desmedro_kg: f2(desm), total_kg: f2(tot), total_sacos: f2(sacos), total_horas: f2(th),
+             rend_pct: tot ? f2(100 * mp / tot) + ' %' : '—', desm_pct: tot ? f2(100 * desm / tot) + ' %' : '—', ratio_kg_hora: th ? f2(mp / th) : '—'};
+    for (var k in R) { var e = F.querySelector('[data-t=' + k + ']'); if (e) e.textContent = R[k]; }
+  }
+  function lotes() {
+    var c = (prod.value || '').trim().toUpperCase().split(' ')[0], dl = document.getElementById('v241-lotes');
+    document.getElementById('v241-prod-nombre').innerHTML = DESC[c] ? '✓ <b>' + c + '</b> ' + DESC[c] : (c ? '<span class="err">Elija un grano de la lista</span>' : '');
+    dl.innerHTML = (LOTES[c] || []).map(function (l) { return '<option value="' + l.lote + '">' + l.lote + (l.fv ? ' · FV ' + l.fv : '') + ' · ' + l.cantidad + ' kg</option>'; }).join('');
+  }
+  function mes() { var d = document.getElementById('v241-fecha').value; var M = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']; document.getElementById('v241-mes').textContent = d ? 'Mes: ' + M[+d.slice(5, 7) - 1] : ''; }
+  F.addEventListener('input', calc); F.addEventListener('change', calc);
+  prod.addEventListener('input', lotes); prod.addEventListener('change', lotes);
+  document.getElementById('v241-fecha').addEventListener('change', mes);
+  F.querySelectorAll('[data-peso]').forEach(function (b) { b.onclick = function () { peso.value = b.getAttribute('data-peso'); calc(); }; });
+  document.getElementById('v241-mas').onclick = function () { var h = F.querySelector('.v241-fila[hidden]'); if (h) { h.hidden = false; h.querySelector('input').focus(); } else { this.disabled = true; } };
+  calc(); lotes(); mes();
+})();</script>
+{% endblock %}

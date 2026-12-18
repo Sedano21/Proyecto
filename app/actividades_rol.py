@@ -165,6 +165,8 @@ ACTIVIDADES = {
     "CONDUCTOR": _CHOFER, "AUX_DESPACHO": _CHOFER[1:],
     "SEGURIDAD": _SEG,
     "JEFE_PRODUCCION": _PROD_JEFE, "ASIST_PRODUCCION": _PROD_ASIS,
+    "ASIST_PROD_SEL_MANUAL": [("Registrar la selección manual", "prod.sel_manual"), ("Stock y reservas", "alm.stock"),
+                              ("Lotes y variantes", "alm.lot_review")],  # V241
     "JEFE_CALIDAD": _CAL_JEFE, "SUPERV_CALIDAD": _CAL_JEFE, "ASIST_CALIDAD": _CAL_ASIS,
     "COMPRAS": _COMPRAS, "IMPORTACIONES": _IMPORT, "ASIST_IMPORTACIONES": _IMPORT[:3],
     "JEFE_MANTENIMIENTO": _MANT, "TECNICO_MANTENIMIENTO": _MANT[:2],

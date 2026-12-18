@@ -1,0 +1,44 @@
+# Ronda V241 (18-dic-2026): rol y parte de Selección Manual
+
+Pedido: «crea un rol asistente de producción – selección manual… solo lo básico, stock y reservas, lotes y variantes,
+producto fumigado almacenado, rotación y stock de seguridad, movimientos punto a punto… solo registrar línea de selección
+manual. Revisa solo la hoja SEL. MANUAL… registrar similar pero entendible como un niño de primaria… hay campos
+automáticos».
+
+## Rol `ASIST_PROD_SEL_MANUAL` (Asistente de Producción – Selección Manual)
+- Permisos: `dashboard.ver`, `alertas.ver`, `stock.ver` (Stock y reservas, Lotes y variantes, Rotación y stock de
+  seguridad, Producto fumigado almacenado), `movimiento.solicitar` (Movimientos punto a punto) y el nuevo
+  `produccion.sel_manual`. No ve el resto de Producción (planeamiento, liquidaciones, otras líneas).
+- Su línea es solo `SEL_MANUAL` (`parte.lines_for`). El Jefe y los Asistentes de Producción también tienen el permiso.
+- Usuario de demostración: `asist.selmanual`. En producción, el usuario real lo crea Sistemas con este rol.
+
+## Hoja «SEL. MANUAL» → pantalla `/produccion/seleccion-manual` (`prod.sel_manual`)
+Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una fila por selectora (y ZARANDA / EXTERNO).
+
+| Hoja | Pantalla | Quién |
+|---|---|---|
+| FECHA, TURNO | Fecha, Turno (Turno 1, Turno 2, Feriado o domingo) | la encargada |
+| MES | «Mes: diciembre» | automático |
+| DESCRIPCION / CODIGO MP / CODIGO GR-MP | Grano (código MP o GR de la lista; el nombre sale solo) | la encargada |
+| CALIDAD | Superior / Extra | la encargada |
+| LOTE | Lote (lista de lotes con stock del grano, o escribir) | la encargada |
+| PESO KG | Kg de cada saco (botones 40 y 50) | la encargada |
+| SELECCION, HORA INICIO, HORA FINAL, REFRIGERIO | Nombre, Entró, Salió, Refrigerio (por fila) | la encargada |
+| # 1 … # 7 | Sacos llenos (en la hoja solo se usa # 1) | la encargada |
+| SALDO - KG, TOTAL DESMEDRO (por fila) | Kg sueltos, Desmedro (kg) | la encargada |
+| T. HORAS X COLA., TOTAL HORAS | Horas (por fila) y Horas trabajadas | automático |
+| TOTAL DE SACOS | Sacos llenos | automático |
+| TOTAL MP - KG = sacos × peso + saldo − desmedro | Kg seleccionados (MP) | automático |
+| TOTAL DESMEDRO, TOTAL | Kg de desmedro, Total (MP + desmedro) | automático |
+| % REND. GLOBAL, % DESM | % rendimiento, % desmedro | automático |
+| RATIO = TOTAL MP / TOTAL HORAS | Kg por hora | automático |
+| OF, CLIENTE, OBSERVACION | OF, Cliente, Observación | la encargada |
+| ESTADO | «Aún se está seleccionando» (EN PROCESO) o «Terminó: falta liquidar» (PENDIENTE) | la encargada; LIQUIDADO lo pone la liquidación |
+
+- Se guarda como parte de producción de la línea `SEL_MANUAL` (`ProductionReport`: `mp_kg` = kg seleccionados,
+  `peso_entrada_kg` = total, `desmedro_kg`, `sacos`, `peso_saco_kg`, `saldo_mp_kg`, `colaboradores` con horas y kg por
+  persona; la calidad va en `indicadores`). Lo ven el Jefe y los Asistentes de Producción en Partes y en productividad.
+- Se puede volver a abrir para completar (p. ej. la hora de salida) mientras no esté liquidado o anulado. Si falta un
+  dato, el mensaje dice qué falta y lo escrito se queda.
+- En el celular cada selectora es una tarjeta (sin deslizar la tabla).
+- Servicio: `app/services/sel_manual.py`. Prueba: `tests/test_v241.py`.

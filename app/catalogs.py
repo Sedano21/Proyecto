@@ -5040,3 +5040,19 @@ PARAMS += [
      f"{V237}: «en ítem que se ha actualizado ya sea sumado o restado, que se borre todo el progreso y vuelva a hacer el "
      "picking»"),
 ]
+
+
+# --- V241 (18-dic-2026): rol de la encargada de Selección Manual (solo registra la línea SEL. MANUAL)
+V241 = "Pedido del usuario del 18-dic-2026 (V241)"
+ROLES += [("ASIST_PROD_SEL_MANUAL", "Asistente de Producción – Selección Manual", "Producción", V241,
+           "Registra solo los partes de la línea de selección manual (como la hoja «SEL. MANUAL») y consulta stock y "
+           "reservas, lotes y variantes, producto fumigado almacenado, rotación y stock de seguridad, y pide movimientos "
+           "punto a punto.")]
+PERMISSIONS.append(("produccion.sel_manual", "Registrar el parte de la línea de selección manual (hoja «SEL. MANUAL»)",
+                    "Producción", "edicion"))
+ROLE_PERMISSIONS["ASIST_PROD_SEL_MANUAL"] = [
+    (p, "DEFINIDO", f"{V241}: «solo lo básico, stock y reservas, lotes y variantes, producto fumigado almacenado, rotación "
+                    "y stock de seguridad, movimientos punto a punto… solo registrar línea de selección manual»")
+    for p in ("dashboard.ver", "alertas.ver", "stock.ver", "movimiento.solicitar", "produccion.sel_manual")]
+for _r in ("JEFE_PRODUCCION", "ASIST_PRODUCCION"):
+    ROLE_PERMISSIONS.setdefault(_r, []).append(("produccion.sel_manual", "DEFINIDO", V241))

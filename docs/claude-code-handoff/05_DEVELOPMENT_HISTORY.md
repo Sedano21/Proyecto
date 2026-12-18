@@ -174,6 +174,7 @@ documentos y se marcan como tales.
 | V238 | Consolidado: estado del pedido y quién picó; sin «sin asignar» si ya está validado; error 500 de la programación | — | 216 |
 | V239 | Alertas antiguas también se muestran con el cliente y sus OV (sin modificar lo guardado) | — | 216 |
 | V240 | Mismo lote con otra FP/FV en SAP: se carga sumado con sus fechas; manual y escaneo eligen la del sticker | 0092 | 216 |
+| V241 | Rol Asistente de Producción – Selección Manual y parte como la hoja «SEL. MANUAL» | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

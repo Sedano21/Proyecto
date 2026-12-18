@@ -800,3 +800,55 @@ def plan_auto():
                    url_for("prod.plan", periodo="SEMANA"))
     prop = pa.proponer(dias)
     return render_template("v217_plan_auto.html", p=prop, dias=dias, caps=pa.capacidades())
+
+
+# ------------------------------------------------------------------ V241: parte de selección manual (hoja «SEL. MANUAL»)
+def _sel_manual_form():
+    f = request.form
+    filas = [{"nombre": n, "inicio": i, "fin": fi, "refrigerio_min": r, "sacos": sc, "saldo_kg": sl, "desmedro_kg": d}
+             for n, i, fi, r, sc, sl, d in zip(f.getlist("nombre"), f.getlist("inicio"), f.getlist("fin"),
+                                               f.getlist("refrigerio_min"), f.getlist("sacos"), f.getlist("saldo_kg"),
+                                               f.getlist("desmedro_kg"))]
+    datos = {k: f.get(k, "") for k in ("turno", "producto", "calidad", "lote", "peso_saco", "of", "cliente",
+                                       "observacion", "estado")}
+    datos["fecha"] = f_date("fecha")
+    return datos, filas
+
+
+@bp.route("/seleccion-manual", methods=["GET", "POST"])
+@bp.route("/seleccion-manual/<int:rid>", methods=["GET", "POST"])
+@perm_required("produccion.sel_manual")
+def sel_manual(rid=None):
+    """V241: la encargada de selección manual registra su parte como en la hoja «SEL. MANUAL», con los cálculos solos."""
+    from ..models import ProductionReport
+    from ..services import sel_manual as sm
+    rep = None
+    if rid is not None:
+        rep = db().get(ProductionReport, rid)
+        if rep is None or rep.linea != sm.LINEA:
+            abort(404)
+    from flask import flash
+    if request.method == "POST":
+        datos, filas = _sel_manual_form()
+        try:
+            r = sm.guardar(g.user, datos, filas, rep)
+            db().commit()
+            flash(f"Parte de selección manual guardado: {r.mp_kg:,.2f} kg seleccionados.", "ok")
+            return redirect(url_for("prod.sel_manual", rid=r.id))
+        except BusinessError as e:  # se queda lo escrito para corregir solo lo que falta
+            db().rollback()
+            flash(str(e), "error")
+            val = dict(datos, fecha=datos["fecha"].isoformat() if datos["fecha"] else "")
+    elif rep is not None:
+        ind = rep.indicadores or {}
+        val = {"fecha": rep.fecha.isoformat(), "turno": rep.turno, "producto": rep.product_code,
+               "calidad": ind.get("calidad", ""), "lote": rep.lote, "peso_saco": rep.peso_saco_kg, "of": rep.of,
+               "cliente": rep.cliente, "observacion": rep.observacion, "estado": rep.estado}
+        filas = list(rep.colaboradores or [])
+    else:
+        val = {"fecha": date.today().isoformat(), "turno": "TURNO 1", "peso_saco": 50, "estado": "EN PROCESO"}
+        filas = []
+    filas = list(filas) + [{}] * max(sm.MAX_FILAS - len(filas), 0)
+    return render_template("v241_sel_manual.html", rep=rep, sm=sm, v=val, filas=filas[:sm.MAX_FILAS],
+                           productos=sm.productos(), lotes=sm.lotes_por_producto(), nombres=sm.nombres(),
+                           recientes=sm.recientes(), hoy=date.today())
