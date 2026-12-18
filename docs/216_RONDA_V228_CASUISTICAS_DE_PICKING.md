@@ -215,3 +215,14 @@ debe mostrarse para que puedan picar con normalidad en el select de manual y esc
 - **Pre-guía:** sale una fila por fecha (regla V234). Las fechas de otra variante del lote no generan el aviso «corregir
   en SAP». La parte vencida de un lote no se puede picar.
 - Prueba: `tests/test_v240.py`.
+
+## V244 (18-dic-2026): todo el stock de SAP entra (ninguna fila «Duplicado»)
+Pedido: «si es mismo lote con misma fecha normal se suma, pero si es mismo lote con diferentes fechas son separadas…
+todo se debe traer de SAP».
+- La carga del stock ya no rechaza filas repetidas. Mismo producto, lote y almacén con las **mismas** FP/FV (o ambas sin
+  fechas): se suman en una sola y la carga avisa «Fila repetida… se sumó» por si fue una fila copiada por error.
+- Con **otras** fechas (también si una trae fechas y otra no): quedan como variantes del lote, por separado (V240).
+- **Stock y reservas** muestra en el lote «N fechas en SAP» con FP, FV y cantidad de cada una; **Lotes y variantes**
+  muestra una fila por cada fecha. El lote toma la FV más lejana entre las que traen FV.
+- `tests/test_controles.py` se actualizó (regla cambiada por el usuario): la fila repetida ya no es error.
+- Prueba: `tests/test_v240.py`.

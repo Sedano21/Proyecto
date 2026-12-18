@@ -31,14 +31,24 @@ def test_carga_del_mismo_lote_con_dos_fechas(s, U, tmp_path, today):
     assert {(v["fv"], v["cantidad"]) for v in lot.variantes} == {(fv1.isoformat(), 50), (fv2.isoformat(), 20)}
 
 
-def test_mismas_fechas_o_sin_fechas_sigue_siendo_duplicado(s, U, tmp_path, today):
+def test_mismas_fechas_se_suman_con_aviso_y_nada_queda_fuera(s, U, tmp_path, today):
+    """V244: «si es mismo lote con misma fecha normal se suma… todo se debe traer de SAP»."""
     from app.demo_data import write_stock
     p = os.path.join(tmp_path, "dup.xlsx")
     fv = today + timedelta(days=200)
     write_stock(p, today, extra_rows=[("PT-905", "LDUP1", "ALM-001", 5, fv, today, None),
-                                      ("PT-905", "LDUP1", "ALM-001", 6, fv, today, None)])
+                                      ("PT-905", "LDUP1", "ALM-001", 6, fv, today, None),
+                                      ("PT-905", "LDUP2", "ALM-001", 3, fv, today, None),
+                                      ("PT-905", "LDUP2", "ALM-001", 4, None, None, None)])
     b = up.create_batch(U("coord.almacen"), "STOCK", p, "dup.xlsx")
-    assert sum(1 for r in b.rows if any("Duplicado" in e for e in (r.errores or []))) == 2
+    assert not any("Duplicado" in " ".join(r.errores or []) for r in b.rows)
+    assert sum(1 for r in b.rows if any("Fila repetida" in w for w in (r.advertencias or []))) == 2
+    up.confirm(b, U("coord.almacen"))
+    s.commit()
+    l1 = s.query(StockLot).filter_by(lote="LDUP1", warehouse_code="ALM-001").one()
+    assert l1.cantidad == 11 and l1.variantes == []  # misma fecha: una sola, sumada
+    l2 = s.query(StockLot).filter_by(lote="LDUP2", warehouse_code="ALM-001").one()
+    assert l2.cantidad == 7 and len(l2.variantes) == 2 and l2.fecha_venc == fv  # con y sin fecha: por separado
 
 
 def _con_variantes(s, lot, today):
@@ -79,6 +89,17 @@ def test_variante_vencida_no_se_pica(s, U, new_order, today):
     s.commit()
     with pytest.raises(BusinessError, match="vencida"):
         pk.record(t, U("aux.almacen2"), line.id, 1, res.lot.lote, fecha_venc=vieja)
+
+
+def test_stock_y_lotes_muestran_cada_fecha(app, s, U, new_order, today):
+    from .test_v64 import _cliente
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    fv1, fv2 = _con_variantes(s, res.lot, today)
+    c = _cliente(app, "lider.almacen")
+    html = c.get(f"/almacen/stock?q={res.lot.lote}").get_data(as_text=True)
+    assert "2 fechas en SAP" in html and f"FV {fv2:%d/%m/%Y}" in html
+    html = c.get(f"/almacen/lotes?q={res.lot.lote}").get_data(as_text=True)
+    assert "otra fecha" in html and f"{fv2:%d/%m/%Y}" in html
 
 
 def test_manual_muestra_las_fechas_para_elegir(app, s, U, new_order, today):

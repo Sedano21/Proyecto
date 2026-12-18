@@ -511,14 +511,6 @@ def _tri(d):
     return (_txt(d.get("articulo")), _txt(d.get("lote")) or "SIN LOTE", _txt(d.get("almacen")))
 
 
-def _grupos_con_fechas(rows):
-    """V240: las filas del mismo artículo/lote/almacén se distinguen por FP/FV solo si todas traen alguna fecha."""
-    grupos = defaultdict(list)
-    for r in rows:
-        grupos[_tri(r.datos)].append(bool(_txt(r.datos.get("fecha_fab")) or _txt(r.datos.get("fecha_venc"))))
-    return {k for k, v in grupos.items() if all(v)}
-
-
 def _dup_check(rows, keyfn, label):
     c = Counter()
     keys = {}
@@ -585,12 +577,18 @@ def _v_stock(b):
         if _txt(d.get("articulo")) and _txt(d.get("articulo")) not in prods:
             w.append("Artículo no existe en el catálogo: se creará con la descripción del archivo")
         r.errores, r.advertencias = e, w
-    # V240: el mismo lote con otra FP y FV es otra fila válida de SAP (se suma al lote y queda como variante de fechas);
-    # sigue siendo duplicado si repite las mismas fechas o si una de las filas no trae fechas
-    con_fechas = _grupos_con_fechas(activos)
-    _dup_check(activos, lambda d: _tri(d) + ((_txt(d.get("fecha_fab")), _txt(d.get("fecha_venc")))
-                                             if _tri(d) in con_fechas else ()),
-               "artículo/lote/almacén")
+    # V240/V244: «todo se debe traer de SAP»: ninguna fila del stock se rechaza por repetida. El mismo lote con las MISMAS
+    # fechas (o ambas sin fechas) «normal se suma» (con aviso, por si fue una fila copiada por error); con otras fechas
+    # (también si una trae fechas y otra no) queda como variante del lote, por separado
+    vistas = defaultdict(list)
+    for r in activos:
+        vistas[_tri(r.datos) + (_txt(r.datos.get("fecha_fab")), _txt(r.datos.get("fecha_venc")))].append(r)
+    for k, filas in vistas.items():
+        if len(filas) > 1:
+            for r in filas:
+                r.advertencias = list(r.advertencias or []) + [
+                    f"Fila repetida del lote {k[1]} ({k[0]}, {k[2]}) con las mismas fechas: se sumó "
+                    f"({len(filas)} filas). Revise que no sea una fila copiada por error."]
     # V20: dos variantes del mismo lote (mismo número con distinta cantidad de puntos) con las mismas fechas: posible duplicado
     from . import lotes as _lotes
     por_base = defaultdict(list)
@@ -1237,7 +1235,8 @@ def _poner_variantes(lot, var):
     filas = sorted(var.items(), key=lambda x: (x[0][1] or date.max, x[0][0] or date.max))
     lot.variantes = [{"fp": fp.isoformat() if fp else "", "fv": fv.isoformat() if fv else "", "cantidad": round(q, 6)}
                      for (fp, fv), q in filas]
-    (fp0, fv0), _ = filas[-1]
+    con_fv = [x for x in filas if x[0][1]]  # la FV más lejana entre las que traen FV
+    (fp0, fv0), _ = (con_fv or filas)[-1]
     lot.fecha_fab, lot.fecha_venc = fp0 or lot.fecha_fab, fv0 or lot.fecha_venc
 
 

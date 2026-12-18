@@ -40,15 +40,15 @@ def test_carga_stock_con_errores_se_corrige_antes_de_autorizar(s, U, app, tmp_pa
     s.commit()
     assert b.estado == "VALIDADO_CON_ERRORES"
     errs = [r for r in b.rows if r.errores]
-    assert len(errs) == 4  # duplicado (2 filas), negativo, no numérico
+    # V244 (regla cambiada por el usuario: «todo se debe traer de SAP»): la fila repetida del lote ya no es error: entra
+    # como otra fecha del lote (o se suma si repite las fechas). Quedan el negativo y el no numérico
+    assert len(errs) == 2
     with pytest.raises(BusinessError):
         up.confirm(b, U("coord.almacen"))
     neg = next(r for r in b.rows if any("negativa" in e for e in r.errores))
     up.edit_row(b, neg, U("coord.almacen"), {"cantidad": "4"})
     txt = next(r for r in b.rows if any("numérico" in e for e in r.errores))
     up.exclude_row(b, txt, U("coord.almacen"), "Dato ilegible en origen")
-    dup = [r for r in b.rows if any("Duplicado" in e for e in r.errores)]
-    up.exclude_row(b, dup[-1], U("coord.almacen"), "Fila duplicada")
     s.commit()
     assert b.estado == "LISTO"
     with pytest.raises(BusinessError):  # el auxiliar no autoriza

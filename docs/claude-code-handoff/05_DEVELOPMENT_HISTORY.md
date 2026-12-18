@@ -177,6 +177,7 @@ documentos y se marcan como tales.
 | V241 | Rol Asistente de Producción – Selección Manual y parte como la hoja «SEL. MANUAL» | — | 217 |
 | V242 | Lista y estado de OV: hora de subida (SAP) o de registro (módulo) | — | 217 |
 | V243 | Hora en que Comercial creó la OV en SAP (DocTime), autorizado | 0093 | 217 |
+| V244 | Todo el stock de SAP entra: mismo lote y fecha se suma; con otra fecha se ve por separado | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
