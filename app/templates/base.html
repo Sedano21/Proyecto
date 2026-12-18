@@ -110,9 +110,9 @@
       {% if ve('demanda.ver') and not ve('demanda.cargar') %}{{ nl(url_for('sup.demand'), 'trend', 'Proyección de demanda') }}{% endif %}
       {% if ve('stock.cargar') %}{{ nl(url_for('alm.uploads', area='Almacén'), 'upload', 'Cargas de archivos') }}{% endif %}
     </div>{% endif %}
-    {% if ve('produccion.sel_manual') and not ve('produccion.ver') %}<div class="grp" data-grupo="Producción"><h4><span class="lbl">Producción</span></h4>{{ nl(url_for('prod.sel_manual'), 'factory', 'Selección manual (registrar)') }}</div>{% endif %}{# V241 #}
+    {% if ve('produccion.sel_manual') and not ve('produccion.ver') %}<div class="grp" data-grupo="Producción"><h4><span class="lbl">Producción</span></h4>{{ nl(url_for('prod.sel_manual'), 'factory', 'Selección manual') }}</div>{% endif %}{# V241 #}
     {% if ve('produccion.ver') %}<div class="grp" data-grupo="Producción"><h4><span class="lbl">Producción</span></h4>
-      {% if ve('produccion.sel_manual') %}{{ nl(url_for('prod.sel_manual'), 'factory', 'Selección manual (registrar)') }}{% endif %}{# V241 #}
+      {% if ve('produccion.sel_manual') %}{{ nl(url_for('prod.sel_manual'), 'factory', 'Selección manual') }}{% endif %}{# V241 #}
       {{ nl(url_for('prod.requests'), 'factory', 'Solicitudes y programa') }}
       {{ nl(url_for('alm.pending_by_product'), 'chart', 'Pendiente por producto (qué producir)') }}{# V197 #}
       {{ nl(url_for('prod.plan'), 'calendar', 'Planeamiento') }}{{ nl(url_for('prod.delivery_risk'), 'alert', 'Riesgo de no entregar') }}{{ nl(url_for('prod.plan_auto'), 'calendar', 'Planificación automática') }}{{ nl(url_for('prod.plan_week'), 'calendar', 'Plan semanal (formato Producción)') }}{{ nl(url_for('prod.lines_admin'), 'layers', 'Líneas de producción') }}

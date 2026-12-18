@@ -5077,3 +5077,17 @@ ALERT_TYPES += [
      f"{V250}: «sigue pensando más casuísticas para picking y resuélvelas todas»",
      "Comercial anuló o cerró la OV cuando ya se había picado: devolver a su ubicación lo separado.", False),
 ]
+
+
+# --- V251 (18-dic-2026): avisos del parte de selección manual al Jefe y al Asistente de Producción
+V251 = "Pedido del usuario del 18-dic-2026 (V251)"
+ALERT_TYPES += [
+    ("SEL_MANUAL_REGISTRADA", "Selección manual registrada", "Producción", "Partes", "MEDIA",
+     ["JEFE_PRODUCCION", "ASIST_PRODUCCION"], "DEFINIDO",
+     f"{V251}: «cuando llene la información debe ser notificado con alerta a ellos (Jefe y Asistente de Producción)»",
+     "La encargada de selección manual registró una selección (grano, lote, kg, desmedro, selectoras).", False),
+    ("SEL_MANUAL_TERMINADA", "Selección manual terminada: liquidar", "Producción", "Partes", "MEDIA",
+     ["JEFE_PRODUCCION", "ASIST_PRODUCCION"], "DEFINIDO", f"{V251}: aviso al terminar la selección (falta liquidar)",
+     "La encargada marcó que terminó la selección: falta liquidarla.", False),
+]
+ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"SEL_MANUAL_REGISTRADA"}

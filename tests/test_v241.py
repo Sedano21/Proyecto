@@ -42,7 +42,7 @@ def test_pantallas_del_rol(app, s, U):
         r = c.get(url)
         assert r.status_code == 200, url
     html = c.get("/").get_data(as_text=True)
-    assert "Selección manual (registrar)" in html and "Movimientos punto a punto" in html
+    assert ">Selección manual</span>" in html and "Movimientos punto a punto" in html
     assert "Rotación y stock de seguridad" in html and "Producto fumigado almacenado" in html
     assert c.get("/produccion/plan-automatico").status_code in (302, 403)
 

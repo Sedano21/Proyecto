@@ -835,6 +835,14 @@ def sel_manual(rid=None):
         if rep is None or rep.linea != sm.LINEA:
             abort(404)
     from flask import flash
+    desde = f_date("desde") or (date.today() - timedelta(days=31))
+    hasta = f_date("hasta") or date.today()
+    if request.method == "GET" and request.args.get("formato") == "xlsx":  # V251: descarga como la hoja «SEL. MANUAL»
+        import io
+        from flask import send_file
+        return send_file(io.BytesIO(sm.excel(sm.recientes(desde=desde, hasta=hasta))), as_attachment=True,
+                         download_name=f"seleccion_manual_{desde:%Y%m%d}_{hasta:%Y%m%d}.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     if request.method == "POST":
         datos, filas = _sel_manual_form()
         try:
@@ -859,4 +867,5 @@ def sel_manual(rid=None):
     return render_template("v241_sel_manual.html", rep=rep, sm=sm, v=val, filas=filas[:sm.MAX_FILAS],
                            productos=sm.productos(), lotes=sm.lotes_por_producto(),
                            selectoras=sm.selectoras(_fecha_o_hoy(val.get("fecha"))),
-                           recientes=sm.recientes(), hoy=date.today())
+                           recientes=sm.recientes(desde=desde, hasta=hasta), hoy=date.today(), desde=desde,
+                           hasta=hasta)

@@ -226,14 +226,98 @@ def guardar(user, datos, filas, rep=None):
     rep.indicadores = dict(rep.indicadores or {}) | {"calidad": calidad, "formato": "SEL. MANUAL",
                                                      "mes": fecha.strftime("%m/%Y")}
     db().flush()
+    _avisar(user, rep, nuevo, antes)  # V251
     audit(user, "PARTE_SEL_MANUAL" if nuevo else "PARTE_SEL_MANUAL_CORREGIDO", "ProductionReport", rep.id,
           {"producto": p.code, "lote": rep.lote, "kg": rep.mp_kg, "desmedro": rep.desmedro_kg, "sacos": rep.sacos,
            "antes": antes})
     return rep
 
 
-def recientes(dias=31):
-    desde = date.today() - timedelta(days=dias)
-    return list(db().execute(select(ProductionReport).where(ProductionReport.linea == LINEA,
-                                                            ProductionReport.fecha >= desde)
-                             .order_by(ProductionReport.fecha.desc(), ProductionReport.id.desc())).scalars())
+def recientes(dias=31, desde=None, hasta=None):
+    desde = desde or date.today() - timedelta(days=dias)
+    st = select(ProductionReport).where(ProductionReport.linea == LINEA, ProductionReport.fecha >= desde)
+    if hasta:
+        st = st.where(ProductionReport.fecha <= hasta)
+    return list(db().execute(st.order_by(ProductionReport.fecha.desc(), ProductionReport.id.desc())).scalars())
+
+
+def _avisar(user, rep, nuevo, antes):
+    """V251: «cuando llene la información debe ser notificado con alerta» al Jefe y al Asistente de Producción: al
+    registrar la selección y cuando la encargada marca que terminó (queda para liquidar)."""
+    from . import alerts
+    nombre = rep.product.descripcion if rep.product else ""
+    base = (f"{rep.fecha:%d/%m/%Y} · {rep.turno} · {rep.product_code} {nombre} · lote {rep.lote or '—'}: "
+            f"{rep.mp_kg:,.2f} kg seleccionados, {rep.desmedro_kg:,.2f} kg de desmedro"
+            + (f" ({rep.rendimiento_pct:.1f} % de rendimiento)" if rep.rendimiento_pct is not None else "")
+            + f", {rep.operarios or 0} selectora(s), {rep.horas or 0:g} h. Registró {user.nombre}.")
+    if nuevo:
+        alerts.emit("SEL_MANUAL_REGISTRADA", f"Selección manual registrada: {rep.product_code} lote {rep.lote or '—'}",
+                    base, "ProductionReport", rep.id, creado_por=user, dedup_key=f"SELMAN_REG:{rep.id}")
+    if rep.estado == "PENDIENTE" and (nuevo or (antes or {}).get("estado") != "PENDIENTE"):
+        alerts.close_by_system(f"SELMAN_REG:{rep.id}", "La selección terminó")
+        alerts.emit("SEL_MANUAL_TERMINADA", f"Selección manual terminada: liquidar {rep.product_code} lote "
+                    f"{rep.lote or '—'}", base + " Ya terminó la selección: falta liquidarla.", "ProductionReport",
+                    rep.id, creado_por=user, dedup_key=f"SELMAN_FIN:{rep.id}")
+
+
+COLUMNAS = ["FECHA", "MES", "TURNO", "CODIGO MP", "CODIGO GR / MP", "DESCRIPCION", "CALIDAD", "LOTE", "PESO KG",
+            "SELECCION", "HORA INICIO", "HORA FINAL", "REFRIGERIO (h)", "T. HORAS X COLA.", "TOTAL HORAS", "# 1",
+            "SALDO - KG", "TOTAL DESMEDRO", "TOTAL DE SACOS", "TOTAL  MP - KG", "TOTAL DESMEDRO", "TOTAL",
+            "% REND. GLOBAL", "% DESM", "OF", "ESTADO", "OBSERVACION", "CLIENTE", "RATIO", "REGISTRÓ"]
+
+
+def excel(reps):
+    """V251: el Excel como la hoja «SEL. MANUAL»: un bloque por selección (los datos del lote y los totales en su
+    primera fila) y una fila por selectora."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SEL. MANUAL"
+    ws.append(["SELECCION MANUAL"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append(COLUMNAS)
+    cab = PatternFill("solid", fgColor="DDEFE3")
+    for c in ws[2]:
+        c.font, c.fill = Font(bold=True), cab
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+    blk = PatternFill("solid", fgColor="F6F8F6")
+    meses = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
+    for i, r in enumerate(sorted(reps, key=lambda x: (x.fecha, x.id))):
+        ind = r.indicadores or {}
+        filas = list(r.colaboradores or []) or [{}]
+        from ..models import User
+        u = db().get(User, r.user_id) if r.user_id else None
+        quien = u.nombre if u else ""
+        for j, c in enumerate(filas):
+            cab_blk = j == 0
+            fila = [r.fecha if cab_blk else None, meses[r.fecha.month - 1] if cab_blk else None,
+                    r.turno if cab_blk else None, r.mp_codigo if cab_blk else None, r.product_code if cab_blk else None,
+                    (r.product.descripcion if r.product else "") if cab_blk else None, ind.get("calidad") if cab_blk else None,
+                    r.lote if cab_blk else None, r.peso_saco_kg if cab_blk else None,
+                    c.get("nombre"), c.get("inicio") or None, c.get("fin") or None,
+                    round((c.get("refrigerio_min") or 0) / 60.0, 2) if c else None, c.get("horas"),
+                    r.horas if cab_blk else None, c.get("sacos") or None, c.get("saldo_kg") or None,
+                    c.get("desmedro_kg") or None, r.sacos if cab_blk else None, r.mp_kg if cab_blk else None,
+                    r.desmedro_kg if cab_blk else None, r.peso_entrada_kg if cab_blk else None,
+                    round(r.rendimiento_pct / 100.0, 4) if cab_blk and r.rendimiento_pct is not None else None,
+                    round(r.desmedro_pct / 100.0, 4) if cab_blk and r.desmedro_pct is not None else None,
+                    r.of if cab_blk else None, ESTADOS.get(r.estado, r.estado) if cab_blk else None,
+                    r.observacion if cab_blk else None, r.cliente if cab_blk else None,
+                    r.ratio_kg_hora if cab_blk else None, quien if cab_blk else None]
+            ws.append(fila)
+            n = ws.max_row
+            ws.cell(n, 1).number_format = "dd/mm/yyyy"
+            for col in (23, 24):
+                ws.cell(n, col).number_format = "0.00%"
+            if i % 2 == 0:
+                for col in range(1, len(COLUMNAS) + 1):
+                    ws.cell(n, col).fill = blk
+    anchos = [11, 6, 10, 10, 11, 34, 10, 12, 8, 16, 9, 9, 9, 9, 9, 6, 9, 10, 9, 11, 10, 10, 9, 8, 10, 22, 24, 16, 8, 18]
+    for k, w in enumerate(anchos, start=1):
+        ws.column_dimensions[ws.cell(2, k).column_letter].width = w
+    ws.freeze_panes = "A3"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

@@ -75,3 +75,14 @@ cliente si no se encuentra».
 - Se ve en la lista de informes («Cliente / proveedor»), se busca y va en la última columna del Excel de la lista. En el
   formato CP-LOG-001 (Excel del informe) va en la fila 14, debajo de «Datos del producto» (fila libre: no mueve lo demás).
 - Prueba: `tests/test_v248.py`.
+
+## V251 (18-dic-2026): el Jefe y el Asistente de Producción lo ven, lo descargan en Excel y reciben alerta
+Pedido: «lo que registra la asistente de selección manual, ¿dónde lo ve el Jefe de Producción y el Asistente de
+Producción? Debe dejarlo descargar en Excel; cuando llene la información debe ser notificado con alerta a ellos».
+- Lo ven en **Producción → Selección manual** (la misma pantalla; abajo «Selecciones registradas» con filtro Desde /
+  Hasta) y también en **Partes de producción** (línea SEL_MANUAL).
+- **Descargar Excel** (la encargada, el Jefe y el Asistente): como la hoja «SEL. MANUAL», un bloque por selección (datos
+  del lote y totales en su primera fila) y una fila por selectora, con las mismas columnas (`sel_manual.excel`).
+- **Alertas** al Jefe y al Asistente de Producción: «Selección manual registrada» (informativa) al registrarla y
+  «Selección manual terminada: liquidar» cuando la encargada marca que terminó.
+- Prueba: `tests/test_v251.py`.

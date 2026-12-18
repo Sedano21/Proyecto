@@ -54,7 +54,9 @@
 </section>
 </form>
 
-<section class="card"><h2>Mis selecciones del último mes</h2>
+<section class="card" id="lista"><h2>Selecciones registradas</h2>
+<form method="get" action="{{ url_for('prod.sel_manual') }}#lista" class="row v251-filtro"><div><label for="v251-d">Desde</label><input id="v251-d" type="date" name="desde" value="{{ desde.isoformat() }}"></div><div><label for="v251-h">Hasta</label><input id="v251-h" type="date" name="hasta" value="{{ hasta.isoformat() }}"></div><div><button class="sec">Ver</button></div><div><a class="btn sec" href="{{ url_for('prod.sel_manual', desde=desde.isoformat(), hasta=hasta.isoformat(), formato='xlsx') }}">{{ ic('download') }} Descargar Excel</a></div></form>
+<p class="small muted">El Excel sale como la hoja «SEL. MANUAL»: un bloque por selección y una fila por selectora.</p>
 {% if recientes %}<div class="tw"><table class="small"><tr><th>Fecha</th><th>Grano</th><th>Calidad</th><th>Lote</th><th class="r">Kg seleccionados</th><th class="r">Desmedro</th><th class="r">% rend.</th><th>Estado</th><th></th></tr>
 {% for r in recientes %}<tr{% if rep and r.id == rep.id %} class="v241-actual"{% endif %}><td data-label="Fecha">{{ r.fecha|d }}</td><td data-label="Grano"><b>{{ r.product_code }}</b> {{ r.product.descripcion if r.product }}</td><td data-label="Calidad">{{ (r.indicadores or {}).get('calidad', '') }}</td><td data-label="Lote">{{ r.lote }}</td><td data-label="Kg" class="r">{{ r.mp_kg|n }}</td><td data-label="Desmedro" class="r">{{ r.desmedro_kg|n }}</td><td data-label="% rend." class="r">{{ '%.1f'|format(r.rendimiento_pct) if r.rendimiento_pct is not none else '—' }}</td><td data-label="Estado">{{ sm.ESTADOS.get(r.estado, r.estado|lower) }}</td><td><a href="{{ url_for('prod.sel_manual', rid=r.id) }}">{{ 'Ver' if r.estado not in sm.ESTADOS else 'Abrir / completar' }}</a></td></tr>{% endfor %}</table></div>
 {% else %}<p class="muted small">Aún no hay selecciones registradas.</p>{% endif %}</section>
