@@ -110,3 +110,13 @@ Sin migración.
    - Con esto, el aviso «tiene N disponibles, regístrelos primero» del formulario de abajo y el registro de arriba usan la misma cuenta.
 
 Prueba: `tests/test_v232.py`.
+
+## V234: mismo lote con fechas distintas en el sticker
+
+> Tengo lenteja beluga, mismo lote pero diferentes fechas: 4 unidades del 09/11 y 20 del 02/09. En el módulo solo sale la primera fecha; al ingresar la otra en «¿El sticker dice otras fechas?» la registra con la del 11.
+
+- Las fechas del sticker **sí se guardaban** en el registro del picking. Pero la lista del picking mostraba solo las del lote, y la pre-guía ponía una sola fecha por lote: la del último registro.
+- **Ahora:**
+  - la fila del lote muestra en rojo **«Del sticker: 02/09/2026 / 02/09/2027 × 20»**;
+  - la **pre-guía lleva el mismo lote en filas separadas por fecha**, con su cantidad: 4 con FP/FV del 09/11 y 20 con las del 02/09.
+- Prueba: `tests/test_v234.py`. Antes de subir se corrieron las pruebas de picking y guías (39), por la urgencia; la suite completa se corre después.

@@ -71,6 +71,12 @@ def consolidado(ts):
                     if x.id in f.setdefault("_vistos", set()):
                         continue
                     f["_vistos"].add(x.id)
+                    # V234: fechas del sticker distintas a las del lote: se muestran con su cantidad
+                    if (x.fecha_venc and x.fecha_venc != r.lot.fecha_venc) or (x.fecha_produccion and x.fecha_produccion != r.lot.fecha_fab):
+                        k_f = f"{x.fecha_produccion:%d/%m/%Y}" if x.fecha_produccion else "—"
+                        k_f += " / " + (f"{x.fecha_venc:%d/%m/%Y}" if x.fecha_venc else "—")
+                        f.setdefault("fechas_sticker", {})[k_f] = round(f.setdefault("fechas_sticker", {}).get(k_f, 0)
+                                                                       + (x.cantidad or 0), 6)
                     if x.user is not None:
                         f.setdefault("quien", {})[x.user.nombre] = round(f.setdefault("quien", {}).get(x.user.nombre, 0)
                                                                          + (x.cantidad or 0), 6)

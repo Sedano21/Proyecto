@@ -60,13 +60,31 @@ def generate(order, user=None):
                    for r in res]
         # V195: si en el picking se corrigió la FP o la FV del sticker, la pre-guía lleva la del registro
         from ..models import PickingRecord
-        for rec in db().execute(select(PickingRecord).where(PickingRecord.line_id == l.id).order_by(PickingRecord.id)).scalars():
-            for x in lotes_l:
-                if x["lote"].upper() == (rec.lote or "").upper():
-                    if rec.fecha_produccion:
-                        x["fp"] = rec.fecha_produccion.isoformat()
-                    if rec.fecha_venc:
-                        x["fv"] = rec.fecha_venc.isoformat()
+        recs_l = list(db().execute(select(PickingRecord).where(PickingRecord.line_id == l.id).order_by(PickingRecord.id)).scalars())
+        # V234: el mismo lote con fechas distintas en el sticker (p. ej. 4 del 09/11 y 20 del 02/09) va en filas separadas
+        nuevos = []
+        for x in lotes_l:
+            suyos = [rec for rec in recs_l if (rec.lote or "").upper() == x["lote"].upper()]
+            grupos = {}
+            for rec in suyos:
+                k = (rec.fecha_produccion.isoformat() if rec.fecha_produccion else x["fp"],
+                     rec.fecha_venc.isoformat() if rec.fecha_venc else x["fv"])
+                grupos[k] = grupos.get(k, 0.0) + (rec.cantidad or 0)
+            if len(grupos) <= 1:
+                if grupos:
+                    x["fp"], x["fv"] = next(iter(grupos))
+                nuevos.append(x)
+                continue
+            for (fp, fv), q in grupos.items():
+                nuevos.append({**x, "fp": fp, "fv": fv, "cantidad": q})
+        vistos, lotes_l = set(), []
+        for x in nuevos:  # dos reservas del mismo lote no duplican las filas por fecha
+            k = (x["lote"].upper(), x["fp"], x["fv"])
+            if k in vistos and len([n for n in nuevos if (n["lote"].upper(), n["fp"], n["fv"]) == k]) > 1 and \
+                    any(rec for rec in recs_l if (rec.lote or "").upper() == x["lote"].upper()):
+                continue
+            vistos.add(k)
+            lotes_l.append(x)
         pedido = l.cantidad
         if anteriores:
             prep = max(prep - ya_prod.get(l.product_code, 0), 0)
