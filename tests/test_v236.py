@@ -18,7 +18,7 @@ def test_estados_del_tablero(app, s, U, new_order):
     t.estado = "LISTO"
     t.validacion_final = {"estado": "POR_VALIDAR"}
     s.commit()
-    assert _estado(app, t)["estado"] == "POR_VALIDAR"
+    assert _estado(app, t)["estado"] == "CERRADO"  # V245: cerrado completo · por validar
     t.validacion_final = {"estado": "VALIDADO", "incompleto": True}
     s.commit()
     g = _estado(app, t)

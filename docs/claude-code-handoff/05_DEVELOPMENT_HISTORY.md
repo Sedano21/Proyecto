@@ -178,6 +178,7 @@ documentos y se marcan como tales.
 | V242 | Lista y estado de OV: hora de subida (SAP) o de registro (módulo) | — | 217 |
 | V243 | Hora en que Comercial creó la OV en SAP (DocTime), autorizado | 0093 | 217 |
 | V244 | Todo el stock de SAP entra: mismo lote y fecha se suma; con otra fecha se ve por separado | — | 216 |
+| V245 | Avance del picking: en proceso solo mientras pican; cerrado completo/incompleto por validar; validado completo/incompleto | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

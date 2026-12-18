@@ -226,3 +226,13 @@ todo se debe traer de SAP».
   muestra una fila por cada fecha. El lote toma la FV más lejana entre las que traen FV.
 - `tests/test_controles.py` se actualizó (regla cambiada por el usuario): la fila repetida ya no es error.
 - Prueba: `tests/test_v240.py`.
+
+## V245 (18-dic-2026): estados claros en el avance del picking por cliente
+Pedido: «si se cierra por parte del picker debería salir cerrado incompleto, ya no en proceso… si fue validado entonces
+completo – validado o incompleto – validado, reabierto, etc.; en proceso solo es cuando están picando activamente».
+- Causa: al marcar «Todo listo», la tarea queda abierta esperando al validador y el tablero la contaba como «En proceso».
+- Estado por OV (`almacen._estado_tarea`) y del despacho: **Por picar**, **Picando ahora** (solo mientras pican),
+  **Cerrado completo · por validar**, **Cerrado incompleto · por validar**, **Completo · validado**, **Incompleto ·
+  validado**, **Devuelto para corregir**; con las etiquetas **reabierto**, **N validaciones** y **N OV por picar** (OV
+  del mismo despacho que aún no empiezan).
+- `tests/test_v236.py` se actualizó (nombre del estado cerrado). Prueba: `tests/test_v245.py`.

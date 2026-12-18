@@ -566,11 +566,30 @@ def picking_schedule():
                            timedelta=timedelta)
 
 
+def _estado_tarea(t):
+    """V245: estado de una OV en el avance del picking (la tarea más reciente de la OV)."""
+    vf = t.validacion_final or {}
+    ev = vf.get("estado") or ""
+    incompleto = bool(vf.get("incompleto")) or vf.get("declarado") == "INCOMPLETO" or any(
+        (d or {}).get("tipo") == "INCOMPLETO" for d in (vf.get("diferencias") or []))
+    if ev == "OBSERVADO":
+        return "DEVUELTO"
+    if ev == "POR_VALIDAR":
+        return "CERRADO_INCOMPLETO" if incompleto else "CERRADO"
+    if ev in ("VALIDADO", "COINCIDE"):
+        return "VALIDADO_INCOMPLETO" if vf.get("incompleto") else "VALIDADO"
+    if t.estado == "LISTO":
+        return "CERRADO"
+    if t.estado == "EN_PROCESO":
+        return "EN_PROCESO"
+    return "POR_PICAR"
+
+
 def _tablero_picking(tareas):
     """V203: cuadro de la programación: una fila por despacho del cliente (cliente, fecha de despacho y almacén) con su
     avance, quién está asignado, cuántas OV sin asignar y su estado; primero los atrasados, luego hoy, mañana y así."""
     from datetime import date as _d
-    from ..services.picking_validacion import _objetivo, estado as _est_val
+    from ..services.picking_validacion import _objetivo
     hoy = _d.today()
     # V224/V225/V228: «solo por el día actual, por mañana y los próximos cercanos del mes»: de hoy a N días
     # («picking_avance_dias», 7) sin pasar del fin de mes; mañana siempre
@@ -600,36 +619,37 @@ def _tablero_picking(tareas):
                     hecho += min(l.preparado or 0, ob)
         # V236: el estado sigue al auxiliar y al validador: cerrado (por validar), validado, validado incompleto,
         # devuelto para corregir, reabierto (faltante o cambio de SAP) y cuántas validaciones lleva
-        est = {t.estado for t in ts}
-        vals = [_est_val(t) for t in ts]
         from ..services.picking import tasks_of as _tasks_of
         validaciones = sum(1 for t in ts for x in _tasks_of(t.order)
                            for v in [(x.validacion_final or {})] + list((x.validacion_final or {}).get("anteriores") or [])
                            if v.get("estado") in ("VALIDADO", "COINCIDE"))
         reabierto = any((len(_tasks_of(t.order)) > 1 or (t.validacion_final or {}).get("reabierto_sap"))
                         and t.estado != "LISTO" for t in ts)
-        incompleto = any((t.validacion_final or {}).get("incompleto") for t in ts)
-        if "OBSERVADO" in vals and est != {"LISTO"}:
+        # V245: «en proceso solo es cuando están picando activamente»: si el auxiliar ya cerró (Todo listo) sale
+        # «Cerrado completo / incompleto · por validar»; validado: «Completo · validado» o «Incompleto · validado»
+        por_ov = [_estado_tarea(t) for t in ts]
+        abiertos = [e for e in por_ov if e != "POR_PICAR"]
+        if not abiertos:
+            estado = "POR_PICAR"
+        elif "DEVUELTO" in abiertos:
             estado = "DEVUELTO"
-        elif "EN_PROCESO" in est:
+        elif "EN_PROCESO" in abiertos:
             estado = "EN_PROCESO"
-        elif "PROGRAMADO" in est:
-            estado = "POR_PICAR"
-        elif "POR_VALIDAR" in vals:
-            estado = "POR_VALIDAR"
-        elif est == {"LISTO"} and all(v in ("VALIDADO", "COINCIDE") for v in vals):
-            estado = "VALIDADO_INCOMPLETO" if incompleto else "VALIDADO"
-        elif est == {"LISTO"}:
-            estado = "PICADO"
+        elif any(e.startswith("CERRADO") for e in abiertos):
+            estado = "CERRADO_INCOMPLETO" if "CERRADO_INCOMPLETO" in abiertos or "VALIDADO_INCOMPLETO" in abiertos \
+                else "CERRADO"
+        elif all(e.startswith("VALIDADO") for e in abiertos):
+            estado = "VALIDADO_INCOMPLETO" if "VALIDADO_INCOMPLETO" in abiertos else "VALIDADO"
         else:
-            estado = "POR_PICAR"
+            estado = "CERRADO"
+        por_picar = sum(1 for e in por_ov if e == "POR_PICAR") if abiertos else 0
         asignados = sorted({i for t in ts for i in (t.asignados or [])})
         f = gr["fecha"]
-        gr.update({"validaciones": validaciones, "reabierto": reabierto,
+        gr.update({"validaciones": validaciones, "reabierto": reabierto, "por_picar": por_picar,
                    "ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
                    "sin_asignar": sum(1 for t in ts if t.estado != "LISTO" and not t.asignados), "estado": estado,
-                   "atrasado": bool(f and f < hoy and estado not in ("PICADO", "VALIDADO", "VALIDADO_INCOMPLETO")),
-                   "cuando": "Atrasado" if f and f < hoy and estado not in ("PICADO", "VALIDADO", "VALIDADO_INCOMPLETO") else (
+                   "atrasado": bool(f and f < hoy and estado not in ("VALIDADO", "VALIDADO_INCOMPLETO")),
+                   "cuando": "Atrasado" if f and f < hoy and estado not in ("VALIDADO", "VALIDADO_INCOMPLETO") else (
                        "Hoy" if f == hoy else ("Mañana" if f == hoy + __import__("datetime").timedelta(days=1)
                                                else (f"{f:%d/%m}" if f else "—")))})
         out.append(gr)
