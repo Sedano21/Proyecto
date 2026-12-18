@@ -598,21 +598,36 @@ def _tablero_picking(tareas):
                     ob = _objetivo(l)
                     obj += ob
                     hecho += min(l.preparado or 0, ob)
+        # V236: el estado sigue al auxiliar y al validador: cerrado (por validar), validado, validado incompleto,
+        # devuelto para corregir, reabierto (faltante o cambio de SAP) y cuántas validaciones lleva
         est = {t.estado for t in ts}
-        if est == {"LISTO"}:
-            estado = "PICADO"
-        elif any(_est_val(t) == "POR_VALIDAR" for t in ts):
-            estado = "POR_VALIDAR"
+        vals = [_est_val(t) for t in ts]
+        from ..services.picking import tasks_of as _tasks_of
+        validaciones = sum(1 for t in ts for x in _tasks_of(t.order)
+                           if (x.validacion_final or {}).get("estado") in ("VALIDADO", "COINCIDE"))
+        reabierto = any(len(_tasks_of(t.order)) > 1 and t.estado != "LISTO" for t in ts)
+        incompleto = any((t.validacion_final or {}).get("incompleto") for t in ts)
+        if "OBSERVADO" in vals and est != {"LISTO"}:
+            estado = "DEVUELTO"
         elif "EN_PROCESO" in est:
             estado = "EN_PROCESO"
+        elif "PROGRAMADO" in est:
+            estado = "POR_PICAR"
+        elif "POR_VALIDAR" in vals:
+            estado = "POR_VALIDAR"
+        elif est == {"LISTO"} and all(v in ("VALIDADO", "COINCIDE") for v in vals):
+            estado = "VALIDADO_INCOMPLETO" if incompleto else "VALIDADO"
+        elif est == {"LISTO"}:
+            estado = "PICADO"
         else:
             estado = "POR_PICAR"
         asignados = sorted({i for t in ts for i in (t.asignados or [])})
         f = gr["fecha"]
-        gr.update({"ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
+        gr.update({"validaciones": validaciones, "reabierto": reabierto,
+                   "ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
                    "sin_asignar": sum(1 for t in ts if t.estado != "LISTO" and not t.asignados), "estado": estado,
-                   "atrasado": bool(f and f < hoy and estado != "PICADO"),
-                   "cuando": "Atrasado" if f and f < hoy and estado != "PICADO" else (
+                   "atrasado": bool(f and f < hoy and estado not in ("PICADO", "VALIDADO", "VALIDADO_INCOMPLETO")),
+                   "cuando": "Atrasado" if f and f < hoy and estado not in ("PICADO", "VALIDADO", "VALIDADO_INCOMPLETO") else (
                        "Hoy" if f == hoy else ("Mañana" if f == hoy + __import__("datetime").timedelta(days=1)
                                                else (f"{f:%d/%m}" if f else "—")))})
         out.append(gr)

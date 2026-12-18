@@ -134,3 +134,23 @@ Prueba: `tests/test_v232.py`.
 - Prueba: `tests/test_v235.py`. Por la urgencia se subió tras correr las pruebas de picking (30); la suite completa se corre después.
 
 Prueba antigua ajustada después de la suite completa (1 290 de 1 291 pasaron): `tests/test_v27.py::test_dia_no_laborable_replanifica` esperaba mover 1 picking al registrar un día no laborable. Con la regla de V216 (picking 2 o 3 días hábiles antes del despacho), según el día en que corre la prueba, la tarea propia de la OV cae en ese mismo día y se mueven 2. Ahora la prueba cuenta los pickings de ese día. Es solo la prueba; el programa no cambió.
+
+## V236: estado del «Avance del picking por cliente» según el auxiliar y el validador
+
+> En la Programación de picking, en «Avance del picking por cliente», para la vista del Líder Operativo el estado debería actualizarse si el auxiliar ya lo cerró y si el líder ya lo validó; también si lo validó incompleto («incompleto · validado»), etc. Recuerda que puede pasar por varias validaciones si se reabre el pedido.
+
+Estados de cada despacho (la tarea más reciente de cada OV; `_tablero_picking`):
+
+| Estado | Cuándo |
+|---|---|
+| **Por picar** | La tarea está programada |
+| **En proceso** | El auxiliar está picando |
+| **Cerrado · por validar** | El auxiliar marcó «Todo listo» y espera al líder |
+| **Validado** | El líder validó y coincide, o lo validó completo |
+| **Incompleto · validado** | El líder validó con faltante o con saldo |
+| **Devuelto para corregir** | El líder lo devolvió al auxiliar |
+
+- **«reabierto»:** la OV tiene otra tarea después de una validación (faltante, cambio de SAP o lo que falta) y se está picando otra vez.
+- **«N validaciones»:** cuántas veces se validó el picking de esas OV, cuando pasó por más de una.
+- Un despacho validado ya no se marca como atrasado.
+- Prueba: `tests/test_v236.py`.

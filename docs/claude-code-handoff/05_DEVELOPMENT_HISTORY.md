@@ -169,6 +169,7 @@ documentos y se marcan como tales.
 | V233 | Pendiente por producto: fechas de entrega en el detalle por grupo y marca | — | 210 |
 | V234 | Mismo lote con fechas distintas del sticker: filas separadas en la pre-guía | — | 216 |
 | V235 | Picking sigue con OV cambiada por SAP; OV anuladas no aparecen; «Por validar» simple | — | 216 |
+| V236 | Avance del picking por cliente: cerrado, validado, incompleto validado, devuelto, reabierto | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
