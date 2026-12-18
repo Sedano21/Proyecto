@@ -254,8 +254,9 @@ Pedido: «no le deja registrar el lote que está en SAP y sistema pero con fecha
 pero con otra fecha que no está en SAP ni en el módulo… debe dejarlo ingresar la fecha».
 - En «¿No encuentra el lote?», si el lote está en SAP: ya no se bloquea. Muestra las fechas de SAP y explica: con las
   mismas fechas, registrar en la lista; con **otras fechas**, escribirlas y «Anotar como picado».
-- Con otras fechas (`lote_por_liquidar._con_fechas_del_sticker`): se pica de ese mismo lote de SAP (cuenta para su
-  stock y su reserva) con la FP/FV del sticker; el registro y la pre-guía llevan esas fechas; sale la alerta «Fechas del
-  lote: corregir en SAP» y queda en auditoría (`PICKING_FECHAS_STICKER_DISTINTAS`). Lo que pase del stock de SAP del lote
-  se anota como «por regularizar» (V226).
+- Ajuste del usuario: «no es corregir en SAP: en físico se tiene ese lote con la fecha de SAP y también otra cantidad con
+  diferente fecha». Con otras fechas, esa parte se anota **aparte** (estado «Por liquidar», origen `OTRA_FECHA`) con su
+  FP/FV: cuenta como picada, el registro y la pre-guía llevan esas fechas, la parte que SAP sí tiene no se toca y el
+  aviso dice «Registrar en SAP: lote X con FP … · FV … (en físico, no está en SAP)». La guía espera ese registro.
+  Cuando la carga de stock de SAP trae el lote con esas fechas (V240), se une sola y el aviso se cierra.
 - `tests/test_v177.py` se actualizó (regla cambiada por el usuario). Prueba: `tests/test_v247.py`.

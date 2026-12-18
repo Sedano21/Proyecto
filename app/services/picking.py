@@ -396,7 +396,11 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     line = next((l for l in order.lines if l.id == int(line_id)), None)
     if line is None:
         raise BusinessError("Línea no encontrada.")
-    lot = next((r.lot for r in line.reservations if r.estado == "ACTIVA" and __import__("app.services.lotes", fromlist=["x"]).misma(r.lot.lote, lote)), None)
+    _mismo = [r.lot for r in line.reservations if r.estado == "ACTIVA"
+              and __import__("app.services.lotes", fromlist=["x"]).misma(r.lot.lote, lote)]
+    # V247: el mismo número de lote puede estar en SAP y, con otras fechas, como parte por registrar: el de esas fechas
+    lot = next((x for x in _mismo if (fecha_produccion or fecha_venc) and (not fecha_produccion or x.fecha_fab == fecha_produccion)
+                and (not fecha_venc or x.fecha_venc == fecha_venc)), None) or next(iter(_mismo), None)
     from ..models import StockLot
     picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                           StockLot.warehouse_code == t.warehouse_code)).scalars()

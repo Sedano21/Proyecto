@@ -36,7 +36,7 @@
         if (lote.value.trim().toUpperCase() !== v) return;
         if (d.en_sistema) {  // V247: el lote está en SAP: si el sticker dice OTRAS fechas, se anota aquí con esas fechas
           var z = d.en_sistema; resto.disabled = false; msg.className = 'v177-msg small warn v214-otro';
-          msg.innerHTML = 'El lote <b>' + esc(z.lote) + '</b> está en SAP en ' + esc('{{ stk.almacen or "este almacén" }}') + (z.fv || z.fp ? ' con <b>FP ' + esc(z.fp || '—') + ' · FV ' + esc(z.fv || '—') + '</b>' : '') + (z.disponible ? ' (' + esc(z.disponible) + ' disponibles para esta OV)' : '') + '.<br>• Si el sticker dice <b>esas mismas fechas</b>: regístrelo en la lista de arriba (o escanéelo).<br>• Si el sticker dice <b>otras fechas</b>: escríbalas abajo y pulse «Anotar como picado». Se pica de ese lote con las fechas del sticker y se avisa para corregirlas en SAP.';
+          msg.innerHTML = 'El lote <b>' + esc(z.lote) + '</b> está en SAP en ' + esc('{{ stk.almacen or "este almacén" }}') + (z.fv || z.fp ? ' con <b>FP ' + esc(z.fp || '—') + ' · FV ' + esc(z.fv || '—') + '</b>' : '') + (z.disponible ? ' (' + esc(z.disponible) + ' disponibles para esta OV)' : '') + '.<br>• Si el sticker dice <b>esas mismas fechas</b>: regístrelo en la lista de arriba (o escanéelo).<br>• Si el sticker dice <b>otras fechas</b>: escríbalas abajo y pulse «Anotar como picado». Se anota como <b>otra parte del lote</b> con sus fechas y se avisa que <b>falta registrarla en SAP</b> (la parte que SAP ya tiene no se toca).';
           return;
         }
         resto.disabled = false;
