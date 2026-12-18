@@ -695,9 +695,24 @@ def _despacho_completo(secciones, otros=()):
     return out
 
 
+def _repicar(cambios_sap):
+    """V250: productos que volvieron a 0 por un cambio de la OV en SAP (V237) y aún no se marcan «visto»: en el picking
+    salen resaltados y parpadeando (rojo y verde) para que el auxiliar los vea enseguida."""
+    out = []
+    for a in cambios_sap or []:
+        d = a.detalle or {}
+        for p in list(d.get("repicar") or []) + [c["producto"] for c in d.get("cambios") or []
+                                                if c.get("tipo") in ("AGREGADO", "AUMENTO", "REDUCCION")]:
+            if p not in out:
+                out.append(p)
+    return out
+
+
 def _con_pendiente(t):
     """V128: un picking listo se muestra (cliente «Picado»); uno sin terminar cuyas OV ya no tienen nada pendiente (ya
     se despacharon en SAP) no se muestra: era «Nada pendiente por preparar en estas OV»."""
+    if t.order.estado in ("CANCELADA", "CERRADA", "RECHAZADA", "REGULARIZADA_CERRADA", "BORRADOR"):
+        return False  # V250: la OV anulada o cerrada ya no se pica (lo picado se avisa para devolver al rack)
     return t.estado == "LISTO" or any(l.activa and (l.cantidad or 0) - (l.despachado or 0) > 1e-9 for l in t.order.lines)
 
 
@@ -865,7 +880,7 @@ def picking_task(tid):
             xs.insert(0, {"lote": actual, "fp": None, "fv": None, "libre": None, "ok": True, "motivo": "", "actual": True})
         return xs
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([t.order])  # V205
-    return render_template("picking_task.html", cambios_sap=cambios_sap, stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
+    return render_template("picking_task.html", cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
                            lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
                            sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
@@ -1007,7 +1022,8 @@ def picking_customer(cid, fecha, almacen):
             "ubicacion_real": lambda: __import__("app.services.picking_casos", fromlist=["x"]).ubicacion_real(
                 g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
                 f.get("producto", ""), f.get("lote", ""), f.get("ubicacion", "")),
-            "listo": lambda: pc.finalizar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
+            # V250: «Todo listo» cierra la OV que se está viendo (o, en «Total», las de esta persona)
+            "listo": lambda: pc.finalizar(g.user, vts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_fin"),
                                           f.get("observacion", ""), f.get("falta") == "1"),
             "anotar_sticker": lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
                                                         f_date("fv"), f_float("cantidad"), f.get("observacion", "")),
@@ -1059,7 +1075,7 @@ def picking_customer(cid, fecha, almacen):
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", cambios_sap=cambios_sap, stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+    return render_template("picking_cliente.html", cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),

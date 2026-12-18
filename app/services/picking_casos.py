@@ -157,3 +157,34 @@ def ilegible(user, t, producto, cantidad, nota=""):
                 "véndalo como merma. Complete lo de la OV con otro lote.",
                 "PickingTask", t.id, creado_por=user, dedup_key=f"ILEG:{t.id}:{producto}:{q:g}")
     return detalle
+
+
+# ------------------------------------------------------------------ V250: OV anulada o cerrada con el picking iniciado
+def ov_anulada(o, user=None, motivo=""):
+    """V250: Comercial anula o cierra la OV (en el módulo o en SAP) cuando ya se picó parte: lo picado y aún no
+    despachado está separado en el almacén. Se avisa (ALTA) a Almacén qué devolver al rack (producto, lote y cantidad)
+    y queda en la auditoría. La OV ya no sale en la programación ni en el picking."""
+    from ..models import PickingRecord
+    pend = []
+    for l in o.lines:
+        q = (l.preparado or 0) - (l.despachado or 0)
+        if not l.activa or q <= 1e-9:
+            continue
+        recs = list(db().execute(select(PickingRecord).where(PickingRecord.line_id == l.id)).scalars())
+        por_lote = {}
+        for r in recs:
+            por_lote[r.lote] = por_lote.get(r.lote, 0) + (r.cantidad or 0)
+        pend.append({"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
+                     "cantidad": round(q, 6), "lotes": {k: round(v, 6) for k, v in por_lote.items()}})
+    if not pend:
+        return []
+    detalle = "; ".join(f"{p['producto']} {p['descripcion'][:40]}: {p['cantidad']:g} ("
+                        + ", ".join(f"lote {k}: {v:g}" for k, v in p["lotes"].items()) + ")" for p in pend)
+    cliente = o.customer.nombre if o.customer else ""
+    alerts.emit("PICKING_DEVOLVER_OV_ANULADA", f"Devolver al rack lo picado: OV {o.numero} anulada o cerrada",
+                f"Cliente {cliente}. {motivo or 'La OV se anuló o cerró'} con el picking iniciado. Devuelva a su "
+                f"ubicación: {detalle}.", "SalesOrder", o.id, prioridad="ALTA",
+                creado_por=user if getattr(user, "id", None) else None, dedup_key=f"PICK_DEVOLVER:{o.id}")
+    audit(user if getattr(user, "id", None) else None, "PICKING_DEVOLVER_OV_ANULADA", "SalesOrder", o.numero,
+          {"motivo": motivo, "devolver": pend})
+    return pend

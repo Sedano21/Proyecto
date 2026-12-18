@@ -289,11 +289,15 @@ def sincronizar(user=None, orders=None):
             o.motivo_detencion = ""
             res["despachadas"].append(o.numero)
         elif est_sap == "CANCELADA" and guiado <= TOL:
+            from .picking_casos import ov_anulada
+            ov_anulada(o, user, "OV anulada en SAP")  # V250
             release_order(o, "OV anulada en SAP")
             o.estado = "CANCELADA"
             o.cancelacion_motivo = o.cancelacion_motivo or "Anulada en SAP"
             res["canceladas"].append(o.numero)
         elif est_sap == "CERRADA":
+            from .picking_casos import ov_anulada
+            ov_anulada(o, user, "OV cerrada en SAP")  # V250
             release_order(o, "OV cerrada en SAP")
             from .orders import saldo_kg
             kg = round(saldo_kg(o), 2)  # V64: cerrada (no cancelada): cuenta como pedido; el saldo es venta perdida

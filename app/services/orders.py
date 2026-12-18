@@ -796,6 +796,8 @@ def close_order(order, user, causal, comentario=""):
     reprog = causal in [str(x) for x in (param("ov_causales_cierre_reprogramacion", []) or [])]
     kg = round(saldo_kg(order), 2)
     liberadas, paradas = _liberar(order, f"OV cerrada: {causal}")
+    from .picking_casos import ov_anulada
+    ov_anulada(order, user, f"OV cerrada: {causal}")  # V250
     order.estado = "CERRADA"
     order.motivo_detencion = f"Cerrada: {causal}"
     order.cierre = {"tipo": "CERRADA", "causal": causal, "comentario": (comentario or "").strip(), "user": user.nombre,
@@ -829,6 +831,8 @@ def cancel_order(order, user, motivo, causal=None):
         motivo = f"{causal}" + (f" — {motivo.strip()}" if (motivo or "").strip() else "")
     if not (motivo or "").strip():
         raise BusinessError("Indique el motivo de la cancelación.")
+    from .picking_casos import ov_anulada
+    ov_anulada(order, user, f"OV cancelada: {motivo}")  # V250: lo ya picado se devuelve al rack
     liberadas = release_order(order, f"OV cancelada: {motivo}")
     paradas = 0
     for stop in list(db().execute(select(RouteStop).where(RouteStop.order_id == order.id)).scalars()):

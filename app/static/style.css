@@ -1612,3 +1612,8 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v242-hora{color:#5b6b60;white-space:nowrap}
 .v244-vars{margin-top:4px;padding:4px 6px;background:#fff8e1;border-radius:6px}.v244-var td{background:#fffbea}
 .v249-hist{margin-top:4px}.v249-hist summary{cursor:pointer;color:#6b5a00}
+/* V250: producto que cambió en SAP y volvió a 0: resaltado que se prende y apaga (rojo y verde) */
+@keyframes v250-parpadeo{0%,100%{background:#ffd6d6;box-shadow:inset 0 0 0 3px #d32f2f}50%{background:#d8f5df;box-shadow:inset 0 0 0 3px #1b8a3c}}
+tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in-out infinite}
+.v250-aviso{display:inline-block;margin:0 0 4px;padding:2px 8px;border-radius:6px;background:#b71c1c;color:#fff;font-weight:800;font-size:.8rem;letter-spacing:.02em}
+@media (prefers-reduced-motion:reduce){tr.v250-repicar>td,.v163-linea.v250-repicar{animation:none;background:#ffd6d6}}

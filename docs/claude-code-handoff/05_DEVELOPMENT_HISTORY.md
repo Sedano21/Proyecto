@@ -183,6 +183,7 @@ documentos y se marcan como tales.
 | V247 | Sticker con otra FP/FV de un lote que está en SAP: se pica con las fechas del sticker | — | 216 |
 | V248 | Recepción de contenedores: cliente de SAP, escrito o añadido a la lista | 0094 | 217 |
 | V249 | Programación de picking: una fila por OV con historial de la OV reabierta; estados con los nombres del avance | — | 216 |
+| V250 | Casuísticas de picking: OV anulada con picking, Todo listo por OV/persona, reparto entre auxiliares, producto cambiado parpadeando | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

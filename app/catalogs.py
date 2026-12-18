@@ -5067,3 +5067,13 @@ PARAMS += [
      f"{V248}: «recepción de contenedores debe poder colocarse de manera escrita o de la data del SAP el cliente o añadir "
      "un cliente si no se encuentra»"),
 ]
+
+
+# --- V250 (18-dic-2026): casuísticas de picking (OV anulada con el picking iniciado; producto que vuelve a 0)
+V250 = "Pedido del usuario del 18-dic-2026 (V250)"
+ALERT_TYPES += [
+    ("PICKING_DEVOLVER_OV_ANULADA", "OV anulada o cerrada con el picking iniciado: devolver al rack", "Almacén", "Picking",
+     "ALTA", ["LIDER_ALMACEN", "ASIST_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP"], "DEFINIDO",
+     f"{V250}: «sigue pensando más casuísticas para picking y resuélvelas todas»",
+     "Comercial anuló o cerró la OV cuando ya se había picado: devolver a su ubicación lo separado.", False),
+]

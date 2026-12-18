@@ -131,9 +131,17 @@ def _en_otros_almacenes(code, almacen):
     return out
 
 
+def _mias(user, ts):
+    """V250: con las OV del cliente repartidas entre auxiliares, lo que registra cada uno se reparte solo entre sus OV
+    (si no tiene ninguna asignada, se deja como está y el registro avisa «no le fue asignado»)."""
+    xs = [t for t in ts if pk._es_asignado(t, user)]
+    return xs or ts
+
+
 def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None):
     """V209: lo pickeado de un producto sin lote recomendado, con el lote que eligió el auxiliar: la OV toma ese lote
     (como al escanear) y se registra, repartido entre las OV en orden."""
+    ts = _mias(user, ts)  # V250
     if cantidad is None or cantidad <= 0:
         raise BusinessError("Indique la cantidad pickeada.")
     if not (lote or "").strip():
@@ -229,6 +237,7 @@ def iniciar(user, ts, foto):
 
 def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None):
     """Lo pickeado de un producto y lote para todo el cliente: se reparte entre las OV en orden (fecha y número)."""
+    ts = _mias(user, ts)  # V250
     if cantidad is None or cantidad <= 0:
         raise BusinessError("Indique la cantidad pickeada.")
     fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
@@ -267,6 +276,7 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None)
 def anotar_sticker(user, ts, producto, lote, fp, fv, cantidad, observacion=""):
     """V177: el lote del sticker que no está en SAP ni en el módulo, para todas las OV del cliente: lo anotado se reparte
     entre las OV en orden (como «Registrar») y se avisa para liquidarlo en SAP."""
+    ts = _mias(user, ts)  # V250
     from . import lote_por_liquidar as lpl
     from .picking_validacion import por_validar
     q = float(cantidad or 0)
@@ -296,8 +306,11 @@ def finalizar(user, ts, foto, observacion="", falta=False):
     sin picar) quedan por validar por el Líder Operativo, que decide si salen, se corrigen o se reprograman."""
     from .picking_validacion import por_validar
     xs = [t for t in _activas(ts) if t.estado == "EN_PROCESO" and not por_validar(t)]
+    # V250: con OV repartidas entre auxiliares, cada uno cierra solo las suyas (no las que pica otro compañero)
+    xs = [t for t in xs if pk._es_asignado(t, user)]
     if not xs:
-        raise BusinessError("No hay OV en proceso para marcar listas (las demás están por validar).")
+        raise BusinessError("No hay OV suyas en proceso para marcar listas (las demás están por validar o las pica otra "
+                            "persona).")
     from .orders import prep_progress
     out = {}
     for t in xs:  # V162: si falta producto, cada OV se declara sola: con algo picado sale con menos; sin nada, no sale
@@ -321,6 +334,7 @@ def _lineas_producto(ts, producto):
 def escaneo_sumar(user, ts, producto, lote, unidades, fp=None, fv=None):
     """V164: el escaneo para todas las OV del cliente juntas: lo leído se reparte entre las OV en orden (como «Registrar»).
     V169: con cualquier lote válido del producto (la reserva sigue a lo picado)."""
+    ts = _mias(user, ts)  # V250
     q = float(unidades or 0)
     if q <= 0:
         raise BusinessError("Cantidad inválida.")

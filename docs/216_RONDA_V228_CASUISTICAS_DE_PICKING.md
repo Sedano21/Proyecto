@@ -272,3 +272,19 @@ misma; es como un historial, piensa cómo ponerlo o dónde».
 - Picar por OV (tocar una OV en «OV incluidas»): lo escaneado y lo registrado a mano se queda solo en esa OV (ya probado
   en `tests/test_v180.py`).
 - `tests/test_v121.py` se actualizó (nombre del estado). Prueba: `tests/test_v249.py`.
+
+## V250 (18-dic-2026): más casuísticas de picking, probadas de punta a punta
+Pedido: «sigue pensando más casuísticas para picking y resuélvelas todas, prueba las cosas, que puedan picar con
+normalidad». Batería `tests/test_v250.py` (flujo completo de dos OV hasta la pre-guía, incompleto con faltante que se
+vuelve a picar, devuelto que se corrige, picar cuando ya se cerró, quitar y volver a escanear, auxiliar no asignado, SAP
+aumenta después de validado, nada picado → reprogramar). Lo que se encontró y se corrigió:
+- **OV anulada o cerrada con el picking iniciado** (en el módulo o en SAP): alerta ALTA «Devolver al rack lo picado»
+  (`PICKING_DEVOLVER_OV_ANULADA`) con producto, lote y cantidad a devolver (`picking_casos.ov_anulada`); la OV ya no
+  sale en la Programación de picking.
+- **«Todo listo» viendo una sola OV** cerraba todas las OV del cliente (y con «falta» podía dejar como «no sale» la
+  OV que picaba otro compañero): ahora cierra la OV que se está viendo, y en «Total» solo las OV de esa persona.
+- **OV del cliente repartidas entre auxiliares**: lo que registra, escanea o anota cada uno en «Total» se reparte solo
+  entre sus OV (antes podía pasar a la OV del compañero y fallar).
+- **Producto que cambió en SAP** (volvió a 0 por V237, o se agregó, aumentó o bajó): en el picking manual y en el
+  escaneo sale **resaltado y parpadeando (rojo y verde)** con «⚠ CAMBIÓ EN SAP: VUELVA A PICARLO DESDE 0», hasta que
+  quien valida marca el aviso como visto.

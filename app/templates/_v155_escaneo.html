@@ -296,12 +296,14 @@
       aplicar(u.l, u.lote, d, -u.n); mostrar(null, 'Se quitó el último escaneo (−' + u.n + ' de ' + u.l.sku + ').');
     });
   };
+  var REPICAR = {{ (repicar if repicar is defined else [])|tojson }};
   function pintar() {
     var m = activo(), box = document.getElementById('v163-lineas'); if (!box) return; box.innerHTML = '';
     L.forEach(function (l) {
       var tot = l.pedido || 0, pct = tot ? Math.min(100, Math.round(100 * l.picado / tot)) : 0;
-      var d = document.createElement('div'); d.className = 'v163-linea' + (l.picado >= tot - 1e-9 ? ' ok' : '');
-      d.innerHTML = '<div><b>' + esc(l.sku) + '</b> ' + esc(l.descripcion) + '</div>'
+      var rep = REPICAR.indexOf(l.sku) >= 0;  // V250: cambió en SAP y volvió a 0: resaltado y parpadeando
+      var d = document.createElement('div'); d.className = 'v163-linea' + (l.picado >= tot - 1e-9 ? ' ok' : '') + (rep ? ' v250-repicar' : '');
+      d.innerHTML = (rep ? '<div class="v250-aviso">⚠ CAMBIÓ EN SAP: VUELVA A PICARLO DESDE 0</div>' : '') + '<div><b>' + esc(l.sku) + '</b> ' + esc(l.descripcion) + '</div>'
         + '<div class="v163-cuenta"><b>' + l.picado + '</b> de ' + tot + '</div><div class="v163-barra"><span style="width:' + pct + '%"></span></div>'
         + (function () { var pk = l.picados || {}, ks = Object.keys(pk).filter(function (k) { return pk[k] > 0; });
             return ks.length ? '<div class="v171-picados small">Lotes picados: ' + ks.map(function (k) { return '<b>' + esc(k) + '</b> × ' + pk[k]; }).join(' · ') + '</div>' : ''; })()
