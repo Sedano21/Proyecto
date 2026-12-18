@@ -160,13 +160,15 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
     # con el parámetro en falso vuelve la regla de V157 (si coincide, pasa solo)
     if not difs and not param("picking_validar_siempre", True):
         _cerrar_tarea(t, user, foto, observacion)
-        t.validacion_final = {"estado": "COINCIDE", "ts": now().isoformat(), "user": user.nombre}
+        t.validacion_final = {"anteriores": _previas(t), "estado": "COINCIDE", "ts": now().isoformat(),
+                              "user": user.nombre}
         if t.order.estado in ("EVALUADA", "EN_PREPARACION") and prep_progress(t.order) >= 100 - 1e-9:
             finish_preparation(t.order, user)  # (si tuvo cambios de lote validados antes, aún no estaba preparada)
         return "COINCIDE"
     if any(d["tipo"] == "INCOMPLETO" for d in difs) and not (observacion or "").strip():
         raise BusinessError("Salió incompleto: indique en la observación por qué falta (no se encontró, dañado, etc.).")
-    t.validacion_final = {"estado": "POR_VALIDAR", "diferencias": difs, "coincide": not difs, "foto": foto, "observacion": (observacion or "").strip(),
+    previas = _previas(t)  # V237: las validaciones anteriores (picking reabierto) quedan en el historial
+    t.validacion_final = {"anteriores": previas, "estado": "POR_VALIDAR", "diferencias": difs, "coincide": not difs, "foto": foto, "observacion": (observacion or "").strip(),
                           "ts": now().isoformat(), "user": user.nombre, "user_id": user.id, "declarado": declarado or "",
                           "declarado_txt": DECLARADOS.get(declarado, "")}
     resumen = "; ".join(f"{d['producto']}: {d['detalle']}" for d in difs) or "Lo picado coincide con lo asignado"
@@ -186,6 +188,11 @@ def marcar_listo(t, user, foto, observacion="", declarado=None):
                 dedup_key=f"PICK_VALFIN:{t.id}:{now():%Y%m%d%H%M%S}")
     audit(user, "PICKING_POR_VALIDAR", "SalesOrder", t.order.numero, {"tarea": t.id, "diferencias": difs})
     return "POR_VALIDAR"
+
+
+def _previas(t):
+    vf = t.validacion_final or {}
+    return list(vf.get("anteriores") or [])
 
 
 def _cerrar_aviso(t, motivo):

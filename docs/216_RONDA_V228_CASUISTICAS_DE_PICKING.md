@@ -154,3 +154,40 @@ Estados de cada despacho (la tarea más reciente de cada OV; `_tablero_picking`)
 - **«N validaciones»:** cuántas veces se validó el picking de esas OV, cuando pasó por más de una.
 - Un despacho validado ya no se marca como atrasado.
 - Prueba: `tests/test_v236.py`.
+
+## V237 (18-dic-2026): alertas con el cliente; cambio de la OV en SAP → volver a picar lo cambiado
+
+Pedido: «en alertas no debería salir el número de OV, debería salir el nombre del cliente del pedido con su conjunto de
+OV… en ítem que se ha actualizado ya sea sumado o restado, que se borre todo el progreso y vuelva a hacer el picking…
+siempre y cuando no haya pasado ya a pre-guía; en caso que esté en proceso de pre-guía debería salir alerta urgente si
+es fecha y cambios de cantidad».
+
+- **Alertas con el cliente** (`alerts.titulo_con_cliente`, parámetro `alertas_titulo_cliente`): toda alerta nueva de una
+  OV (o de una tarea de picking) cambia «OV 123» por «CLIENTE · OV 123, 124» (las OV abiertas del mismo cliente con la
+  misma fecha de despacho; la de la alerta primero). Las alertas ya creadas no cambian.
+- **Cambio en SAP con el picking iniciado y sin pre-guía** (`ov_cambios_sap._borrar_picado`, parámetro
+  `ov_cambio_sap_repicar`): SOLO de los productos cuya cantidad cambió (sumada, restada, agregada o quitada) se borra lo
+  picado y la línea toma lo de SAP; lo demás de la OV no se toca. Cada registro borrado queda copiado en el historial de
+  la tarea (motivo `CAMBIO_SAP`) y en la auditoría (`PICKING_BORRADO_CAMBIO_SAP`). Si la tarea ya estaba cerrada o
+  esperando al validador, se reabre (sus validaciones anteriores quedan en `anteriores` y cuentan en «N validaciones»;
+  el avance la muestra «reabierto»). Alerta urgente al Líder Operativo y demás perfiles de V205; el aviso rojo dice
+  «SE BORRÓ LO PICADO: VUELVA A PICARLO DESDE CERO».
+- **Con pre-guía** (por validar, observada o validada): no se borra nada (regla V205: no por debajo de lo picado) y sale
+  la alerta URGENTE `OV_CAMBIO_SAP_PREGUIA` a Almacén y Distribución, por cantidades y también por fecha
+  (`ov_sap._fecha_desde_sap`).
+- Prueba: `tests/test_v237.py`. `tests/test_v205.py` se actualizó: su caso «no bajar de lo picado» ahora es con pre-guía
+  (cambio de regla pedido por el usuario).
+
+## V238 (18-dic-2026): Consolidado con el estado del pedido; error 500 en la Programación de picking
+
+- **Error 500 «'dict object' has no attribute 'validaciones'»** en la Programación de picking (supervisores de 1560 y
+  1524): la plantilla ya no exige ese dato (`|default`). Aparece cuando el servidor sirve plantillas nuevas con el código
+  Python anterior (reinicio no completado tras el despliegue).
+- **Consolidado del picking:** sobre el botón sale el estado del pedido en palabras simples (`picking.estado_pedido`):
+  «Aún no se empieza a picar», «Se está picando», «Devuelto: hay que corregir», «Ya picado · falta que lo valide el
+  líder», «Ya picado y validado ✓», «Validado incompleto ✓», con quién lo picó aunque ya haya terminado. Si ya está
+  picado (por validar o validado), el botón «Asignar auxiliares» no sale.
+- Una OV validada como incompleta (el líder ya decidió el faltante) o con despacho parcial aprobado ya no sale «sin
+  asignar» (`picking.faltante_decidido`).
+- «Adelantar picking de otro día»: una fila por cliente, con el botón alineado y una frase que explica qué hace.
+- Prueba: `tests/test_v238.py`. `tests/test_v115.py` se actualizó por el título de alerta con el cliente (V237).

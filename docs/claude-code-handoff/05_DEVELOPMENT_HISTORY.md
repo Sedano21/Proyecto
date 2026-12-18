@@ -170,6 +170,8 @@ documentos y se marcan como tales.
 | V234 | Mismo lote con fechas distintas del sticker: filas separadas en la pre-guía | — | 216 |
 | V235 | Picking sigue con OV cambiada por SAP; OV anuladas no aparecen; «Por validar» simple | — | 216 |
 | V236 | Avance del picking por cliente: cerrado, validado, incompleto validado, devuelto, reabierto | — | 216 |
+| V237 | Alertas con cliente y sus OV; cambio en SAP borra y vuelve a picar solo lo cambiado; urgente con pre-guía | — | 216 |
+| V238 | Consolidado: estado del pedido y quién picó; sin «sin asignar» si ya está validado; error 500 de la programación | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

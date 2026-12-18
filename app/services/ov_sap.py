@@ -201,6 +201,13 @@ def _fecha_desde_sap(o, nueva, user=None):
                 + (f"{antes:%d/%m/%Y}" if antes else "sin fecha")
                 + ". El picking no iniciado se movió a la nueva fecha; si ya está en una ruta, revísela.", "SalesOrder", o.id,
                 dedup_key=f"OV_FECHA_SAP:{o.id}:{nueva.isoformat()}")
+    from .ov_cambios_sap import en_preguia
+    if en_preguia(o):  # V237: con la pre-guía en proceso, alerta urgente
+        alerts.emit("OV_CAMBIO_SAP_PREGUIA", f"URGENTE: la OV {o.numero} cambió de fecha en SAP con la pre-guía en proceso",
+                    "Fecha de despacho: " + (f"{antes:%d/%m/%Y}" if antes else "sin fecha") + f" → {nueva:%d/%m/%Y}. "
+                    + ("La pre-guía tomó la nueva fecha; revísela." if pg.get("estado") in ("POR_VALIDAR", "OBSERVADA")
+                       else "La pre-guía ya estaba validada: corrija la fecha de la guía y la ruta."),
+                    "SalesOrder", o.id, prioridad="ALTA", dedup_key=f"OV_FECHA_SAP_PG:{o.id}:{nueva.isoformat()}")
     audit(user, "OV_FECHA_DESDE_SAP", "SalesOrder", o.numero,
           {"antes": antes.isoformat() if antes else "", "despues": nueva.isoformat(), "picking_movido": movidas})
     return True

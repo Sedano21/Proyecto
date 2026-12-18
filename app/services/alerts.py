@@ -52,6 +52,7 @@ def emit(type_code, titulo, mensaje="", entidad="", entidad_id="", prioridad=Non
     roles = list(dict.fromkeys((t.roles or []) + (extra_roles or [])))
     roles = _filter_by_warehouse(roles, entidad, entidad_id)
     usuarios = list(dict.fromkeys((t.usuarios or []) + [u for u in (extra_users or []) if u]))
+    titulo = titulo_con_cliente(titulo, entidad, entidad_id)
     a = Alert(type_code=type_code, titulo=titulo[:250], mensaje=mensaje, prioridad=prioridad or t.prioridad,
               area=t.area, entidad=entidad, entidad_id=str(entidad_id), roles=roles, usuarios=usuarios,
               dedup_key=dedup_key, creado_por=creado_por.id if creado_por else None)
@@ -70,6 +71,42 @@ def emit(type_code, titulo, mensaje="", entidad="", entidad_id="", prioridad=Non
             import logging
             logging.getLogger("operaciones").exception("No se pudo preparar la notificación push")
     return a
+
+
+def ovs_del_cliente(o, limite=8):
+    """V237: las OV abiertas del mismo cliente con la misma fecha de despacho (la OV de la alerta primero)."""
+    from ..models import SalesOrder
+    from .stock import ORDEN_ESTADOS_CERRADOS
+    otras = db().execute(select(SalesOrder).where(SalesOrder.customer_id == o.customer_id,
+                                                  SalesOrder.fecha_compromiso == o.fecha_compromiso,
+                                                  SalesOrder.id != o.id,
+                                                  SalesOrder.estado.notin_(ORDEN_ESTADOS_CERRADOS + ("BORRADOR",)))
+                         .order_by(SalesOrder.numero)).scalars()
+    return [o.numero] + [x.numero for x in otras][:max(limite - 1, 0)]
+
+
+def titulo_con_cliente(titulo, entidad, entidad_id):
+    """V237: «en alertas no debería salir el número de OV, debería salir el nombre del cliente del pedido con su conjunto
+    de OV» (el líder operativo y quien valida se guían por el cliente): «OV 123» pasa a «CLIENTE · OV 123, 124»."""
+    if entidad not in ("SalesOrder", "PickingTask") or not param("alertas_titulo_cliente", True):
+        return titulo
+    try:
+        import re
+        from ..models import PickingTask, SalesOrder
+        obj = db().get(SalesOrder if entidad == "SalesOrder" else PickingTask, int(entidad_id))
+        o = obj if entidad == "SalesOrder" else (obj.order if obj else None)
+        if o is None or o.customer is None or not o.numero:
+            return titulo
+        cliente = (o.customer.nombre or "").strip()
+        if not cliente or cliente.lower() in titulo.lower():
+            return titulo
+        etiqueta = f"{cliente} · OV {', '.join(ovs_del_cliente(o))}"
+        pat = re.compile(rf"(?:(de )la |la )?OV {re.escape(o.numero)}(?![0-9A-Za-z])")
+        if pat.search(titulo):
+            return pat.sub(lambda m: (m.group(1) or "") + etiqueta, titulo, count=1)
+        return f"{etiqueta} — {titulo}"
+    except Exception:  # noqa: BLE001  el título nunca impide registrar la alerta
+        return titulo
 
 
 def entity_warehouses(entidad, entidad_id):

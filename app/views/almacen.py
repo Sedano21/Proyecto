@@ -604,8 +604,10 @@ def _tablero_picking(tareas):
         vals = [_est_val(t) for t in ts]
         from ..services.picking import tasks_of as _tasks_of
         validaciones = sum(1 for t in ts for x in _tasks_of(t.order)
-                           if (x.validacion_final or {}).get("estado") in ("VALIDADO", "COINCIDE"))
-        reabierto = any(len(_tasks_of(t.order)) > 1 and t.estado != "LISTO" for t in ts)
+                           for v in [(x.validacion_final or {})] + list((x.validacion_final or {}).get("anteriores") or [])
+                           if v.get("estado") in ("VALIDADO", "COINCIDE"))
+        reabierto = any((len(_tasks_of(t.order)) > 1 or (t.validacion_final or {}).get("reabierto_sap"))
+                        and t.estado != "LISTO" for t in ts)
         incompleto = any((t.validacion_final or {}).get("incompleto") for t in ts)
         if "OBSERVADO" in vals and est != {"LISTO"}:
             estado = "DEVUELTO"
@@ -1375,6 +1377,7 @@ def consolidated():
     clientes = list(db().execute(select(Customer).order_by(Customer.nombre)).scalars())
     almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
     return render_template("v66_consolidado.html", d=d, f=a, clientes=clientes, almacenes=almacenes,
+                           estados_pedido=__import__("app.services.picking", fromlist=["x"]).ESTADO_PEDIDO,
                            asignar=_asignar_consolidado(d) if "picking.asignar" in g.perms else {})
 
 
@@ -1393,12 +1396,13 @@ def _asignar_consolidado(d):
         ords = [por_numero[n] for n in sorted(gr["ovs"]) if n in por_numero]
         if not ords:
             continue
-        whs, ya, pend, sin_alm = [], [], 0, False
+        whs, ya, pend, sin_alm, hicieron = [], [], 0, False, []
         for o in ords:
             ts = pk.tasks_of(o)
             for t in ts:
                 if t.warehouse_code not in whs:
                     whs.append(t.warehouse_code)
+                hicieron += [x for x in (t.asignados or []) if x not in hicieron]  # V238: también quien ya terminó
                 if t.estado != "LISTO":
                     pend += 1
                     ya += [x for x in (t.asignados or []) if x not in ya]
@@ -1413,7 +1417,8 @@ def _asignar_consolidado(d):
         out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],
                   "sin_asignar": [o.numero for o in ords if pk.sin_asignar(o)],  # V189: botón en color de alerta
                   "por_validar": [o.numero for o in ords if pk.por_validar_lider(o)],  # V220
-                  "personal": personal, "ya": ya, "pendientes": pend, "sin_almacen": sin_alm, "defecto": defecto}
+                  "personal": personal, "ya": ya, "pendientes": pend, "sin_almacen": sin_alm, "defecto": defecto,
+                  "hicieron": hicieron, "estado": pk.estado_pedido(ords)}  # V238
     return out
 
 

@@ -29,6 +29,8 @@ def test_con_picking_iniciado_aviso_alerta_y_no_baja_de_lo_picado(app, s, U, new
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     pk.record(t, U("aux.almacen2"), line.id, 8, res.lot.lote)
     s.commit()
+    o.preguia = {"estado": "POR_VALIDAR", "items": []}  # V237: la regla de V205 (no bajar de lo picado) queda con pre-guía
+    s.commit()
     r = ocs.aplicar(o, None, _lineas(o, PT_905=5), origen="prueba")  # SAP bajó a 5 pero ya se picaron 8
     s.commit()
     assert r["picking_iniciado"] and r["cambios"][0]["devolver"] == 3

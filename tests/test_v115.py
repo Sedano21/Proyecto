@@ -60,7 +60,8 @@ def test_el_auxiliar_ve_su_picking_en_mis_tareas(app, s, U, new_order):
     mias = alerts.my_tasks(aux)
     assert any(a.type_code == "PICKING_ASIGNADO" and os_[0].numero in a.titulo for a in mias)
     html = _cliente(app, aux.username).get("/").get_data(as_text=True)
-    assert f"Picking asignado: OV {os_[0].numero}" in html
+    # V237: el título lleva el cliente y su conjunto de OV («Picking asignado: CLIENTE · OV n…»)
+    assert "Picking asignado: " in html and f"OV {os_[0].numero}" in html
     # solo su picking en la pantalla de picking (no el de sus compañeros)
     otro = next(u for u in pk.staff(t.warehouse_code) if u.id != aux.id and u.role_code in ("AUX_ALMACEN", "AUX_DESPACHO"))
     vista = pk.schedule(otro, t.fecha, t.fecha, solo_mios=True)

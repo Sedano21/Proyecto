@@ -934,7 +934,46 @@ def sin_asignar(order):
         return True
     if any(t.estado != "LISTO" and not (t.asignados or []) for t in ts):
         return True
-    return not any(t.estado != "LISTO" for t in ts) and _falta_preparar(order) and not por_validar_lider(order)
+    return not any(t.estado != "LISTO" for t in ts) and _falta_preparar(order) and not por_validar_lider(order) \
+        and not faltante_decidido(order)
+
+
+def faltante_decidido(order):
+    """V238: el líder ya validó la OV como incompleta (el faltante se decidió: saldo o despacho parcial): lo que falta no
+    es para asignar otra vez en este despacho."""
+    ts = tasks_of(order)
+    if order.decision_parcial == "APROBADA":
+        return True
+    vf = (ts[-1].validacion_final or {}) if ts else {}
+    return vf.get("estado") in ("VALIDADO", "COINCIDE") and bool(vf.get("incompleto"))
+
+
+ESTADO_PEDIDO = {  # V238: el estado del pedido en palabras simples (Consolidado del picking)
+    "SIN_EMPEZAR": ("Aún no se empieza a picar", "warn"),
+    "PICANDO": ("Se está picando", "info"),
+    "DEVUELTO": ("Devuelto: hay que corregir", "ALTA"),
+    "POR_VALIDAR": ("Ya picado · falta que lo valide el líder", "MEDIA"),
+    "VALIDADO": ("Ya picado y validado ✓", "ok"),
+    "VALIDADO_INCOMPLETO": ("Validado incompleto (falta algo) ✓", "MEDIA"),
+}
+
+
+def estado_pedido(ords):
+    """V238: cómo va el pedido del cliente (todas sus OV juntas)."""
+    from .picking_validacion import estado as _ev
+    ts = [t for o in ords for t in tasks_of(o)]
+    if not ts or all(t.estado == "PROGRAMADO" for t in ts):
+        return "SIN_EMPEZAR"
+    vals = [_ev(t) for t in ts]
+    if "OBSERVADO" in vals:
+        return "DEVUELTO"
+    if any(t.estado != "LISTO" and _ev(t) != "POR_VALIDAR" for t in ts):
+        return "PICANDO"
+    if "POR_VALIDAR" in vals:
+        return "POR_VALIDAR"
+    if any(_falta_preparar(o) and not faltante_decidido(o) for o in ords):
+        return "PICANDO"
+    return "VALIDADO_INCOMPLETO" if any((t.validacion_final or {}).get("incompleto") for t in ts) else "VALIDADO"
 
 
 def asignar_automatico(user, grupos, almacen_defecto=""):

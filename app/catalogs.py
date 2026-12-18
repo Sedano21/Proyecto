@@ -5016,3 +5016,27 @@ ALERT_TYPES += [
      "No se pica: registrar el desembalaje (motivo «Sticker ilegible») para reprocesarlo a granel o venderlo como merma.",
      False),
 ]
+
+
+# --- V237 (18-dic-2026): alertas con el cliente y su conjunto de OV; cambio de SAP → volver a picar lo cambiado
+V237 = "Observaciones del usuario del 18-dic-2026 (V237)"
+ALERT_TYPES += [
+    ("OV_CAMBIO_SAP_PREGUIA", "OV cambiada en SAP con la pre-guía en proceso", "Almacén", "OV", "ALTA",
+     ["COORD_LOGISTICA", "LIDER_ALMACEN", "ASIST_ALMACEN", "JEFE_LOGISTICA", "JEFE_OPERACIONES", "COORD_DISTRIBUCION",
+      "ASIST_DISTRIBUCION"], "DEFINIDO",
+     f"{V237}: «en caso que esté en proceso de pre-guía debería salir alerta urgente si es fecha y cambios de cantidad»",
+     "Comercial cambió la OV en SAP (cantidades o fecha) y ya tiene pre-guía: corregir la pre-guía y lo picado antes de "
+     "registrar la guía.", False),
+]
+PARAMS += [
+    ("alertas_titulo_cliente", True, "bool", "General",
+     "Las alertas de una OV muestran el nombre del cliente y sus OV del mismo despacho (p. ej. «CLIENTE · OV 1, 2») en "
+     "lugar de solo el número de OV.", "DEFINIDO",
+     f"{V237}: «en alertas no debería salir el número de OV, debería salir el nombre del cliente del pedido con su "
+     "conjunto de OV»"),
+    ("ov_cambio_sap_repicar", True, "bool", "Almacén",
+     "Si Comercial cambia en SAP la cantidad de un producto con el picking iniciado (y sin pre-guía), se borra lo picado "
+     "de ese producto y se vuelve a picar (lo demás de la OV no se toca).", "DEFINIDO",
+     f"{V237}: «en ítem que se ha actualizado ya sea sumado o restado, que se borre todo el progreso y vuelva a hacer el "
+     "picking»"),
+]
