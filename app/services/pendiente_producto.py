@@ -145,7 +145,7 @@ def grupo_de(code):
 
 def _acum():
     return {"productos": 0, "pendiente": 0.0, "picado": 0.0, "por_picar": 0.0, "a_producir": 0.0, "kg_pendiente": 0.0,
-            "kg_picado": 0.0, "kg_por_picar": 0.0, "kg_a_producir": 0.0, "valor": {}, "_cli": {}, "_sub": {}}
+            "kg_picado": 0.0, "kg_por_picar": 0.0, "kg_a_producir": 0.0, "valor": {}, "_cli": {}, "_sub": {}, "_fec": {}}
 
 
 def _sumar(a, f, ku, sub=None):
@@ -163,6 +163,15 @@ def _sumar(a, f, ku, sub=None):
         c["kg_por_picar"] = round(c["kg_por_picar"] + d["por_picar"] * ku, 3)
         c["kg_picado"] = round(c["kg_picado"] + d["picado"] * ku, 3)
         c["valor"][d["moneda"]] = round(c["valor"].get(d["moneda"], 0.0) + d["valor"], 2)
+        c.setdefault("fechas", set()).add(d["fecha"]) if d["fecha"] else None
+        # V233: por fecha de entrega (despacho): OV, clientes, kg pendiente y valorizado
+        fe = a["_fec"].setdefault(d["fecha"], {"fecha": d["fecha"], "ovs": set(), "clientes": set(), "kg_por_picar": 0.0,
+                                              "kg_picado": 0.0, "valor": {}})
+        fe["ovs"].add(d["ov"])
+        fe["clientes"].add(d["cliente"])
+        fe["kg_por_picar"] = round(fe["kg_por_picar"] + d["por_picar"] * ku, 3)
+        fe["kg_picado"] = round(fe["kg_picado"] + d["picado"] * ku, 3)
+        fe["valor"][d["moneda"]] = round(fe["valor"].get(d["moneda"], 0.0) + d["valor"], 2)
     if sub is not None:  # subtotal (la marca dentro del grupo o el grupo dentro de la marca)
         s = a["_sub"].setdefault(sub, {"nombre": sub, "productos": 0, "kg_por_picar": 0.0, "kg_a_producir": 0.0,
                                        "valor": {}})
@@ -177,6 +186,12 @@ def _cerrar(a):
     a["clientes"] = sorted(({**c, "ovs": len(c["ovs"]), "productos": len(c["productos"])} for c in a.pop("_cli").values()),
                            key=lambda c: (-c["kg_por_picar"], c["cliente"]))
     a["subtotales"] = sorted(a.pop("_sub").values(), key=lambda s: (-s["kg_por_picar"], s["nombre"]))
+    from datetime import date as _dd
+    a["fechas"] = sorted(({**f, "ovs": len(f["ovs"]), "clientes": sorted(f["clientes"])} for f in a.pop("_fec").values()),
+                         key=lambda f: f["fecha"] or _dd.max)
+    for c in a["clientes"]:
+        fs = sorted(x for x in (c.pop("fechas", None) or set()) if x)
+        c["fecha_min"], c["fecha_max"] = (fs[0], fs[-1]) if fs else (None, None)
     return a
 
 

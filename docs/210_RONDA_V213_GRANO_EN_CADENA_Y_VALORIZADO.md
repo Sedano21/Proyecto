@@ -63,3 +63,13 @@ Los artículos **C3-…** (grano de calidad 3, por ejemplo C3-020 «MAIZ CANCHA 
 - si tienen lista de materiales propia, lo que falta se explota en cadena igual que la MP.
 
 No hay cambio de código.
+
+## V233: fechas de entrega en el detalle desplegable
+
+> Debe figurarme también, para desplegar y visualizar, las fechas de entrega.
+
+- Al tocar una fila de **«Por grupo»** o **«Por marca»** (o el TOTAL), el detalle muestra primero **«Por fecha de entrega»**.
+  - Por cada fecha de despacho: OV, clientes, kg pendiente, kg ya picado y valorizado.
+  - Las fechas pasadas salen marcadas.
+- La tabla **«A qué clientes y cuánto»** tiene la columna **Entrega**: la fecha del cliente, o el rango si tiene varias.
+- Archivos: `pendiente_producto` (`_sumar` y `_cerrar`) y `v197_pendiente_producto.html`. Prueba en `tests/test_v215.py`.

@@ -166,6 +166,7 @@ documentos y se marcan como tales.
 | V230 | Picking: sticker ilegible se separa para desmontaje (motivo nuevo en Desembalaje) | — | 216 |
 | V231 | Lo que falta de un picking ya empezado no pide otra foto; el tiempo empieza al entrar | — | 216 |
 | V232 | Picking tras aumento en SAP: se pica hasta lo pedido, sin doble conteo, libre como en stock | — | 216 |
+| V233 | Pendiente por producto: fechas de entrega en el detalle por grupo y marca | — | 210 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
