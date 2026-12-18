@@ -68,7 +68,7 @@ def test_registrar_y_completar_el_parte(app, s, U):
     rep = s.get(ProductionReport, rep.id)
     assert rep.estado == "PENDIENTE" and rep.horas == 10 and rep.motivo_estado == "liquidar"
     html = c.get(f"{url}/{rep.id}").get_data(as_text=True)
-    assert "L-SM1" in html and "Ya terminó la selección" in html
+    assert "L-SM1" in html and "Ya terminó la selección" in html and "TOTAL MP - KG" in html and "T. HORAS X COLA." in html
 
 
 def test_errores_claros_y_se_queda_lo_escrito(app, s, U):

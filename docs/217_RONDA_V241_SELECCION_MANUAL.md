@@ -43,3 +43,9 @@ Cada selección de la hoja es un bloque de 9 filas: arriba el lote y abajo una f
   dato, el mensaje dice qué falta y lo escrito se queda.
 - En el celular cada selectora es una tarjeta (sin deslizar la tabla).
 - Servicio: `app/services/sel_manual.py`. Prueba: `tests/test_v241.py`.
+
+### Ajuste (18-dic-2026, tarde)
+- Las casillas usan los mismos nombres de la hoja: FECHA, MES, TURNO, DESCRIPCIÓN, CÓDIGO GR / MP, CALIDAD, LOTE, PESO KG,
+  SELECCIÓN, HORA INICIO, HORA FINAL, REFRIGERIO, # 1, SALDO - KG, TOTAL DESMEDRO, T. HORAS X COLA., TOTAL HORAS,
+  TOTAL DE SACOS, TOTAL MP - KG, TOTAL, % REND. GLOBAL, % DESM y RATIO, cada automática con su fórmula escrita debajo.
+- Las horas usan el reloj normal del celular o la computadora (sin el selector grande de flechas que se veía mal).
