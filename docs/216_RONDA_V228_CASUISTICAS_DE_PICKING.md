@@ -197,3 +197,21 @@ es fecha y cambios de cantidad».
 Las alertas creadas antes de V237 tenían guardado «OV 1637415: …». Ahora se MUESTRAN como «CLIENTE · OV 1637415, …: …»
 en la lista de alertas, el detalle, el inicio, la bandeja de Gerencia, la campanita y el Excel (filtro `titulo_alerta`).
 El dato guardado no se modifica. Prueba: `tests/test_v238.py::test_alertas_antiguas_se_ven_con_el_cliente`.
+
+## V240 (18-dic-2026): el mismo lote con otra FP y FV en SAP
+
+Pedido: «hay productos registrados con el mismo lote pero con fecha de producción y vencimiento diferente… si trae SAP
+debe mostrarse para que puedan picar con normalidad en el select de manual y escaneo… y dejar picar y reservar todo»
+(p. ej. PT-0286 lote xx2x2: 50 con FP 12/12/2026 · FV 12/12/2027 y 20 con FP 20/12/2026 · FV 20/12/2026).
+
+- **Carga del stock:** ya no es «Duplicado». El lote entra una sola vez con la cantidad sumada (70) y guarda sus fechas en
+  `stock_lots.variantes` (migración `0092`, aditiva). Sigue siendo duplicado si dos filas repiten las mismas fechas o si
+  una no trae fechas. El lote toma la FV más lejana, para que la parte por vencer no bloquee a las demás.
+- **Reserva:** se reserva y se pica todo el lote (la cantidad es la suma).
+- **Picking manual** (por cliente, sin lote recomendado y por OV): el lote con varias fechas muestra un select
+  «¿Qué dice el sticker?» con cada FP/FV y su cantidad; es obligatorio elegir. También se pueden escribir otras fechas.
+- **Escaneo:** el lote aparece una vez por cada FP/FV; el auxiliar toca la del sticker y cada escaneo se suma a esa fecha
+  (un registro por lote y fecha).
+- **Pre-guía:** sale una fila por fecha (regla V234). Las fechas de otra variante del lote no generan el aviso «corregir
+  en SAP». La parte vencida de un lote no se puede picar.
+- Prueba: `tests/test_v240.py`.

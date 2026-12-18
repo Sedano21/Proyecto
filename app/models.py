@@ -273,6 +273,9 @@ class StockLot(Base):
     fecha_venc: Mapped[date | None] = mapped_column(Date, nullable=True)
     fecha_fab: Mapped[date | None] = mapped_column(Date, nullable=True)
     fecha_admision: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # V240: SAP trae el mismo lote con otras FP y FV (mala práctica, pero ocurre): la cantidad se suma en este lote y
+    # aquí quedan sus fechas [{fp, fv, cantidad}] (vacío si el lote tiene una sola FP/FV)
+    variantes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # Estado de uso (IF §6.1). RESERVADO se deriva de reservas activas; el estado físico se guarda aquí.
     estado: Mapped[str] = mapped_column(String(24), default="DISPONIBLE")
     estado_anterior: Mapped[str] = mapped_column(String(24), default="")

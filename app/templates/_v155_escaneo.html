@@ -179,7 +179,18 @@
         + '<span class="v159-l">' + esc(k) + '</span><span>FP ' + ver(i.fp) + ' · FV ' + ver(i.fv) + '</span>'
         + (i.ubicacion ? '<span>📍 ' + esc(i.ubicacion) + '</span>' : '')
         + '<span class="v159-e">' + (completo ? '✓ Ya completo' : (i.estado === 'RESERVADO' ? '★ Lote recomendado (faltan ' + pendienteLote(l, k) + ')' : (i.estado === 'VALIDO' ? 'Se puede usar (otro lote del producto)' : 'No se puede: ' + esc(i.motivo || '')))) + '</span>';
-      b.onclick = function () { elegir(k); };
+      b.onclick = function () { fechasSel[l.sku] = null; elegir(k); };
+      var vs = i.variantes || [];
+      if (vs.length > 1 && !completo && i.estado !== 'NO') {  // V240: el mismo lote con varias FP/FV en SAP: una opción por fecha
+        vs.forEach(function (v) {
+          var bv = b.cloneNode(false); bv.className = b.className + ' v240-var';
+          bv.innerHTML = '<span class="v171-stock" title="Stock de esta fecha">' + esc(String(Math.round(v.cantidad * 100) / 100)) + '<small>stock</small></span>'
+            + '<span class="v159-l">' + esc(k) + '</span><span>FP ' + ver(v.fp) + ' · FV ' + ver(v.fv) + '</span><span class="v159-e">Mismo lote, otra fecha: elija la que dice el sticker</span>';
+          bv.onclick = function () { fechasSel[l.sku] = {fp: v.fp, fv: v.fv}; guardarF(); elegir(k); };
+          lista.appendChild(bv);
+        });
+        return;
+      }
       lista.appendChild(b);
     });
     if (!ks.length) lista.innerHTML = '<p class="small muted">No hay lotes de este producto en {{ t.warehouse_code }}.</p>';
@@ -193,6 +204,9 @@
   }
   // ---- V163: como en el supermercado: cada escaneo suma al lote confirmado; la cantidad no se escribe ----
   var CLAVE = 'v163:{{ esc_clave or t.id }}', espera = null, ultimo = null;
+  // V240: FP/FV elegidas del sticker por producto (cuando el lote tiene varias en SAP)
+  var fechasSel = {}; try { fechasSel = JSON.parse(sessionStorage.getItem(CLAVE + ':f') || '{}') || {}; } catch (e) {}
+  function guardarF() { try { sessionStorage.setItem(CLAVE + ':f', JSON.stringify(fechasSel)); } catch (e) {} }
   var SUMAR = '{{ esc_sumar or url_for('alm.picking_scan_add', tid=t.id) }}';  // V164: o la de todas las OV del cliente
   var EDITAR = '{{ url_for('alm.picking_record_edit', rid=0) }}';  // V199: editar o eliminar lo ya picado
   // V199: «botón para editar lo que ya picó»: lista de lo picado del producto; cambia lote (solo lotes del producto) y
@@ -243,6 +257,7 @@
   }
   function enviar(accion, l, lote, n) {
     var fd = new FormData(); fd.append('accion', accion); fd.append('line_id', l.id); fd.append('lote', lote); fd.append('unidades', n);
+    var fs = fechasSel[l.sku]; if (fs && accion !== 'quitar') { fd.append('fp', fs.fp || ''); fd.append('fv', fs.fv || ''); }  // V240
     var c = document.querySelector('#v163-panel input[name=_csrf]'); if (c) fd.append('_csrf', c.value);
     return fetch(SUMAR, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); });
   }

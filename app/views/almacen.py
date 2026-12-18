@@ -745,7 +745,7 @@ def picking_task(tid):
             "iniciar": lambda: pk.start(t, g.user, save_upload(request.files.get("foto"), up, f"picking{t.id}_ini")),
             # obs. demo v0.7: el auxiliar solo llena «Despachado und»; lote, fechas y bultos salen del stock reservado
             "registrar": lambda: pk.record(t, g.user, f.get("line_id"), f_float("cantidad", True), f.get("lote", ""),
-                                           bultos=f_float("bultos")),  # V18: los bultos los completa quien hace el picking
+                                           *_fechas_sticker(f), bultos=f_float("bultos")),  # V240  # V18: los bultos los completa quien hace el picking
             "cambiar_lote": lambda: pk.change_lot(t, g.user, f.get("reservation_id"), f.get("lot_id"), f_float("cantidad"),
                                                   f.get("motivo", ""), f.get("observacion", "")),
             "agregar_lote": lambda: pk.add_lot(t, g.user, f.get("line_id"), f.get("lot_id"), f_float("cantidad"),
@@ -953,11 +953,12 @@ def picking_customer(cid, fecha, almacen):
                                           f.get("comentario", ""), f.getlist("reporta")),
             "iniciar": lambda: pc.iniciar(g.user, ts, save_upload(request.files.get("foto"), up, f"pickcli{cid}_ini")),
             "registrar": lambda: pc.registrar(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_float("cantidad", True),
-                                              f_float("bultos"), f_date("fp"), f_date("fv")),  # V228: fechas del sticker
+                                              f_float("bultos"), *_fechas_sticker(f)),  # V228/V240: fechas del sticker
             # V209: lo que no tiene lote recomendado, con el lote que eligió el auxiliar
             "registrar_sin_lote": lambda: pc.registrar_sin_lote(g.user, vts, f.get("producto", ""),
-                                                                f.get("lote_otro") or f.get("lote", ""),
-                                                                f_float("cantidad", True), f_float("bultos")),
+                                                                f.get("lote_otro") or f.get("lote", "").split("|")[0],
+                                                                f_float("cantidad", True), f_float("bultos"),
+                                                                *_fechas_sticker(f, "lote")),  # V240
             # V229: casuísticas del picking (no hay en físico, sobrante, otra ubicación)
             "no_hay": lambda: __import__("app.services.picking_casos", fromlist=["x"]).no_hay(
                 g.user, __import__("app.services.picking_casos", fromlist=["x"]).tarea_de(vts, f.get("producto", "")),
@@ -1859,6 +1860,12 @@ def _datos_escaneo(t):
                                             "estado": "VALIDO" if x.get("ok") else "NO", "motivo": x.get("motivo") or ""})
         for x in opciones:  # V157: el id del lote, para «Cambiar de lote» desde el escaneo
             info[x["lot"].lote]["lot_id"] = x["lot"].id
+        for r in l.reservations:  # V240: el mismo lote con varias FP/FV en SAP: se elige la del sticker
+            if r.estado == "ACTIVA" and r.lot is not None and r.lot.variantes and r.lot.lote in info:
+                info[r.lot.lote]["variantes"] = list(r.lot.variantes)
+        for x in opciones:
+            if x["lot"].variantes and x["lot"].lote in info:
+                info[x["lot"].lote]["variantes"] = list(x["lot"].variantes)
         # V157: reservas de este almacén con lo que falta picar de cada una (para cambiar de lote desde el escaneo)
         hechos = {}
         for rec in recs:
@@ -1940,13 +1947,27 @@ def picking_customer_scan(cid, fecha, almacen):
         pc.unir_nuevas(g.user, ts)  # V178
         sel = [t for t in ts if str(t.id) == (request.args.get("ov") or "")]  # V180: picking de una sola OV
         ts = sel or ts
-        fn = pc.escaneo_quitar if f.get("accion") == "quitar" else pc.escaneo_sumar
-        r = fn(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
+        if f.get("accion") == "quitar":
+            r = pc.escaneo_quitar(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
+        else:  # V240: FP/FV del sticker cuando el lote tiene varias en SAP
+            r = pc.escaneo_sumar(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True),
+                                 f_date("fp"), f_date("fv"))
         db().commit()
         return jsonify(r)
     except BusinessError as e:
         db().rollback()
         return jsonify({"ok": False, "error": str(e)}), 400
+
+
+def _fechas_sticker(f, campo="variante"):
+    """V228/V240: FP y FV del sticker: las escritas a mano o, si no, la variante elegida del lote («FP|FV» o
+    «LOTE|FP|FV»)."""
+    fp, fv = f_date("fp"), f_date("fv")
+    partes = (f.get(campo) or "").split("|")
+    if len(partes) >= 2 and not fp and not fv:
+        from ..services.picking import _d
+        fp, fv = _d(partes[-2]), _d(partes[-1])
+    return fp, fv
 
 
 def _datos_escaneo_cliente(ts, filas, volver):
@@ -2022,8 +2043,11 @@ def picking_scan_add(tid):
         abort(403)
     f = request.form
     try:
-        fn = pk.escaneo_quitar if f.get("accion") == "quitar" else pk.escaneo_sumar
-        r = fn(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True))
+        if f.get("accion") == "quitar":
+            r = pk.escaneo_quitar(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True))
+        else:  # V240: FP/FV del sticker cuando el lote tiene varias en SAP
+            r = pk.escaneo_sumar(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True),
+                                 f_date("fp"), f_date("fv"))
         db().commit()
         return jsonify(r)
     except BusinessError as e:

@@ -506,6 +506,18 @@ def validate_batch(b):
     return b
 
 
+def _tri(d):
+    return (_txt(d.get("articulo")), _txt(d.get("lote")) or "SIN LOTE", _txt(d.get("almacen")))
+
+
+def _grupos_con_fechas(rows):
+    """V240: las filas del mismo artículo/lote/almacén se distinguen por FP/FV solo si todas traen alguna fecha."""
+    grupos = defaultdict(list)
+    for r in rows:
+        grupos[_tri(r.datos)].append(bool(_txt(r.datos.get("fecha_fab")) or _txt(r.datos.get("fecha_venc"))))
+    return {k for k, v in grupos.items() if all(v)}
+
+
 def _dup_check(rows, keyfn, label):
     c = Counter()
     keys = {}
@@ -572,7 +584,11 @@ def _v_stock(b):
         if _txt(d.get("articulo")) and _txt(d.get("articulo")) not in prods:
             w.append("Artículo no existe en el catálogo: se creará con la descripción del archivo")
         r.errores, r.advertencias = e, w
-    _dup_check(activos, lambda d: (_txt(d["articulo"]), _txt(d.get("lote")) or "SIN LOTE", _txt(d["almacen"])),
+    # V240: el mismo lote con otra FP y FV es otra fila válida de SAP (se suma al lote y queda como variante de fechas);
+    # sigue siendo duplicado si repite las mismas fechas o si una de las filas no trae fechas
+    con_fechas = _grupos_con_fechas(activos)
+    _dup_check(activos, lambda d: _tri(d) + ((_txt(d.get("fecha_fab")), _txt(d.get("fecha_venc")))
+                                             if _tri(d) in con_fechas else ()),
                "artículo/lote/almacén")
     # V20: dos variantes del mismo lote (mismo número con distinta cantidad de puntos) con las mismas fechas: posible duplicado
     from . import lotes as _lotes
@@ -1053,6 +1069,7 @@ def _c_stock(b, user, opciones):
     verif = bool(param("carga_autorizada_verifica", True))
     sap = defaultdict(float)
     meta = {}
+    variantes = {}  # V240: (artículo, lote, almacén) → {(FP, FV): cantidad}
     # V120: un lote cuya fila de SAP se excluyó (dato que no se pudo leer) conserva lo que tenía en el módulo: no se pone
     # en 0 ni se cuenta como diferencia; queda registrado en la carga
     excluidos = {(_txt(r.datos.get("articulo")), _txt(r.datos.get("lote")) or "SIN LOTE", _txt(r.datos.get("almacen")))
@@ -1070,6 +1087,9 @@ def _c_stock(b, user, opciones):
             continue
         sap[k] += q
         meta[k] = d
+        var = variantes.setdefault(k, {})  # V240
+        vk = (_date_o_nada(d.get("fecha_fab")), _date_o_nada(d.get("fecha_venc")))
+        var[vk] = var.get(vk, 0.0) + q
     file_whs = {k[2] for k in sap}
     for code in file_whs:
         _ensure_wh(code)
@@ -1136,6 +1156,7 @@ def _c_stock(b, user, opciones):
                            fecha_admision=_date_o_nada(d.get("fecha_admision")), verificado=verif,
                            fecha_verificacion=now() if verif else None, origen="CARGA_SAP", upload_id=b.id)
             s.add(lot)
+            _poner_variantes(lot, variantes.get(k))
             nuevos += 1
             continue
         if disp is None:
@@ -1159,6 +1180,8 @@ def _c_stock(b, user, opciones):
             disp.fecha_venc = _date_o_nada(d.get("fecha_venc")) or disp.fecha_venc
             disp.fecha_fab = _date_o_nada(d.get("fecha_fab")) or disp.fecha_fab
             disp.fecha_admision = _date_o_nada(d.get("fecha_admision")) or disp.fecha_admision
+        if k in variantes:
+            _poner_variantes(disp, variantes[k])
         disp.upload_id = b.id
         s.flush()
         exceso = reserved_qty(disp) - disp.cantidad
@@ -1187,6 +1210,21 @@ def _c_stock(b, user, opciones):
     return {"lotes_nuevos": nuevos, "lotes_actualizados": actualizados, "puestos_en_cero": puestos_cero,
             "ov_afectadas": len(afectadas), "ov_reevaluadas": reev, "advertencias": advertencias[:50],
             "base_inicial": primera, "diferencias_sap": diferencias, "lotes_del_sticker_liquidados": liquidados}
+
+
+def _poner_variantes(lot, var):
+    """V240: «hay productos registrados con el mismo lote pero con fecha de producción y vencimiento diferente… si trae
+    SAP debe mostrarse para que puedan picar con normalidad»: la cantidad ya va sumada en el lote; con más de una FP/FV
+    quedan sus variantes. El lote toma la FV más lejana: una variante por vencer no bloquea a las demás (al picar, la
+    variante vencida se rechaza sola)."""
+    if not var or len(var) < 2:
+        lot.variantes = []
+        return
+    filas = sorted(var.items(), key=lambda x: (x[0][1] or date.max, x[0][0] or date.max))
+    lot.variantes = [{"fp": fp.isoformat() if fp else "", "fv": fv.isoformat() if fv else "", "cantidad": round(q, 6)}
+                     for (fp, fv), q in filas]
+    (fp0, fv0), _ = filas[-1]
+    lot.fecha_fab, lot.fecha_venc = fp0 or lot.fecha_fab, fv0 or lot.fecha_venc
 
 
 def _c_bom(b, user, opciones):

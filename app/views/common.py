@@ -406,6 +406,14 @@ def install(app):
             cache[k] = titulo_con_cliente(titulo, entidad, eid)
         return cache[k]
     app.jinja_env.filters["titulo_alerta"] = titulo_alerta
+
+    def fecha_iso(iso):  # V240: «2026-12-18» → «18/12/2026»
+        from datetime import date as _date
+        try:
+            return _date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y") if iso else "—"
+        except ValueError:
+            return str(iso)
+    app.jinja_env.filters["fecha_iso"] = fecha_iso
     app.jinja_env.filters["dia_semana"] = lambda n: ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
                                                        "domingo"][int(n) % 7]  # V74
 

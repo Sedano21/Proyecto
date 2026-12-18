@@ -173,6 +173,7 @@ documentos y se marcan como tales.
 | V237 | Alertas con cliente y sus OV; cambio en SAP borra y vuelve a picar solo lo cambiado; urgente con pre-guía | — | 216 |
 | V238 | Consolidado: estado del pedido y quién picó; sin «sin asignar» si ya está validado; error 500 de la programación | — | 216 |
 | V239 | Alertas antiguas también se muestran con el cliente y sus OV (sin modificar lo guardado) | — | 216 |
+| V240 | Mismo lote con otra FP/FV en SAP: se carga sumado con sus fechas; manual y escaneo eligen la del sticker | 0092 | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

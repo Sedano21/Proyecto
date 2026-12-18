@@ -66,6 +66,7 @@ def consolidado(ts):
                 k = (l.product_code, r.lot.lote.upper())
                 f = filas.setdefault(k, {"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
                                          "lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc,
+                                         "variantes": list(r.lot.variantes or []),  # V240
                                          "ubicacion": _ubic(r.lot),
                                          "total": 0.0, "hecho": 0.0, "detalle": [], "product": l.product})
                 f["total"] += r.cantidad or 0
@@ -130,7 +131,7 @@ def _en_otros_almacenes(code, almacen):
     return out
 
 
-def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None):
+def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None):
     """V209: lo pickeado de un producto sin lote recomendado, con el lote que eligió el auxiliar: la OV toma ese lote
     (como al escanear) y se registra, repartido entre las OV en orden."""
     if cantidad is None or cantidad <= 0:
@@ -155,7 +156,8 @@ def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None):
         pk.tomar_lote(t, user, l, lote.strip(), x + ya)
         b = round(bultos * x / cantidad, 2) if bultos else None
         r = next(r for r in l.reservations if r.estado == "ACTIVA" and r.lot and lotes.misma(r.lot.lote, lote.strip()))
-        pk.record(t, user, l.id, x, r.lot.lote, bultos=b, comentario="Manual (sin lote recomendado)")
+        pk.record(t, user, l.id, x, r.lot.lote, fecha_produccion=fp, fecha_venc=fv, bultos=b,
+                  comentario="Manual (sin lote recomendado)")
         resto -= x
     return cantidad
 
@@ -232,6 +234,7 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None)
     fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
     if fila is None:
         raise BusinessError("Ese producto y lote no está en este picking.")
+    fp, fv = pk.fechas_de_variante(fila.get("variantes"), fila["lote"], fp, fv)  # V240
     if cantidad > fila["pendiente"] + 1e-9:
         # V229 (caso 8): granel o sacos en kilos: el peso real puede pasar lo pedido dentro de la tolerancia; se registra
         # lo pedido y el peso real queda anotado. Si pasa la tolerancia, el resto va como sobrante (lo decide el líder).
@@ -315,7 +318,7 @@ def _lineas_producto(ts, producto):
     return out
 
 
-def escaneo_sumar(user, ts, producto, lote, unidades):
+def escaneo_sumar(user, ts, producto, lote, unidades, fp=None, fv=None):
     """V164: el escaneo para todas las OV del cliente juntas: lo leído se reparte entre las OV en orden (como «Registrar»).
     V169: con cualquier lote válido del producto (la reserva sigue a lo picado)."""
     q = float(unidades or 0)
@@ -336,7 +339,7 @@ def escaneo_sumar(user, ts, producto, lote, unidades):
         if resto <= 1e-9 or rem <= 1e-9:
             continue
         x = min(resto, rem)
-        pk.escaneo_sumar(t, user, l.id, lote, x)
+        pk.escaneo_sumar(t, user, l.id, lote, x, fp, fv)
         resto -= x
     return estado_escaneo(ts, producto)
 

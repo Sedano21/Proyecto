@@ -343,6 +343,44 @@ def bultos_de(product, cantidad):
     return round(cantidad / product.unidades_por_bulto, 2)
 
 
+def _d(iso):
+    from datetime import date as _date
+    try:
+        return _date.fromisoformat(iso) if iso else None
+    except ValueError:
+        return None
+
+
+def fechas_de_variante(variantes, lote, fp=None, fv=None):
+    """V240: el lote tiene varias FP/FV en SAP: se registra la que dice el sticker. Con solo una de las dos, la otra se
+    toma de la variante que coincide; sin ninguna, se pide elegirla."""
+    vs = list(variantes or [])
+    if len(vs) < 2:
+        return fp, fv
+    if not fp and not fv:
+        raise BusinessError(f"El lote {lote} tiene {len(vs)} fechas distintas en SAP: elija la FP/FV que dice el sticker ("
+                            + "; ".join(f"FP {_txt_f(v['fp'])} · FV {_txt_f(v['fv'])}" for v in vs) + ").")
+    for v in vs:
+        if (not fp or _d(v["fp"]) == fp) and (not fv or _d(v["fv"]) == fv):
+            fp, fv = fp or _d(v["fp"]), fv or _d(v["fv"])
+            break
+    from datetime import date as _date
+    if fv and fv < _date.today() and any(_d(v["fv"]) == fv for v in vs):
+        raise BusinessError(f"La parte del lote {lote} con FV {fv:%d/%m/%Y} está vencida: no se puede picar. Use la otra "
+                            "fecha del lote o separe ese producto.")
+    return fp, fv
+
+
+def _txt_f(iso):
+    x = _d(iso)
+    return f"{x:%d/%m/%Y}" if x else "—"
+
+
+def es_variante(lot, fp, fv):
+    """V240: las fechas del sticker son las de una de las variantes del lote en SAP (no hay que corregir nada)."""
+    return any(_d(v.get("fp")) == fp and _d(v.get("fv")) == fv for v in (getattr(lot, "variantes", None) or []))
+
+
 def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=None, comentario="", bultos=None):
     """Registro del picking como en el formato: despachado, lote, fecha de producción y de vencimiento."""
     from .orders import register_picking
@@ -363,6 +401,9 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
     picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                           StockLot.warehouse_code == t.warehouse_code)).scalars()
                           if __import__("app.services.lotes", fromlist=["x"]).misma(x.lote, lote)), None)
+    # V240: el lote tiene varias FP/FV en SAP: el registro lleva la del sticker
+    fecha_produccion, fecha_venc = fechas_de_variante((picado or lot).variantes if (picado or lot) else None, lote,
+                                                      fecha_produccion, fecha_venc)
     avance = register_picking(order, user, line_id, cantidad, lote, auto_preparar=False, requiere_plan=False)
     db().add(PickingRecord(order_id=order.id, line_id=line.id, task_id=t.id, lote=lote, cantidad=cantidad,
                            bultos=bultos if bultos is not None else bultos_de(line.product, cantidad),
@@ -370,8 +411,10 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
                            fecha_venc=fecha_venc or (lot.fecha_venc if lot else None),
                            comentario=(comentario or "").strip(), user_id=user.id))
     avisar_lote_bloqueado(t, user, picado, cantidad, "registró en el picking")  # V125
-    _avisar_fechas(t, user, picado or lot, lote, fecha_produccion, fecha_venc)  # V228
-    if lot and fecha_venc and lot.fecha_venc and fecha_venc != lot.fecha_venc:
+    variante = es_variante(picado or lot, fecha_produccion, fecha_venc)  # V240: fechas de SAP de otra variante
+    if not variante:
+        _avisar_fechas(t, user, picado or lot, lote, fecha_produccion, fecha_venc)  # V228
+    if lot and fecha_venc and lot.fecha_venc and fecha_venc != lot.fecha_venc and not variante:
         alerts.emit("CARGA_INCONGRUENCIA", f"Picking OV {order.numero}: vencimiento distinto al del sistema",
                     f"Lote {lote}: registrado {fecha_venc:%d/%m/%Y}, sistema {lot.fecha_venc:%d/%m/%Y}.", "SalesOrder",
                     order.id, creado_por=user, dedup_key=f"PICK_VENC:{order.id}:{lote}")
@@ -666,7 +709,7 @@ def change_lot(t, user, reservation_id, nuevo_lot_id, cantidad, motivo, observac
     return cambio
 
 
-def escaneo_sumar(t, user, line_id, lote, unidades):
+def escaneo_sumar(t, user, line_id, lote, unidades, fp=None, fv=None):
     """V163: picking como en el supermercado. Cada escaneo del código de barras suma al lote confirmado: la unidad
     (EAN-13) suma 1 y el paquete (EAN-14) suma sus unidades. No se pasa de lo reservado del lote ni de lo pedido. Se
     acumula en un solo registro por tarea, línea y lote."""
@@ -698,11 +741,17 @@ def escaneo_sumar(t, user, line_id, lote, unidades):
         falta = max(reservado - hecho, 0)
         raise BusinessError(f"Del lote {res[0].lot.lote} solo faltan {falta:g} y este código suma {q:g}: "
                             + ("ya completó este lote." if falta <= 1e-9 else "abra el paquete y escanee las unidades."))
-    record(t, user, line.id, q, res[0].lot.lote, comentario="Escaneo")
+    fp, fv = fechas_de_variante(res[0].lot.variantes, res[0].lot.lote, fp, fv)  # V240
+    record(t, user, line.id, q, res[0].lot.lote, fp, fv, comentario="Escaneo")
     db().flush()
+    nuevo = db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id, PickingRecord.line_id == line.id,
+                                                      PickingRecord.comentario == "Escaneo")
+                         .order_by(PickingRecord.id.desc())).scalars().first()
+    # V240: un registro por lote y por fechas (el mismo lote con otra FP/FV va aparte, para la pre-guía)
     mios = [x for x in db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id, PickingRecord.line_id == line.id,
                                                                  PickingRecord.comentario == "Escaneo")
-                                    .order_by(PickingRecord.id)).scalars() if _lotes.misma(x.lote, lote)]
+                                    .order_by(PickingRecord.id)).scalars() if _lotes.misma(x.lote, lote)
+            and (nuevo is None or (x.fecha_produccion, x.fecha_venc) == (nuevo.fecha_produccion, nuevo.fecha_venc))]
     if len(mios) > 1:  # un solo registro por lote: se suma al primero
         base = mios[0]
         for x in mios[1:]:
