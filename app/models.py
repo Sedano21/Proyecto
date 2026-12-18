@@ -3385,6 +3385,8 @@ class ContainerReport(Base):
     product_code: Mapped[str] = mapped_column(String(30), default="", index=True)
     descripcion: Mapped[str] = mapped_column(String(200), default="")
     proveedor: Mapped[str] = mapped_column(String(160), default="")
+    # V248: cliente (de los clientes de SAP en el módulo, escrito a mano o añadido a la lista de contenedores)
+    cliente: Mapped[str] = mapped_column(String(200), default="", server_default="")
     procedencia: Mapped[str] = mapped_column(String(80), default="")
     lote: Mapped[str] = mapped_column(String(60), default="")
     calidad: Mapped[str] = mapped_column(String(60), default="")

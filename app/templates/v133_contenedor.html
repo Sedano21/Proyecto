@@ -14,6 +14,21 @@
 <div><label>Hora de término</label><input type="time" name="hora_termino" value="{{ r.hora_termino }}"></div></div></section>
 <section class="card"><h3>Datos del producto</h3>
 <div class="row"><div class="grow"><label class="req">Producto</label><input name="producto" value="{{ (r.product_code ~ ' · ' ~ r.descripcion) if r.product_code else r.descripcion }}" data-sug="productos" autocomplete="off" required placeholder="escriba el código o el nombre"></div></div>
+<div class="v248-cli"><label for="v248-cliente">Cliente</label><input id="v248-cliente" name="cliente" list="v248-clientes" value="{{ r.cliente or '' }}" autocomplete="off" placeholder="Escriba el nombre o el RUC y elija; si no está, escríbalo">
+<datalist id="v248-clientes">{% for c in clientes_cont %}<option value="{{ c.nombre }}">{{ c.ruc ~ ' · ' if c.ruc }}{{ 'de SAP' if c.origen == 'SAP' else 'añadido aquí' }}</option>{% endfor %}</datalist>
+<label class="small v248-add" hidden><input type="checkbox" name="cliente_agregar" value="1" checked> No está en la lista: <b>añadirlo</b> para los próximos informes</label>
+<div class="small muted" id="v248-msg"></div></div>
+<script>(function () {
+  var i = document.getElementById('v248-cliente'), add = document.querySelector('.v248-add'), m = document.getElementById('v248-msg');
+  var N = {{ clientes_cont|map(attribute='nombre')|list|tojson }}, R = { {% for c in clientes_cont if c.ruc %}{{ c.ruc|tojson }}: {{ c.nombre|tojson }}{{ ',' if not loop.last }}{% endfor %} };
+  function ver() {
+    var v = i.value.trim().toUpperCase();
+    if (R[v]) { i.value = R[v]; v = R[v]; }
+    var esta = !v || N.indexOf(v) >= 0;
+    add.hidden = esta; m.textContent = v && esta ? '✓ Cliente de la lista' : (v ? 'Cliente nuevo (escrito a mano)' : '');
+  }
+  i.addEventListener('change', ver); i.addEventListener('input', ver); ver();
+})();</script>
 <div class="row"><div class="grow"><label>Proveedor</label><input name="proveedor" value="{{ r.proveedor }}"></div><div><label>Procedencia</label><input name="procedencia" value="{{ r.procedencia }}"></div></div>
 <div class="row"><div><label>Lote</label><input name="lote" value="{{ r.lote }}"></div><div><label>Calidad</label><input name="calidad" value="{{ r.calidad }}" placeholder="p. ej. grado 1"></div>
 <div><label>FP</label><input type="date" name="fecha_produccion" value="{{ r.fecha_produccion.isoformat() if r.fecha_produccion }}"></div><div><label>FV</label><input type="date" name="fecha_vencimiento" value="{{ r.fecha_vencimiento.isoformat() if r.fecha_vencimiento }}"></div></div>

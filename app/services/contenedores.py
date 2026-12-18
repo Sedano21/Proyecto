@@ -59,6 +59,46 @@ def _siguiente_numero():
     return f"001 - {n + 1:03d}"
 
 
+PARAM_CLIENTES = "contenedores_clientes"  # V248: clientes añadidos desde este informe (no están en SAP)
+
+
+def clientes():
+    """V248: «el cliente se coloca de manera escrita o de la data de SAP, o se añade si no se encuentra»: los clientes
+    del módulo (traídos de SAP) y los añadidos desde este informe. [{nombre, ruc, origen}]"""
+    from ..models import Customer
+    from .core import param
+    out, vistos = [], set()
+    for c in db().execute(select(Customer).order_by(Customer.nombre)).scalars():
+        n = (c.nombre or "").strip().upper()
+        if n and n not in vistos:
+            vistos.add(n)
+            out.append({"nombre": n, "ruc": c.ruc or "", "origen": "SAP"})
+    for n in param(PARAM_CLIENTES, []) or []:
+        n = (n or "").strip().upper()
+        if n and n not in vistos:
+            vistos.add(n)
+            out.append({"nombre": n, "ruc": "", "origen": "Añadido"})
+    return out
+
+
+def _cliente(user, texto, agregar=False):
+    """V248: el cliente del informe. Si no está entre los de SAP ni entre los añadidos y se marcó «añadir», queda en la
+    lista de clientes de contenedores (no se crea un cliente comercial: eso lo hace Comercial con su RUC)."""
+    from .core import param, set_param
+    t = " ".join((texto or "").replace("·", " ").split()).strip().upper()
+    if not t:
+        return ""
+    if t[:11].isdigit():  # «RUC NOMBRE» elegido de la lista
+        t = t[11:].strip() or t
+    nombres = {x["nombre"] for x in clientes()}
+    if t not in nombres and str(agregar or "") in ("1", "on", "true", "True"):
+        lst = list(param(PARAM_CLIENTES, []) or [])
+        lst.append(t[:200])
+        set_param(PARAM_CLIENTES, sorted(set(lst)), user)
+        audit(user, "CONTENEDOR_CLIENTE_AÑADIDO", "ContainerReport", t[:60], {"cliente": t})
+    return t[:200]
+
+
 def guardar(user, datos, fotos=None, r=None):
     """Crea o actualiza el informe. datos: dict (o el formulario) con los campos del formato; muestras como lista de
     pesos brutos (los vacíos se ignoran)."""
@@ -97,6 +137,7 @@ def guardar(user, datos, fotos=None, r=None):
                  ("empaque_secundario", 80)):
         setattr(r, k, (g(k) or "").strip()[:n])
     r.fecha_produccion, r.fecha_vencimiento = _d(g("fecha_produccion")), _d(g("fecha_vencimiento"))
+    r.cliente = _cliente(user, g("cliente"), g("cliente_agregar"))  # V248
     r.recepcion = rec
     r.transporte = {k: (g(k) or "").strip() for k in ("transporte", "contenedor", "precinto", "tamano")}
     r.transporte["observacion"] = (g("tra_observacion") or "").strip()
@@ -159,7 +200,7 @@ def listar(desde=None, hasta=None, q="", almacen=""):
     filas = list(db().execute(s).scalars())
     qq = (q or "").strip().upper()
     if qq:
-        filas = [x for x in filas if qq in " ".join([x.numero, x.product_code, x.descripcion, x.proveedor, x.lote,
+        filas = [x for x in filas if qq in " ".join([x.numero, x.product_code, x.descripcion, x.proveedor, x.cliente or "", x.lote,
                                                       (x.transporte or {}).get("contenedor", ""),
                                                       (x.transporte or {}).get("precinto", "")]).upper()]
     return filas
@@ -358,14 +399,14 @@ def excel_lista(filas):
     ws.title = "Contenedores"
     ws.append(["N°", "Fecha", "Almacén", "Responsable", "Producto", "Proveedor", "Procedencia", "Lote", "Contenedor",
                "Precinto", "Ticket (kg)", "Bultos", "Bultos no conformes", "Tiempo de descarga", "Peso promedio (kg)",
-               "Conformes", "No conformes"])
+               "Conformes", "No conformes", "Cliente"])
     for r in filas:
         res = resumen(r)
         rec, tr = r.recepcion or {}, r.transporte or {}
         ws.append([r.numero, r.fecha, r.warehouse_code, r.responsable, (r.product_code + " " + r.descripcion).strip(),
                    r.proveedor, r.procedencia, r.lote, tr.get("contenedor"), tr.get("precinto"), rec.get("ticket_kg"),
                    rec.get("bultos"), rec.get("bultos_nc"), res["tiempo"], res["promedio"], res["conformes"],
-                   res["no_conformes"]])
+                   res["no_conformes"], r.cliente or ""])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

@@ -2212,7 +2212,7 @@ def container_form(cid=None):
                    lambda x: url_for("alm.container_form", cid=x.id))
     almacenes = list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True)).order_by(Warehouse.code)).scalars())
     return render_template("v133_contenedor.html", r=r or cs.nuevo_vacio(g.user), nuevo=r is None,
-                           res=cs.resumen(r) if r else None, almacenes=almacenes)
+                           res=cs.resumen(r) if r else None, almacenes=almacenes, clientes_cont=cs.clientes())
 
 
 @bp.route("/contenedores/<int:cid>/excel")

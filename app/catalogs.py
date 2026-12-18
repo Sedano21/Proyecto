@@ -5056,3 +5056,14 @@ ROLE_PERMISSIONS["ASIST_PROD_SEL_MANUAL"] = [
     for p in ("dashboard.ver", "alertas.ver", "stock.ver", "movimiento.solicitar", "produccion.sel_manual")]
 for _r in ("JEFE_PRODUCCION", "ASIST_PRODUCCION"):
     ROLE_PERMISSIONS.setdefault(_r, []).append(("produccion.sel_manual", "DEFINIDO", V241))
+
+
+# --- V248 (18-dic-2026): cliente en el informe de recepción de contenedores
+V248 = "Pedido del usuario del 18-dic-2026 (V248)"
+PARAMS += [
+    ("contenedores_clientes", [], "list", "Almacén",
+     "Clientes añadidos desde el informe de recepción de contenedores porque no estaban entre los clientes de SAP del "
+     "módulo (no son clientes comerciales: esos los crea Comercial con su RUC).", "DEFINIDO",
+     f"{V248}: «recepción de contenedores debe poder colocarse de manera escrita o de la data del SAP el cliente o añadir "
+     "un cliente si no se encuentra»"),
+]

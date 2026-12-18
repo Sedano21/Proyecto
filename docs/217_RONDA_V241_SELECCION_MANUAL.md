@@ -63,3 +63,15 @@ Autorizado por el usuario («Leer hora de SAP»). La lectura de OV abiertas de S
 muestran «creada en SAP dd/mm hh:mm» además de «subida dd/mm hh:mm». Si SAP no aceptara el campo, la carga sigue como
 antes (sin la hora) y queda un aviso en el registro. Las OV ya cargadas toman la hora en la próxima sincronización.
 Prueba: `tests/test_v242.py`.
+
+## V248 (18-dic-2026): cliente en la recepción de contenedores
+Pedido: «en recepción de contenedores debe poder colocarse de manera escrita o de la data del SAP el cliente o añadir un
+cliente si no se encuentra».
+- Nuevo campo **Cliente** en el informe (`container_reports.cliente`, migración `0094`, aditiva): lista con los clientes
+  del módulo (traídos de SAP; se busca por nombre o RUC) y los añadidos desde este informe; también se puede escribir.
+- Si el cliente no está, aparece «No está en la lista: añadirlo para los próximos informes»: queda en el parámetro
+  `contenedores_clientes` (no se crea un cliente comercial: ese tiene RUC, ubigeo y código correlativo de SAP y lo crea
+  Comercial).
+- Se ve en la lista de informes («Cliente / proveedor»), se busca y va en la última columna del Excel de la lista. El
+  formato CP-LOG-001 (PDF/Excel del informe) no cambió.
+- Prueba: `tests/test_v248.py`.
