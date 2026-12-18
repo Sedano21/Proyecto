@@ -72,6 +72,6 @@ cliente si no se encuentra».
 - Si el cliente no está, aparece «No está en la lista: añadirlo para los próximos informes»: queda en el parámetro
   `contenedores_clientes` (no se crea un cliente comercial: ese tiene RUC, ubigeo y código correlativo de SAP y lo crea
   Comercial).
-- Se ve en la lista de informes («Cliente / proveedor»), se busca y va en la última columna del Excel de la lista. El
-  formato CP-LOG-001 (PDF/Excel del informe) no cambió.
+- Se ve en la lista de informes («Cliente / proveedor»), se busca y va en la última columna del Excel de la lista. En el
+  formato CP-LOG-001 (Excel del informe) va en la fila 14, debajo de «Datos del producto» (fila libre: no mueve lo demás).
 - Prueba: `tests/test_v248.py`.

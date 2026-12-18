@@ -40,3 +40,15 @@ def test_cliente_de_sap_escrito_o_añadido(app, s, U, cust):
     assert r.cliente == "OTRO CLIENTE ESCRITO" and "OTRO CLIENTE ESCRITO" not in (param("contenedores_clientes") or [])
     lista = c.get("/almacen/contenedores?q=escrito").get_data(as_text=True)
     assert "OTRO CLIENTE ESCRITO" in lista
+
+
+def test_cliente_en_el_formato_cp_log_001(app, s, U):
+    import io
+    from openpyxl import load_workbook
+    c = _cliente(app, "superv.almacen.mp")
+    _post(c, cliente="Cliente Formato Demo")
+    r = s.query(ContainerReport).order_by(ContainerReport.id.desc()).first()
+    x = c.get(f"/almacen/contenedores/{r.id}/excel")
+    ws = load_workbook(io.BytesIO(x.data))["INFORME_RM"]
+    assert ws["E14"].value == "Cliente" and ws["F14"].value == "CLIENTE FORMATO DEMO"
+    assert ws["B15"].value == "CONTROL DE RECEPCIÓN"  # lo demás no se movió

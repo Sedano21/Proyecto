@@ -289,7 +289,10 @@ def excel(r, upload_dir, static_dir):
         celda(f"G{fila}", b, bold=True)
         ws.merge_cells(f"H{fila}:I{fila}")
         celda(f"H{fila}", vb, fmt=fmt)
-    caja("E8:I13")
+    celda("E14", "Cliente", bold=True)  # V248: el cliente del informe (fila libre del formato: no mueve lo demás)
+    ws.merge_cells("F14:I14")
+    celda("F14", r.cliente or "")
+    caja("E8:I14")
     # control de recepción
     rec = r.recepcion or {}
     titulo(15, "CONTROL DE RECEPCIÓN")
