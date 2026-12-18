@@ -248,3 +248,14 @@ Pedido: «que pueda arrojar un informe de lo que se hizo en picking durante el d
   producto, lote, FP, FV, cantidad, kg, cómo); cambios y correcciones del día. El Excel trae una hoja por sección.
 - Ruta `/almacen/picking/informe-dia?fecha=&almacen=&formato=xlsx` (`alm.picking_day_report`). Prueba:
   `tests/test_v246.py`.
+
+## V247 (18-dic-2026): mismo lote de SAP, pero el sticker trae otra FP/FV
+Pedido: «no le deja registrar el lote que está en SAP y sistema pero con fecha distinta… estoy picando de ese mismo lote
+pero con otra fecha que no está en SAP ni en el módulo… debe dejarlo ingresar la fecha».
+- En «¿No encuentra el lote?», si el lote está en SAP: ya no se bloquea. Muestra las fechas de SAP y explica: con las
+  mismas fechas, registrar en la lista; con **otras fechas**, escribirlas y «Anotar como picado».
+- Con otras fechas (`lote_por_liquidar._con_fechas_del_sticker`): se pica de ese mismo lote de SAP (cuenta para su
+  stock y su reserva) con la FP/FV del sticker; el registro y la pre-guía llevan esas fechas; sale la alerta «Fechas del
+  lote: corregir en SAP» y queda en auditoría (`PICKING_FECHAS_STICKER_DISTINTAS`). Lo que pase del stock de SAP del lote
+  se anota como «por regularizar» (V226).
+- `tests/test_v177.py` se actualizó (regla cambiada por el usuario). Prueba: `tests/test_v247.py`.

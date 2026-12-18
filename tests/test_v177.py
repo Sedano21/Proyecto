@@ -37,8 +37,10 @@ def test_catalogo_alerta_parametro_y_tareas(app, s):
 def test_solo_se_anota_si_el_lote_no_esta_en_el_sistema(s, U, new_order):
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     aux = U("aux.almacen2")
+    # V247 (regla cambiada por el usuario): con OTRAS fechas del sticker se pica de ese lote; con las mismas de SAP, a
+    # la lista
     with pytest.raises(BusinessError, match="sí está en el sistema"):
-        lpl.anotar(t, aux, line, res.lot.lote, FP, FV, 5)
+        lpl.anotar(t, aux, line, res.lot.lote, res.lot.fecha_fab, res.lot.fecha_venc, 5)
     with pytest.raises(BusinessError, match="obligatorias"):
         lpl.anotar(t, aux, line, "LSTK177", None, FV, 5)
     with pytest.raises(BusinessError, match="posterior a la de producción"):

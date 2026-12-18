@@ -180,6 +180,7 @@ documentos y se marcan como tales.
 | V244 | Todo el stock de SAP entra: mismo lote y fecha se suma; con otra fecha se ve por separado | — | 216 |
 | V245 | Avance del picking: en proceso solo mientras pican; cerrado completo/incompleto por validar; validado completo/incompleto | — | 216 |
 | V246 | Informe del día del picking en PDF y Excel | — | 216 |
+| V247 | Sticker con otra FP/FV de un lote que está en SAP: se pica con las fechas del sticker | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

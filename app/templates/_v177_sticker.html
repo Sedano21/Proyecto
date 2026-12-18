@@ -34,7 +34,11 @@
     fetch(f.getAttribute('data-check') + '?sticker=1&lote=' + encodeURIComponent(v) + '&producto=' + encodeURIComponent(o.getAttribute('data-sku')), {credentials: 'same-origin'})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (lote.value.trim().toUpperCase() !== v) return;
-        if (d.en_sistema) { bloquear('✗ El lote <b>' + esc(d.en_sistema.lote) + '</b> está en ' + esc('{{ stk.almacen or "este almacén" }}') + (d.en_sistema.disponible ? ' con <b>' + esc(d.en_sistema.disponible) + '</b> disponibles para esta OV' : '') + ': regístrelos primero en la lista, escanéelos o use «Completar con otro lote». Si picó más de eso, vuelva aquí después para anotar el resto.', 'err'); return; }
+        if (d.en_sistema) {  // V247: el lote está en SAP: si el sticker dice OTRAS fechas, se anota aquí con esas fechas
+          var z = d.en_sistema; resto.disabled = false; msg.className = 'v177-msg small warn v214-otro';
+          msg.innerHTML = 'El lote <b>' + esc(z.lote) + '</b> está en SAP en ' + esc('{{ stk.almacen or "este almacén" }}') + (z.fv || z.fp ? ' con <b>FP ' + esc(z.fp || '—') + ' · FV ' + esc(z.fv || '—') + '</b>' : '') + (z.disponible ? ' (' + esc(z.disponible) + ' disponibles para esta OV)' : '') + '.<br>• Si el sticker dice <b>esas mismas fechas</b>: regístrelo en la lista de arriba (o escanéelo).<br>• Si el sticker dice <b>otras fechas</b>: escríbalas abajo y pulse «Anotar como picado». Se pica de ese lote con las fechas del sticker y se avisa para corregirlas en SAP.';
+          return;
+        }
         resto.disabled = false;
         if (d.falta_stock) {  // V226: el lote está en SAP aquí, pero ya no le queda stock de SAP para esta OV
           var y = d.falta_stock;

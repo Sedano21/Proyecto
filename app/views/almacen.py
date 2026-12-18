@@ -1823,7 +1823,9 @@ def picking_find_lot(tid):
         from ..services import lotes as _lotes
         prod = (request.args.get("producto") or "").strip()
         x = lpl.en_sistema(prod, t.warehouse_code, lote)
-        out["en_sistema"] = {"lote": x.lote, "estado": x.estado, "cantidad": x.cantidad} if x is not None else None
+        out["en_sistema"] = {"lote": x.lote, "estado": x.estado, "cantidad": x.cantidad,  # V247: sus fechas de SAP
+                             "fp": x.fecha_fab.strftime("%d/%m/%Y") if x.fecha_fab else "",
+                             "fv": x.fecha_venc.strftime("%d/%m/%Y") if x.fecha_venc else ""} if x is not None else None
         if x is not None:  # V226: está en SAP, pero ya no queda stock de SAP para esta OV: se anota lo que excede
             from ..services.picking_cliente import _lineas_producto
             lineas_p = [l for tt, l in _lineas_producto([t], prod)] or [l for l in t.order.lines if l.product_code == prod]

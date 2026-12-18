@@ -100,14 +100,25 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
     if not lote:
         raise BusinessError("Escriba el lote tal como figura en el sticker.")
     real = en_sistema(line.product_code, t.warehouse_code, lote)
+    otras_fechas = False
     if real is not None:
+        # V247: el mismo número de lote está en SAP, pero el sticker trae OTRA FP/FV (no está en SAP ni en el módulo):
+        # se pica con normalidad de ese lote, con las fechas del sticker (y se avisa para corregirlas en SAP)
+        from .picking import es_variante
+        otras_fechas = bool(fp and fv and (fp != real.fecha_fab or fv != real.fecha_venc)
+                            and not es_variante(real, fp, fv))
         # V226: el lote está en SAP, pero con menos stock del que hay en físico: lo que excede se anota aquí
         disp = disponible_en(t, line, real)
+        if disp > 1e-9 and otras_fechas:
+            return _con_fechas_del_sticker(t, user, line, real, lote, fp, fv, cantidad, disp, observacion)
         if disp > 1e-9:
             raise BusinessError(f"El lote {real.lote} de {line.product_code} sí está en el sistema con {disp:g} "
-                                "disponibles para esta OV: regístrelos primero en la lista (o escanéelos). Aquí solo se "
-                                "anota lo que se picó por encima del stock de SAP.")
-        fp, fv = real.fecha_fab or fp, real.fecha_venc or fv
+                                "disponibles para esta OV: regístrelos primero en la lista (o escanéelos). Si el sticker "
+                                "dice OTRA fecha de producción o de vencimiento, escríbalas aquí abajo y registre: se "
+                                "pica de ese lote con las fechas del sticker. Aquí también se anota lo que se picó por "
+                                "encima del stock de SAP.")
+        if not otras_fechas:
+            fp, fv = real.fecha_fab or fp, real.fecha_venc or fv
     otro = en_otro_almacen(line.product_code, t.warehouse_code, lote) if real is None else None  # V218
     if otro is not None:
         fp = otro.fecha_fab or fp
@@ -192,6 +203,41 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
           {"tarea": t.id, "producto": line.product_code, "lote": lot.lote, "fp": fp.isoformat(), "fv": fv.isoformat(),
            "cantidad": q, "observacion": obs})
     return lot
+
+
+def _con_fechas_del_sticker(t, user, line, real, lote, fp, fv, cantidad, disp, observacion=""):
+    """V247: «estoy picando de ese mismo lote pero con otra fecha que no está en SAP ni en el módulo… debe dejarlo
+    ingresar la fecha»: se pica del lote de SAP (cuenta para su stock) con la FP/FV del sticker; el registro y la
+    pre-guía llevan esas fechas y se avisa para corregirlas en SAP (alerta de fechas del sticker). Lo que pase del
+    stock de SAP del lote se anota como «por regularizar» (V226)."""
+    from .picking import record, tomar_lote
+    if fp > date.today():
+        raise BusinessError("La fecha de producción no puede ser posterior a hoy: revise el sticker.")
+    if fv <= fp:
+        raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción: revise el sticker.")
+    if fv < (t.order.fecha_compromiso or date.today()):
+        raise BusinessError(f"El lote {lote} con FV {fv:%d/%m/%Y} vence antes del despacho: no se puede usar.")
+    q = float(cantidad or 0)
+    if q <= 0:
+        raise BusinessError("Indique la cantidad que picó de ese lote.")
+    falta = _pendiente(line)
+    if falta <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {line.product_code}: ya completó.")
+    if q > falta + 1e-9:
+        raise BusinessError(f"De {line.product_code} solo faltan {falta:g}.")
+    x = min(q, disp)
+    obs = (observacion or "").strip()
+    tomar_lote(t, user, line, real.lote, x)
+    record(t, user, line.id, x, real.lote, fp, fv,
+           f"Fechas del sticker distintas a SAP (FP {fp:%d/%m/%Y} · FV {fv:%d/%m/%Y}). {obs}".strip()[:250])
+    audit(user, "PICKING_FECHAS_STICKER_DISTINTAS", "SalesOrder", t.order.numero,
+          {"tarea": t.id, "producto": line.product_code, "lote": real.lote, "fp": fp.isoformat(), "fv": fv.isoformat(),
+           "sap_fp": real.fecha_fab.isoformat() if real.fecha_fab else "",
+           "sap_fv": real.fecha_venc.isoformat() if real.fecha_venc else "", "cantidad": x})
+    if q - x > 1e-9:  # lo que pasó del stock de SAP del lote: por regularizar (V226)
+        db().flush()
+        return anotar(t, user, line, lote, fp, fv, q - x, observacion)
+    return real
 
 
 def _ovs(lot):
