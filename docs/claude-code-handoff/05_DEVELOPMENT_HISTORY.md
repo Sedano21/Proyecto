@@ -168,6 +168,7 @@ documentos y se marcan como tales.
 | V232 | Picking tras aumento en SAP: se pica hasta lo pedido, sin doble conteo, libre como en stock | — | 216 |
 | V233 | Pendiente por producto: fechas de entrega en el detalle por grupo y marca | — | 210 |
 | V234 | Mismo lote con fechas distintas del sticker: filas separadas en la pre-guía | — | 216 |
+| V235 | Picking sigue con OV cambiada por SAP; OV anuladas no aparecen; «Por validar» simple | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -1559,3 +1559,7 @@ tr.v167-adic td{border-top:2px solid var(--line,#d5dbe3)}
 .v228-form{flex-wrap:wrap!important}
 /* V229: otros casos del lote en el picking manual */
 .v229-casos{margin-top:4px}.v229-casos form{margin:4px 0;gap:6px}
+/* V235: «Por validar» simple: por OV, todo picado o lo que falta */
+.v235-ov{border:1px solid var(--line,#e4e7ec);border-radius:8px;padding:8px 10px;margin:6px 0}.v235-falta{border-left:4px solid #b42318}
+.v235-ok{border-left:4px solid #1d6b3a}.v235-tit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.v235-tabla{width:100%}.v235-tabla td,.v235-tabla th{padding:3px 6px}

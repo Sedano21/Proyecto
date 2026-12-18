@@ -1043,10 +1043,15 @@ def puede_picar(order):
     """V169: el picking por tarea solo necesita que la OV no esté detenida (precio o validación de Almacén)."""
     if order.retenida_precio or (order.validacion_almacen or {}).get("estado") == "PENDIENTE":
         return False
-    if order.estado == "PREPARADA":  # V187: faltante de la misma OV que se vuelve a picar antes del despacho
-        from .picking import tasks_of
-        return any(t.estado != "LISTO" for t in tasks_of(order))
-    return order.estado in ("EVALUADA", "EN_PREPARACION")
+    if order.estado in ("EVALUADA", "EN_PREPARACION"):
+        return True
+    from .stock import ORDEN_ESTADOS_CERRADOS
+    if order.estado in ORDEN_ESTADOS_CERRADOS or order.estado in ("BORRADOR", "REGULARIZADA", "REGULARIZACION_OBSERVADA"):
+        return False
+    # V187: faltante de la misma OV que se vuelve a picar (PREPARADA). V235: también si la OV volvió a «registrada»,
+    # «bloqueada» o similar por un cambio de SAP con su picking abierto: se sigue picando con normalidad
+    from .picking import tasks_of
+    return any(t.estado != "LISTO" for t in tasks_of(order))
 
 
 def preparation_queue(con_picking=False):

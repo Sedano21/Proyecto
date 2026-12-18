@@ -29,7 +29,10 @@ def tareas(customer_id, fecha, almacen):
          .order_by(SalesOrder.fecha_compromiso, SalesOrder.numero, PickingTask.id))
     # V187: una OV con faltante tiene otra tarea (la del faltante): se pica con la más reciente
     por_ov = OrderedDict()
+    from .stock import ORDEN_ESTADOS_CERRADOS
     for t in db().execute(q).scalars():
+        if t.order.estado in ORDEN_ESTADOS_CERRADOS or t.order.estado == "BORRADOR":
+            continue  # V235: las OV anuladas, cerradas o que ya salieron no aparecen en el picking
         por_ov[t.order_id] = t
     return list(por_ov.values())
 

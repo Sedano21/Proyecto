@@ -24,7 +24,8 @@ def puede_corregir(t):
     """(bool, motivo) según el momento del picking y de la pre-guía."""
     vf = (t.validacion_final or {}).get("estado", "")
     o = t.order
-    if o.estado not in ("EVALUADA", "EN_PREPARACION", "PREPARADA"):
+    from .stock import ORDEN_ESTADOS_CERRADOS
+    if o.estado in ORDEN_ESTADOS_CERRADOS:  # V235: solo si ya salió o se cerró (no por un cambio de estado de SAP)
         return False, "La OV ya salió o está cerrada."
     if ((o.preguia or {}).get("estado") or "") == "VALIDADA":
         return False, "La pre-guía ya fue validada por Distribución: ya es la guía."

@@ -120,3 +120,15 @@ Prueba: `tests/test_v232.py`.
   - la fila del lote muestra en rojo **«Del sticker: 02/09/2026 / 02/09/2027 × 20»**;
   - la **pre-guía lleva el mismo lote en filas separadas por fecha**, con su cantidad: 4 con FP/FV del 09/11 y 20 con las del 02/09.
 - Prueba: `tests/test_v234.py`. Antes de subir se corrieron las pruebas de picking y guías (39), por la urgencia; la suite completa se corre después.
+
+## V235: OV con estado cambiado por SAP, OV anuladas y «Por validar» simple
+
+- **«La OV no está lista para preparar»** (NEWREST) y **«La OV ya salió o está cerrada»** al editar lo picado (AJILES):
+  - un cambio de SAP puede dejar la OV en otro estado (registrada, bloqueada…) con su picking abierto;
+  - ahora **se sigue picando y editando** mientras la OV tenga picking abierto y no esté cerrada, anulada o despachada (`orders.puede_picar`, `picking_correccion.puede_corregir`).
+- **Las OV anuladas, cerradas o que ya salieron no aparecen** en el picking del cliente (`picking_cliente.tareas`).
+- **«Por validar» simple** («como para un niño de primaria»):
+  - por OV, **«✓ Todo picado»** o **«Falta picar N producto(s)»**;
+  - una tabla de producto · pedido · picado · **FALTA**;
+  - los cambios de lote y las correcciones van plegados en «Ver cambios de lote y correcciones».
+- Prueba: `tests/test_v235.py`. Por la urgencia se subió tras correr las pruebas de picking (30); la suite completa se corre después.
