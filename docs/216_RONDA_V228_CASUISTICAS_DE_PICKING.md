@@ -288,3 +288,10 @@ aumenta después de validado, nada picado → reprogramar). Lo que se encontró 
 - **Producto que cambió en SAP** (volvió a 0 por V237, o se agregó, aumentó o bajó): en el picking manual y en el
   escaneo sale **resaltado y parpadeando (rojo y verde)** con «⚠ CAMBIÓ EN SAP: VUELVA A PICARLO DESDE 0», hasta que
   quien valida marca el aviso como visto.
+
+## V252 (18-dic-2026): revisión general de errores
+Pedido: «revisa en todas partes que no haya errores». Análisis estático de todo `app/` y recorrido de pantallas:
+- `alm.lot_label` (etiqueta del lote, V86): faltaba importar `flash`; un lote cuyo código de barras no se puede generar
+  daba error 500 en vez del aviso.
+- `sap_vigia` (vigilante de SAP, V62): tras «Actualizar con SAP» exitoso se marcaba «ERROR» con una variable inexistente,
+  fallaba y se deshacía el «OK» del pedido. Ahora deja el «OK». No cambia lo que se lee ni se envía a SAP.

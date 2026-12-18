@@ -304,10 +304,9 @@ def vigilar(app, cada_seg=None, una_vez=False):
                                 sap_sl._job_set("ACTUALIZAR", {"estado": "ERROR", "inicio": ini, "usuario": pedido.get("usuario", ""),
                                                                "fin": datetime.now().isoformat(timespec="seconds"), "error": str(e)[:300]})
                         else:
+                            # V252: salió bien. (Antes aquí se marcaba «ERROR» con una variable que no existe: fallaba y
+                            # se deshacía el «OK» del pedido de «Actualizar con SAP».)
                             fallos = 0
-                            if pedido:
-                                sap_sl._job_set("ACTUALIZAR", {"estado": "ERROR", "inicio": ini, "usuario": pedido.get("usuario", ""),
-                                                               "fin": datetime.now().isoformat(timespec="seconds"), "error": str(e)[:300]})
                         db().commit()
                     ultimo = time.time()
             except Exception as e:  # noqa: BLE001  (el vigilante no se detiene por un error; se registra y sigue)

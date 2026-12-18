@@ -1782,6 +1782,7 @@ def lot_label(lot_id):
     try:
         codigo = cb.svg(cb.contenido_lote(lot))
     except ValueError as e:
+        from flask import flash  # (faltaba: un lote con datos que no caben en el código daba error 500)
         flash(f"No se puede generar el código de barras: {e}", "error")
         return redirect(url_for("alm.stock"))
     return render_template("v86_etiqueta_lote.html", lot=lot, codigo=codigo, copias=copias)

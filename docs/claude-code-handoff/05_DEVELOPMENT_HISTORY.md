@@ -185,6 +185,7 @@ documentos y se marcan como tales.
 | V249 | Programación de picking: una fila por OV con historial de la OV reabierta; estados con los nombres del avance | — | 216 |
 | V250 | Casuísticas de picking: OV anulada con picking, Todo listo por OV/persona, reparto entre auxiliares, producto cambiado parpadeando | — | 216 |
 | V251 | Selección manual: lista con fechas, Excel como la hoja y alertas al Jefe y al Asistente de Producción | — | 217 |
+| V252 | Revisión general: etiqueta del lote sin error 500; estado OK de «Actualizar con SAP» | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
