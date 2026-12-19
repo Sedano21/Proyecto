@@ -1,4 +1,5 @@
-"""V257 (19-dic-2026): eliminar un registro de Calidad con aprobación de la Jefatura.
+"""V257 (19-dic-2026): eliminar un registro de Calidad con aprobación de la Jefatura. V262: la Supervisión y la
+Jefatura de Calidad eliminan directamente, siempre con un motivo (ya no se pide autorización).
 
 «Que el supervisor de calidad pueda eliminar registrando un motivo y le llegue la solicitud al jefe de calidad; con su
 aprobación se elimina el registro.»
@@ -53,7 +54,7 @@ def solicitar(user, rec, motivo):
 
 def resolver(user, rec, aprobar, comentario=""):
     if not has_perm(user, PERM_APROBAR):
-        raise BusinessError("Aprueba la eliminación la Jefatura de Calidad.")
+        raise BusinessError("Autorizan la eliminación la Supervisión y la Jefatura de Calidad.")
     sol = pendiente(rec)
     if sol is None:
         raise BusinessError("Este registro no tiene una solicitud de eliminación pendiente.")
@@ -73,7 +74,7 @@ def resolver(user, rec, aprobar, comentario=""):
 
 def eliminar(user, rec, motivo, sol=None):
     if not has_perm(user, PERM_APROBAR):
-        raise BusinessError("Elimina registros la Jefatura de Calidad.")
+        raise BusinessError("Eliminan registros la Supervisión y la Jefatura de Calidad.")
     motivo = (motivo or "").strip()
     if len(motivo) < 5:
         raise BusinessError("Indique el motivo para eliminar el registro.")

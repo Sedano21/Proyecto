@@ -161,3 +161,10 @@ fumigación de grano, REG-BPM-CAL-005). Cambia la regla de V115 («en fumigació
   pantalla). La evaluación automática queda guardada como referencia. Con «No conforme» se avisa a Calidad como siempre.
 - Los registros que el módulo crea solo (p. ej. fumigación histórica) siguen con la evaluación automática.
 - `tests/test_v115.py` se actualizó (regla cambiada por el usuario).
+
+### V262 (19-dic-2026): la Supervisión de Calidad elimina sin pedir autorización
+Pedido: «elimina la solicitud de autorización del Jefe de Calidad; que lo pueda hacer o autorizar el Supervisor de
+Calidad registrando siempre un motivo». La Supervisión de Calidad recibe `calidad.eliminar_aprobar`: elimina el registro
+directamente con su motivo (obligatorio), igual que la Jefatura, y puede autorizar una solicitud que haya quedado
+pendiente. El registro completo sigue quedando copiado en el historial. `tests/test_v257.py` se actualizó (regla
+cambiada por el usuario).

@@ -5122,3 +5122,8 @@ ALERT_TYPES += [
      ["JEFE_CALIDAD"], "DEFINIDO", f"{V257}: solicitud de eliminación de la Supervisión de Calidad",
      "La Supervisión de Calidad pide eliminar un registro: aprobar (se elimina) o rechazar.", False),
 ]
+# V262 (19-dic-2026): «elimina la solicitud de autorización del jefe de calidad; que lo pueda hacer o autorizar el
+# supervisor de calidad registrando siempre un motivo»: la Supervisión de Calidad también elimina directamente
+ROLE_PERMISSIONS.setdefault("SUPERV_CALIDAD", []).append(
+    ("calidad.eliminar_aprobar", "DEFINIDO", "Pedido del usuario del 19-dic-2026 (V262): la Supervisión de Calidad "
+     "elimina (o autoriza) registros con motivo, sin pedir autorización a la Jefatura"))
