@@ -153,3 +153,11 @@ y buscar especialización».
 ### V260 (19-dic-2026): sin la pestaña CANARIO SUMAQ
 A pedido del usuario se quitó la pestaña CANARIO SUMAQ (esos partes de envasado salen en ENVASADO R1 R2 R3). Cada
 pestaña se arma con lo registrado en el módulo y se actualiza sola cada minuto (prueba en `tests/test_v256.py`).
+
+## V261 (19-dic-2026): en el registro de fumigación se elige al final Conforme o No conforme
+Pedido: «acá en Calidad debe salir al final para que seleccione, conforme o no conforme» (registro de control de
+fumigación de grano, REG-BPM-CAL-005). Cambia la regla de V115 («en fumigación debe ser automático, no seleccionar»):
+- Al final del formulario, antes de «Guardar registro»: **Resultado** → Conforme / No conforme (obligatorio en la
+  pantalla). La evaluación automática queda guardada como referencia. Con «No conforme» se avisa a Calidad como siempre.
+- Los registros que el módulo crea solo (p. ej. fumigación histórica) siguen con la evaluación automática.
+- `tests/test_v115.py` se actualizó (regla cambiada por el usuario).

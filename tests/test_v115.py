@@ -1,5 +1,5 @@
 """V115 (03-dic-2026): observaciones de Almacén y Calidad.
-- Fumigación: el resultado del registro es siempre automático (no se elige).
+- Fumigación: el resultado del registro era automático (V115); desde V261 lo elige quien registra (Conforme / No conforme).
 - Picking: asignar todas las OV de un cliente desde la lista (sin entrar a cada una) y adelantar el picking de otro día.
 - El auxiliar ve en «Mis tareas» el picking que le asignaron (y solo su picking en la pantalla de picking).
 Solo datos ficticios."""
@@ -10,14 +10,27 @@ from sqlalchemy import select
 from .test_v64 import _cliente
 
 
-def test_fumigacion_resultado_automatico(app, s, U):
+def test_fumigacion_resultado_lo_elige_quien_registra(app, s, U):
+    """V261 (regla cambiada por el usuario: «debe salir al final para que seleccione, conforme o no conforme»; antes,
+    V115, era automático)."""
+    import pytest
     from app.services import quality as q
+    from app.services.core import BusinessError
     html = _cliente(app, "superv.calidad").get("/calidad/registro/nuevo/FUMIGACION").get_data(as_text=True)
-    assert "Automático: lo da la evaluación del registro" in html and "<option>NO_CONFORME</option>" not in html
+    assert 'name="resultado" value="CONFORME" required' in html and 'value="NO_CONFORME"' in html
     lot = next(iter(s.execute(select(__import__("app.models", fromlist=["x"]).StockLot)).scalars()))
+    c = _cliente(app, "superv.calidad")
+    from .test_web import csrf
+    url = "/calidad/registro/nuevo/FUMIGACION"
+    rv = c.post(url, data={"_csrf": csrf(c, url), "inicio_fecha": date.today().isoformat(), "lot_id": lot.id},
+                follow_redirects=True)
+    assert "Elija el resultado al final: Conforme o No conforme" in rv.get_data(as_text=True)
+    with pytest.raises(BusinessError):
+        q.register(U("superv.calidad"), "FUMIGACION", {"inicio_fecha": date.today().isoformat(), "lineas": []},
+                   lot_id=lot.id, resultado="DESAPROBADO")
     rec = q.register(U("superv.calidad"), "FUMIGACION", {"inicio_fecha": date.today().isoformat(), "lineas": []},
-                     lot_id=lot.id, resultado="NO_CONFORME")  # aunque llegue un valor, manda la evaluación automática
-    assert rec.resultado == (rec.datos.get("_evaluacion_automatica") or {}).get("resultado")
+                     lot_id=lot.id, resultado="NO_CONFORME")
+    assert rec.resultado == "NO_CONFORME" and "_evaluacion_automatica" in rec.datos
 
 
 def _tareas(s, U, new_order, n=2):

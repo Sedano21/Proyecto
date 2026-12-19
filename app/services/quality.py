@@ -386,7 +386,9 @@ def fumigation_lines(form):
 
 
 # V115: formatos cuyo resultado lo da siempre la evaluación automática (no se elige)
-FORMATOS_RESULTADO_AUTOMATICO = ("FUMIGACION",)
+FORMATOS_RESULTADO_AUTOMATICO = ()  # V261: «en calidad debe salir al final para que seleccione, conforme o no conforme»
+# (antes V115: fumigación era siempre automático). Ahora en fumigación lo elige quien registra.
+FORMATOS_RESULTADO_ELEGIDO = ("FUMIGACION",)
 
 
 def register(user, formato, datos, product_code=None, lote="", lot_id=None, resultado=None, observaciones="",
@@ -413,7 +415,9 @@ def register(user, formato, datos, product_code=None, lote="", lot_id=None, resu
     datos = dict(datos)
     datos["_evaluacion_automatica"] = {"resultado": sugerido, "hallazgos": hallazgos}
     if formato in FORMATOS_RESULTADO_AUTOMATICO:
-        resultado = None  # V115: «en fumigación debe ser automático, no seleccionar»
+        resultado = None  # V115
+    if formato in FORMATOS_RESULTADO_ELEGIDO and resultado not in (None, "", "CONFORME", "NO_CONFORME"):
+        raise BusinessError("El resultado es Conforme o No conforme.")
     rec = QualityRecord(formato=formato, codigo_formato=FORMATOS[formato][0], product_code=product_code, lote=lote,
                         lot_id=int(lot_id) if lot_id else None, datos=datos, resultado=resultado or sugerido,
                         observaciones=observaciones, user_id=user.id, referencia_tipo=referencia_tipo,

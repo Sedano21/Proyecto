@@ -116,6 +116,9 @@ def new_record(formato):
 
         def _do():
             from ..services.distribution import save_upload
+            from ..services.core import BusinessError
+            if formato in qsvc.FORMATOS_RESULTADO_ELEGIDO and request.form.get("resultado") not in ("CONFORME", "NO_CONFORME"):
+                raise BusinessError("Elija el resultado al final: Conforme o No conforme.")  # V261
             datos = qsvc.parse_form(formato, request.form)
             adj = [n for n in (save_upload(f, current_app.config["UPLOAD_DIR"], f"cal_{formato.lower()}")
                                for f in request.files.getlist("adjuntos")) if n]

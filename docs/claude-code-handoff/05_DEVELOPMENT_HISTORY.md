@@ -194,6 +194,7 @@ documentos y se marcan como tales.
 | V258 | Consolidado del picking: el personal de 1524 solo ve GR, MP e insumos | — | 216 |
 | V259 | Asistencia: gráficos por área, evolución por colaborador y sugerencias de especialización | — | 217 |
 | V260 | Monitoreo: sin la pestaña CANARIO SUMAQ; cada pestaña con lo registrado en el módulo | — | 217 |
+| V261 | Fumigación: al final se elige Conforme o No conforme (cambia la regla de V115) | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
