@@ -102,7 +102,7 @@ def part_detail(pid):
                                                           f.getlist("col_refrigerio"), f.getlist("col_kg"), mermas, rems)]
             if len([c for c in colab if c["worker_id"]]) < len(colab):
                 return act(lambda: _err("Elija el colaborador de cada tarjeta."), "", back)
-            datos = {k: f.get(k) for k in ("hora_fin", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
+            datos = {k: f.get(k) for k in ("hora_fin", "fin_modo", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
                                            "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina")}
             datos.update(pallets=pallets, defectos=defectos, colaboradores=colab)
             return act(lambda: ptsvc.finish(g.user, r, datos),
@@ -112,7 +112,9 @@ def part_detail(pid):
         if acc == "avance":
             return act(lambda: ptsvc.add_progress(g.user, r, f.get("destino"), f.get("cantidad")), "Avance registrado.", back)
         if acc == "editar":
-            return act(lambda: ptsvc.edit_program(g.user, r, f_date("fecha"), f_float("cantidad"), f.get("motivo", "")),
+            return act(lambda: ptsvc.edit_program(g.user, r, f_date("fecha"), f_float("cantidad"), f.get("motivo", ""),
+                                                  f.get("hora_inicio"), f.get("hora_fin"), f.get("lote"),
+                                                  f.get("lote_pt")),  # V254
                        "Parte actualizado.", back)
         if acc == "estado":
             return act(lambda: ptsvc.set_state(g.user, r, f.get("estado"), f.get("motivo", "")), "Estado actualizado.", back)

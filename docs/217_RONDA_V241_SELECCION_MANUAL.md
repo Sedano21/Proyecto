@@ -86,3 +86,14 @@ Producción? Debe dejarlo descargar en Excel; cuando llene la información debe 
 - **Alertas** al Jefe y al Asistente de Producción: «Selección manual registrada» (informativa) al registrarla y
   «Selección manual terminada: liquidar» cuando la encargada marca que terminó.
 - Prueba: `tests/test_v251.py`.
+
+## V254 (19-dic-2026): parte de producción: horas y lote al editar; hora de fin al finalizar
+Pedido: «cuando se edita se debe poder colocar hora de inicio y hora fin; al dar finalizar, si finaliza ahora o modifica
+la hora fin; y debe poder cambiarse el lote».
+- **Editar el parte** (antes «Editar fecha y cantidad»): además de fecha y kg de MP, **hora de inicio**, **hora de fin**
+  (solo si ya terminó) y **lote** (MP; y PT en envasado). Con resultados se recalculan rendimiento, desmedro, horas y
+  OEE. Si la hora de fin es menor que la de inicio, terminó al día siguiente. Queda en la auditoría con el antes y después
+  (`parte.edit_program`, `_editar_horas`).
+- **Finalizar**: «¿A qué hora terminó?» → «Termina ahora» (por defecto) o «Terminó a otra hora» (no futura ni antes del
+  inicio), para cuando se registra después de terminar.
+- Prueba: `tests/test_v254.py`.

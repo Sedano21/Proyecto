@@ -401,11 +401,20 @@ def finish(user, r, datos):
         raise BusinessError("Solo se finaliza un parte en proceso.")
     if r.estado == "PAUSADO":
         resume(user, r)
-    r.fin_ts = now()
-    # la hora de fin es la del cierre: no puede ser menor que la hora actual ni que la de inicio
-    hf = parse_hora(datos.get("hora_fin"), "Hora de fin") if datos.get("hora_fin") else ""
-    if hf and hf < f"{r.fin_ts:%H:%M}" and r.inicio_ts and r.inicio_ts.date() == r.fin_ts.date():
-        raise BusinessError("La hora de fin no puede ser menor que la hora actual.")
+    # V254: «al finalizar colocar si finaliza ahora o modifica la hora fin»: por defecto la hora del cierre; si se eligió
+    # otra hora (p. ej. terminó antes y se registra después), esa: no futura ni antes del inicio
+    ahora = now()
+    hf = parse_hora(datos.get("hora_fin"), "Hora de fin") if (datos.get("fin_modo") == "OTRA" and datos.get("hora_fin")) else ""
+    if hf:
+        base = r.inicio_ts or _dt(r.fecha, r.hora_inicio) or ahora
+        fin = _dt(base.date(), hf)
+        if fin < base:  # pasó la medianoche (turno de noche)
+            fin += timedelta(days=1)
+        if fin > ahora + timedelta(minutes=1):
+            raise BusinessError("La hora de fin no puede ser posterior a la hora actual.")
+        r.fin_ts = fin
+    else:
+        r.fin_ts = ahora
     r.hora_fin = f"{r.fin_ts:%H:%M}"
     if r.inicio_ts and r.fin_ts < r.inicio_ts:
         raise BusinessError("La hora de fin no puede ser menor que la de inicio.")
@@ -975,8 +984,10 @@ def _horario(fecha, hora_inicio, hora_fin):
     return ini, fin
 
 
-def edit_program(user, r, fecha=None, cantidad=None, motivo="", hora_inicio=None, hora_fin=None):
-    """Editar fecha y cantidad (kg de MP) de un parte mientras no esté liquidado o anulado."""
+def edit_program(user, r, fecha=None, cantidad=None, motivo="", hora_inicio=None, hora_fin=None, lote=None,
+                 lote_pt=None):
+    """Editar fecha y cantidad (kg de MP) de un parte mientras no esté liquidado o anulado. V254: también la hora de
+    inicio y de fin y el lote (MP y PT)."""
     _check_line(user, r)
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Modifica la programación Producción.")
@@ -986,7 +997,8 @@ def edit_program(user, r, fecha=None, cantidad=None, motivo="", hora_inicio=None
         raise BusinessError("Indique el motivo del cambio.")
     if isinstance(fecha, str):
         fecha = date.fromisoformat(fecha) if fecha else None
-    antes = {"fecha": r.fecha.isoformat(), "kg": r.peso_entrada_kg}
+    antes = {"fecha": r.fecha.isoformat(), "kg": r.peso_entrada_kg, "hora_inicio": r.hora_inicio, "hora_fin": r.hora_fin,
+             "lote": r.lote, "lote_pt": r.lote_pt}
     if fecha is not None and fecha != r.fecha:
         if r.estado == "PROGRAMADO" and fecha < date.today():
             raise BusinessError("La nueva fecha no puede ser pasada.")
@@ -995,16 +1007,46 @@ def edit_program(user, r, fecha=None, cantidad=None, motivo="", hora_inicio=None
         if cantidad <= 0:
             raise BusinessError("La cantidad debe ser mayor que cero.")
         r.peso_entrada_kg = cantidad
+    if lote is not None:
+        r.lote = (lote or "").strip().upper()[:60]
+    if lote_pt is not None:
+        r.lote_pt = (lote_pt or "").strip().upper()[:60]
     if r.estado == "PROGRAMADO":
         ini, fin = _horario(r.fecha, hora_inicio if hora_inicio is not None else (r.programa or {}).get("hora_inicio"),
                             hora_fin if hora_fin is not None else (r.programa or {}).get("hora_fin"))
         r.programa = dict(r.programa or {}, fecha=r.fecha.isoformat(), kg=r.peso_entrada_kg, hora_inicio=ini, hora_fin=fin)
-    elif r.estado not in ("EN PROCESO", "PAUSADO"):
-        compute(r)  # con resultados: se recalculan rendimiento y desmedro
+    else:
+        _editar_horas(r, hora_inicio, hora_fin)  # V254
+        if r.estado not in ("EN PROCESO", "PAUSADO"):
+            compute(r)  # con resultados: se recalculan rendimiento, desmedro, horas y OEE
     db().flush()
     audit(user, "PROGRAMACION_EDITADA", "ProductionReport", r.id,
-          {"antes": antes, "despues": {"fecha": r.fecha.isoformat(), "kg": r.peso_entrada_kg}, "motivo": motivo.strip()})
+          {"antes": antes, "despues": {"fecha": r.fecha.isoformat(), "kg": r.peso_entrada_kg, "hora_inicio": r.hora_inicio,
+                                       "hora_fin": r.hora_fin, "lote": r.lote, "lote_pt": r.lote_pt},
+           "motivo": motivo.strip()})
     return r
+
+
+def _editar_horas(r, hora_inicio, hora_fin):
+    """V254: hora de inicio y de fin del parte ya iniciado (la de fin solo si ya terminó). La fecha es la del parte; si
+    la de fin es menor que la de inicio, terminó al día siguiente (turno de noche)."""
+    hi = parse_hora(hora_inicio, "Hora de inicio") if (hora_inicio or "").strip() else ""
+    hf = parse_hora(hora_fin, "Hora de fin") if (hora_fin or "").strip() else ""
+    if hi:
+        r.hora_inicio = hi
+        r.inicio_ts = _dt(r.fecha, hi)
+    if hf:
+        if r.estado in ("EN PROCESO", "PAUSADO"):
+            raise BusinessError("La hora de fin se pone al finalizar el parte.")
+        ini = r.inicio_ts or _dt(r.fecha, r.hora_inicio)
+        fin = _dt(ini.date() if ini else r.fecha, hf)
+        if ini and fin < ini:
+            fin += timedelta(days=1)
+        r.hora_fin, r.fin_ts = hf, fin
+    elif hi and r.fin_ts and r.inicio_ts and r.fin_ts < r.inicio_ts:
+        raise BusinessError("La hora de inicio no puede ser posterior a la de fin.")
+    if r.inicio_ts and r.inicio_ts > now() + timedelta(minutes=1):
+        raise BusinessError("La hora de inicio no puede ser futura.")
 
 
 def add_progress(user, r, destino, cantidad):

@@ -52,7 +52,10 @@
 <dialog class="drawer" id="dlg-fin" aria-labelledby="dlg-fin-t"><form method="post" class="wizard" data-live-yield='{{ {"tipo": r.tipo, "entrada": r.peso_entrada_kg, "pres": r.presentacion_kg, "und": r.und_paquete, "min": tol.min_pct, "max": tol.max_pct}|tojson }}'>{{ csrf() }}<input type="hidden" name="accion" value="finalizar">
 <div class="dlg-head"><h3 id="dlg-fin-t">Finalizar parte</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
 <div class="dlg-body"><ol class="steps"><li>1. Producción</li><li>2. Defectos</li><li>3. Personal</li></ol>
-<section class="wz-step"><p class="small muted">Hora de fin: la del cierre ({{ fmt_hora(now_hhmm) if now_hhmm is defined else 'ahora' }}); no puede ser menor que la hora actual ni que la de inicio ({{ fmt_hora(r.hora_inicio) }}).</p>
+<section class="wz-step"><fieldset class="v254-fin" data-hora-nativa><legend><b>¿A qué hora terminó?</b> <span class="small muted">(inició a las {{ fmt_hora(r.hora_inicio) }})</span></legend>
+<label><input type="radio" name="fin_modo" value="AHORA" checked> Termina ahora{{ ' (' ~ fmt_hora(now_hhmm) ~ ')' if now_hhmm is defined }}</label>
+<label><input type="radio" name="fin_modo" value="OTRA"> Terminó a otra hora: <input type="time" name="hora_fin" aria-label="Hora de fin" onfocus="this.form.fin_modo.value='OTRA'"></label>
+<p class="small muted">Si terminó antes y se registra después, ponga la hora real (no puede ser futura ni antes del inicio).</p></fieldset>
 {% if r.tipo == 'ENVASADO' %}<div class="row"><div><label>Pallets producidos</label><input type="number" min="0" max="40" step="1" value="{{ (r.pallets or [])|length or '' }}" data-repeat="#pallets" data-template="#tpl-pallet" data-max="40" style="width:90px"></div><div><label>Unidades sueltas</label><input name="unidades_sueltas" type="number" step="1" min="0" {{ 'max=%d'|format(r.und_paquete - 1) if r.und_paquete }} style="width:90px"></div><div><label>o total de unidades</label><input name="unidades" type="number" step="1" min="0" style="width:110px"></div></div>
 {% else %}<div class="row"><div><label>Granel (kg)</label><input name="granel_kg" type="number" step="any" min="0" style="width:100px"></div><div><label>MP recuperada (kg)</label><input name="mp_kg" type="number" step="any" min="0" style="width:100px"></div><div><label>CAL3 (kg)</label><input name="cal3_kg" type="number" step="any" min="0" style="width:90px"></div><div><label>Desmedro (kg)</label><input name="desmedro_kg" type="number" step="any" min="0" style="width:90px"></div></div>
 <div><label>Pallets (opcional)</label><input type="number" min="0" max="40" step="1" value="{{ (r.pallets or [])|length or '' }}" data-repeat="#pallets" data-template="#tpl-pallet" data-max="40" style="width:90px"></div>{% endif %}
@@ -86,9 +89,11 @@ window.addEventListener('load', function () {
 </div></form></dialog>{% endif %}
 {% if can('produccion.liquidar') and r.estado not in no_editables %}
 <dialog class="modal" id="dlg-editar" aria-labelledby="dlg-ed-t"><form method="post">{{ csrf() }}<input type="hidden" name="accion" value="editar">
-<div class="dlg-head"><h3 id="dlg-ed-t">Editar fecha y cantidad</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-head"><h3 id="dlg-ed-t">Editar el parte</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
 <div class="dlg-body"><div class="row"><div><label class="req">Fecha</label><input type="date" name="fecha" value="{{ r.fecha.isoformat() }}" required></div><div><label class="req">MP (kg)</label><input type="number" step="any" min="0.001" name="cantidad" value="{{ r.peso_entrada_kg }}" required style="width:110px"></div></div>
-<label class="req">Motivo</label><input name="motivo" required style="width:100%"><p class="small muted">Si el parte ya tiene resultados se recalculan el rendimiento y el desmedro.</p></div>
+{# V254: hora de inicio y de fin, y el lote #}<div class="row" data-hora-nativa>{% if r.estado != 'PROGRAMADO' %}<div><label>Hora de inicio</label><input type="time" name="hora_inicio" value="{{ r.hora_inicio or (r.inicio_ts.strftime('%H:%M') if r.inicio_ts else '') }}"></div>{% if r.estado not in ['EN PROCESO', 'PAUSADO'] %}<div><label>Hora de fin</label><input type="time" name="hora_fin" value="{{ r.hora_fin or '' }}"></div>{% endif %}{% endif %}</div>
+<div class="row"><div class="grow"><label>Lote (MP)</label><input name="lote" value="{{ r.lote or '' }}" autocomplete="off"></div>{% if r.tipo == 'ENVASADO' %}<div class="grow"><label>Lote (PT)</label><input name="lote_pt" value="{{ r.lote_pt or '' }}" autocomplete="off"></div>{% endif %}</div>
+<label class="req">Motivo</label><input name="motivo" required style="width:100%"><p class="small muted">Si el parte ya tiene resultados se recalculan el rendimiento, el desmedro, las horas y el OEE. Si la hora de fin es menor que la de inicio, terminó al día siguiente.</p></div>
 <div class="dlg-foot"><button class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div></form></dialog>
 {% endif %}
 <div class="grid g2">
