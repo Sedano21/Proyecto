@@ -39,6 +39,12 @@ def picking_iniciado(o):
 
 
 def aplicar(o, user, lines, fecha=None, origen=""):
+    """V253: todo o nada: si algo falla al aplicar el cambio de SAP, no queda lo picado borrado con la OV sin cambiar."""
+    with db().begin_nested():
+        return _aplicar(o, user, lines, fecha, origen)
+
+
+def _aplicar(o, user, lines, fecha=None, origen=""):
     """Aplica a la OV lo que SAP tiene (lines: [{product_code, cantidad, precio_unitario, …}]). Devuelve el registro del
     cambio o None si no había diferencia de cantidades o productos."""
     from .orders import EDITABLE_ESTADOS, _apply_changes
@@ -109,8 +115,13 @@ def aplicar(o, user, lines, fecha=None, origen=""):
     if iniciado:
         if not borrados or any(c["tipo"] in ("AGREGADO", "AUMENTO") for c in cambios):
             detalle["reabierto"] = _reabrir_si_todo_listo(o, user)
-        extra = (f" Se borró lo picado de {', '.join(detalle['repicar'])}: vuelva a picarlo desde cero (lo demás sigue "
-                 "igual)." if borrados else " Revise el picking (aviso en rojo en la pantalla).")
+        quitados = {c["producto"] for c in cambios if c["tipo"] == "QUITADO"}
+        re_picar = [p for p in detalle["repicar"] if p not in quitados]
+        devolver = [p for p in detalle["repicar"] if p in quitados]
+        extra = ((f" Se borró lo picado de {', '.join(re_picar)}: vuelva a picarlo desde cero (lo demás sigue igual)."
+                  if re_picar else "")
+                 + (f" Se quitó de la OV {', '.join(devolver)}: devuelva al rack lo que ya se había picado."
+                    if devolver else "")) if borrados else " Revise el picking (aviso en rojo en la pantalla)."
         alerts.emit("OV_CAMBIO_SAP_PICKING", f"URGENTE: la OV {o.numero} cambió en SAP con el picking iniciado",
                     f"{resumen}.{extra}", "SalesOrder", o.id, prioridad="ALTA",
                     dedup_key=f"OV_CAMBIO_SAP:{o.id}:{now():%Y%m%d%H%M%S}")
@@ -118,6 +129,28 @@ def aplicar(o, user, lines, fecha=None, origen=""):
                       detalle=detalle))
     db().flush()
     return detalle
+
+
+def _descontar_por_liquidar(line, rec):
+    """V253: si lo borrado era de un lote anotado del sticker (por liquidar o registrar en SAP), se descuenta de ese lote
+    y de su reserva: al volver a anotarlo no se duplica lo que hay que liquidar."""
+    from . import alerts
+    from .picking import rec_de_lote
+    for res in list(line.reservations):
+        lot = res.lot
+        if res.estado != "ACTIVA" or lot is None or lot.estado != "POR_LIQUIDAR" or not rec_de_lote(rec, lot):
+            continue
+        q = min(rec.cantidad or 0, res.cantidad or 0)
+        res.cantidad = round((res.cantidad or 0) - q, 6)
+        lot.cantidad = round(max((lot.cantidad or 0) - q, 0), 6)
+        if res.cantidad <= 1e-9:
+            from .stock import _release
+            res.cantidad = q  # se libera lo que quedaba (la reserva sale de la OV)
+            _release(res, "Lo anotado del sticker se borró por un cambio de la OV en SAP")
+        if (lot.cantidad or 0) <= 1e-9:
+            for k in (f"LOTE_LIQ:{lot.id}", f"LOTE_LIQ_URG:{lot.id}"):
+                alerts.close_by_system(k, "Lo anotado se borró por un cambio de la OV en SAP")
+        return
 
 
 def en_preguia(o):
@@ -147,6 +180,7 @@ def _borrar_picado(o, user, productos):
             if r.task_id:
                 tareas.setdefault(r.task_id, []).append({"producto": l.product_code, "lote": r.lote,
                                                          "cantidad": r.cantidad})
+            _descontar_por_liquidar(l, r)  # V253
             db().delete(r)
         l.preparado = 0.0
     if not out:
@@ -182,7 +216,9 @@ def _borrar_picado(o, user, productos):
 def _txt(c):
     t = {"AGREGADO": "se agregó", "QUITADO": "se quitó", "AUMENTO": "aumentó", "REDUCCION": "bajó"}[c["tipo"]]
     s = f"{c['producto']} {t} {c['antes']:g} → {c['despues']:g}"
-    if c.get("borrado"):
+    if c.get("borrado") and c.get("tipo") == "QUITADO":  # V253: se quitó de la OV: no se vuelve a picar
+        s += f" (ya se habían picado {c['borrado']:g}: devolverlo al rack)"
+    elif c.get("borrado"):
         s += f" (se borró lo picado: {c['borrado']:g}; volver a picar)"
     elif c.get("devolver"):
         s += f" (ya se picaron {c['picado']:g}: devolver {c['devolver']:g} al rack)"

@@ -52,6 +52,8 @@ def estado_de(tareas):
         return "DEVUELTO"
     if "EN_PROCESO" in abiertos:
         return "EN_PROCESO"
+    if "POR_PICAR" in es:  # V253: aún hay OV sin empezar
+        return "POR_PICAR"
     if any(e.startswith("CERRADO") for e in abiertos):
         return "CERRADO_INCOMPLETO" if any(e.endswith("INCOMPLETO") for e in abiertos) else "CERRADO"
     return "VALIDADO_INCOMPLETO" if "VALIDADO_INCOMPLETO" in abiertos else "VALIDADO"

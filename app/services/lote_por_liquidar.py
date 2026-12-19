@@ -126,7 +126,7 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                 "dice OTRA fecha de producción o de vencimiento, escríbalas aquí abajo y registre: se "
                                 "anota como otra parte del lote que falta registrar en SAP. Aquí también se anota lo que "
                                 "se picó por encima del stock de SAP.")
-        if not otras_fechas:
+        if not otras_fechas and not (fp and fv and es_variante(real, fp, fv)):  # V253: la fecha de otra variante se respeta
             fp, fv = real.fecha_fab or fp, real.fecha_venc or fv
     otro = en_otro_almacen(line.product_code, t.warehouse_code, lote) if real is None else None  # V218
     if otro is not None:
@@ -297,7 +297,8 @@ def bloquea_guia(order):
             f"{x.lote} ({x.product_code}, {ESTADOS_LABEL.get(x.estado, x.estado).lower()})" for x in cal) + ".")
     xs = pendientes_de_orden(order)
     if xs:
-        liq = [x for x in xs if not traslado_de(x) and not falta_stock(x)]
+        liq = [x for x in xs if not traslado_de(x) and not falta_stock(x) and not otra_fecha(x)]
+        otf = [x for x in xs if otra_fecha(x)]  # V253
         tra = [x for x in xs if traslado_de(x)]
         reg = [x for x in xs if falta_stock(x)]
         partes = []
@@ -305,6 +306,10 @@ def bloquea_guia(order):
             partes.append("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})"
                                                                                     for x in liq)
                           + ", anotado del sticker en el picking.")
+        if otf:
+            partes.append("La guía espera que se registre en SAP la parte del lote " + ", ".join(
+                f"{x.lote} ({x.product_code}, FP {x.fecha_fab:%d/%m/%Y} · FV {x.fecha_venc:%d/%m/%Y})" for x in otf)
+                + " que está en físico con otras fechas.")
         if tra:  # V218
             partes.append("La guía espera el traslado en SAP " + ", ".join(
                 f"del lote {x.lote} ({x.product_code}) de {traslado_de(x)} a {x.warehouse_code}" for x in tra) + ".")

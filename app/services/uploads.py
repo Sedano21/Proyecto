@@ -1179,8 +1179,7 @@ def _c_stock(b, user, opciones):
             disp.fecha_venc = _date_o_nada(d.get("fecha_venc")) or disp.fecha_venc
             disp.fecha_fab = _date_o_nada(d.get("fecha_fab")) or disp.fecha_fab
             disp.fecha_admision = _date_o_nada(d.get("fecha_admision")) or disp.fecha_admision
-        if k in variantes:
-            _poner_variantes(disp, variantes[k])
+        _poner_variantes(disp, variantes.get(k))  # V253: sin filas en el archivo, ya no quedan variantes viejas
         disp.upload_id = b.id
         s.flush()
         exceso = reserved_qty(disp) - disp.cantidad

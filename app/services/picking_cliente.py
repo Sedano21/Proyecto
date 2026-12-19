@@ -50,21 +50,24 @@ def consolidado(ts):
             res = [r for r in l.reservations if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code]
             # V232: si la línea tiene dos reservas del mismo lote (p. ej. tras un aumento de la OV), lo picado de ese lote
             # se reparte entre ellas en orden y no se cuenta dos veces
+            # V253: la clave es el lote (por su id): el mismo número de lote en SAP y su otra parte con otras fechas
+            # (por registrar, V247) son filas distintas y lo picado de cada una no se cuenta en la otra
             restante = {}
             for r in res:
-                k_l = r.lot.lote.upper()
+                k_l = r.lot.id
                 if k_l not in restante:
-                    restante[k_l] = sum(x.cantidad or 0 for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote))
+                    restante[k_l] = sum(x.cantidad or 0 for x in recs if x.line_id == l.id and pk.rec_de_lote(x, r.lot))
             ultimo = {}
             for r in res:
-                ultimo[r.lot.lote.upper()] = r.id
+                ultimo[r.lot.id] = r.id
             for r in res:
-                suyos = [x for x in recs if x.line_id == l.id and lotes.misma(x.lote, r.lot.lote)]
-                k_l = r.lot.lote.upper()
+                suyos = [x for x in recs if x.line_id == l.id and pk.rec_de_lote(x, r.lot)]
+                k_l = r.lot.id
                 hecho = restante[k_l] if ultimo[k_l] == r.id else min(r.cantidad or 0, restante[k_l])
                 restante[k_l] = max(restante[k_l] - hecho, 0)
-                k = (l.product_code, r.lot.lote.upper())
+                k = (l.product_code, r.lot.lote.upper(), r.lot.id if r.lot.estado == "POR_LIQUIDAR" else 0)
                 f = filas.setdefault(k, {"producto": l.product_code, "descripcion": l.product.descripcion if l.product else "",
+                                         "por_liquidar": r.lot.estado == "POR_LIQUIDAR",
                                          "lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc,
                                          "variantes": list(r.lot.variantes or []),  # V240
                                          "ubicacion": _ubic(r.lot),
@@ -240,7 +243,9 @@ def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None)
     ts = _mias(user, ts)  # V250
     if cantidad is None or cantidad <= 0:
         raise BusinessError("Indique la cantidad pickeada.")
-    fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
+    # V253: primero la fila del lote de SAP (la otra parte con otras fechas se anota en «¿No encuentra el lote?»)
+    fila = next((f for f in sorted(consolidado(ts), key=lambda f: bool(f.get("por_liquidar")))
+                 if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
     if fila is None:
         raise BusinessError("Ese producto y lote no está en este picking.")
     fp, fv = pk.fechas_de_variante(fila.get("variantes"), fila["lote"], fp, fv)  # V240
@@ -360,7 +365,8 @@ def escaneo_sumar(user, ts, producto, lote, unidades, fp=None, fv=None):
 
 def escaneo_quitar(user, ts, producto, lote, unidades):
     q = float(unidades or 0)
-    fila = next((f for f in consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
+    fila = next((f for f in sorted(consolidado(ts), key=lambda f: bool(f.get("por_liquidar")))  # V253
+                 if f["producto"] == producto and lotes.misma(f["lote"], lote)), None)
     if fila is None or q <= 0 or fila["hecho"] + 1e-9 < q:
         raise BusinessError("No hay ese escaneo para quitar.")
     resto = q

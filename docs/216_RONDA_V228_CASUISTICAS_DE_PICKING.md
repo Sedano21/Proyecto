@@ -295,3 +295,18 @@ Pedido: «revisa en todas partes que no haya errores». Análisis estático de t
   daba error 500 en vez del aviso.
 - `sap_vigia` (vigilante de SAP, V62): tras «Actualizar con SAP» exitoso se marcaba «ERROR» con una variable inexistente,
   fallaba y se deshacía el «OK» del pedido. Ahora deja el «OK». No cambia lo que se lee ni se envía a SAP.
+
+## V253 (19-dic-2026): correcciones de la revisión independiente de V237–V251
+Se revisó todo lo cambiado (código, plantillas y migraciones). Lo que se corrigió (`tests/test_v253.py`):
+- **Lote de SAP y su «otra parte» con otras fechas (V247)**: lo picado de una ya no cuenta para la otra
+  (`picking.rec_de_lote`). Antes, al seguir escaneando el lote de SAP, se reservaba de más (40 para 30 pedidos) y SAP
+  bajaba de más al despachar. En el picking salen como dos filas; registrar y escanear usan primero el lote de SAP.
+- **Parpadeo** «VUELVA A PICARLO DESDE 0»: solo para lo que de verdad volvió a 0 (no con pre-guía ni lo que se quitó de la
+  OV); lo quitado dice «SE QUITÓ DE LA OV: DEVUELVA AL RACK LO PICADO».
+- **Despacho con una OV validada y otra sin empezar**: dice «Por picar» (antes «Completo · validado» y no salía
+  atrasado).
+- **Parte del lote que SAP trae sin fechas**: se puede elegir y picar (lista y escaneo).
+- **Cambio de SAP que borra lo picado**: descuenta lo anotado del sticker por liquidar (al volver a anotarlo no se
+  duplica) y se aplica todo o nada (si algo falla, lo picado no queda borrado).
+- Menores: la variante con fechas de SAP se respeta al anotar; el aviso de la pre-guía dice «registrar en SAP la parte
+  del lote» para la otra parte; el lote que deja de venir en la carga ya no guarda fechas viejas.

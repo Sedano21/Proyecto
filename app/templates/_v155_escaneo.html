@@ -257,7 +257,7 @@
   }
   function enviar(accion, l, lote, n) {
     var fd = new FormData(); fd.append('accion', accion); fd.append('line_id', l.id); fd.append('lote', lote); fd.append('unidades', n);
-    var fs = fechasSel[l.sku]; if (fs && accion !== 'quitar') { fd.append('fp', fs.fp || ''); fd.append('fv', fs.fv || ''); }  // V240
+    var fs = fechasSel[l.sku]; if (fs && accion !== 'quitar') { fd.append('fp', fs.fp || ''); fd.append('fv', fs.fv || ''); fd.append('variante_elegida', '1'); }  // V240/V253
     var c = document.querySelector('#v163-panel input[name=_csrf]'); if (c) fd.append('_csrf', c.value);
     return fetch(SUMAR, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); });
   }

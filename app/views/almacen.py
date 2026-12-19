@@ -650,6 +650,8 @@ def _tablero_picking(tareas):
             estado = "DEVUELTO"
         elif "EN_PROCESO" in abiertos:
             estado = "EN_PROCESO"
+        elif "POR_PICAR" in por_ov:  # V253: aún hay OV del despacho sin empezar (no está completo ni a tiempo)
+            estado = "POR_PICAR"
         elif any(e.startswith("CERRADO") for e in abiertos):
             estado = "CERRADO_INCOMPLETO" if "CERRADO_INCOMPLETO" in abiertos or "VALIDADO_INCOMPLETO" in abiertos \
                 else "CERRADO"
@@ -701,9 +703,9 @@ def _repicar(cambios_sap):
     out = []
     for a in cambios_sap or []:
         d = a.detalle or {}
-        for p in list(d.get("repicar") or []) + [c["producto"] for c in d.get("cambios") or []
-                                                if c.get("tipo") in ("AGREGADO", "AUMENTO", "REDUCCION")]:
-            if p not in out:
+        quitados = {c["producto"] for c in d.get("cambios") or [] if c.get("tipo") == "QUITADO"}
+        for p in d.get("repicar") or []:  # V253: solo lo que de verdad volvió a 0 (no con pre-guía ni lo quitado)
+            if p not in out and p not in quitados:
                 out.append(p)
     return out
 
@@ -2004,6 +2006,8 @@ def picking_customer_scan(cid, fecha, almacen):
         if f.get("accion") == "quitar":
             r = pc.escaneo_quitar(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True))
         else:  # V240: FP/FV del sticker cuando el lote tiene varias en SAP
+            if f.get("variante_elegida") == "1" and not f.get("fp") and not f.get("fv"):
+                g.variante_sin_fechas = True  # V253
             r = pc.escaneo_sumar(g.user, ts, f.get("line_id", ""), f.get("lote", ""), f_float("unidades", True),
                                  f_date("fp"), f_date("fv"))
         db().commit()
@@ -2021,6 +2025,8 @@ def _fechas_sticker(f, campo="variante"):
     if len(partes) >= 2 and not fp and not fv:
         from ..services.picking import _d
         fp, fv = _d(partes[-2]), _d(partes[-1])
+        if not partes[-2].strip() and not partes[-1].strip():
+            g.variante_sin_fechas = True  # V253: eligió la parte del lote sin fechas en SAP
     return fp, fv
 
 
@@ -2100,6 +2106,8 @@ def picking_scan_add(tid):
         if f.get("accion") == "quitar":
             r = pk.escaneo_quitar(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True))
         else:  # V240: FP/FV del sticker cuando el lote tiene varias en SAP
+            if f.get("variante_elegida") == "1" and not f.get("fp") and not f.get("fv"):
+                g.variante_sin_fechas = True  # V253
             r = pk.escaneo_sumar(t, g.user, f.get("line_id"), f.get("lote", ""), f_float("unidades", True),
                                  f_date("fp"), f_date("fv"))
         db().commit()

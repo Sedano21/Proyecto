@@ -357,6 +357,8 @@ def fechas_de_variante(variantes, lote, fp=None, fv=None):
     vs = list(variantes or [])
     if len(vs) < 2:
         return fp, fv
+    if not fp and not fv and _eligio_sin_fechas() and any(not v.get("fp") and not v.get("fv") for v in vs):
+        return None, None  # V253: eligió la parte del lote que en SAP no tiene fechas
     if not fp and not fv:
         raise BusinessError(f"El lote {lote} tiene {len(vs)} fechas distintas en SAP: elija la FP/FV que dice el sticker ("
                             + "; ".join(f"FP {_txt_f(v['fp'])} · FV {_txt_f(v['fv'])}" for v in vs) + ").")
@@ -369,6 +371,15 @@ def fechas_de_variante(variantes, lote, fp=None, fv=None):
         raise BusinessError(f"La parte del lote {lote} con FV {fv:%d/%m/%Y} está vencida: no se puede picar. Use la otra "
                             "fecha del lote o separe ese producto.")
     return fp, fv
+
+
+def _eligio_sin_fechas():
+    """V253: en la pantalla eligió (lista o escaneo) la parte del lote que SAP trae sin FP ni FV."""
+    try:
+        from flask import g, has_request_context
+        return has_request_context() and bool(getattr(g, "variante_sin_fechas", False))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _txt_f(iso):
@@ -400,7 +411,8 @@ def record(t, user, line_id, cantidad, lote, fecha_produccion=None, fecha_venc=N
               and __import__("app.services.lotes", fromlist=["x"]).misma(r.lot.lote, lote)]
     # V247: el mismo número de lote puede estar en SAP y, con otras fechas, como parte por registrar: el de esas fechas
     lot = next((x for x in _mismo if (fecha_produccion or fecha_venc) and (not fecha_produccion or x.fecha_fab == fecha_produccion)
-                and (not fecha_venc or x.fecha_venc == fecha_venc)), None) or next(iter(_mismo), None)
+                and (not fecha_venc or x.fecha_venc == fecha_venc)), None) or \
+        next((x for x in _mismo if x.estado != "POR_LIQUIDAR"), None) or next(iter(_mismo), None)  # V253
     from ..models import StockLot
     picado = lot or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
                                                                           StockLot.warehouse_code == t.warehouse_code)).scalars()
@@ -458,11 +470,37 @@ def lot_options(t, line, todos=False):
     return sorted(out, key=clave)
 
 
-def _picado_en(line, lot):
-    """Lo ya picado de una línea en ese lote (sus registros de picking)."""
+def _otras_fechas(lot):
+    """V253: fechas (FP, FV) de las «otras partes» del mismo número de lote anotadas en el picking (V247, por registrar
+    en SAP), del mismo producto y almacén."""
     from . import lotes as _lotes
+    from ..models import StockLot
+    from .lote_por_liquidar import otra_fecha
+    return {(x.fecha_fab, x.fecha_venc) for x in db().execute(select(StockLot).where(
+        StockLot.product_code == lot.product_code, StockLot.warehouse_code == lot.warehouse_code,
+        StockLot.estado == "POR_LIQUIDAR", StockLot.id != (lot.id or 0))).scalars()
+        if otra_fecha(x) and _lotes.misma(x.lote, lot.lote)}
+
+
+def rec_de_lote(rec, lot, otras=None):
+    """V253: el registro de picking es de ese lote. El mismo número de lote puede estar en SAP y, con otras fechas, como
+    parte por registrar (V247): cada registro cuenta solo para su parte (por sus fechas), no para las dos."""
+    from . import lotes as _lotes
+    from .lote_por_liquidar import otra_fecha
+    if not _lotes.misma(rec.lote, lot.lote):
+        return False
+    if otra_fecha(lot):
+        return (rec.fecha_produccion, rec.fecha_venc) == (lot.fecha_fab, lot.fecha_venc)
+    otras = _otras_fechas(lot) if otras is None else otras
+    return not otras or (rec.fecha_produccion, rec.fecha_venc) not in otras
+
+
+def _picado_en(line, lot):
+    """Lo ya picado de una línea en ese lote (sus registros de picking). V253: sin contar la otra parte del mismo
+    número de lote con otras fechas."""
+    otras = _otras_fechas(lot)
     return sum(x.cantidad or 0 for x in db().execute(select(PickingRecord).where(PickingRecord.line_id == line.id)).scalars()
-               if _lotes.misma(x.lote, lot.lote))
+               if rec_de_lote(x, lot, otras))
 
 
 def _blanda(r):
@@ -536,8 +574,9 @@ def tomar_lote(t, user, line, lote, q):
     from . import lotes as _lotes
     from ..models import Reservation, StockLot
     from .stock import _release, evaluate_order, free_qty, lot_usable
-    lot = next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
-                                                               StockLot.warehouse_code == t.warehouse_code)).scalars()
+    lot = next((x for x in sorted(db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                                      StockLot.warehouse_code == t.warehouse_code)).scalars(),
+                                  key=lambda x: (x.estado == "POR_LIQUIDAR", x.id))  # V253: primero el lote de SAP
                 if _lotes.misma(x.lote, lote) and (x.cantidad or 0) > 0), None)
     if lot is None:
         raise BusinessError(f"El lote {lote} de {line.product_code} no tiene stock en {t.warehouse_code}.")
