@@ -67,8 +67,11 @@ def monitor():
     plan_hoy = plan_semanal.monitor_dia(g.user, items, hoy)
     en_plan = {r.id for gr in plan_hoy for f in gr["filas"] for r in f["partes"]}
     # V100: las tarjetas son lo programado hoy; los partes que no están en la programación van aparte
+    from ..services import monitor_pestanas as mp  # V256: las pestañas del Excel de Control de Producción
+    from .common import f_date
+    pest = mp.tabla(g.user, request.args.get("pestana") or "general", f_date("desde"), f_date("hasta"))
     return render_template("prod_monitor.html", items=[(r, l) for r, l in items if r.id not in en_plan], hoy=hoy,
-                           plan_hoy=plan_hoy)
+                           plan_hoy=plan_hoy, pest=pest)
 
 
 @bp.route("/parte/<int:pid>", methods=["GET", "POST"])
@@ -105,10 +108,26 @@ def part_detail(pid):
             datos = {k: f.get(k) for k in ("hora_fin", "fin_modo", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
                                            "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina")}
             datos.update(pallets=pallets, defectos=defectos, colaboradores=colab)
-            return act(lambda: ptsvc.finish(g.user, r, datos),
+            of_num = (f.get("of") or "").strip()  # V256: OF de SAP (si ya se liquidó)
+
+            def _fin():
+                x = ptsvc.finish(g.user, r, datos)
+                if of_num:
+                    from ..services import parte_of
+                    parte_of.asignar(g.user, x, of_num)
+                return x
+            return act(_fin,
                        lambda x: f"Parte finalizado: rendimiento {x.rendimiento_pct}%"
                        + (f", OEE {x.indicadores['oee']}% ({x.indicadores['calificacion']})" if (x.indicadores or {}).get("oee") is not None else "")
                        + ".", back)
+        if acc == "registrar_of":  # V256: OF de SAP → parte liquidado
+            from ..services import parte_of
+
+            def _msg(res):
+                datos, aviso = res
+                return (f"OF {datos['numero']} registrada ({datos['fuente']}): el parte queda liquidado."
+                        + (f" Ojo: {'; '.join(aviso)}." if aviso else ""))
+            return act(lambda: parte_of.asignar(g.user, r, f.get("of", "")), _msg, back)
         if acc == "avance":
             return act(lambda: ptsvc.add_progress(g.user, r, f.get("destino"), f.get("cantidad")), "Avance registrado.", back)
         if acc == "editar":
@@ -418,3 +437,19 @@ def prod_config():
                            gtins=list(db().execute(select(ProductGTIN).order_by(ProductGTIN.product_code != "", ProductGTIN.product_code)
                                                    .limit(800)).scalars()),
                            pts=[p for p in ptsvc.productos_parte()[0] if (p.tipo or "").upper() in ("PT", "")])
+
+
+@bp.route("/of/<numero>")
+@perm_required("produccion.liquidar")
+def of_lookup(numero):
+    """V256: datos de la OF (de las liquidaciones traídas de SAP o de SAP, solo lectura) para verlos antes de registrar."""
+    from flask import jsonify
+    from ..services import parte_of
+    from ..services.core import BusinessError
+    try:
+        d = parte_of.buscar(numero)
+    except BusinessError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if d is None:
+        return jsonify({"ok": False, "error": f"La OF {numero} no está en SAP (ni en las liquidaciones traídas)."}), 404
+    return jsonify({"ok": True, **d})

@@ -1618,3 +1618,18 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v250-aviso{display:inline-block;margin:0 0 4px;padding:2px 8px;border-radius:6px;background:#b71c1c;color:#fff;font-weight:800;font-size:.8rem;letter-spacing:.02em}
 @media (prefers-reduced-motion:reduce){tr.v250-repicar>td,.v163-linea.v250-repicar{animation:none;background:#ffd6d6}}
 .v254-fin{border:1px solid #d5e8da;border-radius:10px;padding:8px 12px;margin:0 0 10px;display:flex;flex-direction:column;gap:6px}.v254-fin label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.v256-of{margin-top:12px;padding:10px 12px;border:1px solid #d5e8da;border-radius:10px;display:flex;flex-direction:column;gap:6px}.v256-of-fin{margin:10px 0}
+/* V256: pestañas del Excel de Control de Producción en el monitoreo */
+.v256-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;border-bottom:2px solid #d5e8da;padding-bottom:8px}
+.v256-tab{padding:6px 12px;border-radius:8px 8px 0 0;background:#f2f5f3;color:#2f4a38;font-weight:600;font-size:.9rem;text-decoration:none;white-space:nowrap}
+.v256-tab.on{background:#0a7a3d;color:#fff}
+.v256-n{display:inline-block;margin-left:4px;padding:0 6px;border-radius:10px;background:rgba(0,0,0,.08);font-size:.75rem}
+.v256-tab.on .v256-n{background:rgba(255,255,255,.25)}
+.v256-tw{max-height:60vh;overflow:auto}
+.v256-tabla th{position:sticky;top:0;background:#eef5f0;white-space:nowrap;font-size:.72rem;z-index:1}
+.v256-tabla td{white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.v256-fila:hover td{background:#f3faf5}
+.v256-fila.st-PENDIENTE td:first-child{box-shadow:inset 4px 0 0 #e0a100}
+.v256-fila.st-EN_PROCESO td:first-child{box-shadow:inset 4px 0 0 #1e7bd6}
+.v256-fila.st-LIQUIDADO td:first-child{box-shadow:inset 4px 0 0 #1b8a3c}
+.v256-fila{cursor:pointer}

@@ -5091,3 +5091,18 @@ ALERT_TYPES += [
      "La encargada marcó que terminó la selección: falta liquidarla.", False),
 ]
 ALERT_INFORMATIVAS = set(ALERT_INFORMATIVAS) | {"SEL_MANUAL_REGISTRADA"}
+
+
+# --- V256 (19-dic-2026): OF de SAP en el parte (queda liquidado) y alerta si pasa un día sin OF
+V256 = "Pedido del usuario del 19-dic-2026 (V256)"
+ALERT_TYPES += [
+    ("PARTE_SIN_OF", "Parte de producción sin orden de fabricación", "Producción", "Partes", "ALTA",
+     ["JEFE_PRODUCCION", "ASIST_PRODUCCION"], "DEFINIDO",
+     f"{V256}: «llegue alerta si pasa un día y no registran orden de fabricación»",
+     "El parte terminó hace más de un día y aún no tiene OF: liquidarlo en SAP y registrar la OF.", False),
+]
+PARAMS += [
+    ("parte_of_horas_alerta", 24, "int", "Producción",
+     "Horas desde que termina un parte de producción sin número de orden de fabricación (OF) tras las que se avisa al "
+     "Jefe y a los Asistentes de Producción.", "DEFINIDO", f"{V256}: alerta si pasa un día sin OF"),
+]

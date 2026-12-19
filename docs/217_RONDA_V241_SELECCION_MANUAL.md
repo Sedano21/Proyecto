@@ -105,3 +105,21 @@ al subir la lista de colaboradores. La columna LINEA traía textos de hasta 28 c
   `alembic upgrade head`).
 - La lista de selectoras de la selección manual ya no toma a las de selección automática (Truer, Cimbria, IQ+).
 - Prueba: `tests/test_v255.py`.
+
+## V256 (19-dic-2026): pestañas del Excel en el Monitoreo; OF de SAP en el parte; alerta si pasa un día sin OF
+Pedido: «en el monitoreo en tiempo real quieren que figuren las pestañas que encuentras en el Excel e ir viendo en una
+tabla el listado general… en los partes, cuando se cierran, añadir número de orden de fabricación; eso lo buscas en SAP
+para ver los datos, porque ya está liquidado cuando tenga número de OF… revisa las pestañas, columnas en cada pestaña y
+llegue alerta si pasa un día y no registran orden de fabricación».
+- **Monitoreo en tiempo real**: pestañas **General, ENV. MANUAL, ENVASADO R1 R2 R3, IQ+CIMB, TRUER, CANARIO SUMAQ y SEL.
+  MANUAL** (las hojas de línea del Excel CONTROL DE PRODUCCIÓN), con el número de partes de cada una, filtro Desde/Hasta
+  (por defecto los últimos 7 días) y una tabla con las columnas de esa hoja que tiene el parte (los «# 1 … # 20» van
+  sumados en sacos o unidades). Tocar una fila abre el parte (`monitor_pestanas.py`). CANARIO SUMAQ: partes de envasado
+  de productos SUMAQ. Las demás hojas del Excel (REQ, asistencia, OV, stock, etc.) no son de línea y no se incluyen.
+- **OF del parte** (`parte_of.py`): al finalizar (campo opcional) o después («Registrar la OF», con «Buscar en SAP» para
+  ver sus datos antes). Se busca en las liquidaciones traídas de SAP y, si no está, en SAP (solo lectura,
+  ProductionOrders). Con la OF el parte queda **LIQUIDADO** y guarda los datos de SAP (producto, cantidades, estado,
+  lotes); avisa si la OF es de otro producto o ya está en otro parte.
+- **Alerta «Parte sin OF»** al Jefe y a los Asistentes de Producción si pasan `parte_of_horas_alerta` (24) horas desde
+  que terminó el parte sin OF (revisión periódica); se cierra sola al registrar la OF.
+- Prueba: `tests/test_v256.py`.
