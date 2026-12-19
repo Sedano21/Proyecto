@@ -66,7 +66,8 @@ def emit(type_code, titulo, mensaje="", entidad="", entidad_id="", prioridad=Non
     if a.prioridad in (param("push_prioridades", ["ALTA", "MEDIA"]) or []):
         try:
             from . import push
-            push.encolar(a, list(_destinatarios(t, roles, usuarios)))
+            # V264: no suena en el celular de quien no debe verla (montacarguista, personal del almacén 1524)
+            push.encolar(a, [uid for uid, u in _destinatarios(t, roles, usuarios).items() if can_see(u, a)])
         except Exception:  # noqa: BLE001  la notificación nunca impide registrar la alerta
             import logging
             logging.getLogger("operaciones").exception("No se pudo preparar la notificación push")
@@ -297,9 +298,79 @@ def can_see(user, alert):
         if grupo in (param("alertas_tecnicas_grupos", []) or []) and not user.role_code.startswith(
                 tuple(param("alertas_tecnicas_roles", []) or ["SISTEMAS"])):
             return False
+        # V264: el montacarguista solo ve lo que se le asigna; el personal del almacén 1524 no ve lo de otros almacenes
+        if _solo_lo_asignado(user, alert) or _fuera_de_su_almacen(user, alert):
+            return False
     roles = roles_of(user, equivalentes=not _solo_propias(user))
     return (bool(roles & set(alert.roles or [])) or user.id in (alert.usuarios or []) or alert.asignado_a == user.id
             or (alert.asignado_rol and alert.asignado_rol in roles))
+
+
+def _cache_v264():
+    from .core import _cache
+    c = _cache()
+    return c.setdefault("v264", {}) if c is not None else {}
+
+
+def _solo_lo_asignado(user, alert):
+    """V264 (19-dic-2026): «al montacarguista solo le deben llegar alertas de los movimientos que se le asignan y el
+    picking que se le asigna». Lo dirigido a él por nombre ya pasó antes; aquí solo quedan los movimientos que aún no
+    tienen a nadie asignado de su almacén (para que alguien los tome). Solo si su único perfil es Montacarguista."""
+    if roles_of(user, equivalentes=False) != {"MONTACARGUISTA"}:
+        return False
+    if alert.entidad == "MoveRequest" and alert.type_code in ("MOVIMIENTO_SOLICITADO", "MOVIMIENTO_INCIDENCIA"):
+        from ..models import MoveRequest
+        try:
+            m = db().get(MoveRequest, int(alert.entidad_id))
+        except (TypeError, ValueError):
+            m = None
+        if m is None:
+            return True
+        if m.asignado_a or (m.equipo or []):
+            return not (m.asignado_a == user.id or user.id in (m.equipo or []))
+        return bool(m.almacen and user.almacen and m.almacen != user.almacen)
+    return True
+
+
+def _fuera_de_su_almacen(user, alert):
+    """V264 (19-dic-2026): «a los asignados al almacén 1524 (EXT-002) no deberían salirles alertas de los otros
+    almacenes (OV de PT o MQ, que son de 1560)». Para el personal del almacén de materia prima, granel e insumos: una OV
+    se ve solo si tiene algún producto GR, MP o insumo; lo demás, solo si su almacén está involucrado. Si no se puede
+    saber el almacén, se muestra (no se pierde un aviso)."""
+    from .almacen_v66 import tipos_de_usuario
+    from .stock import product_kind
+    cache = _cache_v264()
+    k = ("tipos", user.id)
+    if k not in cache:
+        cache[k] = tipos_de_usuario(user)
+    tipos = cache[k]
+    if not tipos or not alert.entidad:
+        return False
+    ck = (alert.entidad, str(alert.entidad_id), tipos, user.almacen or "")
+    if ck in cache:
+        return cache[ck]
+    fuera = False
+    if alert.entidad == "SalesOrder":
+        from ..models import SalesOrder
+        try:
+            o = db().get(SalesOrder, int(alert.entidad_id))
+        except (TypeError, ValueError):
+            o = None
+        if o is not None and o.lines:
+            fuera = not any(product_kind(l.product) in tipos for l in o.lines)
+    elif alert.entidad not in ("MoveRequest",):
+        whs = entity_warehouses(alert.entidad, alert.entidad_id)
+        if whs and user.almacen:
+            fuera = user.almacen not in whs
+    elif user.almacen:
+        from ..models import MoveRequest
+        try:
+            m = db().get(MoveRequest, int(alert.entidad_id))
+        except (TypeError, ValueError):
+            m = None
+        fuera = bool(m is not None and m.almacen and m.almacen != user.almacen)
+    cache[ck] = fuera
+    return fuera
 
 
 def visible_types(user):

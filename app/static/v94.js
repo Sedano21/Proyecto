@@ -5,7 +5,7 @@
      subir muchas fotos juntas sin pasar el tamaño máximo del envío. Los PDF y videos no se tocan. */
 (function () {
   if (!window.DataTransfer || !window.FileReader) return;
-  var LADO = 1920, CALIDAD = 0.82, UMBRAL = 1.2 * 1024 * 1024;
+  var LADO = 1600, CALIDAD = 0.8, UMBRAL = 600 * 1024;  // V264: fotos más livianas (suben rápido con datos móviles)
   function reducir(file) {
     return new Promise(function (ok) {
       if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size < UMBRAL) return ok(file);
@@ -45,5 +45,16 @@
         aviso.textContent = ' ' + dt.files.length + ' archivo(s) listo(s). Toque de nuevo para agregar más.';
       }
     }).finally(function () { delete inp.dataset.v94ocupado; });
+  }, true);
+  /* V264: si se pulsa «Guardar» mientras el celular aún reduce la foto, se espera a que termine (antes se subía la foto
+     original, muy pesada, y el guardado demoraba mucho) */
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!(f instanceof HTMLFormElement)) return;
+    var ocupado = [].some.call(f.querySelectorAll('input[type=file]'), function (i) { return i.dataset.v94ocupado; });
+    if (!ocupado) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var quien = e.submitter || null;
+    setTimeout(function () { if (f.requestSubmit) f.requestSubmit(quien); else f.submit(); }, 250);
   }, true);
 })();

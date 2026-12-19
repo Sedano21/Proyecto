@@ -164,13 +164,21 @@ def moves():
     etapa_sel = request.args.get("etapa", "") if request.args.get("etapa", "") in mres.ETAPAS else ""
     vista = request.args.get("vista", "") if request.args.get("vista", "") in ("tabla", "prod", "inc") else ""
     p_desde, p_hasta = mres.periodo(_fecha_arg("p_desde"), _fecha_arg("p_hasta"))
-    base = ssvc.moves(g.user)
+    # V264: las tarjetas muestran un día (por defecto hoy): lo pedido ese día y lo programado para ese día; hoy además
+    # lo que quedó sin terminar de días anteriores. Nada se borra: otro día se ve cambiando la fecha.
+    from datetime import date as _date
+    dia = _fecha_arg("dia") or _date.today()
+    hoy_d = mres.del_dia(g.user, dia) if not vista else {"dia": dia, "lista": [], "previos": [], "proximos": 0}
     periodo_rows = mres.del_periodo(g.user, p_desde, p_hasta) if vista else []
-    lista = mres.filtrar(periodo_rows if vista == "tabla" else base, etapa_sel)
+    base = periodo_rows if vista == "tabla" else hoy_d["lista"] + hoy_d["previos"]
+    lista = mres.filtrar(periodo_rows if vista == "tabla" else hoy_d["lista"], etapa_sel)
     conteo = {k: 0 for k in mres.ETAPAS}
-    for m in (periodo_rows if vista == "tabla" else base):
+    for m in base:
         conteo[mres.etapa(m)] += 1
     resumen = {"vista": vista, "etapa": etapa_sel, "p_desde": p_desde, "p_hasta": p_hasta, "conteo": conteo,
+               "dia": dia, "dia_texto": mres.dia_texto(dia), "previos": mres.filtrar(hoy_d["previos"], etapa_sel),
+               "proximos": hoy_d["proximos"], "es_hoy": dia == _date.today(),
+               "ayer": dia - __import__("datetime").timedelta(days=1), "manana": dia + __import__("datetime").timedelta(days=1),
                "prod": mres.productividad(periodo_rows) if vista == "prod" else [],
                "inc": mres.lista_incidencias(periodo_rows) if vista == "inc" else [],
                "tipos_inc": mres.tipos_incidencia()}
@@ -182,9 +190,11 @@ def moves():
                            hora_def=__import__("app.services.core", fromlist=["x"]).param("hora_movimiento_programado", "08:00"),
                            puntos=ssvc.move_points(g.user.almacen or ""), ubicaciones=ssvc.ubicaciones_internas(),
                            plano=ssvc.plano_planta(),
-                           lotes_alm=list(db().execute(select(__import__("app.models", fromlist=["x"]).StockLot).where(
-                               __import__("app.models", fromlist=["x"]).StockLot.cantidad > 0).order_by(
-                               __import__("app.models", fromlist=["x"]).StockLot.product_code)).scalars())[:800],
+                           lotes_alm=[{"id": l.id, "t": f"{l.product_code} · lote {l.lote} · {l.warehouse_code}"
+                                       + (f" · {l.ubicacion}" if l.ubicacion else ""), "w": l.warehouse_code}
+                                      for l in db().execute(select(__import__("app.models", fromlist=["x"]).StockLot).where(
+                                          __import__("app.models", fromlist=["x"]).StockLot.cantidad > 0).order_by(
+                                          __import__("app.models", fromlist=["x"]).StockLot.product_code)).scalars()][:800],
                            almacenes=list(db().execute(select(Warehouse).where(Warehouse.habilitado.is_(True))
                                                        .order_by(Warehouse.code)).scalars()))
 

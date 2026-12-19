@@ -197,6 +197,7 @@ documentos y se marcan como tales.
 | V261 | Fumigación: al final se elige Conforme o No conforme (cambia la regla de V115) | — | 217 |
 | V262 | Calidad: el Supervisor elimina registros directo con motivo (sin autorización del Jefe) | — | 217 |
 | V263 | Movimientos punto a punto: filtro por etapa, resumen en tabla, productividad por persona e incidencias | — | 217 |
+| V264 | 1524: alertas sin PT/MQ, montacarguista solo lo asignado, movimientos por día y más rápidos, picking por peso con calculadora, «Lo que pide Producción» | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

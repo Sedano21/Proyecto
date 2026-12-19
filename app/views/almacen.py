@@ -988,6 +988,10 @@ def picking_customer(cid, fecha, almacen):
     if request.method == "GET" and not _solo_ver_picking() and \
             any([pk.reanudar(x, g.user) for x in ts]):  # V231: lo que falta de un picking ya empezado: sin otra foto
         db().commit()
+    # V264: en el almacén de materia prima y granel (1524) el auxiliar pica por peso, con calculadora (ALM-001 sigue igual)
+    from ..services import picking_peso as ppeso
+    if request.method == "GET" and not asigna and request.args.get("modo") != "clasico" and ppeso.es_almacen_peso(almacen):
+        return redirect(url_for("alm.picking_weight", cid=cid, fecha=fecha, almacen=almacen))
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
     # V180: al tocar una OV de «OV incluidas» se ve y se pica solo esa OV (primero el total, luego por OV)
     sel = next((t for t in ts if str(t.id) == (request.args.get("ov") or "")), None)
@@ -1389,6 +1393,18 @@ def pending_by_product():
                            grupos_res=grupos_res, total=total, comps=comps, hay_bom=hay_bom, ahora=_now(),
                            tot={k: sum(f[k] for f in filas) for k in ("pendiente", "picado", "por_picar", "a_producir",
                                                                       "partes_terminados")})
+
+
+@bp.route("/1524/produccion")
+@perm_required("stock.ver", "produccion.materiales_plan", "picking.ver")
+def mp_production():
+    """V264: lo que Producción pide al almacén de materia prima (1524) y lo que hay que recibir y acomodar."""
+    from ..services import almacen_1524 as a15
+    from .common import f_date
+    d = a15.resumen(g.user, request.args.get("almacen") or None, f_date("desde"), f_date("hasta"))
+    if d is None:
+        abort(404)
+    return render_template("v264_1524_produccion.html", d=d, almacenes=a15.almacenes_mp())
 
 
 @bp.route("/consolidado")
@@ -1979,6 +1995,44 @@ def _lineas_escaneo(t):
     for x in lineas:
         x["gtins"] = gt.get(x["sku"], [])
     return lineas
+
+
+@bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>/peso", methods=["GET", "POST"])
+@perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
+def picking_weight(cid, fecha, almacen):
+    """V264: picking por peso del almacén de materia prima y granel (1524): lote de SAP + calculadora de sacos."""
+    from datetime import date as _date
+    from ..models import Customer, PickingRecord
+    from ..services import picking_cliente as pc
+    from ..services import picking_peso as ppeso
+    try:
+        dia = _date.fromisoformat(fecha)
+    except ValueError:
+        abort(404)
+    cli = db().get(Customer, cid) or abort(404)
+    if not ppeso.es_almacen_peso(almacen):
+        return redirect(url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen))
+    ts = pc.tareas(cid, dia, almacen)
+    if not ts:
+        abort(404)
+    if "picking.asignar" not in g.perms and not any(g.user.id in (t.asignados or []) for t in ts) and "picking.ver" not in g.perms:
+        abort(403)
+    back = url_for("alm.picking_weight", cid=cid, fecha=fecha, almacen=almacen)
+    if request.method == "POST":
+        if _solo_ver_picking():
+            abort(403)
+        f = request.form
+        if f.get("accion") != "peso":
+            abort(400)
+        return act(lambda: ppeso.registrar(g.user, ts, f.get("producto", ""), f.get("lot_id"), f_float("kg"),
+                                           f_float("sacos")),
+                   lambda q: f"Guardado: {q:g} picado de {f.get('producto', '')}.", back + "#p-" + f.get("producto", ""))
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id.in_([t.id for t in ts]))
+                             .order_by(PickingRecord.id)).scalars())
+    return render_template("v264_picking_peso.html", cli=cli, dia=dia, almacen=almacen, ts=ts, res=pc.resumen(ts),
+                           prods=ppeso.productos(ts), recs=recs, back=back,
+                           url_cliente=url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen),
+                           solo_ver=_solo_ver_picking(), asignado=any(g.user.id in (t.asignados or []) for t in ts))
 
 
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>/escaneo", methods=["POST"])

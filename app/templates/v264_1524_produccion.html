@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_m.html" import ic, empty %}
+{% block content %}{# V264: vista sencilla del almacén 1524 (materia prima y granel) #}
+<div class="card-head"><h1 style="flex:1">{{ ic('factory') }} Lo que pide Producción · {{ d.almacen.nombre or d.almacen.code }}</h1></div>
+<p class="v264-guia">Aquí ves <b>qué tienes que llevar a Producción</b> y <b>qué tienes que recibir y acomodar</b> en tu almacén. Solo materia prima (MP) y granel (GR).</p>
+<form method="get" class="row noprint">{% if almacenes|length > 1 %}<div><label for="a15-alm">Almacén</label><select id="a15-alm" name="almacen" data-no-search>{% for w in almacenes %}<option value="{{ w.code }}" {{ 'selected' if w.code == d.almacen.code }}>{{ w.nombre }} ({{ w.code }})</option>{% endfor %}</select></div>{% endif %}
+<div><label for="a15-d">Desde</label><input id="a15-d" type="date" name="desde" value="{{ d.desde.isoformat() }}"></div><div><label for="a15-h">Hasta</label><input id="a15-h" type="date" name="hasta" value="{{ d.hasta.isoformat() }}"></div><div><button class="sec small">Ver</button></div></form>
+
+<section class="card v264-bloque llevar"><h2>🚚 1. Llevar a Producción <span class="v256-n">{{ d.llevar|length + d.plan|length }}</span></h2>
+<p class="small muted">Lo que sale de tu almacén hacia Producción.</p>
+<h3>Solicitudes de traslado abiertas (ya pedidas)</h3>
+{% for x in d.llevar %}<article class="v264-sol"><div class="v264-sol-cab"><b>{{ x.fuente }} N.° {{ x.numero }}</b> · {{ x.fecha|d if x.fecha }} · de <b>{{ x.origen }}</b> a <b>{{ x.destino }}</b></div>
+<ul>{% for l in x.lineas %}<li><span class="b">{{ l.tipo or '—' }}</span> <b>{{ l.codigo }}</b> {{ l.descripcion }} → <b class="v264-cant">{{ l.cantidad|n }} {{ l.um|lower }}</b></li>{% endfor %}</ul>
+{% if x.comentarios %}<p class="small">💬 {{ x.comentarios }}</p>{% endif %}{% if x.nota %}<p class="small muted">Nota: {{ x.nota }}</p>{% endif %}</article>
+{% else %}<p class="small muted">No hay solicitudes de traslado abiertas que salgan de tu almacén.</p>{% endfor %}
+<h3>Lo que el plan de producción va a necesitar</h3>
+{% if d.plan %}<div class="tw"><table class="small"><thead><tr><th>Entregar el</th><th>Producto</th><th class="r">Cantidad</th><th class="r">Falta</th><th>Para</th></tr></thead><tbody>
+{% for a in d.plan %}<tr><td><b>{{ a.entregar_el|d }}</b></td><td><b>{{ a.componente }}</b> {{ a.descripcion }}</td><td class="r"><b>{{ a.requerido|n }}</b></td><td class="r">{% if a.faltante %}<span class="b ALTA">{{ a.faltante|n }}</span>{% else %}<span class="b ok">Hay</span>{% endif %}</td><td>{% for p in a.para %}{{ p.producto }}{{ ' (' ~ p.linea ~ ')' if p.linea }}{{ ', ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="small muted">El plan de producción no pide materia prima ni granel de tu almacén en estas fechas.</p>{% endif %}</section>
+
+<section class="card v264-bloque recibir"><h2>📦 2. Recibir y acomodar <span class="v256-n">{{ d.recibir|length + d.liquidado|length }}</span></h2>
+<p class="small muted">Lo que llega a tu almacén: recíbelo, revisa el rótulo (producto, lote, F.V., cantidad) y ubícalo en el rack.</p>
+<h3>Traslados que llegan</h3>
+{% for x in d.recibir %}<article class="v264-sol"><div class="v264-sol-cab"><b>{{ x.fuente }} N.° {{ x.numero }}</b> · {{ x.fecha|d if x.fecha }} · de <b>{{ x.origen }}</b> a <b>{{ x.destino }}</b></div>
+<ul>{% for l in x.lineas %}<li><span class="b">{{ l.tipo or '—' }}</span> <b>{{ l.codigo }}</b> {{ l.descripcion }} → <b class="v264-cant">{{ l.cantidad|n }} {{ l.um|lower }}</b></li>{% endfor %}</ul>
+{% if x.comentarios %}<p class="small">💬 {{ x.comentarios }}</p>{% endif %}</article>
+{% else %}<p class="small muted">No hay traslados abiertos que lleguen a tu almacén.</p>{% endfor %}
+<h3>Lo que Producción terminó y dejó en tu almacén (últimos 3 días)</h3>
+{% if d.liquidado %}<div class="tw"><table class="small"><thead><tr><th>Fecha</th><th>Producto</th><th>Lote</th><th>F.V.</th><th class="r">Cantidad</th></tr></thead><tbody>
+{% for l in d.liquidado %}<tr><td>{{ l.fecha|d }}</td><td><b>{{ l.product_code }}</b> {{ l.product.descripcion if l.product }}</td><td><b>{{ l.lote }}</b></td><td>{{ l.fecha_venc|d if l.fecha_venc else '—' }}</td><td class="r"><b>{{ l.cantidad_completada|n }}</b></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="small muted">Producción no dejó materia prima ni granel en tu almacén estos días.</p>{% endif %}</section>
+{% endblock %}

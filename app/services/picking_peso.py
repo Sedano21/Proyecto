@@ -1,0 +1,167 @@
+"""V264 (19-dic-2026): picking POR PESO del almacén de materia prima y granel (1524 / EXT-002).
+
+«Para el picking de 1524 (EXT-002) el picking es distinto: solo se maneja GR y MP, solo se les asignan OV con eso y
+se maneja por peso: manual pero con una calculadora integrada: multiplican la altura por el peso de un saco y con eso
+calculan el total, porque lo tienen así enfilado. Les debe permitir elegir qué lote es (lo jala el sistema de SAP,
+porque eso lo declaran en SAP desde Importaciones) y debe calcular automáticamente la cantidad de sacos. Deja tal como
+está el picking de ALM-001: no combines la lógica.»
+
+Solo se usa cuando el almacén de la tarea es de materia prima e insumos (Warehouse.uso == "MP_INSUMOS"). Por dentro
+registra con las mismas piezas del picking manual (picking_cliente.registrar y, si eligen otro lote de SAP,
+picking.tomar_lote + picking.record), así la reserva, el stock, la validación del líder y la pre-guía siguen igual.
+
+Calculadora: sacos = sacos por cama × camas de alto + sacos sueltos; kg = sacos × peso de un saco."""
+import math
+
+from sqlalchemy import select
+
+from ..db import db
+from ..models import StockLot, Warehouse
+from . import lotes
+from . import picking as pk
+from . import picking_cliente as pc
+from .core import BusinessError, audit, param
+
+
+def es_almacen_peso(code):
+    w = db().get(Warehouse, (code or "").strip()) if code else None
+    return w is not None and w.uso == "MP_INSUMOS"
+
+
+def peso_saco(product):
+    """Peso de un saco por defecto: kilos por bulto del maestro (o el peso de la unidad); si no hay, 50 kg."""
+    if product is not None:
+        for v in (product.unidades_por_bulto, product.peso_kg):
+            if v and v > 1:
+                return float(v)
+    return float(param("picking_peso_saco_defecto_kg", 50) or 50)
+
+
+def _unidad(product):
+    from .orders import unit_for
+    return unit_for(product) if product is not None else "KG"
+
+
+def productos(ts):
+    """Por producto: lo pedido, lo picado, lo que falta (en kg y en sacos), los lotes de SAP con stock en el almacén
+    (primero los recomendados) y lo ya registrado."""
+    from .picking_cliente import consolidado, sin_lote
+    out = {}
+    almacen = ts[0].warehouse_code if ts else ""
+    for f in consolidado(ts):
+        p = out.setdefault(f["producto"], {"producto": f["producto"], "descripcion": f["descripcion"], "product": f["product"],
+                                           "total": 0.0, "hecho": 0.0, "recomendados": [], "quien": {}})
+        p["total"] += f["total"]
+        p["hecho"] += f["hecho"]
+        if f["pendiente"] > 1e-9:
+            p["recomendados"].append(f["lote"])
+        for k, v in (f.get("quien") or {}).items():
+            p["quien"][k] = p["quien"].get(k, 0) + v
+    for f in sin_lote(ts):
+        p = out.setdefault(f["producto"], {"producto": f["producto"], "descripcion": f["descripcion"], "product": None,
+                                           "total": 0.0, "hecho": 0.0, "recomendados": [], "quien": {}})
+        p["total"] += f["falta"]
+        if p["product"] is None and f["pares"]:
+            p["product"] = f["pares"][0][1].product
+    for p in out.values():
+        p["falta"] = round(max(p["total"] - p["hecho"], 0), 3)
+        p["unidad"] = _unidad(p["product"])
+        p["peso_saco"] = peso_saco(p["product"])
+        p["sacos_falta"] = math.ceil(p["falta"] / p["peso_saco"] - 1e-9) if p["unidad"] == "KG" and p["falta"] else (
+            math.ceil(p["falta"]) if p["falta"] else 0)
+        p["lotes"] = lotes_sap(p["producto"], almacen, ts, p["recomendados"])
+    return sorted(out.values(), key=lambda p: (p["falta"] <= 1e-9, p["producto"]))
+
+
+def lotes_sap(producto, almacen, ts, recomendados=()):
+    """Los lotes del producto con stock en el almacén que vienen de SAP (no los anotados por liquidar)."""
+    out = []
+    for lot in db().execute(select(StockLot).where(StockLot.product_code == producto, StockLot.warehouse_code == almacen,
+                                                   StockLot.cantidad > 0)).scalars():
+        if lot.estado == "POR_LIQUIDAR":
+            continue
+        libre = pk.tomable(lot, ts[0].order) if ts else lot.cantidad
+        out.append({"lot": lot, "recomendado": any(lotes.misma(lot.lote, r) for r in recomendados), "libre": round(max(libre, 0), 3)})
+    return sorted(out, key=lambda x: (not x["recomendado"], x["lot"].fecha_venc or __import__("datetime").date.max,
+                                      x["lot"].lote))
+
+
+def calcular(peso, por_cama, camas, sueltos=0):
+    """sacos = sacos por cama × camas + sueltos; kg = sacos × peso de un saco."""
+    try:
+        peso, por_cama, camas, sueltos = (float(peso or 0), float(por_cama or 0), float(camas or 0), float(sueltos or 0))
+    except (TypeError, ValueError):
+        raise BusinessError("Escriba solo números en la calculadora.")
+    if min(peso, por_cama, camas, sueltos) < 0:
+        raise BusinessError("Los números de la calculadora no pueden ser negativos.")
+    sacos = por_cama * camas + sueltos
+    return {"sacos": sacos, "kg": round(sacos * peso, 3)}
+
+
+def registrar(user, ts, producto, lot_id, kg, sacos=None):
+    """Guarda lo picado por peso: con el lote elegido de SAP. Si es el recomendado, como el registro manual; si es otro
+    lote de SAP, la OV toma ese lote (como al escanear) y se registra repartido entre las OV."""
+    ts = pc._mias(user, ts)
+    if not ts:
+        raise BusinessError("No hay OV en este picking.")
+    if not es_almacen_peso(ts[0].warehouse_code):
+        raise BusinessError("El picking por peso es solo para el almacén de materia prima y granel.")
+    try:
+        kg = float(kg or 0)
+    except (TypeError, ValueError):
+        kg = 0
+    if kg <= 0:
+        raise BusinessError("Escriba cuántos kilos picó (use la calculadora).")
+    lot = db().get(StockLot, int(lot_id)) if str(lot_id or "").isdigit() else None
+    if lot is None or lot.product_code != producto or lot.warehouse_code != ts[0].warehouse_code:
+        raise BusinessError("Elija el lote que picó (de la lista).")
+    prod = next((p for p in productos(ts) if p["producto"] == producto), None)
+    if prod is None:
+        raise BusinessError(f"{producto} no está en este picking.")
+    q = kg if prod["unidad"] == "KG" else float(sacos or 0)
+    if q <= 0:
+        raise BusinessError("Escriba cuántas unidades picó.")
+    b = float(sacos) if sacos not in (None, "") else (round(kg / prod["peso_saco"], 2) if prod["peso_saco"] else None)
+    filas = [f for f in pc.consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lot.lote)
+             and not f.get("por_liquidar")]
+    if filas and filas[0]["pendiente"] > 1e-9:
+        return pc.registrar(user, ts, producto, lot.lote, q, b, lot.fecha_fab, lot.fecha_venc)
+    # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
+    pares = []
+    for f in pc.consolidado(ts):
+        if f["producto"] != producto:
+            continue
+        for d in f["detalle"]:
+            falta = max(d["cantidad"] - d["hecho"], 0)
+            if falta > 1e-9:
+                pares.append([d["tarea"], d["line_id"], falta])
+    for f in pc.sin_lote(ts):
+        if f["producto"] == producto:
+            pares += [[t, l.id, x] for t, l, x in f["pares"]]
+    juntos = {}
+    for t, lid, x in pares:
+        juntos.setdefault((t.id, lid), [t, lid, 0.0])[2] += x
+    pares = list(juntos.values())
+    falta = sum(x for _, _, x in pares)
+    if falta <= 1e-9:
+        raise BusinessError(f"Ya se picó todo lo pedido de {producto}.")
+    if q > falta + 1e-9:
+        tol = float(param("picking_tolerancia_kg_pct", 2) or 0) / 100.0
+        if prod["unidad"] == "KG" and q <= falta * (1 + tol) + 1e-9:
+            audit(user, "PICKING_PESO_REAL", "SalesOrder", ",".join(sorted({t.order.numero for t, _, _ in pares})),
+                  {"producto": producto, "lote": lot.lote, "pedido": falta, "real": q, "extra": round(q - falta, 3)})
+            q = falta
+        else:
+            raise BusinessError(f"Picó {q:g} pero solo faltan {falta:g} de {producto}. Registre {falta:g}; lo que sobra "
+                                "se devuelve a su ubicación.")
+    resto, total = q, q
+    for t, lid, x in pares:
+        if resto <= 1e-9:
+            break
+        y = min(resto, x)
+        line = next(l for l in t.order.lines if l.id == lid)
+        pk.tomar_lote(t, user, line, lot.lote, y)
+        pk.record(t, user, lid, y, lot.lote, fecha_produccion=lot.fecha_fab, fecha_venc=lot.fecha_venc,
+                  bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
+        resto -= y
+    return q

@@ -288,6 +288,8 @@ def install(app):
     app.jinja_env.globals["logo_src"] = _logo_url
     app.jinja_env.globals["informe_meta"] = lambda n: __import__("app.services.report_center", fromlist=["x"]).META.get(n, {})
     app.jinja_env.globals["ahora"] = datetime.now
+    # V264: personal del almacén de materia prima y granel (1524 / EXT-002)
+    app.jinja_env.globals["es_1524"] = lambda u: __import__("app.services.almacen_v66", fromlist=["x"]).tipos_de_usuario(u) is not None
     # V22: categorías del botón «Reportar avería» y archivos de video en las evidencias
     app.jinja_env.globals["ticket_categorias"] = lambda: __import__("app.services.tickets", fromlist=["x"]).categorias()
     app.jinja_env.globals["es_gerencia"] = lambda u: __import__("app.services.alerts", fromlist=["x"]).es_gerencia_consolidada(u)

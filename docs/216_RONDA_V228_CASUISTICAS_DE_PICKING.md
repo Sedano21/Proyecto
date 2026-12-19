@@ -315,3 +315,30 @@ Se revisó todo lo cambiado (código, plantillas y migraciones). Lo que se corri
 Pedido: «¿por qué MQ apareció en la vista del supervisor de 1524 si solo manejan GR y MP?». En el Consolidado del picking
 (y en su «Asignar automáticamente»), la Coordinación 1524 y los usuarios con el almacén 1524 (EXT-002, materia prima,
 granel e insumos) ven solo productos GR, MP e insumos (`almacen_v66.tipos_de_usuario`). Prueba: `tests/test_v258.py`.
+
+## V264 · Almacén 1524 (EXT-002): alertas, movimientos, picking por peso y lo que pide Producción
+
+1. **Alertas** (`app/services/alerts.py`, `_fuera_de_su_almacen` y `_solo_lo_asignado`):
+   - El personal del almacén de materia prima y granel (usuario con almacén de uso `MP_INSUMOS`, p. ej. EXT-002, o rol
+     Coordinación 1524) ya no ve alertas de OV que no tienen GR, MP ni insumos (PT o MQ de 1560), ni las de otros
+     almacenes. Si no se puede saber el almacén, se muestra (no se pierde un aviso).
+   - Quien es **solo** Montacarguista ve únicamente lo que se le asigna por nombre (movimientos y picking) y los
+     movimientos que aún no tienen a nadie de su almacén (para tomarlos).
+   - La notificación en el celular solo suena a quien puede ver la alerta.
+2. **Movimientos punto a punto**: la vista Tarjetas muestra **un día** (por defecto hoy, con «◀ Día anterior / Día
+   siguiente ▶» y calendario): lo pedido ese día para ahora y lo programado para ese día. Hoy además muestra lo que
+   quedó sin terminar de días anteriores. Si hay programados para después, se avisa. Nada se borra. Las fechas se ven
+   con año. Para que guarde más rápido: la lista de lotes ya no se repite en cada movimiento (va una sola vez), las fotos
+   se reducen en el celular a 1600 px y, si se toca «Guardar» mientras el celular aún achica la foto, espera a que
+   termine (antes subía la foto original).
+3. **Picking por peso (1524)** (`app/services/picking_peso.py`, pantalla `…/picking/cliente/<cliente>/<fecha>/<almacén>/peso`):
+   solo para almacenes de uso `MP_INSUMOS`; ALM-001 sigue igual. Por producto: pedido, ya picado y falta en kg y en
+   sacos; el auxiliar elige el **lote de SAP** (primero el recomendado) y usa la **calculadora**: sacos = sacos por cama ×
+   camas de alto + sueltos; kg = sacos × peso de 1 saco (por defecto el del maestro o 50 kg). Guarda con las mismas piezas
+   del picking manual (si es otro lote de SAP, la OV lo toma como al escanear). Empezar y «Todo listo» con foto, igual
+   que siempre (lo valida el Líder).
+4. **Lo que pide Producción** (`/almacen/1524/produccion`, menú «Lo que pide Producción (MP y GR)» para el personal de
+   1524): «Llevar a Producción» (solicitudes de traslado abiertas de SAP y del módulo que salen del almacén, y lo que el
+   plan necesita de MP/GR) y «Recibir y acomodar» (traslados que llegan y lo que Producción liquidó en el almacén en los
+   últimos 3 días). Solo lectura.
+- Pruebas: `tests/test_v264.py`.

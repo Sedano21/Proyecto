@@ -1657,3 +1657,24 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v263-etapas{border-bottom:0;margin-bottom:4px}.v263-periodo{align-items:flex-end;margin:0 0 8px}
 .v263-tab td,.v263-tab th{white-space:nowrap}.v263-tab td:nth-child(4),.v263-tab td:last-child{white-space:normal;min-width:140px}
 .v263-inc{border-left:3px solid #c0392b;padding-left:6px}
+/* V264: movimientos por día */
+.v264-dia{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 8px;padding:10px;border-radius:12px;background:#eef7f0}
+.v264-hoy{flex:1;min-width:180px;text-align:center;display:flex;flex-direction:column}.v264-hoy b{font-size:1.15rem;text-transform:capitalize}
+.v264-elegir{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.v264-prox{background:#eef4fb;padding:6px 10px;border-radius:8px}
+.v264-sec{margin:12px 0 6px;text-transform:capitalize}.v264-sec.v264-previos{color:var(--err);text-transform:none}
+/* V264: almacén 1524, vista sencilla */
+.v264-guia{font-size:1.05rem;background:#fff8e6;border-left:4px solid #e0a100;padding:8px 12px;border-radius:8px}
+.v264-bloque h2{display:flex;align-items:center;gap:8px}.v264-bloque.llevar{border-top:4px solid #2f7d4a}.v264-bloque.recibir{border-top:4px solid #2a6fb0}
+.v264-sol{border:1px solid #e3e8e4;border-radius:10px;padding:8px 10px;margin:6px 0}.v264-sol ul{margin:6px 0 0;padding-left:18px}
+.v264-sol li{margin:3px 0}.v264-cant{font-size:1.08rem}
+/* V264: picking por peso (1524) */
+.v264-prod.hecho{opacity:.8;border-left:4px solid var(--ok)}.v264-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.v264-nums>div{background:#f4f7f5;border-radius:10px;padding:8px;text-align:center;display:flex;flex-direction:column}.v264-nums span{font-size:.85rem;color:var(--muted,#667)}
+.v264-nums b{font-size:1.25rem}.v264-nums .falta{background:#fff1ee}.v264-nums .falta b{color:var(--err)}.v264-nums .ok b{color:var(--ok)}
+.v264-form fieldset{border:1px solid #dfe6e1;border-radius:10px;margin:8px 0;padding:8px 10px}.v264-form legend{font-weight:700;padding:0 4px}
+.v264-lote{display:flex;gap:10px;align-items:flex-start;padding:8px;border:1px solid #e3e8e4;border-radius:10px;margin:5px 0;cursor:pointer}
+.v264-lote.rec{border-color:#9fd2ad;background:#f3fbf5}.v264-lote input{margin-top:4px;transform:scale(1.3)}
+.v264-calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.v264-calc input{font-size:1.15rem;width:100%}
+.v264-res{font-size:1.1rem;margin:8px 0 0}.v264-kg{font-size:1.35rem;color:var(--ok)}.v264-guardar{font-size:1.1rem;padding:10px 18px}
+.v264-listo{font-size:1.05rem;color:var(--ok);font-weight:700}.v264-paso h2{margin-top:0}
+@media (max-width:520px){.v264-nums b{font-size:1.05rem}}

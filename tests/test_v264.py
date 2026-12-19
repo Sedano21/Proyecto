@@ -1,0 +1,155 @@
+"""V264: alertas del almacén 1524 (sin PT/MQ de otros almacenes) y del montacarguista (solo lo que se le asigna)."""
+from app.services import alerts
+
+
+def test_1524_no_ve_ov_de_pt_y_si_de_gr(s, U, new_order, cust):
+    sup = U("superv.almacen.mp")
+    o_pt = new_order([("PT-905", 10)])
+    o_gr = new_order([("GR-901", 10)])
+    a1 = alerts.emit("OV_FALTANTE", "Faltante PT", "", "SalesOrder", o_pt.id, extra_roles=[sup.role_code])
+    a2 = alerts.emit("OV_FALTANTE", "Faltante GR", "", "SalesOrder", o_gr.id, extra_roles=[sup.role_code])
+    s.flush()
+    assert not alerts.can_see(sup, a1) and alerts.can_see(sup, a2)
+    # el personal de 1560 sigue viendo las de PT
+    assert alerts.can_see(U("lider.almacen"), a1) or "LIDER_ALMACEN" not in (a1.roles or [])
+
+
+def test_montacarguista_solo_lo_asignado(s, U):
+    from app.services import supply
+    mc, otro = U("montacarguista"), U("montacarguista2")
+    jp = U("jefe.produccion")
+    m1 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=mc.id)
+    m2 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=otro.id)
+    s.flush()
+    a1 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m1.id}").one()
+    a2 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m2.id}").one()
+    assert alerts.can_see(mc, a1) and not alerts.can_see(mc, a2) and alerts.can_see(otro, a2)
+    # una alerta general de su rol (p. ej. liquidación) ya no le llega
+    a3 = alerts.emit("LIQUIDACION_MONTACARGUISTA", "Mover PT", "")
+    s.flush()
+    assert not alerts.can_see(mc, a3)
+    # un movimiento sin asignar sí (alguien debe tomarlo)
+    m3 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"})
+    s.flush()
+    a4 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m3.id}").one()
+    assert alerts.can_see(mc, a4)
+
+
+def test_movimientos_por_dia_sin_perder_pendientes(app, s, U):
+    from datetime import date, datetime, timedelta
+    from app.services import movimientos_resumen as mr
+    from app.services import supply
+    from .test_web import login
+    jp, mc = U("jefe.produccion"), U("montacarguista")
+    hoy = supply.request_move(jp, "Línea R2", "Despacho A", carga={"tipo": "MERMA", "kg": "8"})
+    viejo = supply.request_move(jp, "Línea R2", "Despacho B", carga={"tipo": "MERMA", "kg": "8"})
+    viejo.ts = datetime.now() - timedelta(days=3)          # quedó pendiente de hace 3 días
+    hecho_viejo = supply.request_move(jp, "Línea R2", "Despacho C", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=mc.id)
+    supply.start_move(mc, hecho_viejo, "i.jpg"); supply.finish_move(mc, hecho_viejo, "f.jpg")
+    hecho_viejo.ts = datetime.now() - timedelta(days=3)    # terminado hace 3 días: ya no se acumula hoy
+    manana = date.today() + timedelta(days=1)
+    prog = supply.request_move(jp, "Línea R2", "Despacho D", carga={"tipo": "MERMA", "kg": "8"},
+                               programado_para=supply._when(manana.isoformat(), "10:00"))
+    s.commit()
+    d = mr.del_dia(mc, date.today())
+    assert hoy in d["lista"] and viejo in d["previos"] and hecho_viejo not in d["lista"] + d["previos"]
+    assert prog not in d["lista"] and d["proximos"] >= 1
+    assert prog in mr.del_dia(mc, manana)["lista"]
+    assert hecho_viejo in mr.del_dia(mc, date.today() - timedelta(days=3))["lista"]   # nada se borra
+    c = app.test_client(); login(c, "montacarguista")
+    h = c.get("/suministro/movimientos").get_data(as_text=True)
+    assert "Hoy, " in h and "Quedaron sin terminar de días anteriores" in h and "programado(s) para los próximos días" in h
+    assert f"#{prog.id} ·" not in h and f"#{hoy.id} ·" in h and f"#{viejo.id} ·" in h
+    h = c.get(f"/suministro/movimientos?dia={manana.isoformat()}").get_data(as_text=True)
+    assert f"#{prog.id} ·" in h and "Mañana, " in h
+    assert c.get("/suministro/movimientos?dia=no-es-fecha").status_code == 200
+
+
+def test_vista_1524_lo_que_pide_produccion(app, s, U):
+    from datetime import date
+    from app.models import SapTransferRequest
+    from .test_web import login
+    s.add(SapTransferRequest(docentry=990001, docnum="77001", fecha=date.today(), origen="EXT-002", destino="ALM-003",
+                             estado="ABIERTA", lineas=[{"codigo": "MP-901", "descripcion": "Grano prueba", "cantidad": 1500},
+                                                       {"codigo": "PT-905", "descripcion": "Terminado", "cantidad": 3}]))
+    s.add(SapTransferRequest(docentry=990002, docnum="77002", fecha=date.today(), origen="ALM-003", destino="EXT-002",
+                             estado="ABIERTA", lineas=[{"codigo": "GR-901", "descripcion": "Granel prueba", "cantidad": 800}]))
+    s.commit()
+    c = app.test_client(); login(c, "superv.almacen.mp")
+    home = c.get("/", follow_redirects=True).get_data(as_text=True)
+    assert "Lo que pide Producción (MP y GR)" in home
+    h = c.get("/almacen/1524/produccion").get_data(as_text=True)
+    assert "Llevar a Producción" in h and "77001" in h and "MP-901" in h and "PT-905" not in h
+    assert "Recibir y acomodar" in h and "77002" in h and "GR-901" in h
+    c2 = app.test_client(); login(c2, "lider.almacen")
+    assert "Lo que pide Producción (MP y GR)" not in c2.get("/", follow_redirects=True).get_data(as_text=True)
+
+
+def _picking_gr(s, U, new_order, q=100):
+    from app.services import picking as pk
+    o = new_order([("GR-901", q)])
+    t = pk.tasks_of(o)[0]
+    assert t.warehouse_code == "EXT-002"
+    pk.assign(t, U("superv.almacen.mp"), [U("aux.almacen.mp").id])
+    pk.start(t, U("aux.almacen.mp"), "ini.jpg")
+    s.commit()
+    return o, t
+
+
+def test_calculadora_de_sacos():
+    from app.services import picking_peso as pp
+    assert pp.calcular(50, 5, 10, 2) == {"sacos": 52, "kg": 2600}
+
+
+def test_picking_por_peso_lote_recomendado_y_otro_lote_de_sap(s, U, new_order):
+    from datetime import date, timedelta
+    from app.models import PickingRecord, StockLot
+    from app.services import picking_peso as pp
+    o, t = _picking_gr(s, U, new_order, 100)
+    otro = StockLot(product_code="GR-901", warehouse_code="EXT-002", lote="G901B", cantidad=500,
+                    fecha_fab=date.today() - timedelta(days=5), fecha_venc=date.today() + timedelta(days=400), estado="DISPONIBLE")
+    s.add(otro); s.commit()
+    ts = [t]
+    p = pp.productos(ts)[0]
+    assert p["falta"] == 100 and p["unidad"] == "KG" and p["sacos_falta"] == 2   # 100 kg / 50 kg por saco
+    assert p["lotes"][0]["recomendado"] and {x["lot"].lote for x in p["lotes"]} >= {"G901A", "G901B"}
+    aux = U("aux.almacen.mp")
+    rec = next(x["lot"] for x in p["lotes"] if x["recomendado"])
+    pp.registrar(aux, ts, "GR-901", rec.id, 60, 1.2)
+    s.flush()
+    assert pp.productos(ts)[0]["falta"] == 40
+    # otro lote de SAP (no recomendado): la OV lo toma y se registra
+    pp.registrar(aux, ts, "GR-901", otro.id, 40, 0.8)
+    s.flush()
+    assert pp.productos(ts)[0]["falta"] == 0
+    lotes = {r.lote for r in s.query(PickingRecord).filter_by(task_id=t.id)}
+    assert lotes == {"G901A", "G901B"}
+    import pytest
+    from app.services.core import BusinessError
+    with pytest.raises(BusinessError, match="todo lo pedido"):
+        pp.registrar(aux, ts, "GR-901", otro.id, 10)
+
+
+def test_pantalla_por_peso_y_alm001_sigue_igual(app, s, U, new_order):
+    from .test_web import login
+    o, t = _picking_gr(s, U, new_order, 100)
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002"
+    c = app.test_client(); login(c, "aux.almacen.mp")
+    r = c.get(url)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/peso")
+    h = c.get(url + "/peso").get_data(as_text=True)
+    assert "Calculadora de sacos" in h and "G901A" in h and "Recomendado" in h and "≈ 2 sacos" in h
+    from .test_web import csrf
+    lot_id = s.query(__import__("app.models", fromlist=["x"]).StockLot).filter_by(lote="G901A").one().id
+    r = c.post(url + "/peso", data={"_csrf": csrf(c, url + "/peso"), "accion": "peso", "producto": "GR-901",
+                                    "lot_id": lot_id, "kg": "100", "sacos": "2"})
+    assert r.status_code == 302
+    assert "Este producto ya está completo" in c.get(url + "/peso").get_data(as_text=True)
+    # ALM-001 no cambia: la pantalla de siempre
+    o2 = new_order([("PT-905", 5)])
+    from app.services import picking as pk
+    t2 = pk.tasks_of(o2)[0]
+    pk.assign(t2, U("lider.almacen"), [U("aux.almacen2").id]); s.commit()
+    c2 = app.test_client(); login(c2, "aux.almacen2")
+    r2 = c2.get(f"/almacen/picking/cliente/{o2.customer_id}/{o2.fecha_compromiso.isoformat()}/{t2.warehouse_code}")
+    assert r2.status_code == 200 and "Calculadora de sacos" not in r2.get_data(as_text=True)

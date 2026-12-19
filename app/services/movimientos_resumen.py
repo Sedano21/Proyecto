@@ -133,3 +133,56 @@ def periodo(desde=None, hasta=None):
     hasta = hasta or date.today()
     desde = desde or hasta - timedelta(days=6)
     return (desde, hasta) if desde <= hasta else (hasta, desde)
+
+
+# ------------------------------------------------------------------ V264: la lista por día
+ABIERTOS = ("SOLICITADA", "EN_CURSO")
+
+
+def fecha_de(m):
+    """El día al que pertenece el movimiento: el programado, o el día en que se pidió."""
+    return (m.programado_para or m.ts).date()
+
+
+def _alcance(user, rows):
+    from .supply import _area
+    if has_perm(user, "movimiento.ejecutar") or has_perm(user, "movimiento.ver_todos"):
+        return rows
+    area = _area(user)
+    return [m for m in rows if m.solicitado_por == user.id or m.area == area]
+
+
+def _orden(m):
+    return (m.estado not in ABIERTOS, m.estado != "EN_CURSO", m.prioridad != "ALTA", m.programado_para or m.ts)
+
+
+def del_dia(user, dia):
+    """V264 (19-dic-2026): «que esté filtrado por fecha actual y si hay movimientos programados para la fecha; que no
+    se acumule». Devuelve {dia, lista (los del día: pedidos ese día para ahora y programados para ese día), previos
+    (si el día es hoy: los que quedaron sin terminar de días anteriores, para que no se pierdan), proximos (cuántos hay
+    programados para después)}. No se borra nada: los demás días se ven cambiando la fecha."""
+    ini = datetime.combine(dia, datetime.min.time())
+    fin = datetime.combine(dia, datetime.max.time())
+    from sqlalchemy import and_, or_
+    q = select(MoveRequest).where(or_(
+        and_(MoveRequest.programado_para.is_(None), MoveRequest.ts >= ini, MoveRequest.ts <= fin),
+        and_(MoveRequest.programado_para >= ini, MoveRequest.programado_para <= fin),
+        MoveRequest.estado.in_(ABIERTOS)))
+    rows = _alcance(user, list(db().execute(q).scalars()))
+    lista = sorted([m for m in rows if fecha_de(m) == dia], key=_orden)
+    previos = sorted([m for m in rows if m.estado in ABIERTOS and fecha_de(m) < dia], key=_orden) \
+        if dia == date.today() else []
+    proximos = sum(1 for m in rows if m.estado in ABIERTOS and fecha_de(m) > dia)
+    return {"dia": dia, "lista": lista, "previos": previos, "proximos": proximos}
+
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre"]
+
+
+def dia_texto(d):
+    """«Hoy, viernes 19 de diciembre de 2026» (fácil de leer)."""
+    hoy = date.today()
+    pre = {hoy: "Hoy, ", hoy - timedelta(days=1): "Ayer, ", hoy + timedelta(days=1): "Mañana, "}.get(d, "")
+    return f"{pre}{DIAS[d.weekday()]} {d.day} de {MESES[d.month - 1]} de {d.year}"
