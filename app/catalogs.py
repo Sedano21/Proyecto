@@ -5155,3 +5155,9 @@ PARAMS += [
      "Días hacia atrás de partes pendientes que se revisan en SAP para ver si ya se liquidaron.", "DEFINIDO",
      f"{V265}: revisión de la liquidación en SAP"),
 ]
+PARAMS += [
+    ("alertas_montacarguista_tareas", ["MONTACARGUISTA_DESPACHO", "LIQUIDACION_MONTACARGUISTA"], "list", "Almacén",
+     "V264: tareas de mover mercadería de todo el cargo que el Montacarguista sigue viendo mientras nadie las tome (el "
+     "resto de alertas de su rol ya no le llegan: solo lo que se le asigna).", "DEFINIDO",
+     "Pedido del usuario del 19-dic-2026 (V264): «al montacarguista solo movimientos y picking asignados»"),
+]

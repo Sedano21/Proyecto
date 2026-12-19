@@ -324,6 +324,9 @@ granel e insumos) ven solo productos GR, MP e insumos (`almacen_v66.tipos_de_usu
      almacenes. Si no se puede saber el almacén, se muestra (no se pierde un aviso).
    - Quien es **solo** Montacarguista ve únicamente lo que se le asigna por nombre (movimientos y picking) y los
      movimientos que aún no tienen a nadie de su almacén (para tomarlos).
+     Las tareas de mover mercadería de todo el cargo (`alertas_montacarguista_tareas`: «Trasladar a la zona de
+     despacho», «Liquidación: mover PT») se siguen viendo mientras nadie las tome, para no quitar un trabajo que hoy
+     funciona (lo detectó la suite completa: `test_v07_almacen`).
    - La notificación en el celular solo suena a quien puede ver la alerta.
 2. **Movimientos punto a punto**: la vista Tarjetas muestra **un día** (por defecto hoy, con «◀ Día anterior / Día
    siguiente ▶» y calendario): lo pedido ese día para ahora y lo programado para ese día. Hoy además muestra lo que

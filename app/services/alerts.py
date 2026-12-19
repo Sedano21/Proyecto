@@ -329,6 +329,11 @@ def _solo_lo_asignado(user, alert):
         if m.asignado_a or (m.equipo or []):
             return not (m.asignado_a == user.id or user.id in (m.equipo or []))
         return bool(m.almacen and user.almacen and m.almacen != user.almacen)
+    # tareas de mover mercadería que son de todo el cargo (p. ej. «Trasladar a la zona de despacho»): se ven mientras
+    # nadie las tome o si las tomó él (no se quita un trabajo que hoy funciona)
+    if alert.type_code in (param("alertas_montacarguista_tareas", ["MONTACARGUISTA_DESPACHO", "LIQUIDACION_MONTACARGUISTA"])
+                           or []):
+        return alert.asignado_a not in (None, user.id)
     return True
 
 

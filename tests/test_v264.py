@@ -24,10 +24,16 @@ def test_montacarguista_solo_lo_asignado(s, U):
     a1 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m1.id}").one()
     a2 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m2.id}").one()
     assert alerts.can_see(mc, a1) and not alerts.can_see(mc, a2) and alerts.can_see(otro, a2)
-    # una alerta general de su rol (p. ej. liquidación) ya no le llega
-    a3 = alerts.emit("LIQUIDACION_MONTACARGUISTA", "Mover PT", "")
+    # una alerta general de su rol ya no le llega (p. ej. traslado autorizado)
+    a3 = alerts.emit("TRASLADO_AUTORIZADO", "Traslado", "")
     s.flush()
     assert not alerts.can_see(mc, a3)
+    # la tarea de mover a despacho de todo el cargo sí, mientras nadie la tome
+    a5 = alerts.emit("MONTACARGUISTA_DESPACHO", "Trasladar a despacho", "")
+    s.flush()
+    assert alerts.can_see(mc, a5)
+    a5.asignado_a = otro.id
+    assert not alerts.can_see(mc, a5) and alerts.can_see(otro, a5)
     # un movimiento sin asignar sí (alguien debe tomarlo)
     m3 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"})
     s.flush()
