@@ -97,3 +97,11 @@ la hora fin; y debe poder cambiarse el lote».
 - **Finalizar**: «¿A qué hora terminó?» → «Termina ahora» (por defecto) o «Terminó a otra hora» (no futura ni antes del
   inicio), para cuando se registra después de terminar.
 - Prueba: `tests/test_v254.py`.
+
+## V255 (19-dic-2026): la lista de colaboradores de Producción con líneas de nombre largo
+Fallo reportado: «No se pudo guardar: la base de datos rechazó un dato (value too long for type character varying(20))»
+al subir la lista de colaboradores. La columna LINEA traía textos de hasta 28 caracteres («SELECCIÓN AUTOMATICA TRUER»).
+- `workers.linea` y `attendance.linea` pasan de 20 a 60 caracteres (migración `0095`, solo amplía; probada con
+  `alembic upgrade head`).
+- La lista de selectoras de la selección manual ya no toma a las de selección automática (Truer, Cimbria, IQ+).
+- Prueba: `tests/test_v255.py`.

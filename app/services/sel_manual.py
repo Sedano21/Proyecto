@@ -110,6 +110,8 @@ def es_selectora(w, linea_dia=""):
     """V241: en la asistencia de Producción, la persona es de selección manual si su línea (la de ese día o la
     habitual), su sublínea o su puesto dicen «selección» / «selección manual»."""
     txt = " ".join(_norm(x) for x in (linea_dia, w.linea, w.sublinea, w.puesto))
+    if any(x in txt for x in ("AUTOMATIC", "TRUER", "CIMBRIA", "IQ+")):  # V255: selección automática no es manual
+        return False
     return "SEL_MANUAL" in txt or "SELECCION" in txt or "SEL. MANUAL" in txt
 
 

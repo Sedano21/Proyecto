@@ -238,7 +238,7 @@ def save_worker(user, datos, w=None):
         db().add(w)
     w.nombre, w.documento = nombre, doc
     w.area = area
-    w.linea = linea
+    w.linea = linea[:60]  # V255
     w.canal = canal
     sub = (datos.get("sublinea") or "").strip() if "sublinea" in cfg["campos"] else ""
     w.puesto = puesto[:60]
@@ -275,7 +275,7 @@ def register_day(user, fecha, marcas, observaciones=None, lineas=None):
             db().add(a)
         a.estado = estado
         a.observacion = ((observaciones or {}).get(str(wid)) or "").strip()[:250]
-        nueva = ((lineas or {}).get(str(wid)) or "").strip()[:20]
+        nueva = ((lineas or {}).get(str(wid)) or "").strip()[:60]
         a.linea = "" if nueva == (w.linea or "") else nueva
         a.user_id = user.id
         n += 1

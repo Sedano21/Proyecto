@@ -16,8 +16,8 @@ desde `app/models.py` (SQLAlchemy `Base.metadata`) durante esta transferencia.
 
 ## 2. Migraciones (Alembic)
 - `alembic.ini` + `migrations/env.py` (usa `DATABASE_URL`, `compare_type=True`). Revisiones en
-  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0094**
-  (cadena lineal; cabeza actual **0094** `0094_v248.py`).
+  `migrations/versions/NNNN_<nombre>.py` con `revision = 'NNNN'` y `down_revision` = la anterior: **0001 → 0095**
+  (cadena lineal; cabeza actual **0095** `0095_v255.py`).
 - En el servidor: `SCHEMA_AUTO_CREATE=0` (la app no crea tablas) y `deploy/actualizar.sh` ejecuta
   `alembic upgrade head` (con respaldo `pg_dump` previo), luego `python -m app.cli init` (catálogos nuevos) y
   `python -m app.cli esquema` (compara base vs modelo).
@@ -132,7 +132,7 @@ Relaciones relevantes **sin clave foránea** (por código o por referencia gené
 
 ## 5.4 Precauciones antes de modificar el esquema
 - Todo cambio en `app/models.py` → nueva migración `migrations/versions/NNNN_vNN.py` con `revision` siguiente y
-  `down_revision` = cabeza actual (`0094`), usando `op.batch_alter_table` para compatibilidad con SQLite.
+  `down_revision` = cabeza actual (`0095`), usando `op.batch_alter_table` para compatibilidad con SQLite.
 - Igualar exactamente tipo, `nullable`, defaults e índices entre modelo y migración; `tests/test_migraciones.py`
   (`upgrade head` + `command.check`) debe pasar. Errores previos por diferencias de `nullable` (0064, 0075).
 - Columnas nuevas `NOT NULL` en tablas con datos necesitan `server_default` o un relleno de datos en la migración.
@@ -305,16 +305,16 @@ No hay SQL crudo relevante: se usa SQLAlchemy `select(...)`. Consultas de negoci
 | `Worker` | `workers` | 13 (PK: id) | user_id→users |
 | `ZoneEquipment` | `zone_equipment` | 10 (PK: id) | user_id→users, zone_id→sanitation_zones |
 
-## 9. Apéndice · Cadena de migraciones 0001 → 0094 (generado de `migrations/versions/`)
+## 9. Apéndice · Cadena de migraciones 0001 → 0095 (generado de `migrations/versions/`)
 Cadena **lineal verificada**: cada `down_revision` es la revisión inmediatamente anterior (sin ramas ni *merges*);
-94 archivos; cabeza `0094`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
+95 archivos; cabeza `0095`. Conteos de operaciones solo de la función `upgrade()` (análisis por patrones; la fuente de
 verdad es cada archivo). «Toca datos» = la migración ejecuta SQL/escrituras de datos además de cambios de esquema
 (detectado por patrón: **revisar el archivo antes de suponer su efecto**). Ninguna migración elimina tablas o columnas
 en `upgrade()`.
 
 ```mermaid
 flowchart LR
-  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109] --> J[0081 V111] --> K[0082 V113] --> L[0083 V133] --> M[0084 V140] --> N[0085 V141] --> O[0086 V144] --> P[0087 V148] --> Q[0088 V152] --> R[0089 V157] --> S[0090 V195] --> T[0091 V221] --> U[0092 V240] --> V[0093 V243] --> W[0094 V248 cabeza]
+  A[0001 esquema inicial v0.5] --> B[0002 … 0018 oct-2026 hasta V7] --> C[0019 … 0074 rondas V7–V87] --> D[0075 V88] --> E[0076 V94] --> F[0077 V99] --> G[0078 V100 datos] --> H[0079 V103] --> I[0080 V109] --> J[0081 V111] --> K[0082 V113] --> L[0083 V133] --> M[0084 V140] --> N[0085 V141] --> O[0086 V144] --> P[0087 V148] --> Q[0088 V152] --> R[0089 V157] --> S[0090 V195] --> T[0091 V221] --> U[0092 V240] --> V[0093 V243] --> W[0094 V248] --> X[0095 V255 cabeza]
 ```
 | Rev. | Depende de | Archivo | Tablas creadas | Columnas añadidas | Columnas alteradas | Índices/únicos | Eliminaciones | Toca datos | Tablas nuevas |
 |---|---|---|---|---|---|---|---|---|---|
@@ -412,4 +412,5 @@ flowchart LR
 | `0092` | `0091` | `0092_v240.py` | 0 | 1 | 0 | 0 | 0 |  | `stock_lots.variantes` (mismo lote con otra FP/FV en SAP) |
 | `0093` | `0092` | `0093_v243.py` | 0 | 1 | 0 | 0 | 0 |  | `sales_orders.sap_creado_ts` (hora en que Comercial creó la OV en SAP) |
 | `0094` | `0093` | `0094_v248.py` | 0 | 1 | 0 | 0 | 0 |  | `container_reports.cliente` (cliente del informe de contenedores) |
+| `0095` | `0094` | `0095_v255.py` | 0 | 0 | 2 | 0 | 0 |  | `workers.linea` y `attendance.linea` de 20 a 60 caracteres |
 

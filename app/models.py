@@ -1894,7 +1894,7 @@ class Worker(Base):
     nombre: Mapped[str] = mapped_column(String(160))
     documento: Mapped[str] = mapped_column(String(20), default="")
     area: Mapped[str] = mapped_column(String(40), default="Producción")  # área a la que pertenece (asistencia por área)
-    linea: Mapped[str] = mapped_column(String(20), default="")
+    linea: Mapped[str] = mapped_column(String(60), default="")  # V255: 20 → 60 (nombres largos de línea)
     sublinea: Mapped[str] = mapped_column(String(40), default="")
     externo: Mapped[bool] = mapped_column(Boolean, default=False)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -1914,7 +1914,7 @@ class Attendance(Base):
     estado: Mapped[str] = mapped_column(String(20))  # lista configurable: asistencia_estados
     observacion: Mapped[str] = mapped_column(String(250), default="")
     # V18: línea en la que trabajó ese día (se reorganiza el equipo por faltas o prioridades); vacío = la habitual
-    linea: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    linea: Mapped[str] = mapped_column(String(60), default="", server_default="")  # V255: 20 → 60
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now)
     worker = relationship("Worker")

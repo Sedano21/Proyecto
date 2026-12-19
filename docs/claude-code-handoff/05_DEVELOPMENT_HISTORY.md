@@ -188,6 +188,7 @@ documentos y se marcan como tales.
 | V252 | Revisión general: etiqueta del lote sin error 500; estado OK de «Actualizar con SAP» | — | 216 |
 | V253 | Correcciones de la revisión: lote de SAP y su otra parte sin doble conteo, parpadeo solo de lo borrado, estado con OV por picar, variante sin fechas, todo o nada | — | 216 |
 | V254 | Parte de producción: editar horas y lote; al finalizar, ahora u otra hora de fin | — | 217 |
+| V255 | Lista de colaboradores con líneas largas sin error; selectoras solo de selección manual | 0095 | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
