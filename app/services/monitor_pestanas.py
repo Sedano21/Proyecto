@@ -1,6 +1,7 @@
 """V256 (19-dic-2026): en el Monitoreo en tiempo real, «que figuren las pestañas que encuentras en el Excel e ir viendo
-en una tabla el listado general» (CONTROL DE PRODUCCIÓN: ENV. MANUAL, ENVASADO R1 R2 R3, IQ+CIMB, TRUER, CANARIO SUMAQ,
-SEL. MANUAL).
+en una tabla el listado general» (CONTROL DE PRODUCCIÓN: ENV. MANUAL, ENVASADO R1 R2 R3, IQ+CIMB, TRUER, SEL.
+MANUAL; V260: sin CANARIO SUMAQ, a pedido del usuario). Cada pestaña se arma con lo registrado en el módulo y se
+actualiza sola cada minuto.
 
 Cada pestaña lista los partes de su línea con las columnas de su hoja que el parte tiene (los «# 1 … # 20» de la hoja se
 resumen en el total de sacos o unidades). «General» junta todas las líneas. Solo lectura."""
@@ -92,10 +93,6 @@ GENERAL = [("FECHA", lambda r, w: r.fecha), ("LÍNEA", lambda r, w: r.linea), ("
            ("COLABORADORES", _colab)]
 
 
-def _es_sumaq(r):
-    return "SUMAQ" in ((r.product.descripcion if r.product else "") or "").upper()
-
-
 def _envasado(r):
     from .parte import tipo_linea
     return tipo_linea(r.linea) == "ENVASADO"
@@ -104,10 +101,9 @@ def _envasado(r):
 PESTANAS = [  # (clave, nombre de la hoja, filtro, columnas)
     ("general", "General", lambda r: True, GENERAL),
     ("env_manual", "ENV. MANUAL", lambda r: r.linea == "ENV_MANUAL", ENVASADO),
-    ("envasado", "ENVASADO R1 R2 R3", lambda r: _envasado(r) and r.linea != "ENV_MANUAL" and not _es_sumaq(r), ENVASADO),
+    ("envasado", "ENVASADO R1 R2 R3", lambda r: _envasado(r) and r.linea != "ENV_MANUAL", ENVASADO),
     ("iq_cimb", "IQ+CIMB", lambda r: r.linea == "CIMBRIA", SELECCION),
     ("truer", "TRUER", lambda r: r.linea == "TRUER", SELECCION),
-    ("canario_sumaq", "CANARIO SUMAQ", lambda r: _envasado(r) and _es_sumaq(r), ENVASADO),
     ("sel_manual", "SEL. MANUAL", lambda r: r.linea == "SEL_MANUAL", SEL_MANUAL),
 ]
 

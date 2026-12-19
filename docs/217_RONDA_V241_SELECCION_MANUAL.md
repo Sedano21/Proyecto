@@ -149,3 +149,7 @@ y buscar especialización».
     p. ej. selección manual, frente al promedio del producto) y asistencia (3+ tardanzas, 2+ faltas, día de la semana
     con más faltas). Detalle de productividad por producto y persona.
 - Servicio `asistencia_analisis.py` (solo lectura). Prueba: `tests/test_v259.py`.
+
+### V260 (19-dic-2026): sin la pestaña CANARIO SUMAQ
+A pedido del usuario se quitó la pestaña CANARIO SUMAQ (esos partes de envasado salen en ENVASADO R1 R2 R3). Cada
+pestaña se arma con lo registrado en el módulo y se actualiza sola cada minuto (prueba en `tests/test_v256.py`).

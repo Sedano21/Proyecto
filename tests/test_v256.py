@@ -75,8 +75,10 @@ def test_monitoreo_con_pestanas_del_excel(app, s, U):
     _terminado(s, U, "CIMBRIA")
     c = _cliente(app, "jefe.produccion")
     html = c.get("/produccion/monitoreo").get_data(as_text=True)
-    for n in ("General", "ENV. MANUAL", "ENVASADO R1 R2 R3", "IQ+CIMB", "TRUER", "CANARIO SUMAQ", "SEL. MANUAL"):
+    for n in ("General", "ENV. MANUAL", "ENVASADO R1 R2 R3", "IQ+CIMB", "TRUER", "SEL. MANUAL"):
         assert f">{n} <span" in html, n
+    assert "CANARIO SUMAQ" not in html  # V260: se quitó esa pestaña
+    assert 'data-refresh="60"' in html  # se actualiza sola con lo registrado en el módulo
     html = c.get("/produccion/monitoreo?pestana=truer").get_data(as_text=True)
     assert "% REND. GLOBAL" in html and "RATIO KG / HR" in html and "LMP-256" in html
     html = c.get("/produccion/monitoreo?pestana=sel_manual").get_data(as_text=True)
@@ -92,3 +94,12 @@ def test_finalizar_con_of(s, U):
     parte_of.asignar(U("asist.produccion2"), r, "3116666")
     s.commit()
     assert r.estado == "LIQUIDADO" and r.of == "3116666"
+
+
+def test_cada_pestana_se_actualiza_con_lo_registrado(app, s, U):
+    c = _cliente(app, "jefe.produccion")
+    antes = c.get("/produccion/monitoreo?pestana=iq_cimb").get_data(as_text=True)
+    assert "LMP-256" not in antes
+    _terminado(s, U, "CIMBRIA")  # se registra un parte en el módulo
+    despues = c.get("/produccion/monitoreo?pestana=iq_cimb").get_data(as_text=True)
+    assert "LMP-256" in despues and ">IQ+CIMB <span class=\"v256-n\">1</span>" in despues
