@@ -5143,3 +5143,15 @@ PARAMS += [
      "Almacén", "Tipos de incidencia que se pueden registrar en un movimiento punto a punto.", "DEFINIDO",
      f"{V263}: «registro de incidencias»"),
 ]
+
+
+# --- V265 (19-dic-2026): ¿el parte se liquidó en SAP? y a qué hora, frente a cuando terminó
+V265 = "Pedido del usuario del 19-dic-2026 (V265)"
+PARAMS += [
+    ("parte_liq_sap_minutos", 30, "int", "Producción",
+     "Cada cuántos minutos se revisa en SAP (solo lectura) si los partes pendientes ya se liquidaron.", "DEFINIDO",
+     f"{V265}: «validar si se liquidó en SAP y traer la hora»"),
+    ("parte_liq_sap_dias", 15, "int", "Producción",
+     "Días hacia atrás de partes pendientes que se revisan en SAP para ver si ya se liquidaron.", "DEFINIDO",
+     f"{V265}: revisión de la liquidación en SAP"),
+]

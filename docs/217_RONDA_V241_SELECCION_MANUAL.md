@@ -186,3 +186,21 @@ luego la productividad de cada persona y registro de incidencias».
   `movimiento_incidencia_tipos`), qué pasó y foto opcional. Queda en el historial del movimiento (sin migración), avisa
   con la alerta `MOVIMIENTO_INCIDENCIA` a Coordinación de Almacén y montacarguistas y a quien solicitó.
 - Pruebas: `tests/test_v263.py`.
+
+## V265 · Partes: ¿ya se liquidó en SAP? y a qué hora, frente a cuando terminó el proceso
+
+Pedido: «aquí (partes "Pendiente de: liquidación de la OF en SAP") se debe validar si se liquidó en SAP y traer la hora
+en que se liquidó, en comparación al proceso cuando acabó».
+
+- `app/services/parte_liq_sap.py` (solo LECTURA en SAP): busca los recibos de producción (InventoryGenEntries con línea
+  BaseType 202) desde el día del parte, del mismo producto y con el lote del parte (lote PT o lote), o de su OF. Toma
+  la fecha y hora del recibo (DocDate + DocTime; si el Service Layer no da DocTime, solo la fecha) y la OF
+  (ProductionOrders → DocumentNumber).
+- Si lo encuentra: guarda `indicadores["liq_sap"]` (OF, entrada, hora, minutos desde el fin del proceso) y, si el parte
+  estaba PENDIENTE, lo pasa a LIQUIDADO con esa OF (como V256) y cierra la alerta «sin OF». Los partes liquidados con OF
+  puesta a mano también traen su hora.
+- Tarjetas de Partes, Monitoreo y detalle: «✅ Liquidado en SAP el 19/12 a las 16:40 · OF … · Terminó el proceso 14:35 ·
+  se liquidó 2 h 5 min después de terminar», o «⏳ Aún no aparece liquidado en SAP · terminó hace …».
+- Se revisa solo cada `parte_liq_sap_minutos` (30) para los partes de los últimos `parte_liq_sap_dias` (15), y con los
+  botones «Ver en SAP si ya se liquidaron» (lista) y «Ver en SAP si ya se liquidó (y a qué hora)» (detalle).
+- Pruebas: `tests/test_v265.py` (SAP simulado; se comprueba que solo se lee).

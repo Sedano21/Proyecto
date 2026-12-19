@@ -1,0 +1,5 @@
+{# V265: ¿se liquidó en SAP? hora de la liquidación frente a cuando terminó el proceso #}
+{% macro liq_sap(r) %}{% set x = (r.indicadores or {}).get('liq_sap') or {} %}
+{% if x.ts %}<div class="v265-liq ok">✅ Liquidado en SAP el <b>{{ x.ts[8:10] }}/{{ x.ts[5:7] }} {% if x.con_hora %}a las {{ x.ts[11:16] }}{% endif %}</b>{% if x.of %} · OF {{ x.of }}{% endif %}{% if r.fin_ts %}<br><small>Terminó el proceso: {{ r.fin_ts.strftime('%d/%m %H:%M') }}{% if x.minutos is not none %} · se liquidó <b>{{ dif_liq(x.minutos) }}</b>{% elif not x.con_hora %} · SAP no dio la hora{% endif %}</small>{% endif %}</div>
+{% elif r.estado == 'PENDIENTE' and r.fin_ts %}{% set m = ((ahora() - r.fin_ts).total_seconds() // 60)|int %}<div class="v265-liq no">⏳ Aún no aparece liquidado en SAP<br><small>Terminó el proceso: {{ r.fin_ts.strftime('%d/%m %H:%M') }} · hace {{ dif_liq(m)|replace(' después de terminar', '') }}{% if x.revisado %} · revisado en SAP a las {{ x.revisado[11:16] }}{% endif %}</small></div>{% endif %}
+{% endmacro %}

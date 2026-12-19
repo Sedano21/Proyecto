@@ -90,6 +90,8 @@ def _pasos(user, today):
         ("navieras", lambda: __import__("app.services.navieras", fromlist=["x"]).actualizar()),
         # V256: partes terminados hace más de un día sin orden de fabricación (OF)
         ("partes_sin_of", lambda: __import__("app.services.parte_of", fromlist=["x"]).revisar_sin_of(today)),
+        # V265: ¿los partes pendientes ya se liquidaron en SAP? (solo lectura; trae la OF y la hora)
+        ("partes_liquidados_sap", lambda: __import__("app.services.parte_liq_sap", fromlist=["x"]).revisar_pendientes()),
         ("paradas_prolongadas", lambda: prod_home.check_long_stops()),  # V12: paradas que superan el tiempo configurado
         ("proyeccion_compras", lambda: demand_plan.check_purchase_deadlines(today)),
         ("lotes_observados", lambda: quality_v13.check_observed(today)),

@@ -74,6 +74,26 @@ def monitor():
                            plan_hoy=plan_hoy, pest=pest)
 
 
+@bp.route("/partes/revisar-sap", methods=["POST"])
+@perm_required("produccion.liquidar")
+def parts_check_sap():
+    """V265: revisa en SAP (solo lectura) si los partes pendientes ya se liquidaron: trae la OF y la hora."""
+    from sqlalchemy import select as _select
+    from ..models import ProductionReport
+    from ..services import parte_liq_sap as pls
+
+    def _rev():
+        from datetime import date as _d, timedelta as _td
+        dias = int(__import__("app.services.core", fromlist=["x"]).param("parte_liq_sap_dias", 15) or 15)
+        partes = list(db().execute(_select(ProductionReport).where(
+            ProductionReport.estado.in_(("PENDIENTE", "LIQUIDADO")), ProductionReport.fin_ts.isnot(None),
+            ProductionReport.fecha >= _d.today() - _td(days=dias))).scalars())
+        partes = [x for x in partes if x.estado == "PENDIENTE" or not ((x.indicadores or {}).get("liq_sap") or {}).get("ts")]
+        return pls.revisar(partes, user=g.user), len(partes)
+    return act(_rev, lambda res: f"Revisados en SAP {res[1]} parte(s): {res[0]} ya estaban liquidados.",
+               request.referrer if (request.referrer or "").startswith(request.host_url) else url_for("prod.reports"))
+
+
 @bp.route("/parte/<int:pid>", methods=["GET", "POST"])
 @perm_required("produccion.partes_ver", "calidad.bloquear_parte")
 def part_detail(pid):
@@ -128,6 +148,15 @@ def part_detail(pid):
                 return (f"OF {datos['numero']} registrada ({datos['fuente']}): el parte queda liquidado."
                         + (f" Ojo: {'; '.join(aviso)}." if aviso else ""))
             return act(lambda: parte_of.asignar(g.user, r, f.get("of", "")), _msg, back)
+        if acc == "revisar_liq_sap":  # V265: ¿ya se liquidó en SAP? (solo lectura)
+            from ..services import parte_liq_sap as pls
+
+            def _rev():
+                if not __import__("app.services.core", fromlist=["x"]).has_perm(g.user, "produccion.liquidar"):
+                    raise BusinessError("Lo revisa Producción (Jefe o Asistente).")
+                return pls.revisar([r], user=g.user)
+            return act(_rev, lambda n: "Encontrado en SAP: el parte ya está liquidado." if n else
+                       "Aún no aparece liquidado en SAP.", back)
         if acc == "avance":
             return act(lambda: ptsvc.add_progress(g.user, r, f.get("destino"), f.get("cantidad")), "Avance registrado.", back)
         if acc == "editar":
