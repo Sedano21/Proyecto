@@ -172,6 +172,27 @@ def record_edit(rid):
                lambda c: f"Registro corregido ({len(c)} dato(s)).", url_for("cal.record_detail", rid=rid))
 
 
+@bp.route("/registro/<int:rid>/eliminar", methods=["POST"])
+@perm_required("calidad.eliminar_solicitar", "calidad.eliminar_aprobar")
+def record_delete(rid):
+    """V257: la Supervisión pide eliminar (con motivo); la Jefatura aprueba o rechaza (o elimina directamente)."""
+    from ..services import calidad_eliminar as ce
+    r = db().get(QualityRecord, rid) or abort(404)
+    f = request.form
+    acc = f.get("accion", "solicitar")
+    volver = url_for("cal.record_detail", rid=rid)
+    if acc == "solicitar":
+        return act(lambda: ce.solicitar(g.user, r, f.get("motivo", "")),
+                   lambda x: "Registro eliminado." if x == "ELIMINADO" else
+                   "Solicitud enviada al Jefe de Calidad: el registro se elimina cuando lo apruebe.",
+                   volver, (lambda x: url_for("cal.home")) if "calidad.eliminar_aprobar" in g.perms else None)
+    if acc in ("aprobar", "rechazar"):
+        return act(lambda: ce.resolver(g.user, r, acc == "aprobar", f.get("comentario", "")),
+                   lambda x: "Registro eliminado." if x == "ELIMINADO" else "Solicitud rechazada: el registro queda.",
+                   volver, (lambda x: url_for("cal.home")) if acc == "aprobar" else None)
+    abort(400)
+
+
 @bp.route("/registro/<int:rid>")
 @perm_required("calidad.ver", "distribucion.seguridad")
 def record_detail(rid):
@@ -185,8 +206,9 @@ def record_detail(rid):
     else:
         abort(404)
     from ..services.calidad_v74 import puede_corregir
+    from ..services.calidad_eliminar import pendiente
     return render_template("cal_record.html", r=r, fdef=fdef, enc=qsvc.ENCABEZADOS.get(r.formato),
-                           puede_corregir=puede_corregir(g.user, r))
+                           puede_corregir=puede_corregir(g.user, r), eliminacion=pendiente(r))
 
 
 @bp.route("/certificados", methods=["GET", "POST"])

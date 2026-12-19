@@ -123,3 +123,15 @@ llegue alerta si pasa un día y no registran orden de fabricación».
 - **Alerta «Parte sin OF»** al Jefe y a los Asistentes de Producción si pasan `parte_of_horas_alerta` (24) horas desde
   que terminó el parte sin OF (revisión periódica); se cierra sola al registrar la OF.
 - Prueba: `tests/test_v256.py`.
+
+## V257 (19-dic-2026): eliminar un registro de Calidad con aprobación del Jefe de Calidad
+Pedido: «en calidad, que el supervisor de calidad pueda eliminar registrando un motivo y le llegue la solicitud al jefe
+de calidad; con su aprobación se elimina el registro».
+- En el registro (p. ej. «Registro de control de fumigación de grano», REG-BPM-CAL-005 → «abrir el registro»): «Eliminar
+  este registro». La **Supervisión de Calidad** escribe el motivo y envía la solicitud (permiso
+  `calidad.eliminar_solicitar`); llega la alerta **«Aprobar eliminación»** a la **Jefatura de Calidad**
+  (`calidad.eliminar_aprobar`), que aprueba (se elimina) o rechaza con comentario. La Jefatura también puede eliminar
+  directamente con su motivo.
+- Antes de eliminar, el registro completo queda copiado en la auditoría `CALIDAD_REGISTRO_ELIMINADO` (se puede
+  recuperar). Lo que el registro ya cambió (p. ej. el estado del lote fumigado) no se revierte solo.
+- Servicio `calidad_eliminar.py`. Prueba: `tests/test_v257.py`.

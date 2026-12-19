@@ -190,6 +190,7 @@ documentos y se marcan como tales.
 | V254 | Parte de producción: editar horas y lote; al finalizar, ahora u otra hora de fin | — | 217 |
 | V255 | Lista de colaboradores con líneas largas sin error; selectoras solo de selección manual | 0095 | 217 |
 | V256 | Monitoreo con las pestañas del Excel; OF de SAP en el parte (liquidado); alerta si pasa un día sin OF | — | 217 |
+| V257 | Calidad: eliminar un registro con motivo y aprobación del Jefe de Calidad | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

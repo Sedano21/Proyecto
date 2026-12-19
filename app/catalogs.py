@@ -5106,3 +5106,19 @@ PARAMS += [
      "Horas desde que termina un parte de producción sin número de orden de fabricación (OF) tras las que se avisa al "
      "Jefe y a los Asistentes de Producción.", "DEFINIDO", f"{V256}: alerta si pasa un día sin OF"),
 ]
+
+
+# --- V257 (19-dic-2026): eliminar registros de Calidad con aprobación de la Jefatura
+V257 = "Pedido del usuario del 19-dic-2026 (V257)"
+PERMISSIONS.append(("calidad.eliminar_solicitar", "Pedir eliminar un registro de Calidad (con motivo)", "Calidad", "edicion"))
+PERMISSIONS.append(("calidad.eliminar_aprobar", "Aprobar o hacer la eliminación de un registro de Calidad", "Calidad",
+                    "aprobacion"))
+ROLE_PERMISSIONS.setdefault("SUPERV_CALIDAD", []).append(
+    ("calidad.eliminar_solicitar", "DEFINIDO", f"{V257}: «que el supervisor de calidad pueda eliminar registrando un motivo»"))
+ROLE_PERMISSIONS.setdefault("JEFE_CALIDAD", []).append(
+    ("calidad.eliminar_aprobar", "DEFINIDO", f"{V257}: «le llegue la solicitud al jefe de calidad; con su aprobación se elimina»"))
+ALERT_TYPES += [
+    ("CALIDAD_ELIMINAR_REGISTRO", "Aprobar la eliminación de un registro de Calidad", "Calidad", "Registros", "MEDIA",
+     ["JEFE_CALIDAD"], "DEFINIDO", f"{V257}: solicitud de eliminación de la Supervisión de Calidad",
+     "La Supervisión de Calidad pide eliminar un registro: aprobar (se elimina) o rechazar.", False),
+]

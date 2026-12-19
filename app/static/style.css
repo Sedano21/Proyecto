@@ -1633,3 +1633,4 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v256-fila.st-EN_PROCESO td:first-child{box-shadow:inset 4px 0 0 #1e7bd6}
 .v256-fila.st-LIQUIDADO td:first-child{box-shadow:inset 4px 0 0 #1b8a3c}
 .v256-fila{cursor:pointer}
+.v257-pend{border:2px solid #e0a100;background:#fff8e1}
