@@ -310,3 +310,8 @@ Se revisó todo lo cambiado (código, plantillas y migraciones). Lo que se corri
   duplica) y se aplica todo o nada (si algo falla, lo picado no queda borrado).
 - Menores: la variante con fechas de SAP se respeta al anotar; el aviso de la pre-guía dice «registrar en SAP la parte
   del lote» para la otra parte; el lote que deja de venir en la carga ya no guarda fechas viejas.
+
+## V258 (19-dic-2026): el personal de 1524 solo ve GR, MP e insumos en el Consolidado del picking
+Pedido: «¿por qué MQ apareció en la vista del supervisor de 1524 si solo manejan GR y MP?». En el Consolidado del picking
+(y en su «Asignar automáticamente»), la Coordinación 1524 y los usuarios con el almacén 1524 (EXT-002, materia prima,
+granel e insumos) ven solo productos GR, MP e insumos (`almacen_v66.tipos_de_usuario`). Prueba: `tests/test_v258.py`.

@@ -1405,7 +1405,8 @@ def consolidated():
     dia = f_date("fecha")
     d = av.consolidado(dia or f_date("desde") or date.today(), dia or f_date("hasta") or (None if f_date("desde") else date.today()),
                        a.get("cliente") or None, a.get("producto", ""),
-                       a.get("almacen", ""), a.get("sede", ""), a.get("agrupar", "cliente"))
+                       a.get("almacen", ""), a.get("sede", ""), a.get("agrupar", "cliente"),
+                       tipos=av.tipos_de_usuario(g.user))  # V258: el personal de 1524 solo ve GR, MP e insumos
     fmt = a.get("formato", "")
     if fmt in ("pdf", "xlsx"):
         cols, filas = av.tabla_pdf(d)
@@ -1485,7 +1486,7 @@ def consolidated_auto_assign():
     f = request.form
     dia = f_date("fecha") or date.today()
     d = av.consolidado(dia, dia, f.get("cliente") or None, f.get("producto", ""), f.get("almacen", ""), f.get("sede", ""),
-                       "cliente")
+                       "cliente", tipos=av.tipos_de_usuario(g.user))  # V258
     por_numero = {x["o"].numero: x["o"] for x in d["filas"]}
     grupos = [[por_numero[n] for n in sorted(gr["ovs"]) if n in por_numero] for gr in d["grupos"]]
     volver = f.get("volver") or ""

@@ -20,8 +20,22 @@ from .core import BusinessError, audit, has_perm, param
 ABIERTAS = ("REGISTRADA", "EVALUADA", "EN_PREPARACION", "PREPARADA", "PROGRAMADA", "BLOQUEADA", "DESPACHO_PARCIAL")
 
 
-def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen="", sede="", agrupar="cliente"):
-    """Filas (OV × línea) pendientes de preparar y la suma por grupo. agrupar: cliente / fecha / sede / producto / almacen."""
+def tipos_de_usuario(user):
+    """V258: el personal del almacén 1524 (materia prima, granel e insumos: rol Coordinación 1524 o usuario con ese
+    almacén) solo ve esos productos (no PT ni MQ). None = sin restricción."""
+    if user is None:
+        return None
+    from ..models import Warehouse
+    wh = db().get(Warehouse, (user.almacen or "").strip()) if (user.almacen or "").strip() else None
+    if user.role_code == "COORD_ALMACEN_MP" or (wh is not None and wh.uso == "MP_INSUMOS"):
+        return ("MP", "GR", "INSUMO")
+    return None
+
+
+def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen="", sede="", agrupar="cliente",
+                tipos=None):
+    """Filas (OV × línea) pendientes de preparar y la suma por grupo. agrupar: cliente / fecha / sede / producto / almacen.
+    V258: tipos = tipos de producto que se muestran (None: todos)."""
     from .orders import kg_unidad
     from .stock import line_reserved
     hoy = date.today()
@@ -42,6 +56,8 @@ def consolidado(desde=None, hasta=None, cliente_id=None, producto="", almacen=""
             pend = max(0.0, (l.cantidad or 0) - (l.despachado or 0))
             if pend <= 1e-9:
                 continue
+            if tipos and __import__("app.services.stock", fromlist=["x"]).product_kind(l.product) not in tipos:
+                continue  # V258
             if producto and producto.upper() not in (l.product_code + " " + (l.product.descripcion if l.product else "")).upper():
                 continue
             almacenes = sorted({r.lot.warehouse_code for r in l.reservations if r.estado == "ACTIVA" and r.lot}) or ["(sin reserva)"]
