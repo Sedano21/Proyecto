@@ -91,6 +91,15 @@ def rotation():
                            almacenes=almacenes)
 
 
+def _fecha_arg(k):
+    """V263: fecha de la URL; una fecha mal escrita se ignora (no rompe la página)."""
+    from datetime import date
+    try:
+        return date.fromisoformat((request.args.get(k) or "")[:10]) if request.args.get(k) else None
+    except ValueError:
+        return None
+
+
 @bp.route("/movimientos", methods=["GET", "POST"])
 @perm_required("movimiento.solicitar", "movimiento.ejecutar", "movimiento.ver_todos")
 def moves():
@@ -138,11 +147,35 @@ def moves():
                        "Movimiento reprogramado.", back)
         if acc == "anular":
             return act(lambda: ssvc.cancel_move(g.user, m, f.get("motivo", "")), "Solicitud eliminada.", back)
+        if acc == "incidencia":  # V263: registro de incidencias del movimiento
+            from ..services import movimientos_resumen as mres
+            return act(lambda: mres.registrar_incidencia(g.user, m, f.get("tipo_incidencia", ""), f.get("descripcion", ""),
+                                                         save_upload(request.files.get("foto"), up, f"mov{m.id}_inc")
+                                                         if request.files.get("foto") else ""),
+                       "Incidencia registrada (se avisó a Almacén y a quien solicitó).",
+                       url_for("sup.moves", vista=f.get("vista") or None))
         abort(400)
     from ..models import Customer, Product
     prods = list(db().execute(select(Product).order_by(Product.code)).scalars())
     from ..services.stock import product_kind
-    return render_template("moves.html", rows=paginate(ssvc.moves(g.user), 20), ejecutores=ssvc.move_executors(),
+    # V263: filtro por etapa (sin atender, atendido, en proceso, culminado, anulado) y vistas tarjetas / tabla /
+    # productividad / incidencias; tabla, productividad e incidencias usan el período elegido (por defecto 7 días)
+    from ..services import movimientos_resumen as mres
+    etapa_sel = request.args.get("etapa", "") if request.args.get("etapa", "") in mres.ETAPAS else ""
+    vista = request.args.get("vista", "") if request.args.get("vista", "") in ("tabla", "prod", "inc") else ""
+    p_desde, p_hasta = mres.periodo(_fecha_arg("p_desde"), _fecha_arg("p_hasta"))
+    base = ssvc.moves(g.user)
+    periodo_rows = mres.del_periodo(g.user, p_desde, p_hasta) if vista else []
+    lista = mres.filtrar(periodo_rows if vista == "tabla" else base, etapa_sel)
+    conteo = {k: 0 for k in mres.ETAPAS}
+    for m in (periodo_rows if vista == "tabla" else base):
+        conteo[mres.etapa(m)] += 1
+    resumen = {"vista": vista, "etapa": etapa_sel, "p_desde": p_desde, "p_hasta": p_hasta, "conteo": conteo,
+               "prod": mres.productividad(periodo_rows) if vista == "prod" else [],
+               "inc": mres.lista_incidencias(periodo_rows) if vista == "inc" else [],
+               "tipos_inc": mres.tipos_incidencia()}
+    return render_template("moves.html", rows=paginate(lista, 20 if not vista else 50), ejecutores=ssvc.move_executors(),
+                           mres=mres, resumen=resumen,
                            tipos_carga=ssvc.TIPOS_CARGA, prod_pt=[p for p in prods if (p.code or "")[:2].upper() in ("PT", "MQ")], prods=prods,  # V135: solo PT y MQ
                            prod_mp=[p for p in prods if product_kind(p) in ("MP", "GR")],
                            clientes=list(db().execute(select(Customer).order_by(Customer.nombre)).scalars()),

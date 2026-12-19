@@ -5127,3 +5127,19 @@ ALERT_TYPES += [
 ROLE_PERMISSIONS.setdefault("SUPERV_CALIDAD", []).append(
     ("calidad.eliminar_aprobar", "DEFINIDO", "Pedido del usuario del 19-dic-2026 (V262): la Supervisión de Calidad "
      "elimina (o autoriza) registros con motivo, sin pedir autorización a la Jefatura"))
+
+
+# --- V263 (19-dic-2026): Movimientos punto a punto: filtro por etapa, tabla, productividad e incidencias
+V263 = "Pedido del usuario del 19-dic-2026 (V263)"
+ALERT_TYPES += [
+    ("MOVIMIENTO_INCIDENCIA", "Incidencia en un movimiento punto a punto", "Almacén", "Movimientos", "MEDIA",
+     _ALM + ["MONTACARGUISTA"], "DEFINIDO", f"{V263}: «registro de incidencias»",
+     "Se registró una incidencia (demora, carga dañada, derrame…) en un movimiento; avisa también a quien lo solicitó.",
+     False),
+]
+PARAMS += [
+    ("movimiento_incidencia_tipos", ["Demora", "Carga dañada", "Derrame", "Montacarga o equipo averiado",
+                                     "Punto de origen o destino bloqueado", "Falta personal o equipo", "Otro"], "list",
+     "Almacén", "Tipos de incidencia que se pueden registrar en un movimiento punto a punto.", "DEFINIDO",
+     f"{V263}: «registro de incidencias»"),
+]

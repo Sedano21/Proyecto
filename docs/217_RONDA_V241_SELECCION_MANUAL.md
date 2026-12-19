@@ -168,3 +168,21 @@ Calidad registrando siempre un motivo». La Supervisión de Calidad recibe `cali
 directamente con su motivo (obligatorio), igual que la Jefatura, y puede autorizar una solicitud que haya quedado
 pendiente. El registro completo sigue quedando copiado en el historial. `tests/test_v257.py` se actualizó (regla
 cambiada por el usuario).
+
+## V263 · Movimientos punto a punto: filtro por etapa, tabla, productividad e incidencias
+
+Pedido: «agrega para poder filtrar Atendido, en proceso y culminado, y también para visualizar resumen en tabla, y ver
+luego la productividad de cada persona y registro de incidencias».
+
+- **Etapas** (`app/services/movimientos_resumen.py`, `etapa(m)`): *Sin atender* (nadie asignado), *Atendido* (ya tiene a
+  quien lo hará, aún no empieza), *En proceso* (empezó con la foto del origen), *Culminado* (terminó con la foto del
+  destino) y *Anulado*. Botones de filtro con su cantidad; cada tarjeta muestra su etapa.
+- **Vistas**: Tarjetas (como antes) · Resumen en tabla · Productividad por persona · Incidencias. Las tres últimas usan un
+  período Desde/Hasta (por defecto los últimos 7 días, según la fecha de solicitud).
+- **Productividad**: por persona asignada o del equipo: culminados, minutos totales y promedio por movimiento (foto
+  origen → foto destino), kg movidos, en proceso, asignados sin empezar e incidencias. Un movimiento entre varios cuenta
+  para cada uno.
+- **Incidencias**: en cada movimiento (no anulado), «Registrar incidencia»: tipo (parámetro
+  `movimiento_incidencia_tipos`), qué pasó y foto opcional. Queda en el historial del movimiento (sin migración), avisa
+  con la alerta `MOVIMIENTO_INCIDENCIA` a Coordinación de Almacén y montacarguistas y a quien solicitó.
+- Pruebas: `tests/test_v263.py`.
