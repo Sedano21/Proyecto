@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">{% if user %}<meta name="csrf" content="{{ csrf_token() }}">{% endif %}
 <title>{% block title %}Módulo de Operaciones{% endblock %} · Corporación Productiva</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23007a3d'/%3E%3Cpath d='M10 23V9h6.5a4.5 4.5 0 0 1 0 9H10' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.9.3">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.9.4">
 <script>try{if(localStorage.getItem('cp-nav')==='min')document.documentElement.classList.add('nav-min')}catch(e){}</script>
 </head>
 <body{% if user %} data-alertas="{{ url_for('main.alerts_status') }}"{% endif %}>
@@ -44,7 +44,7 @@
       {% if ve('costos.analisis') or ve('costos.gestionar') or ve('costos.ver') %}{{ nl(url_for('v24.gross_margin'), 'trend', 'Margen bruto') }}{% endif %}
       {% if ve('simulacion.ver') or ve('simulacion.gestionar') %}{{ nl(url_for('sim.home'), 'alert', 'Simulación (entorno de pruebas)') }}{% endif %}
       {% if ve('finanzas.gastos_areas') %}{{ nl(url_for('v22.area_spending'), 'scale', 'Gastos y desempeño por área') }}{% endif %}
-      {% if ve('asistencia.todas') and not ve('ov.ver') %}{{ nl(url_for('prod.attendance'), 'users', 'Asistencia por área') }}{{ nl(url_for('v22.absences'), 'calendar', 'Disponibilidad del personal') }}{% endif %}
+      {% if ve('asistencia.todas') and not ve('ov.ver') %}{{ nl(url_for('prod.attendance'), 'users', 'Asistencia por área') }}{{ nl(url_for('prod.attendance_analysis'), 'chart', 'Asistencia: gráficos') }}{{ nl(url_for('v22.absences'), 'calendar', 'Disponibilidad del personal') }}{% endif %}
     </div>
     {% if ve('ov.ver') %}<div class="grp" data-grupo="Comercial"><h4><span class="lbl">Comercial</span></h4>
       {{ nl(url_for('com.orders'), 'cart', 'Órdenes de venta') }}
@@ -130,7 +130,7 @@
       {{ nl(url_for('prod.control'), 'chart', 'Control de producción') }}
       {{ nl(url_for('prod.oee_dashboard'), 'gauge', 'Tablero OEE') }}
       {% if user.role.area != 'Calidad' %}{{ nl(url_for('prod.productivity'), 'chart', 'Eficiencia por persona') }}{% endif %}{% endif %}
-      {% if user.role.area != 'Calidad' %}{{ nl(url_for('prod.attendance'), 'users', 'Asistencia') }}{% endif %}{# V13: Calidad no ve productividad ni asistencia #}
+      {% if user.role.area != 'Calidad' %}{{ nl(url_for('prod.attendance'), 'users', 'Asistencia') }}{{ nl(url_for('prod.attendance_analysis'), 'chart', 'Asistencia: gráficos y sugerencias') }}{% endif %}{# V13: Calidad no ve productividad ni asistencia #}
       {% if can('produccion.lote_nuevo') %}{{ nl(url_for('cal.new_record', formato='LOTE_PRODUCIDO'), 'plus', 'Ingreso de nuevo lote') }}{% endif %}
       {% if ve('produccion.liquidar') and not ve('calidad.ver') %}{{ nl(url_for('cal.line'), 'shield', 'Observaciones de Calidad y reproceso') }}{% endif %}
       {% if ve('produccion.configurar') %}{{ nl(url_for('prod.prod_config'), 'layers', 'Configuración de Producción') }}{% endif %}

@@ -135,3 +135,17 @@ de calidad; con su aprobación se elimina el registro».
 - Antes de eliminar, el registro completo queda copiado en la auditoría `CALIDAD_REGISTRO_ELIMINADO` (se puede
   recuperar). Lo que el registro ya cambió (p. ej. el estado del lote fumigado) no se revierte solo.
 - Servicio `calidad_eliminar.py`. Prueba: `tests/test_v257.py`.
+
+## V259 (19-dic-2026): asistencia con gráficos por área, evolución por colaborador y sugerencias de eficiencia
+Pedido: «ver el gráfico del personal en asistencia en cada área… cómo fluctúa la asistencia, tardanzas y demás de cada
+colaborador, y sugerencias de eficiencia: si en manual Teresa es más rápida seleccionando X producto, que ella lo haga,
+y buscar especialización».
+- Nueva pantalla **«Asistencia: gráficos y sugerencias»** (`/produccion/asistencia/analisis`, menú y botón en
+  Asistencia), con filtro de área (las que ve el usuario), día y período (por defecto el mes):
+  - **Control diario**: barras de asistencia, tardanza, falta, vacaciones, descanso médico y sin marcar.
+  - **% de asistencia por día** (asistencia + tardanza sobre lo registrado), con el detalle al pasar el mouse y en tabla.
+  - **Por colaborador**: % de asistencia, días de cada estado y la marca de cada día (A, T, F, V, DM).
+  - **Sugerencias**: especialización (quién rinde más kg/h en cada producto en los partes con kg y horas por persona,
+    p. ej. selección manual, frente al promedio del producto) y asistencia (3+ tardanzas, 2+ faltas, día de la semana
+    con más faltas). Detalle de productividad por producto y persona.
+- Servicio `asistencia_analisis.py` (solo lectura). Prueba: `tests/test_v259.py`.

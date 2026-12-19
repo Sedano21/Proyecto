@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% from "_m.html" import csrf %}
-{% block content %}<h1>Asistencia del personal de {{ area }}</h1>
+{% extends "base.html" %}{% from "_m.html" import csrf, ic %}
+{% block content %}<h1>Asistencia del personal de {{ area }}</h1><p class="noprint"><a class="btn sec" href="{{ url_for('prod.attendance_analysis', area=area) }}">{{ ic('chart') }} Ver gráficos y sugerencias</a></p>
 <p class="small muted">{{ "Registran el Jefe de Producción y el asistente designado." if area == "Producción" else "Cada jefe ve y registra solo la asistencia de su propio personal." }} La marcación de entrada y salida está en el marcador; aquí se registra el estado del día.</p>
 <form class="card row" method="get"><div><label>Fecha</label><input type="date" name="fecha" value="{{ fecha.isoformat() }}"></div>{% if areas_elegibles %}<div><label for="as-area">Registrar el personal de</label><select id="as-area" name="area">{% for a in areas_elegibles %}<option {{ 'selected' if a == area_reg }}>{{ a }}</option>{% endfor %}</select></div>{% endif %}<div><button>Ver</button></div>
 {% if puede %}<div style="margin-left:auto"><a class="btn sec" href="#colaboradores">+ Nuevo colaborador</a></div>{% endif %}</form>

@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}
+{% block title %}Asistencia: gráficos y sugerencias{% endblock %}
+{% block content %}{# V259: control diario por área, evolución, por colaborador y sugerencias de eficiencia #}
+<div class="page-head"><div><h1>Asistencia: gráficos y sugerencias</h1>
+<p class="muted">Área <b>{{ d.area }}</b> · del {{ d.desde|d }} al {{ d.hasta|d }} · {{ d.plantilla }} colaborador(es) activos.</p></div>
+<div><a class="btn sec" href="{{ url_for('prod.attendance') }}">{{ ic('users') }} Registrar asistencia</a></div></div>
+<form method="get" class="card row v259-fil"><div><label for="v259-a">Área</label><select id="v259-a" name="area">{% for a in d.areas %}<option {{ 'selected' if a == d.area }}>{{ a }}</option>{% endfor %}</select></div>
+<div><label for="v259-di">Control del día</label><input id="v259-di" type="date" name="dia" value="{{ d.dia.isoformat() }}"></div>
+<div><label for="v259-d">Desde</label><input id="v259-d" type="date" name="desde" value="{{ d.desde.isoformat() }}"></div>
+<div><label for="v259-h">Hasta</label><input id="v259-h" type="date" name="hasta" value="{{ d.hasta.isoformat() }}"></div><div><button>Ver</button></div></form>
+
+{% set mx = (d.diario|map(attribute=1)|list + [d.sin_marcar, 1])|max %}
+<section class="card v259"><h2>Control diario · {{ d.dia|d }}</h2>
+<div class="v259-bars" role="img" aria-label="Control diario: {% for e, n in d.diario %}{{ e|lower }} {{ n }}; {% endfor %}sin marcar {{ d.sin_marcar }}">
+{% for e, n in d.diario + [('SIN MARCAR', d.sin_marcar)] %}<div class="v259-bar" title="{{ e|capitalize }}: {{ n }}"><span class="v259-val">{{ n }}</span><span class="v259-col {{ 'v259-gris' if e == 'SIN MARCAR' }}" style="height:{{ (100 * n / mx)|round(1) }}%"></span><span class="v259-lbl">{{ e|capitalize }}</span></div>{% endfor %}</div>
+<p class="small muted">De {{ d.plantilla }} colaboradores del área: {% for e, n in d.diario if n %}{{ n }} {{ e|lower }}{{ ', ' if not loop.last }}{% endfor %}{{ ' · ' ~ d.sin_marcar ~ ' sin marcar' if d.sin_marcar }}.</p></section>
+
+<section class="card v259"><h2>% de asistencia por día</h2>
+{% if d.serie %}{% set W, H, P = 760, 200, 34 %}{% set n = d.serie|length %}{% set paso = (W - 2 * P) / ([n - 1, 1]|max) %}
+<div class="v259-svgw"><svg viewBox="0 0 {{ W }} {{ H + 30 }}" class="v259-svg" role="img" aria-label="Porcentaje de asistencia por día">
+{% for y in [0, 25, 50, 75, 100] %}{% set yy = H - (H - 20) * y / 100 %}<line x1="{{ P }}" x2="{{ W - 10 }}" y1="{{ yy }}" y2="{{ yy }}" class="v259-grid"/><text x="{{ P - 6 }}" y="{{ yy + 4 }}" class="v259-ax" text-anchor="end">{{ y }}</text>{% endfor %}
+<polyline class="v259-linea" fill="none" points="{% for s in d.serie %}{{ P + paso * loop.index0 }},{{ H - (H - 20) * (s.pct or 0) / 100 }} {% endfor %}"/>
+{% for s in d.serie %}{% set x, y = P + paso * loop.index0, H - (H - 20) * (s.pct or 0) / 100 %}<g class="v259-pt"><circle cx="{{ x }}" cy="{{ y }}" r="14" class="v259-hit"/><circle cx="{{ x }}" cy="{{ y }}" r="4.5" class="v259-dot"/><title>{{ s.fecha|d }}: {{ s.pct }} % ({{ s.presentes }} de {{ s.total }}) · {{ s.faltas }} falta(s) · {{ s.tardanzas }} tardanza(s)</title></g>
+{% if n <= 16 or loop.first or loop.last or loop.index0 % ((n // 8) or 1) == 0 %}<text x="{{ x }}" y="{{ H + 18 }}" class="v259-ax" text-anchor="middle">{{ s.fecha.strftime('%d/%m') }}</text>{% endif %}{% endfor %}
+</svg></div>
+<details class="small"><summary>Ver en tabla</summary><div class="tw"><table class="small"><tr><th>Día</th><th class="r">% asistencia</th><th class="r">Presentes</th><th class="r">Registrados</th><th class="r">Faltas</th><th class="r">Tardanzas</th></tr>{% for s in d.serie %}<tr><td>{{ s.fecha|d }}</td><td class="r">{{ s.pct }}</td><td class="r">{{ s.presentes }}</td><td class="r">{{ s.total }}</td><td class="r">{{ s.faltas }}</td><td class="r">{{ s.tardanzas }}</td></tr>{% endfor %}</table></div></details>
+{% else %}<p class="small muted">No hay asistencia registrada en el período.</p>{% endif %}</section>
+
+<section class="card v259"><h2>Por colaborador</h2>
+<p class="small muted">Marca de cada día: <b>A</b> asistencia · <b>T</b> tardanza · <b>F</b> falta · <b>V</b> vacaciones · <b>DM</b> descanso médico · «·» sin marcar.</p>
+{% if d.personas %}<div class="tw"><table class="small v259-tab"><tr><th>Colaborador</th><th>Línea</th><th class="r">% asist.</th>{% for e in ORDEN %}<th class="r">{{ CORTO[e] }}</th>{% endfor %}<th>Día a día</th></tr>
+{% for p in d.personas|sort(attribute='pct') %}<tr><td><b>{{ p.w.nombre }}</b></td><td>{{ p.w.linea or '—' }}</td><td class="r {{ 'err' if p.pct is not none and p.pct < 85 }}">{{ p.pct if p.pct is not none else '—' }}</td>{% for e in ORDEN %}<td class="r">{{ p.conteo.get(e, 0) or '' }}</td>{% endfor %}
+<td class="v259-tira">{% for f, e in p.dias %}<span class="v259-d v259-{{ CORTO.get(e, 'x') if e else 'x' }}" title="{{ f|d }}: {{ e|lower if e else 'sin marcar' }}">{{ CORTO.get(e, e[:2]) if e else '·' }}</span>{% endfor %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="small muted">No hay colaboradores activos en el área.</p>{% endif %}</section>
+
+<section class="card v259"><h2>Sugerencias de eficiencia</h2>
+{% if d.sugerencias %}<ul class="v259-sug">{% for s in d.sugerencias|sort(attribute='prioridad') %}<li><span class="b {{ 'ok' if s.tipo == 'Especialización' else 'MEDIA' }} small">{{ s.tipo }}</span> {{ s.texto }}</li>{% endfor %}</ul>
+{% else %}<p class="small muted">Sin sugerencias en el período{{ ': aún no hay partes con kg y horas por persona para comparar' if d.area == 'Producción' and not ranking }}.</p>{% endif %}
+{% if ranking %}<details class="small"><summary>Productividad por producto y persona (kg/h)</summary>{% for g in ranking %}<h4>{{ g.linea }} · {{ g.producto }} {{ g.descripcion }}</h4><div class="tw"><table class="small"><tr><th>Persona</th><th class="r">kg/h</th><th class="r">kg</th><th class="r">horas</th></tr>{% for n, kg, h, kgh in g.filas %}<tr><td>{{ n }}{{ ' ★' if loop.first and g.filas|length > 1 }}</td><td class="r"><b>{{ kgh }}</b></td><td class="r">{{ kg|n }}</td><td class="r">{{ h }}</td></tr>{% endfor %}</table></div>{% endfor %}</details>{% endif %}</section>
+{% endblock %}

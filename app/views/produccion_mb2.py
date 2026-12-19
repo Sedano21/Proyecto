@@ -453,3 +453,15 @@ def of_lookup(numero):
     if d is None:
         return jsonify({"ok": False, "error": f"La OF {numero} no está en SAP (ni en las liquidaciones traídas)."}), 404
     return jsonify({"ok": True, **d})
+
+
+@bp.route("/asistencia/analisis")
+@perm_required("produccion.ver", "produccion.asistencia", "asistencia.area", "asistencia.ver_area", "asistencia.todas",
+               "personal.comercial")
+def attendance_analysis():
+    """V259: gráficos de asistencia por área, evolución por colaborador y sugerencias de eficiencia."""
+    from ..services import asistencia_analisis as aa
+    from .common import f_date
+    d = aa.analisis(g.user, request.args.get("area"), f_date("desde"), f_date("hasta"), f_date("dia"))
+    return render_template("v259_asistencia.html", d=d, ranking=aa.ranking(d["area"], d["desde"], d["hasta"]),
+                           CORTO=aa.CORTO, ORDEN=aa.ORDEN)
