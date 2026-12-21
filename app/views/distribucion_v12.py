@@ -240,6 +240,40 @@ def preguia_detail(oid):
                            lapiz="distribucion.guia_modificar" in g.perms and pg.get("estado") == "VALIDADA")
 
 
+@bp.route("/preguia/<int:oid>/vista-sap")
+@perm_required("distribucion.ver", "distribucion.guia_modificar")
+def preguia_sap_preview(oid):
+    """V295: cómo quedaría la guía en SAP, sin enviarla («para poder revisarlo sin necesidad de mandarlo a SAP»)."""
+    o = db().get(SalesOrder, oid) or abort(404)
+    if not o.preguia:
+        abort(404)
+    from ..services import guia_vista_previa as gvp
+    v = gvp.armar(o, leer_sap=request.args.get("leer_sap") == "1")
+    pg = o.preguia
+    st = gsvc._stop(o)
+    r = st.route if st is not None else None
+    fecha = date.fromisoformat(pg["fecha_guia"]) if pg.get("fecha_guia") else date.today()
+    items = [dict(x, cantidad=x.get("preparado"),
+                  lotes=[dict(l, fp=_d(l.get("fp")), fv=_d(l.get("fv"))) for l in x.get("lotes") or []])
+             for x in pg.get("items") or [] if (x.get("preparado") or 0) > 0]
+    serie = v["gd"]["serie"]
+    num = v["gd"].get("numero") or ("N.° lo pone SAP" if serie != "001" else "N.° siguiente del módulo")
+    doc_g = {"stop": {"guia_numero": f"{serie} - {num}"}, "order": o, "items": items, "almacen": "",
+             "motivo": v["gd"].get("motivo") or "Venta", "oc": v["gd"].get("oc") or "",
+             "modalidad": "Transporte público" if v["gd"].get("transporte") == "publico" else "Transporte privado"}
+    doc_r = {"fecha": fecha, "vehicle": r.vehicle if r else None, "driver": r.driver if r else None}
+
+    def peso_de(it):
+        from ..models import Product
+        p = db().get(Product, it["codigo"])
+        if p is None or it.get("cantidad") is None:
+            return None
+        return it["cantidad"] if (p.um or "").upper().startswith("K") else (it["cantidad"] * p.peso_kg if p.peso_kg else None)
+    import json
+    return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
+                           ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
+
+
 def _d(v):
     try:
         return date.fromisoformat(v) if v else None

@@ -395,3 +395,20 @@ Prueba: `tests/test_v289.py`.
   todas sus OV. Se arrastra una OV o el cliente entero (todas sus OV) al vehículo, o se marcan y se pasan con «Pasar».
 - Probado en el navegador: marcar el cliente y pasar, arrastrar el cliente entero, mover una fila de un vehículo a otro;
   sin errores. Pruebas: `tests/test_v289.py` (título «CLIENTES» actualizado).
+
+## V295 · Vista previa de la guía para SAP (sin enviarla)
+
+- Pedido: «me puedes generar una vista como si estuviera generando una guía desde el módulo para el SAP, para poder
+  revisarlo sin necesidad de mandarlo a SAP porque puedo hacerlo mal».
+- En la pre-guía: botón **«Ver cómo quedaría en SAP»** → `/distribucion/preguia/<oid>/vista-sap`
+  (`dist.preguia_sap_preview`, mismos permisos que la pre-guía).
+- Muestra:
+  1. si SAP la aceptaría o qué la haría rechazar (OV no está en SAP, cliente sin código SAP, sin cantidades, sin fecha,
+     lote por liquidar / traslado pendiente, muestra, serie 001 sin correlativo, suma de lotes distinta, más de lo que
+     queda en la OV) y avisos (sin lote, transporte sin placa/conductor, escritura en SAP desactivada);
+  2. los datos que irían a SAP en palabras simples y los productos con sus lotes;
+  3. la guía como se imprimiría, marcada «VISTA PREVIA · NO ENVIADA A SAP», con botón para imprimir o guardar en PDF;
+  4. el envío técnico (JSON) para Sistemas.
+- **No escribe nada en SAP.** Usa lo mismo que el envío real: `sap_sl.delivery_body` (separado de `push_delivery`) y
+  `guia_datos.propuesta`. Con «Leer de SAP los campos de la localización» lee (solo lectura) los campos que se agregarían.
+- Servicio `app/services/guia_vista_previa.py`. Pruebas: `tests/test_v295.py` (comprueba que no se llama a SAP).

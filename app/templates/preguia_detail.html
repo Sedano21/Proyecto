@@ -2,7 +2,7 @@
 {% block content %}{% set emitida = pg.estado == 'VALIDADA' %}{% set sap = pg.sap or {} %}
 {% if not print_mode %}<div class="page-head"><div><h1>{{ 'Guía' if emitida else 'Pre-guía' }} · OV {{ o.numero }}</h1>
 <p class="sub">{{ o.customer.nombre }} · despacho {{ o.fecha_compromiso|d }} · {{ b(pg.estado) }}</p></div>
-<div><a class="btn sec" href="{{ url_for('dist.preguia_detail', oid=o.id, imprimir=1) }}" target="_blank" rel="noopener">Imprimir {{ 'guía' if emitida else 'pre-guía' }}</a> <a class="btn sec" href="{{ url_for('dist.preguias') }}">Pre-guías</a> <a class="btn sec" href="{{ url_for('com.order_detail', oid=o.id) }}">Abrir OV</a></div></div>
+<div><a class="btn sec" href="{{ url_for('dist.preguia_detail', oid=o.id, imprimir=1) }}" target="_blank" rel="noopener">Imprimir {{ 'guía' if emitida else 'pre-guía' }}</a> <a class="btn" href="{{ url_for('dist.preguia_sap_preview', oid=o.id) }}" title="Revisar sin enviar nada a SAP">Ver cómo quedaría en SAP</a> <a class="btn sec" href="{{ url_for('dist.preguias') }}">Pre-guías</a> <a class="btn sec" href="{{ url_for('com.order_detail', oid=o.id) }}">Abrir OV</a></div></div>
 
 <div class="kpis kpis-ts">
 <div class="kpi"><span>Generada</span><b>{{ (pg.generada_ts or '—')|replace('T', ' ') }}</b><small>al terminar el picking</small></div>

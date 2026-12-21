@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_m.html" import ic %}{% from "_guia.html" import guia_doc %}
+{% block content %}{# V295: cómo quedaría la guía en SAP, sin enviarla #}
+<div class="page-head noprint"><div><h1>Vista previa de la guía para SAP · OV {{ o.numero }}</h1>
+<p class="sub">{{ o.customer.nombre if o.customer }} · <b>No se envía nada a SAP.</b> Es solo para revisar.</p></div>
+<div><a class="btn sec" href="{{ url_for('dist.preguia_detail', oid=o.id) }}">{{ ic('back') }} Volver a la pre-guía</a> <a class="btn sec" href="javascript:window.print()" data-solo>Imprimir / guardar PDF</a></div></div>
+
+<div class="v295-estado noprint {{ 'ok' if v.ok else 'mal' }}">{% if v.ok %}<b>Se ve bien.</b> Con estos datos SAP debería aceptar la guía.{% else %}<b>SAP la rechazaría.</b> Corrige esto antes de validar:{% endif %}
+{% if v.errores %}<ul>{% for e in v.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if v.avisos %}<p class="small"><b>Para revisar:</b></p><ul class="small">{% for a in v.avisos %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}</div>
+
+<div class="v295-cols">
+<section class="card noprint"><h2>1. Datos que irían a SAP</h2>
+<table class="tbl v295-datos"><tbody>{% for k, val in v.datos %}<tr><th>{{ k }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>
+{% if v.udf %}<h3 class="small">Campos de la localización (leídos de SAP)</h3><table class="tbl v295-datos"><tbody>{% for k, val in v.udf.items() %}<tr><th>{{ v.udf_nombres.get(k, k) }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if v.udf_nota %}<p class="small muted">{{ v.udf_nota }}</p>{% endif %}
+{% if o.sap_docentry and not v.udf %}<p class="small"><a href="{{ url_for('dist.preguia_sap_preview', oid=o.id, leer_sap=1) }}">Leer de SAP los campos de la localización (solo lectura)</a></p>{% endif %}
+
+<h2>2. Productos y lotes</h2>
+<table class="tbl"><thead><tr><th>Línea OV</th><th>Producto</th><th class="r">Cantidad</th><th>Lotes</th></tr></thead><tbody>
+{% for f in v.filas %}<tr><td>{{ f.linea_ov }}</td><td><b>{{ f.codigo }}</b><br><small>{{ f.descripcion }}</small></td><td class="r">{{ f.cantidad|n }} {{ f.um }}</td>
+<td>{% for l in f.lotes %}<div>{{ l.lote }} · {{ l.cantidad|n }}{% if l.fv %} · FV {{ l.fv }}{% endif %}</div>{% else %}<span class="b ALTA">sin lote</span>{% endfor %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Sin cantidades preparadas.</td></tr>{% endfor %}</tbody></table>
+<details class="small"><summary>Ver el envío técnico a SAP (para Sistemas)</summary><pre class="v295-json">{{ json_body }}</pre></details></section>
+
+<section><h2 class="noprint">3. Así se vería la guía</h2>
+<div class="v295-marca">VISTA PREVIA · NO ENVIADA A SAP</div>
+{{ guia_doc(doc_g, doc_r, 'guia', ruc, peso_de) }}</section></div>
+{% endblock %}

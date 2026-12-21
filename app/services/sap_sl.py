@@ -1316,27 +1316,9 @@ def push_delivery(o, preguia, sl=None):
         raise BusinessError(motivo)
     if not o.sap_docentry:
         raise BusinessError("La OV aún no está registrada en SAP: la guía se registrará cuando se cree la OV en SAP.")
-    prep = {x["codigo"]: x for x in (preguia or {}).get("items") or []}
-    lines = []
-    pos = 0
-    for l in o.lines:
-        if not l.activa or l.cantidad <= 0:
-            continue
-        x = prep.get(l.product_code)
-        if x and x["preparado"] > 0:
-            d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": pos, "Quantity": x["preparado"]}
-            lotes = [{"BatchNumber": b["lote"], "Quantity": b["cantidad"]} for b in x.get("lotes") or [] if b.get("lote")]
-            if lotes:
-                d["BatchNumbers"] = lotes
-            lines.append(d)
-        pos += 1
+    body, lines = delivery_body(o, preguia)
     if not lines:
         raise BusinessError("La pre-guía no tiene cantidades preparadas.")
-    from .guia_datos import propuesta as _prop
-    body = {"CardCode": o.customer.codigo_sap or "", "DocDate": preguia.get("fecha_guia"), "TaxDate": preguia.get("fecha_guia"),
-            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(
-                o, oc=_prop(o, preguia).get("oc", "")),
-            "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
     own = sl is None
     sl = sl or ServiceLayer()
     if own:
@@ -1360,6 +1342,32 @@ def push_delivery(o, preguia, sl=None):
             sl.logout()
     audit(None, "SAP_GUIA_CREADA", "SalesOrder", o.numero, {"docnum": r.get("DocNum")})
     return r
+
+
+def delivery_body(o, preguia):
+    """V295: el cuerpo de la entrega (sin los campos de la localización, que se leen de SAP al enviar). Lo usan el envío
+    real y la vista previa «cómo quedaría en SAP» (que no envía nada)."""
+    prep = {x["codigo"]: x for x in (preguia or {}).get("items") or []}
+    lines = []
+    pos = 0
+    for l in o.lines:
+        if not l.activa or l.cantidad <= 0:
+            continue
+        x = prep.get(l.product_code)
+        if x and x["preparado"] > 0:
+            d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": pos, "Quantity": x["preparado"]}
+            lotes = [{"BatchNumber": b["lote"], "Quantity": b["cantidad"]} for b in x.get("lotes") or [] if b.get("lote")]
+            if lotes:
+                d["BatchNumbers"] = lotes
+            lines.append(d)
+        pos += 1
+    from .guia_datos import propuesta as _prop
+    body = {"CardCode": o.customer.codigo_sap or "", "DocDate": (preguia or {}).get("fecha_guia"),
+            "TaxDate": (preguia or {}).get("fecha_guia"),
+            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(
+                o, oc=_prop(o, preguia).get("oc", "")),
+            "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
+    return body, lines
 
 
 def patch_delivery_date(docentry, fecha, sl=None):
