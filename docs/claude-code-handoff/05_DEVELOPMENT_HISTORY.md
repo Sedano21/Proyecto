@@ -224,6 +224,7 @@ documentos y se marcan como tales.
 | V288 | Picking por peso 1524: guardar solo con la calculadora, sueltos en otro color, peso del saco sin asumir, FP/FV del sticker, por OV | — | 216 |
 | V289 | Armar programación en el Cuadro de despacho: planilla como su Excel, arrastrar, guardar, Excel y crear rutas | — | 217 |
 | V290 | Armar programación: panel al costado (día siguiente), check list de OV, traslados y buscador de OV/cliente fuera de fecha | — | 217 |
+| V291 | Picking por peso: opción «Otro lote: escribirlo» (queda por liquidar; la pre-guía espera a SAP) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

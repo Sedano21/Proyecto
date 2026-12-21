@@ -446,3 +446,16 @@ también puede picar por OV».
   SAP no se toca.
 - Picar por OV: «Todas las OV juntas» o una OV (con su % y «✅ GUIADO»).
 Prueba: `tests/test_v264.py::test_v288_…`.
+
+## V291 · Picking por peso: «✏️ Otro lote: escribirlo»
+
+- Pedido: «si no aparece el lote debe haber opción de otro lote o digitar lote, y el lote que digite debe guardarse a
+  pesar que no esté en EXT-002; ya en la pre-guía sí o sí debe estar registrado en SAP».
+- En «A. ¿De qué lote es?» siempre está la opción **✏️ Otro lote: escribirlo** (marcada sola si no hay lotes de SAP).
+  Pide el N° de lote, la F.P. y la F.V. del sticker (obligatorias).
+- `picking_peso.registrar(..., lot_id="otro", lote_txt=...)`:
+  - si el lote escrito **sí está** en SAP en ese almacén, se usa ese lote (como si se eligiera de la lista);
+  - si no, se guarda con `lote_por_liquidar.anotar` (repartido por OV/línea, con sus sacos): queda «Por liquidar»
+    (o «falta el traslado» si está en otro almacén), cuenta como picado y se avisa a Producción y Operaciones.
+- La pre-guía **no se valida** hasta que SAP traiga el lote (`lote_por_liquidar.bloquea_guia`, ya existente).
+- `anotar` acepta `bultos`. Pruebas: `tests/test_v264.py` (2 nuevas).

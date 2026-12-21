@@ -99,7 +99,7 @@ def calcular(peso, por_cama, camas, sueltos=0):
     return {"sacos": sacos, "kg": round(sacos * peso, 3)}
 
 
-def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
+def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote_txt=None):
     """Guarda lo picado por peso: con el lote elegido de SAP. Si es el recomendado, como el registro manual; si es otro
     lote de SAP, la OV toma ese lote (como al escanear) y se registra repartido entre las OV."""
     ts = pc._mias(user, ts)
@@ -113,7 +113,21 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
         kg = 0
     if kg <= 0:
         raise BusinessError("Escriba cuántos kilos picó (use la calculadora).")
-    lot = db().get(StockLot, int(lot_id)) if str(lot_id or "").isdigit() else None
+    escrito = None
+    if lot_id == "otro":
+        # V291: «si no aparece el lote debe haber opción de otro lote o digitar lote, y el lote que digite debe guardarse
+        # a pesar que no esté en EXT-002; ya en la pre-guía sí o sí debe estar registrado en SAP»
+        from . import lote_por_liquidar as lpl
+        escrito = (lote_txt or "").strip().upper()
+        if not escrito:
+            raise BusinessError("Escribe el número de lote como dice el sticker.")
+        lot = lpl.en_sistema(producto, ts[0].warehouse_code, escrito)
+        if lot is not None:  # sí está en este almacén: se usa ese lote de SAP
+            escrito = None
+    else:
+        lot = db().get(StockLot, int(lot_id)) if str(lot_id or "").isdigit() else None
+    if escrito:
+        return _anotar_escrito(user, ts, producto, escrito, kg, sacos, fp, fv)
     if lot is None or lot.product_code != producto or lot.warehouse_code != ts[0].warehouse_code:
         raise BusinessError("Elija el lote que picó (de la lista).")
     # V288: «hay lotes que no traen FV ni FP»: se escriben las del sticker (quedan en lo picado; el lote de SAP no se toca)
@@ -123,6 +137,27 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
         raise BusinessError(f"El lote {lot.lote} no tiene fecha de vencimiento en SAP: escriba la F.V. del sticker.")
     if fp and fv <= fp:
         raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción: revise el sticker.")
+    prod, q, b = _cantidades(ts, producto, kg, sacos)
+    filas = [f for f in pc.consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lot.lote)
+             and not f.get("por_liquidar")]
+    if filas and filas[0]["pendiente"] > 1e-9:
+        return pc.registrar(user, ts, producto, lot.lote, q, b, fp, fv)
+    # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
+    pares, q = _pares(user, ts, producto, prod, q, lot.lote)
+    resto, total = q, q
+    for t, lid, x in pares:
+        if resto <= 1e-9:
+            break
+        y = min(resto, x)
+        line = next(l for l in t.order.lines if l.id == lid)
+        pk.tomar_lote(t, user, line, lot.lote, y)
+        pk.record(t, user, lid, y, lot.lote, fecha_produccion=fp, fecha_venc=fv,
+                  bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
+        resto -= y
+    return q
+
+
+def _cantidades(ts, producto, kg, sacos):
     prod = next((p for p in productos(ts) if p["producto"] == producto), None)
     if prod is None:
         raise BusinessError(f"{producto} no está en este picking.")
@@ -132,11 +167,31 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
     b = float(sacos) if sacos not in (None, "") else (round(kg / prod["peso_saco"], 2) if prod["peso_saco"] else None)
     if not b:
         raise BusinessError("Use la calculadora: indique el peso de un saco y cuántos sacos picó.")
-    filas = [f for f in pc.consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lot.lote)
-             and not f.get("por_liquidar")]
-    if filas and filas[0]["pendiente"] > 1e-9:
-        return pc.registrar(user, ts, producto, lot.lote, q, b, fp, fv)
-    # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
+    return prod, q, b
+
+
+def _anotar_escrito(user, ts, producto, lote, kg, sacos, fp, fv):
+    """V291: lote escrito a mano (no está en SAP en este almacén): se guarda como «Por liquidar» (igual que el lote del
+    sticker del picking manual), cuenta como picado y la pre-guía espera que SAP lo tenga (lote_por_liquidar.bloquea_guia)."""
+    from . import lote_por_liquidar as lpl
+    if fv is None or fp is None:
+        raise BusinessError(f"El lote {lote} no está en SAP: escribe la F.P. y la F.V. como dice el sticker.")
+    prod, q, b = _cantidades(ts, producto, kg, sacos)
+    pares, q = _pares(user, ts, producto, prod, q, lote)
+    resto, total = q, q
+    for t, lid, x in pares:
+        if resto <= 1e-9:
+            break
+        y = min(resto, x)
+        line = next(l for l in t.order.lines if l.id == lid)
+        lpl.anotar(t, user, line, lote, fp, fv, y, "Picking por peso (calculadora): lote escrito a mano",
+                   bultos=round(b * y / total, 2) if b else None)
+        resto -= y
+    return q
+
+
+def _pares(user, ts, producto, prod, q, lote):
+    """Lo que falta del producto, por OV y línea; ajusta lo pesado de más dentro de la tolerancia."""
     pares = []
     for f in pc.consolidado(ts):
         if f["producto"] != producto:
@@ -159,19 +214,9 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
         tol = float(param("picking_tolerancia_kg_pct", 2) or 0) / 100.0
         if prod["unidad"] == "KG" and q <= falta * (1 + tol) + 1e-9:
             audit(user, "PICKING_PESO_REAL", "SalesOrder", ",".join(sorted({t.order.numero for t, _, _ in pares})),
-                  {"producto": producto, "lote": lot.lote, "pedido": falta, "real": q, "extra": round(q - falta, 3)})
+                  {"producto": producto, "lote": lote, "pedido": falta, "real": q, "extra": round(q - falta, 3)})
             q = falta
         else:
             raise BusinessError(f"Picó {q:g} pero solo faltan {falta:g} de {producto}. Registre {falta:g}; lo que sobra "
                                 "se devuelve a su ubicación.")
-    resto, total = q, q
-    for t, lid, x in pares:
-        if resto <= 1e-9:
-            break
-        y = min(resto, x)
-        line = next(l for l in t.order.lines if l.id == lid)
-        pk.tomar_lote(t, user, line, lot.lote, y)
-        pk.record(t, user, lid, y, lot.lote, fecha_produccion=fp, fecha_venc=fv,
-                  bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
-        resto -= y
-    return q
+    return pares, q

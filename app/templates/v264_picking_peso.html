@@ -20,8 +20,11 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 <fieldset><legend>A. ¿De qué lote es? <small class="muted">(lotes de SAP en este almacén)</small></legend>
 {% for x in p.lotes %}<label class="v264-lote {{ 'rec' if x.recomendado }}"><input type="radio" name="lot_id" value="{{ x.lot.id }}" required {{ 'checked' if loop.first and x.recomendado }} data-fp="{{ x.lot.fecha_fab.isoformat() if x.lot.fecha_fab }}" data-fv="{{ x.lot.fecha_venc.isoformat() if x.lot.fecha_venc }}"><span><b>Lote {{ x.lot.lote }}</b>{% if x.recomendado %} <span class="b ok">⭐ Recomendado</span>{% endif %}<br>
 <small>F.P. {{ x.lot.fecha_fab|d if x.lot.fecha_fab else '—' }} · F.V. {{ x.lot.fecha_venc|d if x.lot.fecha_venc else '—' }} · hay {{ x.libre|n }} kg libres{{ ' · ' ~ x.lot.ubicacion if x.lot.ubicacion }}</small></span></label>
-{% else %}<p class="b ALTA">No hay lotes de este producto con stock en {{ almacen }} en SAP. Avísale a tu supervisor.</p>{% endfor %}
-<div class="v288-fechas" data-fechas hidden><p class="small"><b>⚠ Este lote no trae fechas en SAP:</b> escríbelas como dice el sticker.</p>
+{% else %}<p class="small"><b>No hay lotes de este producto en {{ almacen }} en SAP.</b> Escribe el lote del sticker 👇</p>{% endfor %}
+<label class="v264-lote v291-otro"><input type="radio" name="lot_id" value="otro" required {{ 'checked' if not p.lotes }} data-otro><span><b>✏️ Otro lote: escribirlo</b><br><small>Si tu lote no aparece arriba.</small></span></label>
+<div class="v291-escrito" data-escrito hidden><label class="req" for="lt-{{ p.producto }}">N° de lote (como dice el sticker)</label><input id="lt-{{ p.producto }}" name="lote_txt" data-lote-txt autocomplete="off" style="text-transform:uppercase" placeholder="ej. 031023JB">
+<p class="small">⚠ Se guarda aunque no esté en {{ almacen }}. <b>Para la pre-guía ese lote sí o sí tiene que estar registrado en SAP</b> (se avisa a Producción y a Operaciones).</p></div>
+<div class="v288-fechas" data-fechas hidden><p class="small"><b>⚠ Escribe las fechas como dice el sticker.</b></p>
 <div class="row"><div><label for="fp-{{ p.producto }}">F.P. (producción)</label><input id="fp-{{ p.producto }}" type="date" name="fp" data-fp-in></div>
 <div><label class="req" for="fv-{{ p.producto }}">F.V. (vencimiento)</label><input id="fv-{{ p.producto }}" type="date" name="fv" data-fv-in></div></div></div></fieldset>
 <fieldset><legend>B. 🧮 Calculadora de sacos</legend>
@@ -57,9 +60,13 @@ document.querySelectorAll('[data-calc]').forEach(function (f) {
   f.querySelectorAll('[data-c]').forEach(function (i) { i.addEventListener('input', calc); });
   /* V288: lote sin FP/FV en SAP: se piden las del sticker */
   var caja = f.querySelector('[data-fechas]');
+  var esc = f.querySelector('[data-escrito]');
   function fechas() { var r = f.querySelector('input[name=lot_id]:checked'); if (!caja) return;
-    var falta = !!r && (!r.dataset.fv || !r.dataset.fp); caja.hidden = !falta;
-    var fvi = caja.querySelector('[data-fv-in]'); fvi.required = !!r && !r.dataset.fv; }
+    var otro = !!r && r.value === 'otro'; /* V291: lote escrito a mano: lote, F.P. y F.V. obligatorios */
+    if (esc) { esc.hidden = !otro; esc.querySelector('[data-lote-txt]').required = otro; }
+    var falta = !!r && (otro || !r.dataset.fv || !r.dataset.fp); caja.hidden = !falta;
+    caja.querySelector('[data-fv-in]').required = !!r && (otro || !r.dataset.fv);
+    caja.querySelector('[data-fp-in]').required = otro; caja.querySelector('label[for^=fp-]').classList.toggle('req', otro); }
   f.querySelectorAll('input[name=lot_id]').forEach(function (r) { r.addEventListener('change', fechas); }); fechas(); calc();
   f.addEventListener('submit', function (e) { if (!f.querySelector('[data-out=kg]').value) { e.preventDefault(); e.stopImmediatePropagation();
     alert('Usa la calculadora: escribe el peso de 1 saco y cuenta los sacos (camas × alto + sueltos).'); } }, true);

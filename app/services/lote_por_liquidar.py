@@ -122,7 +122,7 @@ def _pendiente(line):
     return max((line.cantidad or 0) - (line.despachado or 0) - (line.preparado or 0), 0)
 
 
-def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
+def anotar(t, user, line, lote, fp, fv, cantidad, observacion="", bultos=None):
     """El auxiliar anota el lote del sticker (no está en el sistema). Cuenta como picado y avisa para liquidar en SAP."""
     from .customer_conditions import max_lots
     from .picking import _es_asignado, _no_por_validar, _picado_en, lotes_del_despacho, record
@@ -264,7 +264,7 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                "Lote en " + traslado_de(lot) + ": falta el traslado en SAP" if traslado_de(lot)
                                else "Lote del sticker: no está en SAP ni en el módulo"), "por_liquidar": True, "traslado_de": traslado_de(lot), "falta_stock": falta_stock(lot),
         "fp": fp.isoformat(), "fv": fv.isoformat(), "lote_anterior_queda": "Disponible"}]
-    record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker ({falta_txt(lot)}). {obs}".strip())
+    record(t, user, line.id, q, lot.lote, fp, fv, f"Anotado del sticker ({falta_txt(lot)}). {obs}".strip(), bultos=bultos)
     _avisar(lot, t, user)
     audit(user, "LOTE_POR_LIQUIDAR_ANOTADO", "SalesOrder", t.order.numero,
           {"tarea": t.id, "producto": line.product_code, "lote": lot.lote, "fp": fp.isoformat(), "fv": fv.isoformat(),

@@ -1770,3 +1770,5 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v290-buscar{background:#f4f7f5;border-radius:10px;padding:8px;margin:6px 0}.v290-buscar input{width:100%}
 .v290-res{max-height:240px;overflow:auto}.v290-r{display:flex;gap:6px;align-items:center;justify-content:space-between;border-bottom:1px solid #e3e8e4;padding:4px 0}
 .v290-r small{display:block;color:var(--muted,#667)}
+.v291-otro{border-style:dashed}.v291-escrito{background:#fff8e6;border:1px solid #f0c36d;border-radius:10px;padding:8px;margin:6px 0}
+.v291-escrito input{width:100%;font-size:1.1em}

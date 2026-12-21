@@ -2041,7 +2041,8 @@ def picking_weight(cid, fecha, almacen):
         if f.get("accion") != "peso":
             abort(400)
         return act(lambda: ppeso.registrar(g.user, vts, f.get("producto", ""), f.get("lot_id"), f_float("kg"),
-                                           f_float("sacos"), f_date("fp"), f_date("fv")),
+                                           f_float("sacos"), f_date("fp"), f_date("fv"),
+                                           f.get("lote_txt")),
                    lambda q: f"Guardado: {q:g} picado de {f.get('producto', '')}.", back_v + "#p-" + f.get("producto", ""))
     recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id.in_([t.id for t in vts]))
                              .order_by(PickingRecord.id)).scalars())

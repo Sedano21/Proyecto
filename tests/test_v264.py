@@ -220,3 +220,46 @@ def test_v288_sin_peso_en_maestro_fechas_del_sticker_y_por_ov(app, s, U, new_ord
     h = c.get(url + f"?ov={t.id}").get_data(as_text=True)
     assert "Todas las OV juntas" in h and f"OV {o.numero}" in h and "readonly" in h and "Sacos sueltos" in h
     assert "escribe el peso de 1 saco" in h and "no siempre son de 50 kg" in h
+
+
+def test_v291_lote_escrito_a_mano_por_liquidar_y_preguia_espera(app, s, U, new_order):
+    """«si no aparece el lote debe haber opción de digitar lote, y debe guardarse a pesar que no esté en EXT-002; ya en la
+    pre-guía sí o sí debe estar registrado en SAP»."""
+    from datetime import date, timedelta
+    import pytest
+    from app.models import PickingRecord, StockLot
+    from app.services import lote_por_liquidar as lpl, picking_peso as pp
+    from app.services.core import BusinessError
+    o, t = _picking_gr(s, U, new_order, 100)
+    aux = U("aux.almacen.mp")
+    fp, fv = date.today() - timedelta(days=3), date.today() + timedelta(days=300)
+    with pytest.raises(BusinessError, match="número de lote"):
+        pp.registrar(aux, [t], "GR-901", "otro", 50, 1, fp, fv, "")
+    with pytest.raises(BusinessError, match="F.P. y la F.V."):
+        pp.registrar(aux, [t], "GR-901", "otro", 50, 1, None, fv, "20727do")
+    pp.registrar(aux, [t], "GR-901", "otro", 50, 1, fp, fv, "20727do")
+    s.flush()
+    lot = s.query(StockLot).filter_by(product_code="GR-901", warehouse_code="EXT-002", lote="20727DO").one()
+    assert lot.estado == "POR_LIQUIDAR" and lot.cantidad == 50
+    r = s.query(PickingRecord).filter_by(task_id=t.id, lote="20727DO").one()
+    assert r.cantidad == 50 and r.bultos == 1 and r.fecha_venc == fv
+    assert pp.productos([t])[0]["falta"] == 50
+    assert "20727DO" in lpl.bloquea_guia(o)  # la pre-guía espera que SAP lo tenga
+    # un lote escrito que sí está en SAP en el almacén se toma de SAP (no queda «por liquidar»)
+    pp.registrar(aux, [t], "GR-901", "otro", 50, 1, fp, fv, "g901a")
+    s.flush()
+    assert s.query(StockLot).filter_by(lote="G901A", estado="POR_LIQUIDAR").count() == 0
+    assert pp.productos([t])[0]["falta"] == 0
+
+
+def test_v291_pantalla_ofrece_otro_lote(app, s, U, new_order):
+    from .test_web import csrf, login
+    o, t = _picking_gr(s, U, new_order, 100)
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002/peso"
+    c = app.test_client(); login(c, "aux.almacen.mp")
+    h = c.get(url).get_data(as_text=True)
+    assert "Otro lote: escribirlo" in h and 'name="lote_txt"' in h and "sí o sí tiene que estar registrado en SAP" in h
+    r = c.post(url, data={"_csrf": csrf(c, url), "accion": "peso", "producto": "GR-901", "lot_id": "otro",
+                          "lote_txt": "x777", "kg": "50", "sacos": "1", "fp": "2026-12-01", "fv": "2027-12-01"},
+               follow_redirects=True)
+    assert "Guardado" in r.get_data(as_text=True)
