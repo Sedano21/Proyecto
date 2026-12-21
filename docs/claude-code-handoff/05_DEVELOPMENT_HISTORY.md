@@ -208,6 +208,7 @@ documentos y se marcan como tales.
 | V272 | Pantallas más rápidas: memoria por página al ver (stock, plan, riesgo, picking) | — | 216 |
 | V273 | Picking: sin fallo «uq_lote_estado» al anotar dos veces el mismo lote del sticker con otras fechas | — | 216 |
 | V274 | Asistencia: a tiempo + tardanza en una sola barra «en planta» | — | 217 |
+| V275 | Asistencia: sin la barra «Sin marcar» | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

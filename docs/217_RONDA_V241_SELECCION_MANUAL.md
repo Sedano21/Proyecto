@@ -247,4 +247,4 @@ Pedido: «en asistencia, en la misma barra, los que llegaron a tiempo y de otro 
 debe salir en asistencia porque los tenemos en planta». En «Análisis de asistencia» el Control diario muestra arriba
 «20 de 24 están en planta (18 a tiempo y 2 con tardanza)» y una barra **Asistencia** apilada (verde: a tiempo; amarillo:
 tardanza) con el total encima. Separadas, las ausencias: faltas en rojo, vacaciones y descanso médico en azul, sin marcar
-en gris, con su leyenda. Prueba: `tests/test_v259.py::test_v274_…`.
+en gris, con su leyenda. V275: se quitó «Sin marcar» (confundía). Prueba: `tests/test_v259.py::test_v274_…`.

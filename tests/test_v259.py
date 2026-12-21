@@ -60,3 +60,4 @@ def test_v274_asistencia_suma_a_tiempo_y_tardanza_en_una_barra(app, s, U):
     assert "<b>2</b> de 3 están en planta (1 a tiempo y 1 con tardanza)" in h
     assert "v274-atiempo" in h and "v274-tarde" in h and "Llegó tarde (tardanza)" in h
     assert '<span class="v259-lbl">Tardanza</span>' not in h  # ya no va en una barra aparte
+    assert "Sin marcar" not in h  # V275: confundía
