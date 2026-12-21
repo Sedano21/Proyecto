@@ -764,7 +764,9 @@ _EMP = {"cliente": ("CLIENTE",), "peso": ("PESO", "PESO KG", "KG"), "direccion":
                                                               "HORA SALIDA"),
         "personal": ("PERSONAL", "CHOFER Y AUXILIARES"),
         # V105: columnas opcionales del mismo formato: la OV de cada fila y el viaje (1er, 2do, 3er…) de la unidad
-        "ov": ("OV", "N° OV", "NRO OV", "ORDEN DE VENTA", "PEDIDO"), "viaje": ("VIAJE", "N° VIAJE", "VUELTA")}
+        "ov": ("OV", "N° OV", "NRO OV", "ORDEN DE VENTA", "PEDIDO"), "viaje": ("VIAJE", "N° VIAJE", "VUELTA"),
+        # V289: el formato con CHÓFER y AUXILIAR(ES) en columnas separadas (en vez de PERSONAL)
+        "chofer": ("CHOFER", "CHÓFER", "CONDUCTOR"), "auxiliares": ("AUXILIAR(ES)", "AUXILIARES", "AUXILIAR")}
 _UNIDAD = ("TRANSPORTE", "UNIDAD", "PLACA", "VEHICULO", "VEHÍCULO")
 
 
@@ -800,7 +802,7 @@ def leer_empresa(path):
         cab_i = None
         for i, r in enumerate(filas[:30]):
             cab = [_n(h) for h in r]
-            if "CLIENTE" in cab and "PERSONAL" in cab and any(c in ("DIRECCION", "DESTINO") for c in cab):
+            if "CLIENTE" in cab and ("PERSONAL" in cab or "CHOFER" in cab) and any(c in ("DIRECCION", "DESTINO") for c in cab):
                 cab_i = i
                 break
         if cab_i is None:
@@ -852,7 +854,10 @@ def leer_empresa(path):
                 if not (cli or ovn) or actual is None:
                     continue
                 actual["filas"].append({"fila": n, "cliente": cli, "peso": v("peso"), "direccion": _txt(v("direccion")),
-                                        "cita": _txt(v("cita")), "salida": _txt(v("salida")), "personal": _txt(v("personal")),
+                                        "cita": _txt(v("cita")), "salida": _txt(v("salida")),
+                                        "personal": _txt(v("personal")) or ", ".join(
+                                            p for p in (_txt(v("chofer")), _txt(v("auxiliares")))
+                                            if p and _n(p) not in ("POR DEFINIR", "-", "—")),
                                         "ov": ovn, "viaje": viaje_actual})
     wb.close()
     bloques = [b for b in bloques if b["filas"]]

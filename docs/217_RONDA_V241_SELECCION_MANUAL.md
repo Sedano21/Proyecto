@@ -332,3 +332,24 @@ lentas con ~6.600 consultas, lo que cuesta recalcular el número rojo de alertas
 - El registro de páginas lentas guarda también **qué tabla se consulta más** (columna «Tabla más consultada»), para
   atacar la siguiente.
 Prueba: `tests/test_v287.py`.
+
+## V289 · «Armar programación» en el Cuadro de despacho
+
+Pedido: «en el cuadro de despacho, al coordinador y asistente de distribución (y coordinador de operaciones) debe
+salirles un botón "Armar programación", como un Excel: lo arma, le da guardar, se guarda y carga lo que va armando; lo
+puede editar las veces que quiera; asigna lo mismo que en su Excel y lo puede descargar en Excel; jalable o arrastrable,
+bonito, con el mismo formato de su Excel; sencillo como para un niño de primaria».
+- Botón «🧩 Armar programación» en el Cuadro de despacho (quien tiene `distribucion.programar` o
+  `distribucion.ruta_editar`: Coordinación y Asistencia de Distribución, Jefatura de Operaciones…).
+- Pantalla `/operacion/despacho/armar` (`v22.build_schedule`, `services/programacion_armada.py`): pasos 1-2-3-4,
+  botones grandes; la hoja con los colores de su Excel (día y fecha, vehículo con 🚚 Placa, 👤 Chofer, 🧑‍🤝‍🧑 Auxiliar(es),
+  kg cargados frente a la capacidad, en rojo si se pasa) y sus clientes (cliente, peso, dirección, N° viaje con el
+  punto automático «1ER VIAJE - 2DO PTO»). Las filas se **arrastran** entre vehículos (o «Mover a…» en el celular).
+  Abajo «📦 Clientes por programar» (las OV de la fecha que aún no están en un vehículo) y «➕ Agregar cliente sin OV».
+- «💾 Guardar» (historial `PROGRAMACION_ARMADA` por fecha, sin cambiar la base; se abre siempre la última y avisa si
+  hay cambios sin guardar), «⬇ Descargar Excel» con su mismo formato (PLACA combinada · OV · CLIENTE · PESO · DIRECCIÓN ·
+  N° VIAJE · CHÓFER · AUXILIAR(ES)) y «✅ Crear las rutas»: ese Excel pasa por la revisión de «Programación en Excel»
+  (mismas reglas; se revisa y luego se aplica).
+- `rutas_excel.leer_empresa` ahora también lee el formato con columnas CHÓFER y AUXILIAR(ES) (además de PERSONAL), así
+  que también pueden subir directamente ese Excel.
+Prueba: `tests/test_v289.py`.

@@ -23,6 +23,62 @@ def _up():
 
 
 # ------------------------------------------------------------------ cuadro de despacho y ruta manual
+@bp.route("/despacho/armar", methods=["GET", "POST"])
+@perm_required("distribucion.programar", "distribucion.ruta_editar")
+def build_schedule():
+    """V289: «Armar programación»: una planilla como su Excel; se guarda, se vuelve a abrir, se descarga en Excel y,
+    con «Crear las rutas», pasa por la revisión de la programación en Excel."""
+    import json
+    import os
+    from flask import current_app, flash, jsonify
+    from ..services import programacion_armada as pa
+    fecha = f_date("fecha") or date.today()
+    if request.method == "POST":
+        accion = request.form.get("accion") or (request.get_json(silent=True) or {}).get("accion")
+        datos = request.get_json(silent=True) or {}
+        if not datos and request.form.get("datos"):
+            try:
+                datos = json.loads(request.form["datos"])
+            except ValueError:
+                datos = {}
+        if accion == "guardar":
+            try:
+                d = pa.guardar(g.user, fecha, datos.get("programacion") or datos)
+                db().commit()
+                return jsonify({"ok": True, "vehiculos": len(d["vehiculos"]),
+                                "clientes": sum(len(v["filas"]) for v in d["vehiculos"])})
+            except BusinessError as e:
+                db().rollback()
+                return jsonify({"ok": False, "error": str(e)}), 400
+        if accion == "crear":  # se guarda y pasa a la revisión de «Programación en Excel» (nada se crea sin aplicar)
+            from ..services import rutas_excel as rx
+            try:
+                d = pa.guardar(g.user, fecha, datos.get("programacion") or datos)
+                db().commit()
+                up = current_app.config["UPLOAD_DIR"]
+                os.makedirs(up, exist_ok=True)
+                archivo = f"rutas_excel_{os.urandom(4).hex()}.xlsx"
+                with open(os.path.join(up, archivo), "wb") as fh:
+                    fh.write(pa.excel(fecha, d))
+                res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=False)
+                db().rollback()
+            except BusinessError as e:
+                db().rollback()
+                flash(str(e), "error")
+                return redirect(url_for("v22.build_schedule", fecha=fecha.isoformat()))
+            from ..services import rutas_imagen as _ri
+            return render_template("v80_rutas_excel.html", fecha=fecha, res=res, archivo=archivo,
+                                   nombre=f"Programación armada {fecha:%d-%m-%Y}.xlsx", imagen_ok=_ri.configurado(),
+                                   aplicado=False)
+        abort(400)
+    actual = pa.cargar(fecha)
+    if request.args.get("excel"):
+        return Response(pa.excel(fecha, actual or {"vehiculos": []}), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename=programacion_{fecha:%Y%m%d}.xlsx"})
+    return render_template("v289_armar.html", fecha=fecha, actual=actual or {"vehiculos": []},
+                           pool=pa.por_programar(fecha, actual), cat=pa.catalogos())
+
+
 @bp.route("/despacho", methods=["GET", "POST"])
 @perm_required("distribucion.ver")
 def board():

@@ -1743,3 +1743,18 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v288-sueltos input{background:#fffaf0;border-color:#e8a317}.v288-sueltos small{color:#8a4b00}
 .v288-guardar input[readonly]{background:#eef1ef;color:#1f3d2b;font-weight:700;cursor:not-allowed}
 .v288-fechas{background:#fff6e5;border-radius:8px;padding:6px 10px;margin-top:6px}.v288-ovs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px}
+/* V289: armar programación (como su Excel) */
+.v289-fecha{display:flex;gap:6px;align-items:center}.v289-pasos{display:flex;flex-wrap:wrap;gap:6px 18px;background:#fff7d6;border-radius:10px;padding:8px 12px;font-size:1.02rem}
+.v289-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;position:sticky;top:56px;z-index:5;background:var(--bg,#f6f7f6);padding:6px 0}
+.v289-big{font-size:1.05rem;padding:10px 16px}.v289-ok{background:#1f7a43}.v289-crear{display:inline}.v289-estado{font-weight:600}.v289-estado.ok{color:var(--ok)}.v289-estado.sin{color:#b3261e}
+.v289-hoja{border:2px solid #2f8f4e;border-radius:12px;overflow:hidden;background:#fff}
+.v289-titulo{background:#7dd69a;text-align:center;padding:6px;display:flex;flex-direction:column;font-size:1.05rem}
+.v289-veh{border-top:3px solid #1f1f1f;padding:10px}.v289-veh.v289-sobre,.v289-pool.v289-sobre{outline:3px dashed #2f8f4e;background:#f1fbf4}
+.v289-veh-cab{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:6px}.v289-veh-cab label{font-size:.85rem;font-weight:700;display:block}
+.v289-placa{background:#e3e3e3;border-radius:8px;padding:6px}.v289-placa input{font-weight:800;font-size:1.05rem;width:140px}.v289-placa small{display:block}
+.v289-kg{min-width:130px;display:flex;flex-direction:column;background:#f4f7f5;border-radius:8px;padding:6px;position:relative}.v289-kg i{display:block;height:5px;background:#2f8f4e;border-radius:3px;margin-top:3px}
+.v289-kg.pasa{background:#fde8e4}.v289-kg.pasa i{background:#c0392b}
+.v289-tabla{width:100%;border-collapse:collapse}.v289-tabla th{background:#7dd69a;font-size:.85rem;padding:4px;border:1px solid #9bbfa6}
+.v289-tabla td{border:1px solid #d6e2da;padding:2px 4px}.v289-tabla input,.v289-tabla select{width:100%;border:0;background:transparent;padding:4px}
+.v289-asa{cursor:grab;font-size:18px;text-align:center;color:#7a8a80;width:24px}.v289-moviendo{opacity:.4}.v289-vacio{text-align:center;color:#6a7a70;padding:10px;font-size:1.05rem}
+.v289-pool{margin-top:14px}
