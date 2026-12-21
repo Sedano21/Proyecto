@@ -232,3 +232,11 @@ Sin cambiar la lógica de la ruta:
   o «🏁 ¡Muy bien! Terminaste la ruta». En la práctica cambia con los pasos simulados.
 - En la lista de clientes: etiqueta **👉 AHORA** en el que toca y **✅ LISTO** en los atendidos.
 - Prueba: `tests/test_v268.py`.
+
+## V271 · Alertas: lista simple
+
+Pedido: «la vista de las alertas no lo hagas tan complicado; todo como si lo fuera a entender un niño». La lista pasa de
+una tabla de 7 columnas a **tarjetas**: color y dibujo de urgencia (🔴 urgente · 🟠 normal · 🔵 puede esperar), el título,
+«👉 Tienes que hacer algo» o «ℹ️ Solo para que sepas», quién la tiene y una línea con fecha, área y estado. Los filtros
+quedan guardados en «🔎 Buscar o filtrar» (se abren solos si hay un filtro puesto). Prueba: `tests/test_v271.py`;
+`tests/test_v85.py` se ajustó por V268 (el chofer entra directo a «Mi ruta»).

@@ -48,7 +48,9 @@ def test_actividades_por_rol(app, s):
     # cada usuario demo ve sus actividades en el Inicio (solo las pantallas que puede abrir)
     for username in ("lider.almacen", "vendedor1", "conductor1", "jefe.produccion", "gerente.finanzas"):
         c = _cliente(app, username)
-        html = c.get("/").get_data(as_text=True)
+        # V268 (regla cambiada por el usuario el 21-dic-2026): el chofer entra directo a «Mi ruta»; su Inicio se abre
+        # con un parámetro en la dirección
+        html = c.get("/?inicio=1" if username == "conductor1" else "/").get_data(as_text=True)
         assert "Mis actividades" in html, username
         import re
         for u in re.findall(r'<a href="([^"]+)"', re.findall(r'<ol class="act-lista">(.*?)</ol>', html, re.S)[0]):
