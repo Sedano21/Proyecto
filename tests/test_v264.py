@@ -177,3 +177,16 @@ def test_v270_montacarguista_vista_simple_de_hoy(app, s, U):
     c2 = app.test_client(); login(c2, "coord.almacen")
     h2 = c2.get("/suministro/movimientos").get_data(as_text=True)
     assert "Resumen en tabla" in h2 and "Para ti" not in h2
+
+
+def test_v284_calculadora_tambien_para_supervision_y_boton(app, s, U, new_order):
+    from .test_web import login
+    o, t = _picking_gr(s, U, new_order, 100)
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002"
+    c = app.test_client(); login(c, "superv.almacen.mp")
+    r = c.get(url)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/peso")
+    h = c.get(url + "?modo=clasico").get_data(as_text=True)
+    assert "Picking por peso (calculadora de sacos)" in h
+    h = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
+    assert "Picking por peso (calculadora)" in h

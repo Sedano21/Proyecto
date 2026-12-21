@@ -423,3 +423,11 @@ Pruebas: `tests/test_v279.py`, `tests/test_v273.py` (actualizado: ya no se bloqu
 - PT-072: si el lote tiene poco en el almacén del picking y el resto en otro (ALM-003 · Tránsito de Producción), lo
   picado de más se anota como «falta el traslado en SAP desde ALM-003» (antes: «falta regularizar el stock»); un lote ya
   anotado así se corrige solo al volver a anotar.
+
+## V284 · La calculadora del picking de 1524 se abre para todos
+
+Reporte: «en el picking de 1524 (EXT-002) no sale la calculadora». La pantalla por peso (V264) solo se abría sola para
+el auxiliar; quien también asigna o supervisa veía la pantalla normal sin acceso a la calculadora. Ahora, en un almacén
+de MP y granel, el picking del cliente abre la pantalla por peso para TODOS (la normal sigue con «?modo=clasico» para
+asignar y validar), y las pantallas normales del picking de 1524 llevan el botón «⚖️ Picking por peso (calculadora)».
+Prueba: `tests/test_v264.py::test_v284_…`.

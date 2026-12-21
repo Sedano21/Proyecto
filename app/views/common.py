@@ -306,6 +306,8 @@ def install(app):
     app.jinja_env.globals["ahora"] = datetime.now
     # V265: «2 h 5 min después de terminar»
     app.jinja_env.globals["dif_liq"] = lambda m: __import__("app.services.parte_liq_sap", fromlist=["x"]).texto_diferencia(m)
+    # V284: ¿el almacén pica por peso (MP y granel, 1524)?
+    app.jinja_env.globals["es_almacen_peso"] = lambda c: __import__("app.services.picking_peso", fromlist=["x"]).es_almacen_peso(c)
     # V264: personal del almacén de materia prima y granel (1524 / EXT-002)
     app.jinja_env.globals["es_1524"] = lambda u: __import__("app.services.almacen_v66", fromlist=["x"]).tipos_de_usuario(u) is not None
     # V22: categorías del botón «Reportar avería» y archivos de video en las evidencias

@@ -1001,7 +1001,8 @@ def picking_customer(cid, fecha, almacen):
         db().commit()
     # V264: en el almacén de materia prima y granel (1524) el auxiliar pica por peso, con calculadora (ALM-001 sigue igual)
     from ..services import picking_peso as ppeso
-    if request.method == "GET" and not asigna and request.args.get("modo") != "clasico" and ppeso.es_almacen_peso(almacen):
+    # V284: para TODOS (también supervisión y quien asigna), salvo que pidan la pantalla normal (?modo=clasico)
+    if request.method == "GET" and request.args.get("modo") != "clasico" and ppeso.es_almacen_peso(almacen):
         return redirect(url_for("alm.picking_weight", cid=cid, fecha=fecha, almacen=almacen))
     back = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
     # V180: al tocar una OV de «OV incluidas» se ve y se pica solo esa OV (primero el total, luego por OV)
