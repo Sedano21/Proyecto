@@ -48,7 +48,8 @@ def _limpio(data):
             except (TypeError, ValueError):
                 viaje = 1
             filas.append({"cliente": cli, "peso": peso, "direccion": str(f.get("direccion") or "").strip()[:160],
-                          "viaje": viaje, "ov": str(f.get("ov") or "").strip()[:30]})
+                          "viaje": viaje, "ov": str(f.get("ov") or "").strip()[:30],
+                          "traslado": str(f.get("traslado") or "").strip()[:12]})
         placa = str(v.get("placa") or "").strip()[:40]
         if not placa and not filas:
             continue
@@ -80,13 +81,63 @@ def por_programar(fecha, data=None):
     from .orders import order_weight_kg
     from .rutas_excel import ov_por_programar
     ya = {f.get("ov") for v in (data or {}).get("vehiculos") or [] for f in v.get("filas") or [] if f.get("ov")}
+    ya_tr = {str(f.get("traslado")) for v in (data or {}).get("vehiculos") or [] for f in v.get("filas") or []
+             if f.get("traslado")}
     out = []
+    # V290: «recuerda que también se programan los traslados»: los traslados entre almacenes por programar
+    from .orders import kg_unidad
+    from .rutas_manual import open_transfers
+    from .programacion_armada import _dir_almacen
+    for t in open_transfers():
+        if str(t.id) in ya_tr:
+            continue
+        lot = t.lot
+        p = lot.product if lot is not None else None
+        kg = round((t.cantidad or 0) * (kg_unidad(p) if p else 1), 2)
+        orig = lot.warehouse_code if lot is not None else ""
+        out.append({"traslado": str(t.id), "ov": "", "cliente": f"🔁 Traslado {orig} → {t.destino_code}",
+                    "peso": kg, "direccion": _dir_almacen(t.destino_code),
+                    "detalle": f"{lot.product_code if lot is not None else ''} · lote {lot.lote if lot is not None else ''}"})
     for o in ov_por_programar(fecha):
         num = o.sap_docnum or o.numero
         if num in ya or o.numero in ya:
             continue
         out.append({"ov": num, "cliente": o.customer.nombre if o.customer else "", "peso": round(order_weight_kg(o)[0] or 0, 2),
                     "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or "")})
+    return out
+
+
+def _dir_almacen(code):
+    from .guia_formato import direccion_almacen
+    try:
+        return direccion_almacen(code)[:160]
+    except Exception:  # noqa: BLE001
+        return code or ""
+
+
+def buscar(q, limite=30):
+    """V290: «puede que a una OV no le cambiaron la fecha de despacho: el coordinador y su asistente pueden buscar una
+    OV o cliente fuera de fecha»: cualquier OV abierta que se pueda programar (de cualquier fecha), por número o
+    cliente."""
+    import unicodedata
+    from .orders import order_weight_kg
+    from .rutas_excel import ov_por_programar
+
+    def _n(t):
+        return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+    pal = [p for p in _n(q).split() if p]
+    if not pal:
+        return []
+    out = []
+    for o in ov_por_programar(date(9999, 12, 31)):
+        k = _n(f"{o.numero} {o.sap_docnum or ''} {o.customer.nombre if o.customer else ''}")
+        if all(p in k for p in pal):
+            out.append({"ov": o.sap_docnum or o.numero, "cliente": o.customer.nombre if o.customer else "",
+                        "peso": round(order_weight_kg(o)[0] or 0, 2),
+                        "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or ""),
+                        "entrega": o.fecha_compromiso.strftime("%d/%m/%Y") if o.fecha_compromiso else ""})
+            if len(out) >= limite:
+                break
     return out
 
 
@@ -115,8 +166,8 @@ def excel(fecha, data):
     borde = Border(left=fino, right=fino, top=fino, bottom=fino)
     centro = Alignment(horizontal="center", vertical="center", wrap_text=True)
     negrita = Font(bold=True)
-    cab = ["PLACA", "OV", "CLIENTE", "PESO", "DIRECCIÓN", "N° VIAJE", "CHÓFER", "AUXILIAR(ES)"]
-    anchos = [18, 12, 34, 10, 30, 22, 20, 24]
+    cab = ["PLACA", "OV", "TRASLADO", "CLIENTE", "PESO", "DIRECCIÓN", "N° VIAJE", "CHÓFER", "AUXILIAR(ES)"]
+    anchos = [18, 12, 11, 34, 10, 30, 22, 20, 24]
     for i, w in enumerate(anchos, 1):
         ws.column_dimensions[chr(64 + i)].width = w
     for fila, texto in ((1, DIAS[fecha.weekday()]), (2, fecha.strftime("%d/%m/%Y"))):
@@ -140,7 +191,7 @@ def excel(fecha, data):
         puntos = {}
         for f in filas:
             puntos[f["viaje"]] = puntos.get(f["viaje"], 0) + 1
-            vals = ["", f.get("ov", ""), f["cliente"], f["peso"] or "", f.get("direccion", ""),
+            vals = ["", f.get("ov", ""), f.get("traslado", ""), f["cliente"], f["peso"] or "", f.get("direccion", ""),
                     texto_viaje(f["viaje"], puntos[f["viaje"]]), v.get("chofer") or "POR DEFINIR", v.get("auxiliares") or ""]
             for j, x in enumerate(vals, 1):
                 c = ws.cell(r, j, x)

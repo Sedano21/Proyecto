@@ -29,9 +29,9 @@ def test_guardar_volver_a_abrir_y_excel(app, s, U):
     wb = load_workbook(io.BytesIO(pa.excel(f, x)))
     ws = wb.active
     cab = [c.value for c in ws[3]]
-    assert cab == ["PLACA", "OV", "CLIENTE", "PESO", "DIRECCIÓN", "N° VIAJE", "CHÓFER", "AUXILIAR(ES)"]
-    assert ws.cell(4, 6).value == "1ER VIAJE - 1ER PTO" and ws.cell(5, 6).value == "1ER VIAJE - 2DO PTO"
-    assert ws.cell(6, 6).value == "2DO VIAJE - 1ER PTO" and ws.cell(2, 2).value == f.strftime("%d/%m/%Y")
+    assert cab == ["PLACA", "OV", "TRASLADO", "CLIENTE", "PESO", "DIRECCIÓN", "N° VIAJE", "CHÓFER", "AUXILIAR(ES)"]
+    assert ws.cell(4, 7).value == "1ER VIAJE - 1ER PTO" and ws.cell(5, 7).value == "1ER VIAJE - 2DO PTO"
+    assert ws.cell(6, 7).value == "2DO VIAJE - 1ER PTO" and ws.cell(2, 2).value == f.strftime("%d/%m/%Y")
 
 
 def test_pantalla_guardar_y_crear_rutas(app, s, U):
@@ -41,7 +41,7 @@ def test_pantalla_guardar_y_crear_rutas(app, s, U):
     assert "Armar programación" in c.get(f"/operacion/despacho?fecha={f}").get_data(as_text=True)
     url = f"/operacion/despacho/armar?fecha={f}"
     h = c.get(url).get_data(as_text=True)
-    assert "Agregar vehículo" in h and "Clientes por programar" in h and "Crear las rutas" in h
+    assert "Agregar vehículo" in h and "Clientes y OV para el" in h and "Crear las rutas" in h
     tok = csrf(c, url)
     r = c.post(url, data=json.dumps({"accion": "guardar", "programacion": datos}), content_type="application/json",
                headers={"X-CSRF": tok})
@@ -56,3 +56,56 @@ def test_pantalla_guardar_y_crear_rutas(app, s, U):
     # otro perfil sin permiso no entra
     c2 = app.test_client(); login(c2, "vendedor1")
     assert c2.get(url).status_code in (302, 403)
+
+
+
+def test_v290_traslados_y_ov_en_la_ruta_y_dia_siguiente(app, s, U, new_order):
+    """Los traslados por programar salen al costado y, con su OV, llegan a la ruta al crearla."""
+    import os
+    from app.models import StockLot, Transfer, Warehouse
+    from app.services import programacion_armada as pa
+    from app.services import rutas_excel as rx
+    o = new_order([("PT-905", 5)], dias=1)
+    lot = s.query(StockLot).filter(StockLot.cantidad > 10).first()
+    destino = next(w.code for w in s.query(Warehouse) if w.code != lot.warehouse_code)
+    t = Transfer(origen_lot_id=lot.id, destino_code=destino, cantidad=2, estado="AUTORIZADO")
+    s.add(t); s.commit()
+    f = o.fecha_compromiso
+    pool = pa.por_programar(f)
+    tr = next(x for x in pool if x.get("traslado") == str(t.id))
+    assert tr["cliente"].startswith("🔁 Traslado") and tr["peso"] > 0
+    ovf = next(x for x in pool if x.get("ov") in (o.numero, o.sap_docnum))
+    v, d, _ = _datos(s)
+    datos = {"vehiculos": [{"placa": v.placa, "chofer": d.nombre, "auxiliares": "",
+                            "filas": [dict(ovf, viaje=1), dict(tr, viaje=1)]}]}
+    pa.guardar(U("coord.distribucion"), f, datos)
+    s.flush()
+    assert not any(x.get("traslado") == str(t.id) for x in pa.por_programar(f, pa.cargar(f)))
+    up = app.config["UPLOAD_DIR"]; os.makedirs(up, exist_ok=True)
+    path = os.path.join(up, "rutas_excel_prueba290.xlsx")
+    with open(path, "wb") as fh:
+        fh.write(pa.excel(f, pa.cargar(f)))
+    res = rx.procesar(U("coord.distribucion"), path, f, aplicar=False)
+    ruta = res["rutas"][0]
+    assert t.id in ruta["traslados"]
+    s.rollback()
+    # sin fecha, se abre el día siguiente hábil
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    from datetime import date
+    h = c.get("/operacion/despacho/armar").get_data(as_text=True)
+    assert date.today().isoformat() not in h.split('name="fecha" value="')[1][:10]
+
+
+def test_v290_buscar_ov_de_otra_fecha(app, s, U, new_order, cust, today):
+    """«puede que una OV no le cambiaron la fecha de despacho»: se busca por cliente/número aunque sea de otra fecha."""
+    from datetime import timedelta
+    from app.services import programacion_armada as pa
+    o = new_order([("PT-905", 5)], dias=20)
+    nombre = o.customer.nombre.split()[0]
+    assert o.sap_docnum or o.numero
+    res = pa.buscar(nombre)
+    assert any(r["ov"] in (o.sap_docnum, o.numero) for r in res)
+    assert pa.buscar(o.numero) and pa.buscar("") == []
+    # no está en el panel del día (su fecha es otra) pero sí en el buscador
+    assert not any(r["ov"] in (o.sap_docnum, o.numero) for r in pa.por_programar(today + timedelta(days=1), {}))

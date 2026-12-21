@@ -1758,3 +1758,15 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v289-tabla td{border:1px solid #d6e2da;padding:2px 4px}.v289-tabla input,.v289-tabla select{width:100%;border:0;background:transparent;padding:4px}
 .v289-asa{cursor:grab;font-size:18px;text-align:center;color:#7a8a80;width:24px}.v289-moviendo{opacity:.4}.v289-vacio{text-align:center;color:#6a7a70;padding:10px;font-size:1.05rem}
 .v289-pool{margin-top:14px}
+/* V290: checklist de OV para el despacho del día */
+.v290-lote{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#eef7f0;border-radius:10px;padding:8px 10px;margin:6px 0}
+.v290-todas{font-weight:700;cursor:pointer}.v290-chk{text-align:center;width:34px}.v290-chk input,.v290-todas input{transform:scale(1.35)}
+/* V290: los clientes y OV al costado, para arrastrar */
+.v290-cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start}
+.v290-lado{position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto;margin-top:0}
+.v290-mini td{vertical-align:top}.v290-cli{display:flex;flex-direction:column;gap:2px}.v290-cli small{color:var(--muted,#667)}
+.v290-mover{margin-top:4px;font-size:.85rem}.v290-lado .v290-lote{flex-direction:column;align-items:stretch}
+@media (max-width:900px){.v290-cols{grid-template-columns:1fr}.v290-lado{position:static;max-height:none}}
+.v290-buscar{background:#f4f7f5;border-radius:10px;padding:8px;margin:6px 0}.v290-buscar input{width:100%}
+.v290-res{max-height:240px;overflow:auto}.v290-r{display:flex;gap:6px;align-items:center;justify-content:space-between;border-bottom:1px solid #e3e8e4;padding:4px 0}
+.v290-r small{display:block;color:var(--muted,#667)}

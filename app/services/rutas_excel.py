@@ -766,7 +766,8 @@ _EMP = {"cliente": ("CLIENTE",), "peso": ("PESO", "PESO KG", "KG"), "direccion":
         # V105: columnas opcionales del mismo formato: la OV de cada fila y el viaje (1er, 2do, 3er…) de la unidad
         "ov": ("OV", "N° OV", "NRO OV", "ORDEN DE VENTA", "PEDIDO"), "viaje": ("VIAJE", "N° VIAJE", "VUELTA"),
         # V289: el formato con CHÓFER y AUXILIAR(ES) en columnas separadas (en vez de PERSONAL)
-        "chofer": ("CHOFER", "CHÓFER", "CONDUCTOR"), "auxiliares": ("AUXILIAR(ES)", "AUXILIARES", "AUXILIAR")}
+        "chofer": ("CHOFER", "CHÓFER", "CONDUCTOR"), "auxiliares": ("AUXILIAR(ES)", "AUXILIARES", "AUXILIAR"),
+        "traslado": ("TRASLADO", "N° TRASLADO")}  # V290: traslados entre almacenes en la programación
 _UNIDAD = ("TRANSPORTE", "UNIDAD", "PLACA", "VEHICULO", "VEHÍCULO")
 
 
@@ -818,6 +819,13 @@ def leer_empresa(path):
             # V105: la columna OV suele ir justo antes de CLIENTE (fuera del rango del bloque)
             if c0 > 0 and c0 - 1 != col_t and cab[c0 - 1] in [_n(x) for x in _EMP["ov"]]:
                 cols["ov"] = c0 - 1
+            # V290: OV y TRASLADO también pueden ir antes de CLIENTE (entre la placa y el cliente)
+            for j in range(max(c0 - 3, 0), c0):
+                if j == col_t:
+                    continue
+                for clave in ("ov", "traslado"):
+                    if clave not in cols and cab[j] in [_n(x) for x in _EMP[clave]]:
+                        cols[clave] = j
             for j in range(c0, c1):
                 for clave, noms in _EMP.items():
                     if clave not in cols and cab[j] in [_n(x) for x in noms]:
@@ -851,14 +859,15 @@ def leer_empresa(path):
                     viaje_actual = vj
                 cli = _txt(v("cliente"))
                 ovn = _txt(v("ov"))
-                if not (cli or ovn) or actual is None:
+                trn = _txt(v("traslado"))
+                if not (cli or ovn or trn) or actual is None:
                     continue
                 actual["filas"].append({"fila": n, "cliente": cli, "peso": v("peso"), "direccion": _txt(v("direccion")),
                                         "cita": _txt(v("cita")), "salida": _txt(v("salida")),
                                         "personal": _txt(v("personal")) or ", ".join(
                                             p for p in (_txt(v("chofer")), _txt(v("auxiliares")))
                                             if p and _n(p) not in ("POR DEFINIR", "-", "—")),
-                                        "ov": ovn, "viaje": viaje_actual})
+                                        "ov": ovn, "viaje": viaje_actual, "traslado": trn})
     wb.close()
     bloques = [b for b in bloques if b["filas"]]
     if not bloques:
@@ -1082,6 +1091,15 @@ def _agrupar_empresa(bloques, fecha_defecto):
             for nom in [p.strip() for p in (b.get("personal_unidad") or x["personal"]).replace(";", ",").replace("/", ",").split(",") if p.strip()]:
                 if _n(nom) not in [_n(p) for p in nombres]:
                     nombres.append(nom)
+            # V290: la fila es un traslado entre almacenes (número del traslado del módulo)
+            trn = _txt(x.get("traslado")).lstrip("#").upper().replace("TR-", "").replace("TR", "").strip()
+            if trn:
+                t = db().get(Transfer, int(trn)) if trn.isdigit() else None
+                if t is None:
+                    g["avisos"].append(f"Fila {x['fila']}: el traslado {trn} no existe: queda fuera de la ruta.")
+                elif t not in g["traslados"]:
+                    g["traslados"].append(t)
+                continue
             # V105: la fila trae el número de OV: se usa esa OV (las varias filas de una OV, una por producto, son una
             # sola parada); si la OV no se puede programar ese día, la fila va como carga sin OV con un aviso
             ovn = _txt(x.get("ov"))
@@ -1100,10 +1118,20 @@ def _agrupar_empresa(bloques, fecha_defecto):
                         g["libre"][-1].update(orden=len(g["ov"]) + len(g["libre"]), cita=x["cita"],
                                               **({"viaje": x["viaje"]} if x.get("viaje") else {}))
                     continue
-                if o is not None and o.id not in usadas and any(p.id == o.id for p in por_fecha[fecha]):
+                # V290: «puede que a una OV no le cambiaron la fecha de despacho: el coordinador la elige igual»: la OV
+                # nombrada en la fila se programa aunque su fecha de despacho sea otra (si se puede programar), con aviso
+                otra_fecha = False
+                if o is not None and o.id not in usadas and not any(p.id == o.id for p in por_fecha[fecha]):
+                    if "_todas" not in por_fecha:
+                        por_fecha["_todas"] = ov_por_programar(date(9999, 12, 31))
+                    otra_fecha = any(p.id == o.id for p in por_fecha["_todas"])
+                if o is not None and o.id not in usadas and (otra_fecha or any(p.id == o.id for p in por_fecha[fecha])):
                     usadas.add(o.id)
                     g["ov"].append((len(g["ov"]) + len(g["libre"]) + 1, len(g["ov"]), o))
                     g.setdefault("viaje_de", {})[o.id] = x.get("viaje") or ""
+                    if otra_fecha and o.fecha_compromiso:
+                        g["avisos"].append(f"OV {ovn}: su fecha de despacho era el {o.fecha_compromiso:%d/%m/%Y}; va en "
+                                           "esta ruta (avise a Comercial si hay que cambiarla).")
                     continue
                 motivo = ("no está en el módulo (aún no se trajo de SAP)" if o is None else
                           "ya está en otra ruta de este archivo" if o.id in usadas else

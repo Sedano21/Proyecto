@@ -32,7 +32,13 @@ def build_schedule():
     import os
     from flask import current_app, flash, jsonify
     from ..services import programacion_armada as pa
-    fecha = f_date("fecha") or date.today()
+    fecha = f_date("fecha")
+    if fecha is None:  # V290: «la programación del día de mañana, como se hace con un día adelantado»
+        from ..services.dias_no_laborables import siguiente_habil
+        try:
+            fecha = siguiente_habil("Distribución", date.today())
+        except BusinessError:
+            fecha = date.today() + timedelta(days=1)
     if request.method == "POST":
         accion = request.form.get("accion") or (request.get_json(silent=True) or {}).get("accion")
         datos = request.get_json(silent=True) or {}
@@ -71,6 +77,8 @@ def build_schedule():
                                    nombre=f"Programación armada {fecha:%d-%m-%Y}.xlsx", imagen_ok=_ri.configurado(),
                                    aplicado=False)
         abort(400)
+    if request.args.get("buscar") is not None:  # V290: OV o cliente de otra fecha
+        return jsonify(pa.buscar(request.args.get("buscar", "")))
     actual = pa.cargar(fecha)
     if request.args.get("excel"):
         return Response(pa.excel(fecha, actual or {"vehiculos": []}), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

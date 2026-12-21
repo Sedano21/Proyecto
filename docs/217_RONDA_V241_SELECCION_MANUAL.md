@@ -353,3 +353,17 @@ bonito, con el mismo formato de su Excel; sencillo como para un niño de primari
 - `rutas_excel.leer_empresa` ahora también lee el formato con columnas CHÓFER y AUXILIAR(ES) (además de PERSONAL), así
   que también pueden subir directamente ese Excel.
 Prueba: `tests/test_v289.py`.
+
+## V290 · Armar programación: panel al costado, check list, traslados y OV fuera de fecha
+
+- **Panel al costado** «📦 Clientes y OV para el dd/mm»: por defecto la fecha es el **siguiente día hábil**
+  (`siguiente_habil("Distribución")`), como se programa con un día de adelanto. Se arrastran al vehículo.
+- **Check list**: ☑ en cada OV, «Marcar todas» y «Pasar las marcadas a [vehículo] ➡ Pasar» (muestra cuántas y los kg).
+- **Traslados**: los traslados abiertos (`rutas_manual.open_transfers`) aparecen como «🔁 Traslado origen → destino»
+  con su peso; el Excel lleva la columna **TRASLADO** y el importador (`rutas_excel`) la lee (también «N° TRASLADO»,
+  «CHÓFER», «AUXILIAR(ES)») y pone el traslado en la ruta.
+- **OV fuera de fecha**: «🔎 Buscar OV o cliente» (GET `?buscar=`, `programacion_armada.buscar`) encuentra cualquier OV
+  abierta programable de cualquier fecha por número, N° SAP o cliente (sin tildes), y «➕ Agregar» la pasa al panel.
+  El importador acepta una OV cuya fecha de despacho es otra, con el aviso «su fecha de despacho era el …».
+- Rapidez: la pantalla con 60 OV abiertas carga en 0,05 s (42 consultas); el buscador, 0,01 s (15 consultas).
+- Pruebas: `tests/test_v289.py` (4).
