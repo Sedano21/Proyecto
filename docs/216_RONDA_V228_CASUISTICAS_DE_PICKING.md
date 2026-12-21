@@ -383,3 +383,17 @@ anotar un lote del sticker por liquidar en SAP (V177/V247), si ese mismo número
 base no permite. Ahora (`lote_por_liquidar.anotar`): con las mismas fechas se suma a la parte ya anotada; con otras
 fechas sale un aviso claro (revisar el sticker, separar esos sacos y avisar al Líder para registrarla en SAP; completar
 con otro lote). Nada de lo ya guardado se pierde. Prueba: `tests/test_v273.py`.
+
+## V276 · Movimientos: editar o reabrir; solo lo pedido hoy; fecha del pedido
+
+Pedido (21-dic-2026): «dale editar en movimiento punto a punto: hay uno que se usó de prueba y se cerró antes de terminar
+de entregar el pedido (#29)… solo deben aparecer los movimientos que se están pidiendo del día actual; los que quedaron
+sin cerrar, ocultarlos… debe salir la fecha en que se está pidiendo el movimiento».
+- **✏️ Editar o reabrir** (quien lo pidió, o quien tiene `movimiento.ver_todos` / `config.editar`), siempre con motivo:
+  **Reabrir** un culminado lo vuelve a «En proceso» (quien lo hacía lo termina con su foto; la foto y la hora del cierre
+  anterior quedan en el historial). **Editar** corrige desde, hasta, qué, cantidad, prioridad y observación. Se ve en
+  «Correcciones» de la tarjeta (`movimientos_resumen.reabrir/editar`). El #29 se reabre desde la pantalla.
+- Solo lo de hoy: ya no se muestran los abiertos de días anteriores (se ven cambiando el día o en la tabla). Un
+  movimiento reabierto hoy sí sale hoy.
+- La vista simple muestra «📅 Pedido dd/mm hh:mm». Prueba: `tests/test_v276.py`; `tests/test_v264.py` actualizado
+  (regla cambiada por el usuario).

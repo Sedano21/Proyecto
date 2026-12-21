@@ -147,6 +147,13 @@ def moves():
                        "Movimiento reprogramado.", back)
         if acc == "anular":
             return act(lambda: ssvc.cancel_move(g.user, m, f.get("motivo", "")), "Solicitud eliminada.", back)
+        if acc in ("reabrir", "editar"):  # V276: corregir un movimiento (p. ej. cerrado por error en una prueba)
+            from ..services import movimientos_resumen as mres
+            if acc == "reabrir":
+                return act(lambda: mres.reabrir(g.user, m, f.get("motivo", "")),
+                           "Movimiento reabierto: quien lo hacía lo termina con su foto.", back)
+            return act(lambda: mres.editar(g.user, m, {k: f.get(k) for k in mres.CAMPOS_EDITABLES}, f.get("motivo", "")),
+                       "Movimiento corregido (queda en su historial).", back)
         if acc == "incidencia":  # V263: registro de incidencias del movimiento
             from ..services import movimientos_resumen as mres
             return act(lambda: mres.registrar_incidencia(g.user, m, f.get("tipo_incidencia", ""), f.get("descripcion", ""),

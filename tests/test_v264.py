@@ -53,14 +53,16 @@ def test_movimientos_por_dia_sin_perder_pendientes(app, s, U):
                                programado_para=supply._when(manana.isoformat(), "10:00"))
     s.commit()
     d = mr.del_dia(mc, date.today())
-    assert hoy in d["lista"] and viejo in d["previos"] and hecho_viejo not in d["lista"] + d["previos"]
+    # V276 (regla cambiada por el usuario el 21-dic-2026): solo lo pedido hoy; lo que quedó abierto de días anteriores
+    # se oculta (se ve cambiando el día)
+    assert hoy in d["lista"] and viejo not in d["lista"] + d["previos"] and hecho_viejo not in d["lista"] + d["previos"]
     assert prog not in d["lista"] and d["proximos"] >= 1
     assert prog in mr.del_dia(mc, manana)["lista"]
     assert hecho_viejo in mr.del_dia(mc, date.today() - timedelta(days=3))["lista"]   # nada se borra
     c = app.test_client(); login(c, "jefe.produccion")  # V270: la vista por días es la de jefes y solicitantes
     h = c.get("/suministro/movimientos").get_data(as_text=True)
-    assert "Hoy, " in h and "Quedaron sin terminar de días anteriores" in h and "programado(s) para los próximos días" in h
-    assert f"#{prog.id} ·" not in h and f"#{hoy.id} ·" in h and f"#{viejo.id} ·" in h
+    assert "Hoy, " in h and "Quedaron sin terminar de días anteriores" not in h and "programado(s) para los próximos días" in h
+    assert f"#{prog.id} ·" not in h and f"#{hoy.id} ·" in h and f"#{viejo.id} ·" not in h  # V276
     h = c.get(f"/suministro/movimientos?dia={manana.isoformat()}").get_data(as_text=True)
     assert f"#{prog.id} ·" in h and "Mañana, " in h
     assert c.get("/suministro/movimientos?dia=no-es-fecha").status_code == 200

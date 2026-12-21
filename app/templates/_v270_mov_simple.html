@@ -4,7 +4,7 @@
 <div id="movs" data-refresh="60">
 {% macro tarjeta(m, mio) %}<article class="v270-mov {{ 'urgente' if m.prioridad == 'ALTA' }} {{ 'encurso' if m.estado == 'EN_CURSO' }} {{ 'hecho' if m.estado == 'COMPLETADA' }}" id="mov{{ m.id }}">
 <div class="v270-cab"><span class="v270-n">#{{ m.id }}</span>{% if m.prioridad == 'ALTA' %}<span class="v270-tag rojo">🔴 URGENTE</span>{% endif %}
-<span class="v270-tag">{{ '⏰ A las ' ~ m.programado_para.strftime('%H:%M') if m.programado_para else '⚡ Ahora' }}</span>
+<span class="v270-tag">{{ '⏰ A las ' ~ m.programado_para.strftime('%H:%M') if m.programado_para else '⚡ Ahora' }}</span><span class="v270-tag gris">📅 Pedido {{ m.ts.strftime('%d/%m %H:%M') }}</span>
 {% if m.estado == 'EN_CURSO' %}<span class="v270-tag azul">🚜 Lo estás moviendo</span>{% elif m.estado == 'COMPLETADA' %}<span class="v270-tag verde">✅ Terminado</span>{% endif %}</div>
 <div class="v270-ruta"><div><small>📍 DESDE</small><b>{{ m.origen }}</b></div><span class="v270-flecha" aria-hidden="true">➡️</span><div><small>🏁 HASTA</small><b>{{ m.destino }}</b></div></div>
 {% set pl = (m.carga or {}).get('plano') %}{% if pl %}<button type="button" class="btn sec small v270-plano" data-open="plano-{{ m.id }}">{{ ic('eye') }} Ver en el plano dónde es</button>

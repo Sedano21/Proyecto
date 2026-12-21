@@ -156,6 +156,12 @@ def _orden(m):
     return (m.estado not in ABIERTOS, m.estado != "EN_CURSO", m.prioridad != "ALTA", m.programado_para or m.ts)
 
 
+def _reabierto_el(m, dia):
+    """V276: un movimiento reabierto ese día sale en la lista del día (para terminarlo), aunque se haya pedido antes."""
+    return m.estado in ABIERTOS and any(h.get("tipo") == "REABIERTO" and str(h.get("ts", ""))[:10] == dia.isoformat()
+                                         for h in (m.historial or []))
+
+
 def del_dia(user, dia):
     """V264 (19-dic-2026): «que esté filtrado por fecha actual y si hay movimientos programados para la fecha; que no
     se acumule». Devuelve {dia, lista (los del día: pedidos ese día para ahora y programados para ese día), previos
@@ -169,9 +175,10 @@ def del_dia(user, dia):
         and_(MoveRequest.programado_para >= ini, MoveRequest.programado_para <= fin),
         MoveRequest.estado.in_(ABIERTOS)))
     rows = _alcance(user, list(db().execute(q).scalars()))
-    lista = sorted([m for m in rows if fecha_de(m) == dia], key=_orden)
-    previos = sorted([m for m in rows if m.estado in ABIERTOS and fecha_de(m) < dia], key=_orden) \
-        if dia == date.today() else []
+    lista = sorted([m for m in rows if fecha_de(m) == dia or _reabierto_el(m, dia)], key=_orden)
+    # V276: «solo deben aparecer los movimientos que se están pidiendo del día actual; los que quedaron sin cerrar,
+    # ocultarlos». Ya no se muestran los pendientes de días anteriores (se ven cambiando el día o en la tabla)
+    previos = []
     proximos = sum(1 for m in rows if m.estado in ABIERTOS and fecha_de(m) > dia)
     return {"dia": dia, "lista": lista, "previos": previos, "proximos": proximos}
 
@@ -186,3 +193,67 @@ def dia_texto(d):
     hoy = date.today()
     pre = {hoy: "Hoy, ", hoy - timedelta(days=1): "Ayer, ", hoy + timedelta(days=1): "Mañana, "}.get(d, "")
     return f"{pre}{DIAS[d.weekday()]} {d.day} de {MESES[d.month - 1]} de {d.year}"
+
+
+# ------------------------------------------------------------------ V276: editar o reabrir un movimiento
+def puede_editar(user, m):
+    return user is not None and (m.solicitado_por == user.id or has_perm(user, "movimiento.ver_todos")
+                                 or has_perm(user, "config.editar"))
+
+
+def _hist(m, user, evento, motivo, detalle=None):
+    m.historial = list(m.historial or []) + [dict({"tipo": evento, "evento": evento, "user": user.nombre, "user_id": user.id,
+                                                   "ts": now().isoformat(timespec="seconds"), "motivo": motivo}, **(detalle or {}))]
+
+
+def reabrir(user, m, motivo):
+    """«Se usó de prueba y se cerró antes de terminar de entregar el pedido»: un movimiento culminado vuelve a «En
+    proceso» (quien lo hacía lo termina con su foto). Queda en el historial quién, cuándo y por qué; la foto del cierre
+    anterior también."""
+    if not puede_editar(user, m):
+        raise BusinessError("Reabren un movimiento quien lo pidió o la jefatura y supervisión de Almacén.")
+    if m.estado != "COMPLETADA":
+        raise BusinessError("Solo se reabre un movimiento que ya se culminó.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < 3:
+        raise BusinessError("Escriba por qué se reabre.")
+    _hist(m, user, "REABIERTO", motivo, {"fin_anterior": m.fin_ts.isoformat(timespec="minutes") if m.fin_ts else "",
+                                          "foto_fin_anterior": m.foto_fin or ""})
+    m.estado, m.fin_ts, m.foto_fin = ("EN_CURSO" if m.inicio_ts else "SOLICITADA"), None, ""
+    audit(user, "MOVIMIENTO_REABIERTO", "MoveRequest", m.id, {"motivo": motivo})
+    return m
+
+
+CAMPOS_EDITABLES = ("origen", "destino", "detalle", "cantidad", "prioridad", "observacion")
+
+
+def editar(user, m, datos, motivo):
+    """Corrige los datos del movimiento (de dónde, a dónde, qué, cuánto, prioridad, observación) con motivo."""
+    if not puede_editar(user, m):
+        raise BusinessError("Editan un movimiento quien lo pidió o la jefatura y supervisión de Almacén.")
+    if m.estado == "ANULADA":
+        raise BusinessError("El movimiento está anulado.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < 3:
+        raise BusinessError("Escriba por qué se edita.")
+    antes, cambios = {}, {}
+    for k in CAMPOS_EDITABLES:
+        if k not in datos or datos.get(k) is None:
+            continue
+        v = str(datos.get(k) or "").strip()
+        if k == "prioridad":
+            v = v.upper()
+            if v not in ("ALTA", "MEDIA", "BAJA"):
+                continue
+        if k in ("origen", "destino") and not v:
+            raise BusinessError("El origen y el destino no pueden quedar vacíos.")
+        if v != (getattr(m, k) or ""):
+            antes[k], cambios[k] = getattr(m, k) or "", v
+            setattr(m, k, v)
+    if not cambios:
+        raise BusinessError("No cambió nada.")
+    if (m.origen or "").upper() == (m.destino or "").upper():
+        raise BusinessError("Origen y destino son el mismo punto.")
+    _hist(m, user, "EDITADO", motivo, {"antes": antes, "despues": cambios})
+    audit(user, "MOVIMIENTO_EDITADO", "MoveRequest", m.id, {"antes": antes, "despues": cambios, "motivo": motivo})
+    return m
