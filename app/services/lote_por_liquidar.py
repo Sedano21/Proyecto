@@ -63,6 +63,37 @@ def otra_fecha(lot):
     return lot is not None and (lot.origen or "") == OTRA_FECHA
 
 
+def fechas_de_parte(lot):
+    """V280: todas las fechas (FP, FV) de un lote anotado: las suyas y las de sus variantes (otra parte del mismo lote
+    con otras fechas se anota en el MISMO lote, sin punto: «solo tenerlo con el lote y anotar la fecha»)."""
+    from datetime import date as _date
+    out = {(lot.fecha_fab, lot.fecha_venc)}
+    for v in lot.variantes or []:
+        try:
+            out.add((_date.fromisoformat(v["fp"]) if v.get("fp") else None,
+                     _date.fromisoformat(v["fv"]) if v.get("fv") else None))
+        except (KeyError, ValueError, TypeError):
+            continue
+    return out
+
+
+def _sumar_variante(lot, fp, fv, q):
+    """V280: suma q a las fechas (fp, fv) del lote anotado, guardándolas como variante si son otras."""
+    vs = [dict(v) for v in (lot.variantes or [])]
+    if not vs:
+        if (lot.fecha_fab, lot.fecha_venc) == (fp, fv):
+            return
+        vs = [{"fp": lot.fecha_fab.isoformat() if lot.fecha_fab else "", "fv": lot.fecha_venc.isoformat() if lot.fecha_venc else "",
+               "cantidad": round(float(lot.cantidad or 0), 6)}]
+    k = (fp.isoformat() if fp else "", fv.isoformat() if fv else "")
+    v = next((x for x in vs if (x.get("fp", ""), x.get("fv", "")) == k), None)
+    if v is None:
+        vs.append({"fp": k[0], "fv": k[1], "cantidad": round(float(q), 6)})
+    else:
+        v["cantidad"] = round(float(v.get("cantidad") or 0) + float(q), 6)
+    lot.variantes = vs
+
+
 def disponible_en(t, line, real):
     """V226: lo que la línea aún puede picar del lote real: lo suyo recomendado sin picar + lo que puede tomar."""
     from .picking import _picado_en, tomable
@@ -129,6 +160,9 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
         if not otras_fechas and not (fp and fv and es_variante(real, fp, fv)):  # V253: la fecha de otra variante se respeta
             fp, fv = real.fecha_fab or fp, real.fecha_venc or fv
     otro = en_otro_almacen(line.product_code, t.warehouse_code, lote) if real is None else None  # V218
+    # V280: el lote está en este almacén con poco stock, pero el resto está en otro (p. ej. ALM-003 · Tránsito de
+    # Producción): lo que se pica de más es por el traslado pendiente en SAP, no por regularizar el stock
+    otro_tras = otro or (en_otro_almacen(line.product_code, t.warehouse_code, lote) if not otras_fechas else None)
     if otro is not None:
         fp = otro.fecha_fab or fp
         fv = otro.fecha_venc or fv
@@ -153,10 +187,8 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                                             StockLot.warehouse_code == t.warehouse_code,
                                                             StockLot.estado == ESTADO)).scalars()
                 if _lotes.misma(x.lote, lote) and ((not otras_fechas and not otra_fecha(x)) or (
-                    otras_fechas and otra_fecha(x) and x.fecha_fab == fp and x.fecha_venc == fv))), None)
-    if lot is not None and ((lot.fecha_fab and lot.fecha_fab != fp) or (lot.fecha_venc and lot.fecha_venc != fv)):
-        raise BusinessError(f"El lote {lot.lote} ya fue anotado con FP {lot.fecha_fab:%d/%m/%Y} y FV "
-                            f"{lot.fecha_venc:%d/%m/%Y}: revise el sticker.")
+                    otras_fechas and otra_fecha(x)))), None)
+    # V280: si ya está anotado con OTRAS fechas, se anota en el MISMO lote (sin punto) con esas fechas como variante
     maxl = max_lots(t.order.customer)  # V170: máximo de lotes por producto en todo el despacho del cliente
     if maxl:
         en_uso = lotes_del_despacho(t, line.product_code, excluir_linea=line)
@@ -174,36 +206,21 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                               StockLot.warehouse_code == t.warehouse_code, StockLot.lote == lote,
                                               StockLot.estado == ESTADO)).scalars().first()
         if ya is not None:
-            if (ya.fecha_fab, ya.fecha_venc) == (fp, fv):
-                lot = ya
-            else:
-                # V279: otra parte del mismo lote con OTRAS fechas: se anota como variante del lote (el mismo número con
-                # un punto, como hace SAP con otra producción del mismo lote: «332017FR.»), para poder seguir picando
-                variante = lote
-                for _ in range(6):
-                    variante += "."
-                    otra = s.execute(select(StockLot).where(StockLot.product_code == line.product_code,
-                                                            StockLot.warehouse_code == t.warehouse_code,
-                                                            StockLot.lote == variante, StockLot.estado == ESTADO)).scalars().first()
-                    if otra is None:
-                        lote = variante
-                        break
-                    if (otra.fecha_fab, otra.fecha_venc) == (fp, fv):
-                        lot = otra
-                        break
-                else:
-                    raise BusinessError(f"El lote {lote} ya tiene muchas partes anotadas con otras fechas: avise a su "
-                                        "Líder para que las registren en SAP; mientras, complete con otro lote.")
+            lot = ya  # V280: el mismo lote anotado (sus otras fechas quedan como variante)
     if lot is None:
         lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
                        estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(),
-                       origen=(OTRA_FECHA if otras_fechas else FALTA_STOCK if real is not None else
+                       origen=(OTRA_FECHA if otras_fechas else f"TRASLADO:{otro_tras.warehouse_code}"
+                               if otro_tras is not None else FALTA_STOCK if real is not None else
                                f"TRASLADO:{otro.warehouse_code}" if otro is not None else ORIGEN), verificado=False,
                        motivo_estado=(f"En físico también hay esta parte del lote con FP {fp:%d/%m/%Y} · FV "
                                       f"{fv:%d/%m/%Y} (en SAP solo está con FP "
                                       f"{real.fecha_fab.strftime('%d/%m/%Y') if real.fecha_fab else '—'} · FV "
                                       f"{real.fecha_venc.strftime('%d/%m/%Y') if real.fecha_venc else '—'}): falta "
                                       "registrarla en SAP" if otras_fechas else
+                                      f"Picado en {t.warehouse_code} por encima de su stock en SAP ({real.cantidad:g}); "
+                                      f"el resto del lote está en SAP en {otro_tras.warehouse_code}: falta el traslado en "
+                                      "SAP" if (otro_tras is not None and real is not None) else
                                       f"Picado por encima del stock de SAP del lote ({real.cantidad:g}): falta "
                                       "regularizar el stock en SAP" if real is not None else
                                       f"Picado en {t.warehouse_code}; en SAP está en {otro.warehouse_code}: falta el "
@@ -211,6 +228,12 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
                                       else "Anotado del sticker en el picking: falta liquidar en SAP"))
         s.add(lot)
         s.flush()
+    elif falta_stock(lot) and otro_tras is not None:  # V280: ya anotado como «falta regularizar», pero es un traslado
+        lot.origen = f"TRASLADO:{otro_tras.warehouse_code}"
+        lot.motivo_estado = (f"Picado en {t.warehouse_code} por encima de su stock en SAP; el resto del lote está en SAP "
+                             f"en {otro_tras.warehouse_code}: falta el traslado en SAP")
+    if lot.cantidad and (fp, fv) not in fechas_de_parte(lot) or (lot.variantes or []):
+        _sumar_variante(lot, fp, fv, q)  # V280: otra fecha del mismo lote, o se suma a la variante que ya tiene
     lot.cantidad = (lot.cantidad or 0) + q
     # lo recomendado aún no picado de los otros lotes de la línea se libera (la reserva sigue a lo picado, V169)
     quitar, anteriores = q, []

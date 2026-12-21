@@ -94,11 +94,14 @@ def test_mas_del_mismo_lote_se_suma_y_fechas_distintas_se_rechazan(s, U, new_ord
     o, t, line, res = _iniciada(s, U, new_order, q=10)
     aux = U("aux.almacen2")
     lpl.anotar(t, aux, line, "LSTK177B", FP, FV, 3)
-    with pytest.raises(BusinessError, match="ya fue anotado"):
-        lpl.anotar(t, aux, line, "LSTK177B", FP - timedelta(days=1), FV, 2)
     lot = lpl.anotar(t, aux, line, "LSTK177B", FP, FV, 2)
     s.commit()
     assert lot.cantidad == 5 and len(_alertas_lote(s)) == 1 and "5 unidades" in _alertas_lote(s)[0].mensaje
+    # V280 (regla cambiada por el usuario el 21-dic-2026: «no hay que designar el lote con punto, solo tenerlo con el
+    # lote y anotar la fecha»): otras fechas del mismo lote se anotan en el mismo lote, como variante
+    lot = lpl.anotar(t, aux, line, "LSTK177B", FP - timedelta(days=1), FV, 2)
+    s.commit()
+    assert lot.lote == "LSTK177B" and lot.cantidad == 7 and (FP - timedelta(days=1), FV) in lpl.fechas_de_parte(lot)
 
 
 def test_urgente_pasado_el_plazo(s, U, new_order):

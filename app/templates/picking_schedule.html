@@ -18,7 +18,7 @@
 <div class="tw"><table class="small v203-tabla v224-compacta"><tr><th>Despacho</th><th>Cliente</th><th>Almacén</th><th class="r">OV</th><th>Avance</th><th>Asignados</th><th>Estado</th></tr>
 {% for x in tablero %}{% set url = url_for('alm.picking_customer', cid=x.cliente.id, fecha=x.fecha.isoformat(), almacen=x.almacen) if x.cliente and x.fecha else '' %}
 <tr class="v203-fila {{ 'v203-atrasado' if x.atrasado }}"{% if url %} data-href="{{ url }}" tabindex="0" role="link"{% endif %}>
-<td data-label="Despacho"><b>{{ x.cuando }}</b><div class="small muted">{{ x.fecha|d }}</div></td>
+<td data-label="Despacho">{% if x.guiadas %}<span class="b ok v280-g">✅ GUIADO{{ ' ' ~ x.guiadas ~ ' de ' ~ x.ovs if x.guiadas < x.ovs }}</span><br>{% endif %}<b>{{ x.cuando }}</b><div class="small muted">{{ x.fecha|d }}</div></td>
 <td data-label="Cliente">{% if url %}<a href="{{ url }}"><b>{{ x.cliente.nombre }}</b></a>{% else %}<b>{{ x.cliente.nombre if x.cliente else '—' }}</b>{% endif %}</td>
 <td data-label="Almacén">{{ x.almacen }}</td><td class="r" data-label="OV">{{ x.ovs }}</td>
 <td data-label="Avance"><span class="v196-avance"><span class="v196-bar"><span style="width:{{ x.avance }}%"></span></span><b>{{ x.avance|round|int }} %</b></span></td>

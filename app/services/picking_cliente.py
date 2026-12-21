@@ -37,6 +37,33 @@ def tareas(customer_id, fecha, almacen):
     return list(por_ov.values())
 
 
+def guiada(o):
+    """V280: la OV ya tiene guía: salió en SAP (entrega con número), ya figura despachada o la OV pasó a despachada o
+    entregada. Se sigue mostrando en el picking con «✅ GUIADO»."""
+    if o is None:
+        return False
+    if o.estado in ("DESPACHADA", "ENTREGADA", "ENTREGA_PARCIAL"):
+        return True
+    if (((o.preguia or {}).get("sap") or {}).get("docnum")):
+        return True
+    activas = [l for l in o.lines if l.activa]
+    return bool(activas) and all((l.cantidad or 0) - (l.despachado or 0) <= 1e-9 for l in activas) and \
+        any((l.despachado or 0) > 0 for l in activas)
+
+
+def tareas_guiadas(customer_id, fecha, almacen):
+    """V280: OV del mismo despacho que ya salieron con su guía (despachadas o entregadas): no se pican, pero se ven."""
+    q = (select(PickingTask).join(SalesOrder, PickingTask.order_id == SalesOrder.id)
+         .where(SalesOrder.customer_id == int(customer_id), SalesOrder.fecha_compromiso == fecha,
+                PickingTask.warehouse_code == almacen,
+                SalesOrder.estado.in_(("DESPACHADA", "ENTREGADA", "ENTREGA_PARCIAL")))
+         .order_by(SalesOrder.numero, PickingTask.id))
+    por_ov = OrderedDict()
+    for t in db().execute(q).scalars():
+        por_ov[t.order_id] = t
+    return list(por_ov.values())
+
+
 def consolidado(ts):
     """Filas por producto y lote: total a pickear (lo reservado), lo ya registrado y el detalle por OV."""
     db().flush()  # lo registrado en esta misma operación también cuenta

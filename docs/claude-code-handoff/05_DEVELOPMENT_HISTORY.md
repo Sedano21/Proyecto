@@ -213,6 +213,7 @@ documentos y se marcan como tales.
 | V277 | RAUMAK 1 y 2: un parte por máquina o uno solo (línea R1+R2) | — | 217 |
 | V278 | Guías con detalle: también las guías de SAP sin OV (entregas y traslados con guía) | — | 217 |
 | V279 | Picking: editar lo picado de un lote anotado (ALM-003) y anotar otra fecha del mismo lote como variante | — | 216 |
+| V280 | Picking: OV guiada sigue visible con GUIADO; otras fechas en el mismo lote (sin punto); traslado desde Tránsito | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

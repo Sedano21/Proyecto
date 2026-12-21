@@ -506,10 +506,14 @@ def _otras_fechas_db(lot):
     from . import lotes as _lotes
     from ..models import StockLot
     from .lote_por_liquidar import otra_fecha
-    return {(x.fecha_fab, x.fecha_venc) for x in db().execute(select(StockLot).where(
-        StockLot.product_code == lot.product_code, StockLot.warehouse_code == lot.warehouse_code,
-        StockLot.estado == "POR_LIQUIDAR", StockLot.id != (lot.id or 0))).scalars()
-        if otra_fecha(x) and _lotes.misma(x.lote, lot.lote)}
+    from .lote_por_liquidar import fechas_de_parte
+    out = set()
+    for x in db().execute(select(StockLot).where(
+            StockLot.product_code == lot.product_code, StockLot.warehouse_code == lot.warehouse_code,
+            StockLot.estado == "POR_LIQUIDAR", StockLot.id != (lot.id or 0))).scalars():
+        if otra_fecha(x) and _lotes.misma(x.lote, lot.lote):
+            out |= fechas_de_parte(x)  # V280: con las otras fechas anotadas en el mismo lote
+    return out
 
 
 def rec_de_lote(rec, lot, otras=None):
@@ -520,7 +524,8 @@ def rec_de_lote(rec, lot, otras=None):
     if not _lotes.misma(rec.lote, lot.lote):
         return False
     if otra_fecha(lot):
-        return (rec.fecha_produccion, rec.fecha_venc) == (lot.fecha_fab, lot.fecha_venc)
+        from .lote_por_liquidar import fechas_de_parte
+        return (rec.fecha_produccion, rec.fecha_venc) in fechas_de_parte(lot)  # V280: también sus otras fechas
     otras = _otras_fechas(lot) if otras is None else otras
     return not otras or (rec.fecha_produccion, rec.fecha_venc) not in otras
 

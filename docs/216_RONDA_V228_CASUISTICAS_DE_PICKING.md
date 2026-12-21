@@ -408,3 +408,18 @@ otras fechas: el aviso de V273 no dejaba seguir.
 - `lote_por_liquidar.anotar`: una parte del mismo lote con OTRAS fechas se anota como **variante del lote** (el mismo
   número con un punto, «332017FR.», como hace SAP con otra producción del mismo lote), sin bloquear.
 Pruebas: `tests/test_v279.py`, `tests/test_v273.py` (actualizado: ya no se bloquea).
+
+## V280 · OV guiada sigue en el picking; otras fechas en el mismo lote (sin punto); traslado desde Tránsito
+
+- «A pesar de que se haga la guía a un pedido que está en el listado de picking, igual debe aparecer: arriba debe salir
+  GUIADO»: `picking_cliente.guiada(o)` (entrega en SAP con número, todo despachado, o la OV despachada/entregada). En
+  Programación de picking el despacho ya no desaparece cuando todo figura despachado (cambia la regla de V128) y lleva
+  «✅ GUIADO» (o «✅ GUIADO n de m»); en el picking del cliente, cada OV guiada lleva «✅ GUIADO» en «OV incluidas» y
+  las que ya salieron también se listan (no se pican). Prueba: `tests/test_v280.py`.
+- «No hay que designar 332017FR. con punto, solo tenerlo con el lote y anotar la fecha»: reemplaza lo de V279. Otra
+  parte del mismo lote con otras FP/FV se anota en el MISMO lote anotado, con esas fechas como variante
+  (`variantes`, como los lotes de SAP con varias fechas, V240); lo picado cuenta en su parte con cualquiera de sus fechas
+  (`fechas_de_parte`). `tests/test_v177.py` y `tests/test_v273.py` actualizados (regla cambiada por el usuario).
+- PT-072: si el lote tiene poco en el almacén del picking y el resto en otro (ALM-003 · Tránsito de Producción), lo
+  picado de más se anota como «falta el traslado en SAP desde ALM-003» (antes: «falta regularizar el stock»); un lote ya
+  anotado así se corrige solo al volver a anotar.

@@ -1729,3 +1729,4 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v277-modo{border:1px solid #dfe6e1;border-radius:10px;padding:8px 10px;margin:8px 0}.v277-modo legend{font-weight:700;padding:0 4px}
 .v277-op{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;cursor:pointer}.v277-op span{display:flex;flex-direction:column}
 .v277-op small{color:var(--muted,#667)}.v277-nota{background:#fff7d6;padding:6px 8px;border-radius:8px}
+.v280-g{color:var(--ok);font-weight:800}.v280-chip{background:var(--okbg)}

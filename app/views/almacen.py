@@ -662,6 +662,8 @@ def _tablero_picking(tareas):
         por_picar = sum(1 for e in por_ov if e == "POR_PICAR") if abiertos else 0
         asignados = sorted({i for t in ts for i in (t.asignados or [])})
         f = gr["fecha"]
+        from ..services.picking_cliente import guiada as _guiada
+        gr["guiadas"] = sum(1 for t in ts if _guiada(t.order))  # V280
         gr.update({"validaciones": validaciones, "reabierto": reabierto, "por_picar": por_picar,
                    "ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
                    "sin_asignar": sum(1 for t in ts if t.estado != "LISTO" and not t.asignados), "estado": estado,
@@ -715,7 +717,11 @@ def _con_pendiente(t):
     se despacharon en SAP) no se muestra: era «Nada pendiente por preparar en estas OV»."""
     if t.order.estado in ("CANCELADA", "CERRADA", "RECHAZADA", "REGULARIZADA_CERRADA", "BORRADOR"):
         return False  # V250: la OV anulada o cerrada ya no se pica (lo picado se avisa para devolver al rack)
-    return t.estado == "LISTO" or any(l.activa and (l.cantidad or 0) - (l.despachado or 0) > 1e-9 for l in t.order.lines)
+    if t.estado == "LISTO" or any(l.activa and (l.cantidad or 0) - (l.despachado or 0) > 1e-9 for l in t.order.lines):
+        return True
+    # V280: «a pesar que se haga la guía, igual debe aparecer en el listado de picking: debe salir guiado»
+    from ..services.picking_cliente import guiada
+    return guiada(t.order)
 
 
 def _habil_atras(ref, n):
@@ -976,7 +982,12 @@ def picking_customer(cid, fecha, almacen):
         abort(404)
     cli = db().get(Customer, cid) or abort(404)
     ts = pc.tareas(cid, dia, almacen)
+    guiadas_fuera = pc.tareas_guiadas(cid, dia, almacen)  # V280: las ya despachadas con su guía también se ven
     if not ts:
+        if guiadas_fuera and request.method == "GET":
+            from flask import flash
+            flash(f"Todas las OV de este despacho ({len(guiadas_fuera)}) ya están guiadas ✅.", "ok")
+            return redirect(url_for("alm.picking_schedule"))
         abort(404)
     asigna = "picking.asignar" in g.perms
     if not asigna and not any(g.user.id in (t.asignados or []) for t in ts) and "picking.ver" not in g.perms:
@@ -1081,7 +1092,7 @@ def picking_customer(cid, fecha, almacen):
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+    return render_template("picking_cliente.html", guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
