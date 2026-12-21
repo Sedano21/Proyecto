@@ -489,6 +489,15 @@
     var s = parseInt(el.getAttribute('data-refresh'), 10) || 60;
     setInterval(function () {
       if (document.hidden || document.querySelector('dialog[open]') || el.querySelector('iframe:not([hidden]), details[open]')) return;
+      /* V293: «toman su primera foto y luego se elimina solita»: la recarga reemplazaba el formulario y borraba la foto
+         ya tomada. No se recarga mientras haya algo escrito o una foto elegida, ni con el cursor dentro. */
+      if (el.contains(document.activeElement) && document.activeElement !== el && document.activeElement.matches('input, textarea, select')) return;
+      if ([].some.call(el.querySelectorAll('input, textarea, select'), function (i) {
+        if (i.type === 'file') return i.files && i.files.length > 0;
+        if (i.type === 'hidden' || i.type === 'submit' || i.type === 'button') return false;
+        if (i.type === 'checkbox' || i.type === 'radio') return i.checked !== i.defaultChecked;
+        if (i.tagName === 'SELECT') return [].some.call(i.options, function (o) { return o.selected !== o.defaultSelected; });
+        return i.value !== i.defaultValue; })) return;
       fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
         var doc = new DOMParser().parseFromString(h, 'text/html'), nuevo = doc.getElementById(el.id);
         if (nuevo) el.innerHTML = nuevo.innerHTML;

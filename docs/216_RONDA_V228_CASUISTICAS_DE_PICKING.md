@@ -459,3 +459,16 @@ Prueba: `tests/test_v264.py::test_v288_…`.
     (o «falta el traslado» si está en otro almacén), cuenta como picado y se avisa a Producción y Operaciones.
 - La pre-guía **no se valida** hasta que SAP traiga el lote (`lote_por_liquidar.bloquea_guia`, ya existente).
 - `anotar` acepta `bultos`. Pruebas: `tests/test_v264.py` (2 nuevas).
+
+## V293 · Las fotos tomadas ya no se borran solas (montacarguistas y todas las pantallas)
+
+- Reporte: «toman su primera foto de evidencia y luego se elimina solita cuando se apaga la pantalla… a los segundos se
+  elimina de la nada… lo mismo con la última foto… fíjate si en las demás vistas también».
+- Causa 1: las listas con recarga automática (`data-refresh`: movimientos del montacarguista, movimientos, parte en
+  curso, monitor de producción, seguimiento) reemplazaban su contenido cada 60 s y con eso el formulario y la foto
+  elegida. Ahora (`ux.js`) **no se recargan** mientras haya una foto elegida, algo escrito o el cursor en una casilla.
+- Causa 2: al apagar la pantalla o abrir la cámara, el celular a veces recarga la página. Ahora (`v94.js`) cada foto
+  elegida se guarda en el mismo celular (IndexedDB) y, si la página se recarga, **vuelve a su casilla** con el aviso
+  «Tu foto sigue guardada». Se borra al enviar el formulario o a las 12 horas.
+- Probado en el navegador: la foto sigue tras la recarga automática y tras recargar la página; se borra al enviar; sin foto
+  la lista se sigue actualizando.

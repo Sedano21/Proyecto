@@ -26,6 +26,56 @@
     });
   }
   var acumulado = new WeakMap();
+  /* V293: «toman su primera foto y luego se elimina solita cuando se apaga la pantalla»: el celular puede recargar la
+     página (al apagar la pantalla o al abrir la cámara) y se perdía la foto. Cada foto elegida se guarda en el mismo
+     celular (IndexedDB) y, si la página se recarga, vuelve a ponerse sola en su casilla. Se borra al enviar el
+     formulario o a las 12 horas. */
+  var BD = null, HORAS = 12;
+  function bd() {
+    if (BD) return BD;
+    BD = new Promise(function (ok) {
+      try { var r = indexedDB.open('cp-fotos', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('f'); };
+        r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ok(null); };
+      } catch (x) { ok(null); } });
+    return BD; }
+  function clave(inp) {
+    if (!inp.form) return null;
+    var forms = [].slice.call(document.forms), campos = [].slice.call(inp.form.querySelectorAll('input[type=file]'));
+    return location.pathname + location.search + '|' + (inp.id || ('f' + forms.indexOf(inp.form) + ':' + (inp.name || '') + ':' + campos.indexOf(inp)));
+  }
+  function guardarFotos(inp) {
+    var k = clave(inp); if (!k) return;
+    var fs = [].slice.call(inp.files || []);
+    bd().then(function (db) { if (!db) return;
+      try { var st = db.transaction('f', 'readwrite').objectStore('f');
+        if (fs.length) st.put({ts: Date.now(), files: fs.map(function (f) { return {b: f, n: f.name, t: f.type}; })}, k); else st.delete(k);
+      } catch (x) {} });
+  }
+  function olvidarFotos(form) {
+    var ks = [].map.call(form.querySelectorAll('input[type=file]'), clave).filter(Boolean); if (!ks.length) return;
+    bd().then(function (db) { if (!db) return; try { var st = db.transaction('f', 'readwrite').objectStore('f'); ks.forEach(function (k) { st.delete(k); }); } catch (x) {} });
+  }
+  function recuperar() {
+    var ins = [].slice.call(document.querySelectorAll('form input[type=file]')); if (!ins.length) return;
+    bd().then(function (db) { if (!db) return;
+      ins.forEach(function (inp) { var k = clave(inp); if (!k || (inp.files && inp.files.length)) return;
+        try { var r = db.transaction('f').objectStore('f').get(k);
+          r.onsuccess = function () { var v = r.result; if (!v) return;
+            if (Date.now() - v.ts > HORAS * 3600e3) { try { db.transaction('f', 'readwrite').objectStore('f').delete(k); } catch (x) {} return; }
+            var dt = new DataTransfer();
+            v.files.forEach(function (x) { dt.items.add(new File([x.b], x.n, {type: x.t})); });
+            inp.files = dt.files; if (inp.multiple) acumulado.set(inp, [].slice.call(dt.files));
+            inp.dataset.v94ocupado = '1';  /* que el aviso de cambio no la vuelva a procesar */
+            inp.dispatchEvent(new Event('change', {bubbles: true}));
+            delete inp.dataset.v94ocupado;
+            var a = document.createElement('span'); a.className = 'v293-rec small'; a.textContent = ' ✔ Tu foto sigue guardada (' + dt.files.length + ').';
+            inp.insertAdjacentElement('afterend', a);
+          }; } catch (x) {} }); });
+  }
+  if (window.indexedDB) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recuperar); else recuperar();
+  }
   document.addEventListener('change', function (e) {
     var inp = e.target;
     if (!inp || inp.type !== 'file' || inp.dataset.v94ocupado) return;
@@ -37,6 +87,7 @@
       if (inp.multiple) (acumulado.get(inp) || []).forEach(function (f) { dt.items.add(f); });
       listos.forEach(function (f) { dt.items.add(f); });
       inp.files = dt.files;
+      guardarFotos(inp);
       if (inp.multiple) {
         acumulado.set(inp, Array.prototype.slice.call(dt.files));
         var aviso = inp.nextElementSibling && inp.nextElementSibling.classList && inp.nextElementSibling.classList.contains('v94-n')
@@ -52,7 +103,7 @@
     var f = e.target;
     if (!(f instanceof HTMLFormElement)) return;
     var ocupado = [].some.call(f.querySelectorAll('input[type=file]'), function (i) { return i.dataset.v94ocupado; });
-    if (!ocupado) return;
+    if (!ocupado) { olvidarFotos(f); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     var quien = e.submitter || null;
     setTimeout(function () { if (f.requestSubmit) f.requestSubmit(quien); else f.submit(); }, 250);

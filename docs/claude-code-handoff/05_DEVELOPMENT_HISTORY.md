@@ -226,6 +226,7 @@ documentos y se marcan como tales.
 | V290 | Armar programación: panel al costado (día siguiente), check list de OV, traslados y buscador de OV/cliente fuera de fecha | — | 217 |
 | V291 | Picking por peso: opción «Otro lote: escribirlo» (queda por liquidar; la pre-guía espera a SAP) | — | 216 |
 | V292 | Armar programación: arreglo de Agregar vehículo, vehículos/choferes registrados, OV del día primero, menos emojis | — | 217 |
+| V293 | Las fotos tomadas ya no se borran (recarga automática y recarga del celular) en todas las pantallas | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
