@@ -1781,3 +1781,31 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v291-veh-op b{font-size:1.1em;color:var(--brand,#0a6b3a)}.v291-veh-op span{font-size:.85em;color:var(--muted,#667)}
 .v291-veh-op.no{opacity:.6}
 .v291-tras b{color:#1b5e9a}
+/* V294: Armar programación como su Excel: una sola hoja */
+.v294-wrap{padding:0}.v294-hoja{width:100%;border-collapse:collapse;font-size:.92rem}
+.v294-hoja th{background:#7dd69a;border:1px solid #1f1f1f;padding:6px 4px;font-weight:800;text-align:left}
+.v294-hoja th.v294-dia{text-align:center;font-size:1.05rem}
+.v294-hoja td{border:1px solid #9aa8a0;padding:3px 5px;vertical-align:middle}
+.v294-hoja tbody.v294-veh{border-top:3px solid #1f1f1f}
+.v294-hoja input,.v294-hoja select{width:100%;border:1px solid transparent;background:transparent;padding:3px;font:inherit}
+.v294-hoja input:hover,.v294-hoja select:hover,.v294-hoja input:focus,.v294-hoja select:focus{border-color:#9aa8a0;background:#fff}
+.v294-placa{background:#e3e3e3;width:150px;vertical-align:top!important}.v294-placa select{font-weight:800;font-size:1.05rem}
+.v294-placa .v289-kg{margin:4px 0;min-width:0}.v294-per{width:130px;vertical-align:top!important;background:#fafcfb}
+.v294-c b{display:block}.v294-c small,.v294-hoja td small{display:block;color:var(--muted,#667);font-size:.8rem}
+.v294-hoja tr[data-k]{cursor:grab}.v294-hoja tr[data-k]:hover td:not([rowspan]){background:#f3faf5}
+.v294-soltar td{color:var(--muted,#667);font-size:.85rem;background:#fbfdfb}
+.v294-veh.v289-sobre{outline:3px dashed #2f8f4e;outline-offset:-3px}
+.v294-pasar{display:flex;flex-direction:column;gap:6px;background:#eef7f0;border-radius:10px;padding:8px;margin:6px 0}
+.v294-lista{display:flex;flex-direction:column;gap:6px}
+.v294-cli{border:1px solid #d6e2da;border-radius:8px;padding:4px 8px;background:#fff}
+.v294-cli-cab{user-select:none;display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:grab;padding:2px 0}
+.v294-cli-cab label{cursor:pointer}.v294-cli-cab small{color:var(--muted,#667);white-space:nowrap}
+.v294-ov{user-select:none;display:flex;align-items:center;gap:8px;padding:2px 0 2px 22px;cursor:grab;font-size:.92rem}
+.v294-ov label{flex:1;cursor:pointer}.v294-ov span{color:var(--muted,#667);font-size:.85rem}
+.v294-tras .v294-cli-cab b{color:#1b5e9a}
+@media print{.v290-lado,.v289-barra,.v289-pasos{display:none}.v290-cols{display:block}}
+.v294-hoja{table-layout:fixed}.v294-hoja th{color:#111}.v294-hoja textarea{width:100%;border:1px solid transparent;background:transparent;padding:3px;font:inherit;resize:vertical;min-height:2.4em}
+.v294-hoja textarea:hover,.v294-hoja textarea:focus{border-color:#9aa8a0;background:#fff}.v294-placa{width:auto}.v294-per{width:auto}
+.v294-hoja td{overflow-wrap:anywhere}
+.v294-cols-ancho{grid-template-columns:minmax(0,1fr) 300px}.v294-hoja td,.v294-hoja th{font-size:.88rem}
+.v294-placa select{font-size:.95rem;padding:2px 0;letter-spacing:0}.v294-hoja select[data-f=viaje]{font-size:.82rem;padding:2px 0}

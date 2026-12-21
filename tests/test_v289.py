@@ -41,7 +41,7 @@ def test_pantalla_guardar_y_crear_rutas(app, s, U):
     assert "Armar programación" in c.get(f"/operacion/despacho?fecha={f}").get_data(as_text=True)
     url = f"/operacion/despacho/armar?fecha={f}"
     h = c.get(url).get_data(as_text=True)
-    assert "Agregar vehículo" in h and "Clientes y OV para el" in h and "Crear las rutas" in h
+    assert "Agregar vehículo" in h and "CLIENTES" in h and "AUXILIAR(ES)" in h and "Crear las rutas" in h
     tok = csrf(c, url)
     r = c.post(url, data=json.dumps({"accion": "guardar", "programacion": datos}), content_type="application/json",
                headers={"X-CSRF": tok})

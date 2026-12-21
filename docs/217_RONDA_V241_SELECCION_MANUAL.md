@@ -383,3 +383,15 @@ Prueba: `tests/test_v289.py`.
   futuro.
 - Se quitaron casi todos los emojis de la pantalla.
 - Pruebas: `tests/test_v289.py` (5).
+
+## V294 · Armar programación: una sola hoja como su Excel
+
+- Pedido (con dibujo): «algo más entendible»: una hoja con columnas PLACA | CLIENTE | PESO | DIRECCIÓN | N° VIAJE |
+  CHOFER | AUXILIAR, cada vehículo como un bloque de filas, y al costado «CLIENTES» con casillas por OV.
+- La hoja es una sola tabla (`.v294-hoja`): fila del día, encabezados y un bloque por vehículo. La placa (con kg/capacidad
+  y «Quitar vehículo»), el chofer y los auxiliares van una sola vez por vehículo, a la izquierda y a la derecha. Cada OV es
+  una fila (cliente y N° de OV, peso, dirección editable, N° de viaje y punto). ✕ la devuelve a la lista.
+- Lista del costado «CLIENTES»: cada cliente una vez, con sus OV debajo, cada una con casilla. La casilla del cliente marca
+  todas sus OV. Se arrastra una OV o el cliente entero (todas sus OV) al vehículo, o se marcan y se pasan con «Pasar».
+- Probado en el navegador: marcar el cliente y pasar, arrastrar el cliente entero, mover una fila de un vehículo a otro;
+  sin errores. Pruebas: `tests/test_v289.py` (título «CLIENTES» actualizado).

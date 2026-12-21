@@ -9,19 +9,17 @@
 <a class="btn sec v289-big" href="{{ url_for('v22.build_schedule', fecha=fecha.isoformat(), excel=1) }}" data-solo data-descarga>Descargar Excel</a>
 <form method="post" class="v289-crear" data-sin-carga-no>{{ csrf() }}<input type="hidden" name="accion" value="crear"><input type="hidden" name="datos" data-datos><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}"><button class="btn v289-big v289-ok">Crear las rutas</button></form>
 <span class="v289-estado" data-estado>{% if actual.guardado %}Guardado {{ actual.guardado.ts.strftime('%d/%m %H:%M') }}{{ ' por ' ~ actual.guardado.usuario if actual.guardado.usuario }}{% else %}Aún no se guarda{% endif %}</span></div>
-<div class="v290-cols"><div class="v289-hoja"><div class="v289-titulo"><b>{{ ['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'][fecha.weekday()] }}</b><span>{{ fecha.strftime('%d/%m/%Y') }}</span></div>
+<div class="v290-cols v294-cols-ancho"><div class="v289-hoja v294-wrap">{# V294: una sola hoja como su Excel #}
 <div class="v291-elegir noprint" data-elegir hidden><div class="v291-elegir-cab"><b>Elige el vehículo</b><button type="button" class="btn sec small" data-cerrar-elegir>Cerrar</button></div><div data-elegir-lista></div></div>
-<div data-vehiculos></div></div>
-<aside class="card v289-pool v290-lado"><h2>Clientes y OV para el {{ fecha.strftime('%d/%m') }} <span class="v256-n" data-pool-n></span></h2>
-<p class="small muted">Arrástralos a un vehículo, o márcalos y pásalos juntos.</p>
-<div class="v290-buscar"><label for="v290-q">Buscar OV o cliente <small class="muted">(también de otra fecha)</small></label>
-<div class="row nowrap"><input id="v290-q" data-buscar placeholder="N° de OV o nombre del cliente" autocomplete="off"><button type="button" class="btn sec small" data-buscar-btn>Buscar</button></div>
+<table class="v294-hoja"><colgroup><col style="width:118px"><col style="width:22%"><col style="width:60px"><col><col style="width:108px"><col style="width:110px"><col style="width:110px"><col class="noprint" style="width:34px"></colgroup><thead><tr><th colspan="8" class="v294-dia">{{ ['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'][fecha.weekday()] }} · {{ fecha.strftime('%d/%m/%Y') }}</th></tr>
+<tr><th style="width:120px">PLACA</th><th>CLIENTE</th><th class="r" style="width:70px">PESO</th><th>DIRECCIÓN</th><th style="width:105px">N° VIAJE</th><th style="width:140px">CHOFER</th><th style="width:140px">AUXILIAR(ES)</th><th class="noprint" style="width:34px"></th></tr></thead>
+<tbody data-vacio><tr><td colspan="8" class="v289-vacio">Toca <b>+ Agregar vehículo</b> para empezar.</td></tr></tbody></table></div>
+<aside class="card v289-pool v290-lado"><h2>CLIENTES <small class="muted">para el {{ fecha.strftime('%d/%m') }}</small> <span class="v256-n" data-pool-n></span></h2>
+<div class="v290-buscar"><div class="row nowrap"><input id="v290-q" data-buscar placeholder="Buscar OV o cliente (de cualquier fecha)" autocomplete="off" aria-label="Buscar OV o cliente"><button type="button" class="btn sec small" data-buscar-btn>Buscar</button></div>
 <div data-resultados class="v290-res"></div></div>
-<div class="v290-lote noprint"><label class="v290-todas"><input type="checkbox" data-todas> Marcar todas</label>
-<span><b data-marcadas>0</b> marcada(s) · <b data-marcadas-kg>0</b> kg</span>
-<label for="v290-a">Pasar las marcadas a</label><select id="v290-a" data-pasar-a></select><button type="button" class="btn" data-pasar>Pasar</button></div>
-<table class="v289-tabla v290-mini"><tbody data-pool data-zona="pool"></tbody></table>
-<button type="button" class="btn sec small" data-add-pool>+ Agregar cliente sin OV</button></aside></div></div>
+<div class="v294-pasar noprint"><label><input type="checkbox" data-todas> Todas</label><span><b data-marcadas>0</b> marcada(s) · <b data-marcadas-kg>0</b> kg</span>
+<div class="row nowrap"><select data-pasar-a aria-label="Vehículo"></select><button type="button" class="btn small" data-pasar>Pasar</button></div></div>
+<div class="v294-lista" data-pool data-zona="pool"></div></aside></div></div>
 <datalist id="v289-placas">{% for v in cat.vehiculos %}<option value="{{ v.placa }}">{{ v.nombre }} · {{ v.capacidad|n }} kg</option>{% endfor %}</datalist>
 <datalist id="v289-choferes">{% for c in cat.choferes %}<option value="{{ c }}"></option>{% endfor %}<option value="POR DEFINIR"></option></datalist>
 <datalist id="v289-aux">{% for c in cat.auxiliares %}<option value="{{ c }}"></option>{% endfor %}</datalist>
@@ -36,49 +34,59 @@
   function moverOpts(actual) { var o = '<option value="">Mover a…</option>';
     V.forEach(function (v, i) { if (i !== actual) o += '<option value="' + i + '">' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; });
     if (actual !== 'pool') o += '<option value="pool">Volver a la lista</option>'; return o; }
-  function filaPool(f, k) {  /* V290: tarjeta compacta del panel lateral */
-    var datos = (f.ov || f.traslado) ? '<div class="v290-cli' + (f.traslado ? ' v291-tras' : '') + '"><b>' + esc(f.cliente) + '</b>' + (f.atrasada ? ' <span class="b ALTA">Atrasada ' + esc(f.entrega) + '</span>' : '') + '<small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) + ' · ' + (parseFloat(f.peso) || 0).toLocaleString('es-PE') + ' kg' + (f.direccion ? ' · ' + esc(f.direccion) : '') + '</small></div>'
-      : '<div class="v290-cli"><input data-f="cliente" value="' + esc(f.cliente) + '" placeholder="Cliente"><input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" placeholder="kg" style="width:80px"><input data-f="direccion" value="' + esc(f.direccion) + '" placeholder="Dirección"></div>';
-    return '<tr draggable="true" data-zona="pool" data-k="' + k + '"><td class="v290-chk"><input type="checkbox" data-marca aria-label="Marcar ' + esc(f.cliente) + '"' + (f._m ? ' checked' : '') + '></td><td class="v289-asa" title="Arrastra">⠿</td><td>' + datos +
-      '<select data-mover class="v290-mover">' + moverOpts('pool') + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">✕</button></td></tr>'; }
-  function fila(f, zona, k) { if (zona === 'pool') return filaPool(f, k); var puntos = '';
-    return '<tr draggable="true" data-zona="' + zona + '" data-k="' + k + '">' + (zona === 'pool' ? '<td class="v290-chk"><input type="checkbox" data-marca aria-label="Marcar ' + esc(f.cliente) + '"' + (f._m ? ' checked' : '') + '></td>' : '') + '<td class="v289-asa" title="Arrastra">⠿</td>' +
-      (zona === 'pool' ? '<td>' + esc(f.ov || '—') + '</td>' : '') +
-      '<td><input data-f="cliente" value="' + esc(f.cliente) + '" placeholder="Cliente"></td>' +
-      '<td class="r"><input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" style="width:90px"></td>' +
-      '<td><input data-f="direccion" value="' + esc(f.direccion) + '" placeholder="Dirección"></td>' +
-      (zona === 'pool' ? '' : '<td><select data-f="viaje">' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (n === (f.viaje || 1) ? ' selected' : '') + '>' + ORD[n] + ' viaje</option>'; }).join('') + '</select><div class="small muted" data-pto></div></td>') +
-      '<td><select data-mover>' + moverOpts(zona === 'pool' ? 'pool' : parseInt(zona, 10)) + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">✕</button></td></tr>'; }
+  function kgTxt(x) { return (parseFloat(x) || 0).toLocaleString('es-PE', {maximumFractionDigits: 1}); }
+  /* V294: lista del costado como en su dibujo: CLIENTES y debajo sus OV con casilla */
+  function poolHtml() { var grupos = [], idx = {};
+    P.forEach(function (f, k) { var g = f.traslado ? 'T' + k : (f.cliente || '(sin nombre)');
+      if (!(g in idx)) { idx[g] = grupos.length; grupos.push({cli: f.cliente, tras: !!f.traslado, items: []}); } grupos[idx[g]].items.push([f, k]); });
+    return grupos.map(function (g) { var todas = g.items.every(function (x) { return x[0]._m; });
+      var kg = g.items.reduce(function (a, x) { return a + (parseFloat(x[0].peso) || 0); }, 0);
+      return '<div class="v294-cli' + (g.tras ? ' v294-tras' : '') + '"><div class="v294-cli-cab" draggable="true" data-cli="' + esc(g.cli) + '" title="Arrastra al vehículo">' +
+        '<label><input type="checkbox" data-marca-cli' + (todas ? ' checked' : '') + '> <b>' + esc(g.cli) + '</b></label><small>' + kgTxt(kg) + ' kg</small></div>' +
+        g.items.map(function (x) { var f = x[0], k = x[1];
+          return '<div class="v294-ov" draggable="true" data-zona="pool" data-k="' + k + '"><label><input type="checkbox" data-marca' + (f._m ? ' checked' : '') + '> ' +
+            (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || 'Traslado')) + '</label><span>' + kgTxt(f.peso) + ' kg</span>' +
+            (f.atrasada ? '<span class="b ALTA">Atrasada ' + esc(f.entrega) + '</span>' : '') + '</div>'; }).join('') + '</div>'; }).join('')
+      || '<p class="small muted">No hay OV por programar para este día.</p>'; }
+  function celdas(f, i, k) {  /* cliente, peso, dirección, n° viaje */
+    var conOv = f.ov || f.traslado;
+    return '<td class="v294-c">' + (conOv ? '<b>' + esc(f.cliente) + '</b><small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) + '</small>'
+        : '<input data-f="cliente" value="' + esc(f.cliente) + '" placeholder="Cliente">') + '</td>' +
+      '<td class="r">' + (conOv ? kgTxt(f.peso) : '<input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" placeholder="kg">') + '</td>' +
+      '<td><textarea data-f="direccion" rows="2" placeholder="Dirección">' + esc(f.direccion) + '</textarea></td>' +
+      '<td><select data-f="viaje">' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (n === (f.viaje || 1) ? ' selected' : '') + '>' + ORD[n] + ' VIAJE</option>'; }).join('') + '</select><small data-pto></small></td>'; }
   function render() {
-    var cont = document.querySelector('[data-vehiculos]'), h = '';
-    V.forEach(function (v, i) { var kg = (v.filas || []).reduce(function (a, f) { return a + (parseFloat(f.peso) || 0); }, 0);
+    var tabla = document.querySelector('.v294-hoja'); tabla.querySelectorAll('tbody').forEach(function (t) { t.remove(); });
+    var h = '';
+    V.forEach(function (v, i) { var fs = v.filas || [], n = fs.length + 1;
+      var kg = fs.reduce(function (a, f) { return a + (parseFloat(f.peso) || 0); }, 0);
       var cap = CAP[v.placa] ? CAP[v.placa].capacidad : null, pct = cap ? Math.min(100, Math.round(100 * kg / cap)) : 0;
-      h += '<section class="v289-veh" data-veh="' + i + '"><div class="v289-veh-cab"><div class="v289-placa"><label>Placa</label><select data-v="placa">' + opcionesPlaca(v.placa) + '</select><small>' + esc(CAP[v.placa] ? CAP[v.placa].nombre : '') + '</small></div>' +
-        '<div><label>Chofer</label><select data-v="chofer">' + opcionesChofer(v.chofer) + '</select></div>' +
-        '<div class="grow"><label>Auxiliar(es)</label><input list="v289-aux" data-v="auxiliares" value="' + esc(v.auxiliares) + '" placeholder="Ej.: JORDAN, NOE"></div>' +
-        '<div class="v289-kg ' + (cap && kg > cap ? 'pasa' : '') + '"><b>' + kg.toLocaleString('es-PE') + ' kg</b>' + (cap ? '<small>de ' + cap.toLocaleString('es-PE') + ' kg</small><i style="width:' + pct + '%"></i>' : '') + '</div>' +
-        '<button type="button" class="ibtn" data-quitar-veh title="Quitar vehículo">✖</button></div>' +
-        '<table class="v289-tabla"><thead><tr><th></th><th>Cliente</th><th class="r">Peso (kg)</th><th>Dirección</th><th>N° viaje</th><th>Mover a…</th><th></th></tr></thead><tbody data-zona="' + i + '">' +
-        (v.filas || []).map(function (f, k) { return fila(f, i, k); }).join('') +
-        '</tbody></table>' + ((v.filas || []).length ? '' : '<p class="v289-vacio">Arrastra aquí los clientes de este vehículo</p>') +
-        '<button type="button" class="btn sec small" data-add-fila>+ Agregar cliente sin OV</button></section>'; });
-    cont.innerHTML = h || '<p class="v289-vacio">Toca <b>+ Agregar vehículo</b> para empezar.</p>';
-    var pool = document.querySelector('[data-pool]'); pool.innerHTML = P.map(function (f, k) { return fila(f, 'pool', k); }).join('');
+      var placa = '<td rowspan="' + n + '" class="v294-placa"><select data-v="placa" aria-label="Placa">' + opcionesPlaca(v.placa) + '</select>' +
+        '<div class="v289-kg ' + (cap && kg > cap ? 'pasa' : '') + '"><b>' + kgTxt(kg) + ' kg</b>' + (cap ? '<small>de ' + cap.toLocaleString('es-PE') + ' kg</small><i style="width:' + pct + '%"></i>' : '') + '</div>' +
+        '<button type="button" class="btn sec small noprint" data-quitar-veh>Quitar vehículo</button></td>';
+      var per = '<td rowspan="' + n + '" class="v294-per"><select data-v="chofer" aria-label="Chofer">' + opcionesChofer(v.chofer) + '</select></td>' +
+        '<td rowspan="' + n + '" class="v294-per"><input list="v289-aux" data-v="auxiliares" value="' + esc(v.auxiliares) + '" placeholder="Auxiliares" aria-label="Auxiliares"></td>';
+      h += '<tbody class="v294-veh" data-veh="' + i + '" data-zona="' + i + '">';
+      fs.forEach(function (f, k) { h += '<tr draggable="true" data-zona="' + i + '" data-k="' + k + '">' + (k === 0 ? placa : '') + celdas(f, i, k) + (k === 0 ? per : '') +
+        '<td class="noprint"><button type="button" class="ibtn" data-quitar title="Devolver a la lista">✕</button></td></tr>'; });
+      h += '<tr class="v294-soltar">' + (fs.length ? '' : placa) + '<td colspan="4" class="noprint"><span>Arrastra aquí los clientes</span> <button type="button" class="btn sec small" data-add-fila>+ Cliente sin OV</button></td>' + (fs.length ? '' : per) + '<td class="noprint"></td></tr></tbody>'; });
+    tabla.insertAdjacentHTML('beforeend', h || '<tbody><tr><td colspan="8" class="v289-vacio">Toca <b>+ Agregar vehículo</b> para empezar.</td></tr></tbody>');
+    document.querySelector('[data-pool]').innerHTML = poolHtml();
     document.querySelector('[data-pool-n]').textContent = P.length;
-    var sel = document.querySelector('[data-pasar-a]');  /* V290: a qué vehículo pasar las marcadas */
+    var sel = document.querySelector('[data-pasar-a]');
     sel.innerHTML = V.length ? V.map(function (v, i) { return '<option value="' + i + '">' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; }).join('') : '<option value="">Primero agrega un vehículo</option>';
     contar(); puntos(); }
   function contar() { var m = P.filter(function (f) { return f._m; });
     document.querySelector('[data-marcadas]').textContent = m.length;
-    document.querySelector('[data-marcadas-kg]').textContent = m.reduce(function (a, f) { return a + (parseFloat(f.peso) || 0); }, 0).toLocaleString('es-PE');
+    document.querySelector('[data-marcadas-kg]').textContent = kgTxt(m.reduce(function (a, f) { return a + (parseFloat(f.peso) || 0); }, 0));
     var t = document.querySelector('[data-todas]'); t.checked = P.length > 0 && m.length === P.length; }
   function puntos() { document.querySelectorAll('[data-veh]').forEach(function (sec) { var i = +sec.dataset.veh, c = {};
-    sec.querySelectorAll('tbody tr').forEach(function (tr, k) { var vj = (V[i].filas[k] || {}).viaje || 1; c[vj] = (c[vj] || 0) + 1;
+    sec.querySelectorAll('tr[data-k]').forEach(function (tr) { var vj = (V[i].filas[+tr.dataset.k] || {}).viaje || 1; c[vj] = (c[vj] || 0) + 1;
       var p = tr.querySelector('[data-pto]'); if (p) p.textContent = ORD[c[vj]] + ' punto'; }); }); }
   /* V291: los vehículos y choferes ya están registrados en el módulo: se eligen de una lista */
   var CH = D.choferes || [];
   function opcionesPlaca(actual) { var o = '<option value="">Elige la placa</option>', hay = false;
-    (D.cat || []).forEach(function (c) { if (c.placa === actual) hay = true; o += '<option value="' + esc(c.placa) + '"' + (c.placa === actual ? ' selected' : '') + '>' + esc(c.placa) + (c.capacidad ? ' · ' + c.capacidad.toLocaleString('es-PE') + ' kg' : '') + '</option>'; });
+    (D.cat || []).forEach(function (c) { if (c.placa === actual) hay = true; o += '<option value="' + esc(c.placa) + '"' + (c.placa === actual ? ' selected' : '') + '>' + esc(c.placa) + '</option>'; });
     if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
   function opcionesChofer(actual) { var o = '<option value="">Elige el chofer</option>', hay = false;
     CH.concat(['POR DEFINIR']).forEach(function (c) { if (c === actual) hay = true; o += '<option' + (c === actual ? ' selected' : '') + '>' + esc(c) + '</option>'; });
@@ -92,11 +100,12 @@
   function mover(zDe, k, zA, antesDe) { var f = lista(zDe).splice(k, 1)[0]; if (!f) return; if (zA !== 'pool') f.viaje = f.viaje || 1;
     var dest = lista(zA); if (antesDe == null || antesDe < 0) dest.push(f); else dest.splice(antesDe, 0, f); marcar(); render(); }
   var cont = document.querySelector('[data-armar]');  /* V291: barra + hoja + lista (antes la barra quedaba fuera y «Agregar vehículo» no hacía nada) */
-  cont.addEventListener('input', function (e) { var t = e.target, tr = t.closest('tr[data-zona]');
+  cont.addEventListener('input', function (e) { var t = e.target, tr = t.closest('[data-k][data-zona]');
     if (t.dataset.f && tr) { var f = lista(tr.dataset.zona)[+tr.dataset.k]; f[t.dataset.f] = t.dataset.f === 'viaje' ? +t.value : t.value; marcar(); if (t.dataset.f === 'viaje') puntos(); if (t.dataset.f === 'peso') { clearTimeout(cont._t); cont._t = setTimeout(render, 600); } }
     var sec = t.closest('[data-veh]'); if (t.dataset.v && sec && t.tagName !== 'SELECT') { V[+sec.dataset.veh][t.dataset.v] = t.value; marcar(); if (t.dataset.v === 'placa') { clearTimeout(cont._t); cont._t = setTimeout(render, 600); } } });
-  cont.addEventListener('change', function (e) { var t = e.target, tr = t.closest('tr[data-zona]');
-    if (t.hasAttribute('data-marca') && tr) { P[+tr.dataset.k]._m = t.checked; contar(); return; }
+  cont.addEventListener('change', function (e) { var t = e.target, tr = t.closest('[data-k][data-zona]');
+    if (t.hasAttribute('data-marca') && tr) { P[+tr.dataset.k]._m = t.checked; render(); return; }
+    if (t.hasAttribute('data-marca-cli')) { var g = t.closest('.v294-cli'); g.querySelectorAll('[data-k]').forEach(function (o) { P[+o.dataset.k]._m = t.checked; }); render(); return; }
     if (t.hasAttribute('data-todas')) { P.forEach(function (f) { f._m = t.checked; }); render(); return; }
     if (t.dataset.f === 'viaje' && tr) { lista(tr.dataset.zona)[+tr.dataset.k].viaje = +t.value; marcar(); puntos(); }
     if (t.hasAttribute('data-mover') && t.value !== '') mover(tr.dataset.zona, +tr.dataset.k, t.value);
@@ -107,9 +116,8 @@
     if (b.hasAttribute('data-add-veh')) { elegir(); return; }
     if (b.hasAttribute('data-cerrar-elegir')) { document.querySelector('[data-elegir]').hidden = true; return; }
     if (b.hasAttribute('data-elegir-v')) { var c = D.cat[+b.dataset.elegirV]; V.push({placa: c ? c.placa : '', chofer: c ? (c.chofer || '') : '', auxiliares: '', filas: []}); document.querySelector('[data-elegir]').hidden = true; marcar(); render(); return; }
-    var sec = b.closest('[data-veh]'), tr = b.closest('tr[data-zona]');
+    var sec = b.closest('[data-veh]'), tr = b.closest('[data-k][data-zona]');
     if (b.hasAttribute('data-add-fila')) { V[+sec.dataset.veh].filas.push({cliente: '', peso: '', direccion: '', viaje: 1, ov: ''}); marcar(); render(); }
-    if (b.hasAttribute('data-add-pool')) { P.push({cliente: '', peso: '', direccion: '', ov: ''}); marcar(); render(); }
     if (b.hasAttribute('data-quitar') && tr) { var f = lista(tr.dataset.zona).splice(+tr.dataset.k, 1)[0]; if (f && f.ov && tr.dataset.zona !== 'pool') P.push(f); marcar(); render(); }
     if (b.hasAttribute('data-quitar-veh') && confirm('¿Quitar este vehículo? Sus clientes vuelven a «Por programar».')) { var v = V.splice(+sec.dataset.veh, 1)[0]; (v.filas || []).forEach(function (f) { P.push(f); }); marcar(); render(); }
     if (b.hasAttribute('data-save')) guardar();
@@ -119,14 +127,18 @@
       P = P.filter(function (f) { return !f._m; }); marcadas.forEach(function (f) { delete f._m; f.viaje = f.viaje || 1; V[+dest].filas.push(f); }); marcar(); render(); } });
   /* arrastrar y soltar */
   var arr = null;
-  document.addEventListener('dragstart', function (e) { var tr = e.target.closest && e.target.closest('tr[draggable]'); if (!tr) return; arr = {z: tr.dataset.zona, k: +tr.dataset.k}; tr.classList.add('v289-moviendo'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', 'x'); } catch (x) {} });
+  document.addEventListener('dragstart', function (e) { var tr = e.target.closest && e.target.closest('[draggable=true]'); if (!tr) return; arr = tr.dataset.cli != null ? {cli: tr.dataset.cli} : {z: tr.dataset.zona, k: +tr.dataset.k}; tr.classList.add('v289-moviendo'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', 'x'); } catch (x) {} });
   document.addEventListener('dragend', function () { document.querySelectorAll('.v289-moviendo, .v289-sobre').forEach(function (x) { x.classList.remove('v289-moviendo', 'v289-sobre'); }); });
   document.addEventListener('dragover', function (e) { if (!arr) return; var z = e.target.closest && (e.target.closest('[data-veh]') || e.target.closest('.v289-pool')); if (!z) return; e.preventDefault(); z.classList.add('v289-sobre'); });
   document.addEventListener('dragleave', function (e) { var z = e.target.closest && (e.target.closest('[data-veh]') || e.target.closest('.v289-pool')); if (z && !z.contains(e.relatedTarget)) z.classList.remove('v289-sobre'); });
   document.addEventListener('drop', function (e) { if (!arr) return; var sec = e.target.closest('[data-veh]'), pool = e.target.closest('.v289-pool'); if (!sec && !pool) return; e.preventDefault();
-    var zA = sec ? sec.dataset.veh : 'pool', tr = e.target.closest('tr[data-zona]'), antes = tr && tr.dataset.zona === zA ? +tr.dataset.k : null;
+    var zA = sec ? sec.dataset.veh : 'pool', tr = e.target.closest('[data-k][data-zona]'), antes = tr && tr.dataset.zona === zA ? +tr.dataset.k : null;
     if (String(arr.z) === String(zA) && antes != null && antes > arr.k) antes -= 1;
-    var a = arr; arr = null; mover(a.z, a.k, zA, antes); });
+    var a = arr; arr = null;
+    if (a.cli != null) { if (zA === 'pool') return;  /* V294: el cliente entero (todas sus OV) al vehículo */
+      var van = P.filter(function (f) { return !f.traslado && f.cliente === a.cli; }); P = P.filter(function (f) { return van.indexOf(f) < 0; });
+      van.forEach(function (f) { delete f._m; f.viaje = f.viaje || 1; V[+zA].filas.push(f); }); marcar(); render(); return; }
+    mover(a.z, a.k, zA, antes); });
   function datos() { return {vehiculos: V.map(function (v) { return {placa: v.placa, chofer: v.chofer, auxiliares: v.auxiliares,
     filas: (v.filas || []).map(function (f) { var x = Object.assign({}, f); delete x._m; return x; })}; })}; }
   function guardar() { var st = document.querySelector('[data-estado]'); st.textContent = 'Guardando…';
