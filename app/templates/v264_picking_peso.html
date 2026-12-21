@@ -3,6 +3,8 @@
 <div class="card-head"><h1 style="flex:1">⚖️ Picking por peso · {{ cli.nombre }}</h1>{{ b(res.estado) }}</div>
 <p class="v264-guia">Despacho del <b>{{ dia|d }}</b> · almacén <b>{{ almacen }}</b> · OV: {% for t in ts %}<b>{{ t.order.numero }}</b>{{ ', ' if not loop.last }}{% endfor %}.<br>
 Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el <b>lote</b>, cuenta los sacos con la <b>calculadora</b> y toca <b>Guardar</b> · <b>3</b> cuando ya no falte nada, toca <b>Todo listo</b>.</p>
+<div class="v288-ovs noprint" role="group" aria-label="Picar todas las OV o una sola"><span class="small"><b>¿Qué vas a picar?</b></span>
+<a class="v256-tab {{ 'on' if not sel }}" href="{{ back }}">Todas las OV juntas</a>{% for t in ts %}<a class="v256-tab {{ 'on' if sel and sel.id == t.id }}" href="{{ back }}?ov={{ t.id }}">OV {{ t.order.numero }} · {{ avance[t.id]|round|int }} %{% if guiada(t.order) %} · ✅ GUIADO{% endif %}</a>{% endfor %}</div>
 {% if can('picking.asignar') %}<p class="small"><a href="{{ url_cliente }}?modo=clasico">Ver la pantalla de picking normal (asignar, validar)</a></p>{% endif %}
 
 {% if res.estado == 'PROGRAMADO' and not solo_ver %}<form class="card v264-paso" method="post" action="{{ url_cliente }}" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="accion" value="iniciar"><input type="hidden" name="volver" value="{{ back }}">
@@ -12,22 +14,25 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 {% for p in prods %}<section class="card v264-prod {{ 'hecho' if p.falta <= 0 }}" id="p-{{ p.producto }}">
 <h3><b>{{ p.producto }}</b> {{ p.descripcion }}</h3>
 <div class="v264-nums"><div><span>Pedido</span><b>{{ p.total|n }} {{ p.unidad|lower }}</b></div><div><span>Ya picado</span><b>{{ p.hecho|n }} {{ p.unidad|lower }}</b></div>
-<div class="{{ 'ok' if p.falta <= 0 else 'falta' }}"><span>Falta</span><b>{{ p.falta|n }} {{ p.unidad|lower }}</b>{% if p.falta > 0 and p.unidad == 'KG' %}<small>≈ {{ p.sacos_falta }} sacos de {{ p.peso_saco|n }} kg</small>{% endif %}</div></div>
+<div class="{{ 'ok' if p.falta <= 0 else 'falta' }}"><span>Falta</span><b>{{ p.falta|n }} {{ p.unidad|lower }}</b>{% if p.falta > 0 and p.unidad == 'KG' %}<small data-falta-sacos data-falta="{{ p.falta }}">{% if p.peso_saco %}≈ {{ p.sacos_falta }} sacos de {{ p.peso_saco|n }} kg{% else %}escribe el peso de 1 saco{% endif %}</small>{% endif %}</div></div>
 {% if p.falta <= 0 %}<p class="v264-listo">✅ Este producto ya está completo.</p>
-{% elif res.estado != 'PROGRAMADO' and not solo_ver %}<form method="post" class="v264-form" data-calc>{{ csrf() }}<input type="hidden" name="accion" value="peso"><input type="hidden" name="producto" value="{{ p.producto }}">
+{% elif res.estado != 'PROGRAMADO' and not solo_ver %}<form method="post" class="v264-form" data-calc>{{ csrf() }}<input type="hidden" name="accion" value="peso">{% if sel %}<input type="hidden" name="ov" value="{{ sel.id }}">{% endif %}<input type="hidden" name="producto" value="{{ p.producto }}">
 <fieldset><legend>A. ¿De qué lote es? <small class="muted">(lotes de SAP en este almacén)</small></legend>
-{% for x in p.lotes %}<label class="v264-lote {{ 'rec' if x.recomendado }}"><input type="radio" name="lot_id" value="{{ x.lot.id }}" required {{ 'checked' if loop.first and x.recomendado }}><span><b>Lote {{ x.lot.lote }}</b>{% if x.recomendado %} <span class="b ok">⭐ Recomendado</span>{% endif %}<br>
+{% for x in p.lotes %}<label class="v264-lote {{ 'rec' if x.recomendado }}"><input type="radio" name="lot_id" value="{{ x.lot.id }}" required {{ 'checked' if loop.first and x.recomendado }} data-fp="{{ x.lot.fecha_fab.isoformat() if x.lot.fecha_fab }}" data-fv="{{ x.lot.fecha_venc.isoformat() if x.lot.fecha_venc }}"><span><b>Lote {{ x.lot.lote }}</b>{% if x.recomendado %} <span class="b ok">⭐ Recomendado</span>{% endif %}<br>
 <small>F.P. {{ x.lot.fecha_fab|d if x.lot.fecha_fab else '—' }} · F.V. {{ x.lot.fecha_venc|d if x.lot.fecha_venc else '—' }} · hay {{ x.libre|n }} kg libres{{ ' · ' ~ x.lot.ubicacion if x.lot.ubicacion }}</small></span></label>
-{% else %}<p class="b ALTA">No hay lotes de este producto con stock en {{ almacen }} en SAP. Avísale a tu supervisor.</p>{% endfor %}</fieldset>
+{% else %}<p class="b ALTA">No hay lotes de este producto con stock en {{ almacen }} en SAP. Avísale a tu supervisor.</p>{% endfor %}
+<div class="v288-fechas" data-fechas hidden><p class="small"><b>⚠ Este lote no trae fechas en SAP:</b> escríbelas como dice el sticker.</p>
+<div class="row"><div><label for="fp-{{ p.producto }}">F.P. (producción)</label><input id="fp-{{ p.producto }}" type="date" name="fp" data-fp-in></div>
+<div><label class="req" for="fv-{{ p.producto }}">F.V. (vencimiento)</label><input id="fv-{{ p.producto }}" type="date" name="fv" data-fv-in></div></div></div></fieldset>
 <fieldset><legend>B. 🧮 Calculadora de sacos</legend>
-<div class="v264-calc"><div><label>Peso de 1 saco (kg)</label><input type="number" step="any" min="0" inputmode="decimal" data-c="peso" value="{{ p.peso_saco|round(2) }}"></div>
+<div class="v264-calc"><div><label class="req">Peso de 1 saco (kg)</label><input type="number" step="any" min="0" inputmode="decimal" data-c="peso" value="{{ '%g'|format(p.peso_saco) if p.peso_saco }}" placeholder="ej. 25 o 50" required><small class="muted">Revísalo: no siempre son de 50 kg.</small></div>
 <div><label>Sacos en una cama (capa)</label><input type="number" step="1" min="0" inputmode="numeric" data-c="cama" placeholder="ej. 5"></div>
 <div><label>¿Cuántas camas de alto?</label><input type="number" step="1" min="0" inputmode="numeric" data-c="alto" placeholder="ej. 10"></div>
-<div><label>Sacos sueltos (aparte)</label><input type="number" step="1" min="0" inputmode="numeric" data-c="sueltos" value="0"></div></div>
+<div class="v288-sueltos"><label>➕ Sacos sueltos (aparte)</label><input type="number" step="1" min="0" inputmode="numeric" data-c="sueltos" value="0"><small>Solo los que no están en las camas.</small></div></div>
 <p class="v264-res" aria-live="polite">= <b data-r="sacos">0</b> sacos × <b data-r="peso">{{ p.peso_saco|n }}</b> kg = <b data-r="kg" class="v264-kg">0 kg</b></p></fieldset>
-<fieldset><legend>C. Lo que vas a guardar</legend><div class="row"><div><label class="req">Kilos picados</label><input type="number" step="any" min="0" name="kg" required data-out="kg" inputmode="decimal"></div>
-<div><label>Sacos</label><input type="number" step="any" min="0" name="sacos" data-out="sacos" inputmode="numeric"></div></div>
-<p class="small muted">La calculadora llena estos números. Si pesaste en balanza, puedes escribir los kilos tú mismo.</p></fieldset>
+<fieldset class="v288-guardar"><legend>C. Lo que vas a guardar 🔒</legend><div class="row"><div><label>Kilos picados</label><input type="number" step="any" name="kg" data-out="kg" readonly tabindex="-1"></div>
+<div><label>Sacos</label><input type="number" step="any" name="sacos" data-out="sacos" readonly tabindex="-1"></div></div>
+<p class="small muted">🔒 No se escribe aquí: lo llena solo la calculadora (arriba).</p></fieldset>
 <p><button class="btn v264-guardar">{{ ic('check') }} Guardar lo picado</button></p></form>
 {% endif %}
 {% set mios = recs|selectattr('line.product_code', 'equalto', p.producto)|list %}{% if mios %}<details class="small"><summary>Lo que ya se guardó ({{ mios|length }})</summary><ul>{% for r in mios %}<li>Lote <b>{{ r.lote }}</b>: {{ r.cantidad|n }} {{ p.unidad|lower }}{{ ' · ' ~ (r.bultos|n) ~ ' sacos' if r.bultos }} · {{ r.user.nombre if r.user }} · {{ r.ts.strftime('%d/%m %H:%M') }}</li>{% endfor %}</ul></details>{% endif %}
@@ -41,10 +46,22 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 document.querySelectorAll('[data-calc]').forEach(function (f) {
   function n(k) { var v = parseFloat((f.querySelector('[data-c=' + k + ']') || {}).value); return isNaN(v) ? 0 : v; }
   function fmt(x) { return (Math.round(x * 100) / 100).toLocaleString('es-PE'); }
+  var sec = f.closest('section'), fs = sec && sec.querySelector('[data-falta-sacos]');
   function calc() { var sacos = n('cama') * n('alto') + n('sueltos'), kg = sacos * n('peso');
     f.querySelector('[data-r=sacos]').textContent = fmt(sacos); f.querySelector('[data-r=peso]').textContent = fmt(n('peso'));
     f.querySelector('[data-r=kg]').textContent = fmt(kg) + ' kg';
-    if (sacos > 0) { f.querySelector('[data-out=kg]').value = Math.round(kg * 1000) / 1000; f.querySelector('[data-out=sacos]').value = sacos; } }
+    /* V288: lo que se guarda lo pone SOLO la calculadora (las casillas están bloqueadas) */
+    f.querySelector('[data-out=kg]').value = (sacos > 0 && n('peso') > 0) ? Math.round(kg * 1000) / 1000 : '';
+    f.querySelector('[data-out=sacos]').value = sacos > 0 ? sacos : '';
+    if (fs && n('peso') > 0) { fs.textContent = '≈ ' + Math.ceil(parseFloat(fs.dataset.falta) / n('peso') - 1e-9) + ' sacos de ' + fmt(n('peso')) + ' kg'; } }
   f.querySelectorAll('[data-c]').forEach(function (i) { i.addEventListener('input', calc); });
+  /* V288: lote sin FP/FV en SAP: se piden las del sticker */
+  var caja = f.querySelector('[data-fechas]');
+  function fechas() { var r = f.querySelector('input[name=lot_id]:checked'); if (!caja) return;
+    var falta = !!r && (!r.dataset.fv || !r.dataset.fp); caja.hidden = !falta;
+    var fvi = caja.querySelector('[data-fv-in]'); fvi.required = !!r && !r.dataset.fv; }
+  f.querySelectorAll('input[name=lot_id]').forEach(function (r) { r.addEventListener('change', fechas); }); fechas(); calc();
+  f.addEventListener('submit', function (e) { if (!f.querySelector('[data-out=kg]').value) { e.preventDefault(); e.stopImmediatePropagation();
+    alert('Usa la calculadora: escribe el peso de 1 saco y cuenta los sacos (camas × alto + sueltos).'); } }, true);
 });</script>
 {% endblock %}

@@ -221,6 +221,7 @@ documentos y se marcan como tales.
 | V285 | El choque al guardar (StaleDataError) se reintenta solo | — | 217 |
 | V286 | Checklist vehicular: daños con foto o en el dibujo (o las dos), opcional | — | 217 |
 | V287 | Pantallas más rápidas: número de alertas y aviso de nuevas reusados 30 s por usuario; páginas lentas con la tabla más consultada | — | 217 |
+| V288 | Picking por peso 1524: guardar solo con la calculadora, sueltos en otro color, peso del saco sin asumir, FP/FV del sticker, por OV | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

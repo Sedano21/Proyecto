@@ -29,12 +29,13 @@ def es_almacen_peso(code):
 
 
 def peso_saco(product):
-    """Peso de un saco por defecto: kilos por bulto del maestro (o el peso de la unidad); si no hay, 50 kg."""
+    """Peso de un saco: kilos por bulto del maestro (o el peso de la unidad). V288: «los sacos no siempre son de 50 kg»:
+    si el maestro no lo tiene, no se asume nada (None) y el auxiliar lo escribe."""
     if product is not None:
         for v in (product.unidades_por_bulto, product.peso_kg):
             if v and v > 1:
                 return float(v)
-    return float(param("picking_peso_saco_defecto_kg", 50) or 50)
+    return None
 
 
 def _unidad(product):
@@ -67,8 +68,8 @@ def productos(ts):
         p["falta"] = round(max(p["total"] - p["hecho"], 0), 3)
         p["unidad"] = _unidad(p["product"])
         p["peso_saco"] = peso_saco(p["product"])
-        p["sacos_falta"] = math.ceil(p["falta"] / p["peso_saco"] - 1e-9) if p["unidad"] == "KG" and p["falta"] else (
-            math.ceil(p["falta"]) if p["falta"] else 0)
+        p["sacos_falta"] = (math.ceil(p["falta"] / p["peso_saco"] - 1e-9) if p["peso_saco"] else None) \
+            if p["unidad"] == "KG" and p["falta"] else (math.ceil(p["falta"]) if p["falta"] else 0)
         p["lotes"] = lotes_sap(p["producto"], almacen, ts, p["recomendados"])
     return sorted(out.values(), key=lambda p: (p["falta"] <= 1e-9, p["producto"]))
 
@@ -98,7 +99,7 @@ def calcular(peso, por_cama, camas, sueltos=0):
     return {"sacos": sacos, "kg": round(sacos * peso, 3)}
 
 
-def registrar(user, ts, producto, lot_id, kg, sacos=None):
+def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None):
     """Guarda lo picado por peso: con el lote elegido de SAP. Si es el recomendado, como el registro manual; si es otro
     lote de SAP, la OV toma ese lote (como al escanear) y se registra repartido entre las OV."""
     ts = pc._mias(user, ts)
@@ -115,6 +116,13 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None):
     lot = db().get(StockLot, int(lot_id)) if str(lot_id or "").isdigit() else None
     if lot is None or lot.product_code != producto or lot.warehouse_code != ts[0].warehouse_code:
         raise BusinessError("Elija el lote que picó (de la lista).")
+    # V288: «hay lotes que no traen FV ni FP»: se escriben las del sticker (quedan en lo picado; el lote de SAP no se toca)
+    fp = lot.fecha_fab or fp
+    fv = lot.fecha_venc or fv
+    if fv is None:
+        raise BusinessError(f"El lote {lot.lote} no tiene fecha de vencimiento en SAP: escriba la F.V. del sticker.")
+    if fp and fv <= fp:
+        raise BusinessError("La fecha de vencimiento debe ser posterior a la de producción: revise el sticker.")
     prod = next((p for p in productos(ts) if p["producto"] == producto), None)
     if prod is None:
         raise BusinessError(f"{producto} no está en este picking.")
@@ -122,10 +130,12 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None):
     if q <= 0:
         raise BusinessError("Escriba cuántas unidades picó.")
     b = float(sacos) if sacos not in (None, "") else (round(kg / prod["peso_saco"], 2) if prod["peso_saco"] else None)
+    if not b:
+        raise BusinessError("Use la calculadora: indique el peso de un saco y cuántos sacos picó.")
     filas = [f for f in pc.consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lot.lote)
              and not f.get("por_liquidar")]
     if filas and filas[0]["pendiente"] > 1e-9:
-        return pc.registrar(user, ts, producto, lot.lote, q, b, lot.fecha_fab, lot.fecha_venc)
+        return pc.registrar(user, ts, producto, lot.lote, q, b, fp, fv)
     # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
     pares = []
     for f in pc.consolidado(ts):
@@ -161,7 +171,7 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None):
         y = min(resto, x)
         line = next(l for l in t.order.lines if l.id == lid)
         pk.tomar_lote(t, user, line, lot.lote, y)
-        pk.record(t, user, lid, y, lot.lote, fecha_produccion=lot.fecha_fab, fecha_venc=lot.fecha_venc,
+        pk.record(t, user, lid, y, lot.lote, fecha_produccion=fp, fecha_venc=fv,
                   bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
         resto -= y
     return q

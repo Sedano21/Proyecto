@@ -2030,19 +2030,25 @@ def picking_weight(cid, fecha, almacen):
     if "picking.asignar" not in g.perms and not any(g.user.id in (t.asignados or []) for t in ts) and "picking.ver" not in g.perms:
         abort(403)
     back = url_for("alm.picking_weight", cid=cid, fecha=fecha, almacen=almacen)
+    # V288: «también puede picar por OV»: ?ov=<tarea> muestra y registra solo esa OV
+    sel = next((t for t in ts if str(t.id) == (request.values.get("ov") or "")), None)
+    vts = [sel] if sel is not None else ts
+    back_v = back + (f"?ov={sel.id}" if sel is not None else "")
     if request.method == "POST":
         if _solo_ver_picking():
             abort(403)
         f = request.form
         if f.get("accion") != "peso":
             abort(400)
-        return act(lambda: ppeso.registrar(g.user, ts, f.get("producto", ""), f.get("lot_id"), f_float("kg"),
-                                           f_float("sacos")),
-                   lambda q: f"Guardado: {q:g} picado de {f.get('producto', '')}.", back + "#p-" + f.get("producto", ""))
-    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id.in_([t.id for t in ts]))
+        return act(lambda: ppeso.registrar(g.user, vts, f.get("producto", ""), f.get("lot_id"), f_float("kg"),
+                                           f_float("sacos"), f_date("fp"), f_date("fv")),
+                   lambda q: f"Guardado: {q:g} picado de {f.get('producto', '')}.", back_v + "#p-" + f.get("producto", ""))
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id.in_([t.id for t in vts]))
                              .order_by(PickingRecord.id)).scalars())
+    from ..services.picking_cliente import guiada as _guiada
     return render_template("v264_picking_peso.html", cli=cli, dia=dia, almacen=almacen, ts=ts, res=pc.resumen(ts),
-                           prods=ppeso.productos(ts), recs=recs, back=back,
+                           prods=ppeso.productos(vts), recs=recs, back=back, sel=sel, back_v=back_v, guiada=_guiada,
+                           avance={t.id: __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) for t in ts},
                            url_cliente=url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen),
                            solo_ver=_solo_ver_picking(), asignado=any(g.user.id in (t.asignados or []) for t in ts))
 

@@ -431,3 +431,18 @@ el auxiliar; quien también asigna o supervisa veía la pantalla normal sin acce
 de MP y granel, el picking del cliente abre la pantalla por peso para TODOS (la normal sigue con «?modo=clasico» para
 asignar y validar), y las pantallas normales del picking de 1524 llevan el botón «⚖️ Picking por peso (calculadora)».
 Prueba: `tests/test_v264.py::test_v284_…`.
+
+## V288 · Picking por peso (1524): calculadora obligatoria, peso del saco, fechas del sticker y por OV
+
+Pedido: «lo que se va a guardar debe estar bloqueado, solo funcionaría con la calculadora; la casilla de sacos sueltos
+debe estar de otro color; los sacos no siempre son de 50 kg; hay lotes que no traen FV ni FP, debe poder colocarlo;
+también puede picar por OV».
+- «C. Lo que vas a guardar» 🔒 bloqueado: kilos y sacos los llena solo la calculadora (si está vacío no deja guardar);
+  el servidor también exige los sacos.
+- «➕ Sacos sueltos (aparte)» en naranja, con borde punteado.
+- Peso de 1 saco: el del maestro; si no lo tiene, vacío y obligatorio («revísalo: no siempre son de 50 kg»); el
+  «≈ sacos que faltan» se recalcula con el peso escrito (`picking_peso.peso_saco` ya no asume 50 kg).
+- Lote sin FP/FV en SAP: aparecen F.P. y F.V. del sticker (la F.V. es obligatoria); quedan en lo picado, el lote de
+  SAP no se toca.
+- Picar por OV: «Todas las OV juntas» o una OV (con su % y «✅ GUIADO»).
+Prueba: `tests/test_v264.py::test_v288_…`.

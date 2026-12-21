@@ -1738,3 +1738,8 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v284-peso .btn{font-size:1.1rem;padding:10px 18px}
 /* V286: checklist: daños con foto o en el dibujo (o las dos) */
 .v286-danos legend{font-size:1.05rem}.v286-guia{background:#fff7d6;border-radius:8px;padding:6px 10px;margin:4px 0 8px}
+/* V288: picking por peso: casilla de sueltos de otro color, lo que se guarda bloqueado, fechas del sticker, por OV */
+.v288-sueltos{background:#fff1d6;border:2px dashed #e8a317;border-radius:10px;padding:6px}.v288-sueltos label{color:#8a4b00;font-weight:700}
+.v288-sueltos input{background:#fffaf0;border-color:#e8a317}.v288-sueltos small{color:#8a4b00}
+.v288-guardar input[readonly]{background:#eef1ef;color:#1f3d2b;font-weight:700;cursor:not-allowed}
+.v288-fechas{background:#fff6e5;border-radius:8px;padding:6px 10px;margin-top:6px}.v288-ovs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px}

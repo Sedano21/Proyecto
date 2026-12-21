@@ -88,8 +88,11 @@ def test_vista_1524_lo_que_pide_produccion(app, s, U):
     assert "Lo que pide Producción (MP y GR)" not in c2.get("/", follow_redirects=True).get_data(as_text=True)
 
 
-def _picking_gr(s, U, new_order, q=100):
+def _picking_gr(s, U, new_order, q=100, peso_saco=50):
+    from app.models import Product
     from app.services import picking as pk
+    if peso_saco:  # V288: el peso del saco sale del maestro (ya no se asume 50 kg)
+        s.get(Product, "GR-901").unidades_por_bulto = peso_saco
     o = new_order([("GR-901", q)])
     t = pk.tasks_of(o)[0]
     assert t.warehouse_code == "EXT-002"
@@ -190,3 +193,30 @@ def test_v284_calculadora_tambien_para_supervision_y_boton(app, s, U, new_order)
     assert "Picking por peso (calculadora de sacos)" in h
     h = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
     assert "Picking por peso (calculadora)" in h
+
+
+
+def test_v288_sin_peso_en_maestro_fechas_del_sticker_y_por_ov(app, s, U, new_order):
+    import pytest
+    from datetime import date, timedelta
+    from app.models import PickingRecord, StockLot
+    from app.services import picking_peso as pp
+    from app.services.core import BusinessError
+    from .test_web import csrf, login
+    o, t = _picking_gr(s, U, new_order, 100, peso_saco=None)
+    s.query(StockLot).filter_by(lote="G901A").one().fecha_venc = None   # lote sin FV en SAP
+    s.commit()
+    p = pp.productos([t])[0]
+    assert p["peso_saco"] is None and p["sacos_falta"] is None
+    lot = s.query(StockLot).filter_by(lote="G901A").one()
+    with pytest.raises(BusinessError, match="F.V. del sticker"):
+        pp.registrar(U("aux.almacen.mp"), [t], "GR-901", lot.id, 50, 2)
+    fv = date.today() + timedelta(days=200)
+    pp.registrar(U("aux.almacen.mp"), [t], "GR-901", lot.id, 50, 2, None, fv)
+    s.commit()
+    assert s.query(PickingRecord).filter_by(task_id=t.id).one().fecha_venc == fv
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002/peso"
+    c = app.test_client(); login(c, "aux.almacen.mp")
+    h = c.get(url + f"?ov={t.id}").get_data(as_text=True)
+    assert "Todas las OV juntas" in h and f"OV {o.numero}" in h and "readonly" in h and "Sacos sueltos" in h
+    assert "escribe el peso de 1 saco" in h and "no siempre son de 50 kg" in h
