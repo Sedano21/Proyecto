@@ -367,3 +367,19 @@ Prueba: `tests/test_v289.py`.
   El importador acepta una OV cuya fecha de despacho es otra, con el aviso «su fecha de despacho era el …».
 - Rapidez: la pantalla con 60 OV abiertas carga en 0,05 s (42 consultas); el buscador, 0,01 s (15 consultas).
 - Pruebas: `tests/test_v289.py` (4).
+
+## V292 · Armar programación: arreglo de «Agregar vehículo», vehículos y choferes registrados, menos emojis
+
+- Pedido: «no tantos emojis, en agregar no sale nada, los vehículos ya se tienen registrados en el módulo y choferes
+  también, y lo primero que tienen que salir es los clientes con OV para despacho con esa fecha (se programa un día antes)».
+- **Falla corregida:** en V290 la barra («Agregar vehículo», «Guardar») quedó fuera del contenedor que escuchaba los clics
+  y no hacían nada. Ahora todo está dentro de `[data-armar]`.
+- **Agregar vehículo** abre «Elige el vehículo» con los vehículos registrados (placa, descripción, capacidad y chofer
+  habitual). Al elegir uno se pone su **chofer habitual**. En la tarjeta, Placa y Chofer son listas desplegables de lo
+  registrado (`programacion_armada.catalogos`: chofer habitual y disponible).
+- **Orden de la lista:** primero las OV con despacho ese día (ordenadas por cliente), luego las atrasadas (etiqueta
+  «Atrasada dd/mm») y al final los traslados, que se muestran igual que las OV.
+- El botón del Cuadro de despacho abre la programación del **siguiente día hábil**, salvo que se esté viendo un día
+  futuro.
+- Se quitaron casi todos los emojis de la pantalla.
+- Pruebas: `tests/test_v289.py` (5).

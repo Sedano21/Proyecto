@@ -1772,3 +1772,12 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v290-r small{display:block;color:var(--muted,#667)}
 .v291-otro{border-style:dashed}.v291-escrito{background:#fff8e6;border:1px solid #f0c36d;border-radius:10px;padding:8px;margin:6px 0}
 .v291-escrito input{width:100%;font-size:1.1em}
+/* V291: elegir vehículo registrado */
+.v291-elegir{border:2px solid var(--brand,#0a6b3a);border-radius:12px;padding:10px;margin:0 0 12px;background:#fff}
+.v291-elegir-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.v291-elegir [data-elegir-lista]{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.v291-veh-op{color:var(--text,#1d2b22);display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #cfd8d2;border-radius:10px;background:#f6faf7;padding:8px 10px;cursor:pointer;font:inherit}
+.v291-veh-op:hover,.v291-veh-op:focus{border-color:var(--brand,#0a6b3a);background:#e8f4ec}
+.v291-veh-op b{font-size:1.1em;color:var(--brand,#0a6b3a)}.v291-veh-op span{font-size:.85em;color:var(--muted,#667)}
+.v291-veh-op.no{opacity:.6}
+.v291-tras b{color:#1b5e9a}

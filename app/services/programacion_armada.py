@@ -83,11 +83,22 @@ def por_programar(fecha, data=None):
     ya = {f.get("ov") for v in (data or {}).get("vehiculos") or [] for f in v.get("filas") or [] if f.get("ov")}
     ya_tr = {str(f.get("traslado")) for v in (data or {}).get("vehiculos") or [] for f in v.get("filas") or []
              if f.get("traslado")}
-    out = []
+    ovs, tras = [], []
+    # V291: «lo primero que tienen que salir es los clientes con OV para despacho con esa fecha» (se programa un día
+    # antes): primero las OV de ese día por cliente, luego las atrasadas y al final los traslados
+    for o in ov_por_programar(fecha):
+        num = o.sap_docnum or o.numero
+        if num in ya or o.numero in ya:
+            continue
+        atrasada = bool(o.fecha_compromiso and o.fecha_compromiso < fecha)
+        ovs.append({"ov": num, "cliente": o.customer.nombre if o.customer else "", "peso": round(order_weight_kg(o)[0] or 0, 2),
+                    "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or ""),
+                    "entrega": o.fecha_compromiso.strftime("%d/%m") if o.fecha_compromiso else "",
+                    "atrasada": atrasada})
+    ovs.sort(key=lambda f: (f["atrasada"], f["cliente"], f["ov"]))
     # V290: «recuerda que también se programan los traslados»: los traslados entre almacenes por programar
     from .orders import kg_unidad
     from .rutas_manual import open_transfers
-    from .programacion_armada import _dir_almacen
     for t in open_transfers():
         if str(t.id) in ya_tr:
             continue
@@ -95,16 +106,10 @@ def por_programar(fecha, data=None):
         p = lot.product if lot is not None else None
         kg = round((t.cantidad or 0) * (kg_unidad(p) if p else 1), 2)
         orig = lot.warehouse_code if lot is not None else ""
-        out.append({"traslado": str(t.id), "ov": "", "cliente": f"🔁 Traslado {orig} → {t.destino_code}",
-                    "peso": kg, "direccion": _dir_almacen(t.destino_code),
-                    "detalle": f"{lot.product_code if lot is not None else ''} · lote {lot.lote if lot is not None else ''}"})
-    for o in ov_por_programar(fecha):
-        num = o.sap_docnum or o.numero
-        if num in ya or o.numero in ya:
-            continue
-        out.append({"ov": num, "cliente": o.customer.nombre if o.customer else "", "peso": round(order_weight_kg(o)[0] or 0, 2),
-                    "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or "")})
-    return out
+        tras.append({"traslado": str(t.id), "ov": "", "cliente": f"Traslado {orig} → {t.destino_code}",
+                     "peso": kg, "direccion": _dir_almacen(t.destino_code),
+                     "detalle": f"{lot.product_code if lot is not None else ''} · lote {lot.lote if lot is not None else ''}"})
+    return ovs + tras
 
 
 def _dir_almacen(code):
@@ -143,8 +148,11 @@ def buscar(q, limite=30):
 
 def catalogos():
     from .rutas_excel import _auxiliares, _choferes, _vehiculos
-    return {"vehiculos": [{"placa": v.placa, "nombre": f"{(v.marca or '').upper()} {v.placa}".strip(),
-                           "capacidad": v.capacidad_kg} for v in _vehiculos()],
+    from ..models import Driver
+    choferes = {d.id: d.nombre for d in db().execute(select(Driver)).scalars()}
+    return {"vehiculos": [{"placa": v.placa, "nombre": " ".join(x for x in ((v.marca or "").upper(), v.modelo or "", v.descripcion or "") if x).strip(),
+                           "capacidad": v.capacidad_kg, "chofer": choferes.get(v.conductor_habitual_id, ""),
+                           "disponible": bool(v.disponible)} for v in _vehiculos()],
             "choferes": [c.nombre for c in _choferes()], "auxiliares": [u.nombre for u in _auxiliares()]}
 
 

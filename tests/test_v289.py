@@ -73,7 +73,7 @@ def test_v290_traslados_y_ov_en_la_ruta_y_dia_siguiente(app, s, U, new_order):
     f = o.fecha_compromiso
     pool = pa.por_programar(f)
     tr = next(x for x in pool if x.get("traslado") == str(t.id))
-    assert tr["cliente"].startswith("🔁 Traslado") and tr["peso"] > 0
+    assert tr["cliente"].startswith("Traslado") and tr["peso"] > 0
     ovf = next(x for x in pool if x.get("ov") in (o.numero, o.sap_docnum))
     v, d, _ = _datos(s)
     datos = {"vehiculos": [{"placa": v.placa, "chofer": d.nombre, "auxiliares": "",
@@ -109,3 +109,26 @@ def test_v290_buscar_ov_de_otra_fecha(app, s, U, new_order, cust, today):
     assert pa.buscar(o.numero) and pa.buscar("") == []
     # no está en el panel del día (su fecha es otra) pero sí en el buscador
     assert not any(r["ov"] in (o.sap_docnum, o.numero) for r in pa.por_programar(today + timedelta(days=1), {}))
+
+
+def test_v291_orden_vehiculos_registrados_y_enlace_al_dia_siguiente(app, s, U, new_order, cust, today):
+    """«los vehículos ya se tienen registrados y choferes también; lo primero que tienen que salir es los clientes con OV
+    para despacho con esa fecha (se programa un día antes)»."""
+    from datetime import timedelta
+    from app.services import programacion_armada as pa
+    from tests.test_web import login
+    hoy_ov = new_order([("PT-905", 5)], dias=0)
+    man = new_order([("PT-905", 5)], dias=1)
+    s.commit()
+    pool = pa.por_programar(man.fecha_compromiso)
+    ovs = [x for x in pool if x.get("ov")]
+    ids = [x["ov"] for x in ovs]
+    num = lambda o: o.sap_docnum or o.numero  # noqa: E731
+    if num(hoy_ov) in ids:  # la atrasada va después de las del día
+        assert ids.index(num(man)) < ids.index(num(hoy_ov)) and ovs[ids.index(num(hoy_ov))]["atrasada"]
+    assert all(not x.get("traslado") for x in pool[:len(ovs)])  # los traslados al final
+    cat = pa.catalogos()
+    assert cat["vehiculos"] and {"placa", "capacidad", "chofer", "disponible"} <= set(cat["vehiculos"][0])
+    c = app.test_client(); login(c, "coord.distribucion")
+    h = c.get("/operacion/despacho/armar").get_data(as_text=True)
+    assert "Elige el vehículo" in h and "data-armar" in h and "🧩" not in h

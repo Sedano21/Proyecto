@@ -128,7 +128,7 @@ def board():
         ("EJECUTIVO_VENTAS", "COORD_VENTAS", "JEFE_VENTAS", "ASIST_VENTAS", "AUX_ALMACEN", "SUPERV_ALMACEN", "LIDER_ALMACEN",
          "COORD_DISTRIBUCION", "ASIST_DISTRIBUCION", "COMPRAS")))
         .order_by(User.nombre)).scalars())
-    return render_template("v22_board.html", d=rm.daily_board(fecha), fecha=fecha, pend=pend, peso=lambda o: order_weight_kg(o)[0],
+    return render_template("v22_board.html", d=rm.daily_board(fecha), fecha=fecha, hoy_board=date.today(), pend=pend, peso=lambda o: order_weight_kg(o)[0],
                            monto=order_amount, prop=rm.automatic_proposal, drivers=drivers, ausentes=ausentes, vehicles=vehicles, auxiliares=auxiliares,
                            traslados=rm.open_transfers(), tw=rm.transfer_weight, trabajadores=trabajadores,
                            aus_txt={d: asv.texto(asv.ausencia_de("DRIVER", d, fecha) or asv.ausencia_de(

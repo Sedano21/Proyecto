@@ -1,45 +1,46 @@
 {% extends "base.html" %}{% from "_m.html" import ic, csrf %}
 {% block content %}{# V289: armar la programación como en su Excel (sencillo, con arrastrar y soltar) #}
-<div class="card-head"><h1 style="flex:1">🧩 Armar programación</h1>
+<div class="card-head"><h1 style="flex:1">Armar programación</h1>
 <form method="get" class="v289-fecha"><label for="v289-f">Día del despacho</label><input id="v289-f" type="date" name="fecha" value="{{ fecha.isoformat() }}" onchange="this.form.submit()"></form></div>
-<p class="v289-pasos"><span>1️⃣ <b>🚚 Agrega un vehículo</b></span><span>2️⃣ <b>Arrastra los clientes</b> al vehículo (o usa «Mover a…»)</span><span>3️⃣ <b>💾 Guarda</b></span><span>4️⃣ <b>✅ Crea las rutas</b> cuando esté listo</span></p>
+<div data-armar><p class="v289-pasos"><span><b>1.</b> Agrega un vehículo</span><span><b>2.</b> Pasa los clientes al vehículo (arrastrando o marcando)</span><span><b>3.</b> Guarda</span><span><b>4.</b> Crea las rutas</span></p>
 <div class="v289-barra noprint">
-<button type="button" class="btn v289-big" data-add-veh>🚚 Agregar vehículo</button>
-<button type="button" class="btn v289-big" data-save>💾 Guardar</button>
-<a class="btn sec v289-big" href="{{ url_for('v22.build_schedule', fecha=fecha.isoformat(), excel=1) }}" data-solo data-descarga>⬇ Descargar Excel</a>
-<form method="post" class="v289-crear" data-sin-carga-no>{{ csrf() }}<input type="hidden" name="accion" value="crear"><input type="hidden" name="datos" data-datos><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}"><button class="btn v289-big v289-ok">✅ Crear las rutas</button></form>
+<button type="button" class="btn v289-big" data-add-veh>+ Agregar vehículo</button>
+<button type="button" class="btn v289-big" data-save>Guardar</button>
+<a class="btn sec v289-big" href="{{ url_for('v22.build_schedule', fecha=fecha.isoformat(), excel=1) }}" data-solo data-descarga>Descargar Excel</a>
+<form method="post" class="v289-crear" data-sin-carga-no>{{ csrf() }}<input type="hidden" name="accion" value="crear"><input type="hidden" name="datos" data-datos><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}"><button class="btn v289-big v289-ok">Crear las rutas</button></form>
 <span class="v289-estado" data-estado>{% if actual.guardado %}Guardado {{ actual.guardado.ts.strftime('%d/%m %H:%M') }}{{ ' por ' ~ actual.guardado.usuario if actual.guardado.usuario }}{% else %}Aún no se guarda{% endif %}</span></div>
 <div class="v290-cols"><div class="v289-hoja"><div class="v289-titulo"><b>{{ ['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'][fecha.weekday()] }}</b><span>{{ fecha.strftime('%d/%m/%Y') }}</span></div>
+<div class="v291-elegir noprint" data-elegir hidden><div class="v291-elegir-cab"><b>Elige el vehículo</b><button type="button" class="btn sec small" data-cerrar-elegir>Cerrar</button></div><div data-elegir-lista></div></div>
 <div data-vehiculos></div></div>
-<aside class="card v289-pool v290-lado"><h2>📦 Clientes y OV para el {{ fecha.strftime('%d/%m') }} <span class="v256-n" data-pool-n></span></h2>
-<p class="small muted">Arrástralos a un vehículo 👈, márcalos ☑ y pásalos de golpe, o usa «Mover a…».</p>
-<div class="v290-buscar"><label for="v290-q">🔎 Buscar OV o cliente <small class="muted">(también de otra fecha)</small></label>
+<aside class="card v289-pool v290-lado"><h2>Clientes y OV para el {{ fecha.strftime('%d/%m') }} <span class="v256-n" data-pool-n></span></h2>
+<p class="small muted">Arrástralos a un vehículo, o márcalos y pásalos juntos.</p>
+<div class="v290-buscar"><label for="v290-q">Buscar OV o cliente <small class="muted">(también de otra fecha)</small></label>
 <div class="row nowrap"><input id="v290-q" data-buscar placeholder="N° de OV o nombre del cliente" autocomplete="off"><button type="button" class="btn sec small" data-buscar-btn>Buscar</button></div>
 <div data-resultados class="v290-res"></div></div>
-<div class="v290-lote noprint"><label class="v290-todas"><input type="checkbox" data-todas> ☑ Marcar todas</label>
+<div class="v290-lote noprint"><label class="v290-todas"><input type="checkbox" data-todas> Marcar todas</label>
 <span><b data-marcadas>0</b> marcada(s) · <b data-marcadas-kg>0</b> kg</span>
-<label for="v290-a">Pasar las marcadas a</label><select id="v290-a" data-pasar-a></select><button type="button" class="btn" data-pasar>➡ Pasar</button></div>
+<label for="v290-a">Pasar las marcadas a</label><select id="v290-a" data-pasar-a></select><button type="button" class="btn" data-pasar>Pasar</button></div>
 <table class="v289-tabla v290-mini"><tbody data-pool data-zona="pool"></tbody></table>
-<button type="button" class="btn sec small" data-add-pool>➕ Agregar cliente sin OV</button></aside></div>
+<button type="button" class="btn sec small" data-add-pool>+ Agregar cliente sin OV</button></aside></div></div>
 <datalist id="v289-placas">{% for v in cat.vehiculos %}<option value="{{ v.placa }}">{{ v.nombre }} · {{ v.capacidad|n }} kg</option>{% endfor %}</datalist>
 <datalist id="v289-choferes">{% for c in cat.choferes %}<option value="{{ c }}"></option>{% endfor %}<option value="POR DEFINIR"></option></datalist>
 <datalist id="v289-aux">{% for c in cat.auxiliares %}<option value="{{ c }}"></option>{% endfor %}</datalist>
-<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos}|tojson }}</script>
+<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos, "choferes": cat.choferes}|tojson }}</script>
 <script>(function () {
   var D = JSON.parse(document.getElementById('v289-datos').textContent);
   var V = D.vehiculos || [], P = D.pool || [], CAP = {}; (D.cat || []).forEach(function (c) { CAP[c.placa] = c; });
   var ORD = ['', '1ER', '2DO', '3ER', '4TO', '5TO', '6TO', '7MO', '8VO', '9NO', '10MO'], cambios = false;
   var CSRF = document.querySelector('input[name=_csrf]').value;
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-  function marcar() { cambios = true; document.querySelector('[data-estado]').textContent = '⚠ Hay cambios sin guardar'; document.querySelector('[data-estado]').className = 'v289-estado sin'; }
+  function marcar() { cambios = true; document.querySelector('[data-estado]').textContent = 'Hay cambios sin guardar'; document.querySelector('[data-estado]').className = 'v289-estado sin'; }
   function moverOpts(actual) { var o = '<option value="">Mover a…</option>';
-    V.forEach(function (v, i) { if (i !== actual) o += '<option value="' + i + '">🚚 ' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; });
-    if (actual !== 'pool') o += '<option value="pool">📦 Por programar</option>'; return o; }
+    V.forEach(function (v, i) { if (i !== actual) o += '<option value="' + i + '">' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; });
+    if (actual !== 'pool') o += '<option value="pool">Volver a la lista</option>'; return o; }
   function filaPool(f, k) {  /* V290: tarjeta compacta del panel lateral */
-    var datos = f.ov ? '<div class="v290-cli"><b>' + esc(f.cliente) + '</b><small>OV ' + esc(f.ov) + ' · ' + (parseFloat(f.peso) || 0).toLocaleString('es-PE') + ' kg' + (f.direccion ? ' · 📍 ' + esc(f.direccion) : '') + '</small></div>'
+    var datos = (f.ov || f.traslado) ? '<div class="v290-cli' + (f.traslado ? ' v291-tras' : '') + '"><b>' + esc(f.cliente) + '</b>' + (f.atrasada ? ' <span class="b ALTA">Atrasada ' + esc(f.entrega) + '</span>' : '') + '<small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) + ' · ' + (parseFloat(f.peso) || 0).toLocaleString('es-PE') + ' kg' + (f.direccion ? ' · ' + esc(f.direccion) : '') + '</small></div>'
       : '<div class="v290-cli"><input data-f="cliente" value="' + esc(f.cliente) + '" placeholder="Cliente"><input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" placeholder="kg" style="width:80px"><input data-f="direccion" value="' + esc(f.direccion) + '" placeholder="Dirección"></div>';
     return '<tr draggable="true" data-zona="pool" data-k="' + k + '"><td class="v290-chk"><input type="checkbox" data-marca aria-label="Marcar ' + esc(f.cliente) + '"' + (f._m ? ' checked' : '') + '></td><td class="v289-asa" title="Arrastra">⠿</td><td>' + datos +
-      '<select data-mover class="v290-mover">' + moverOpts('pool') + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">🗑</button></td></tr>'; }
+      '<select data-mover class="v290-mover">' + moverOpts('pool') + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">✕</button></td></tr>'; }
   function fila(f, zona, k) { if (zona === 'pool') return filaPool(f, k); var puntos = '';
     return '<tr draggable="true" data-zona="' + zona + '" data-k="' + k + '">' + (zona === 'pool' ? '<td class="v290-chk"><input type="checkbox" data-marca aria-label="Marcar ' + esc(f.cliente) + '"' + (f._m ? ' checked' : '') + '></td>' : '') + '<td class="v289-asa" title="Arrastra">⠿</td>' +
       (zona === 'pool' ? '<td>' + esc(f.ov || '—') + '</td>' : '') +
@@ -47,25 +48,25 @@
       '<td class="r"><input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" style="width:90px"></td>' +
       '<td><input data-f="direccion" value="' + esc(f.direccion) + '" placeholder="Dirección"></td>' +
       (zona === 'pool' ? '' : '<td><select data-f="viaje">' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (n === (f.viaje || 1) ? ' selected' : '') + '>' + ORD[n] + ' viaje</option>'; }).join('') + '</select><div class="small muted" data-pto></div></td>') +
-      '<td><select data-mover>' + moverOpts(zona === 'pool' ? 'pool' : parseInt(zona, 10)) + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">🗑</button></td></tr>'; }
+      '<td><select data-mover>' + moverOpts(zona === 'pool' ? 'pool' : parseInt(zona, 10)) + '</select></td><td><button type="button" class="ibtn" data-quitar title="Quitar">✕</button></td></tr>'; }
   function render() {
     var cont = document.querySelector('[data-vehiculos]'), h = '';
     V.forEach(function (v, i) { var kg = (v.filas || []).reduce(function (a, f) { return a + (parseFloat(f.peso) || 0); }, 0);
       var cap = CAP[v.placa] ? CAP[v.placa].capacidad : null, pct = cap ? Math.min(100, Math.round(100 * kg / cap)) : 0;
-      h += '<section class="v289-veh" data-veh="' + i + '"><div class="v289-veh-cab"><div class="v289-placa"><label>🚚 Placa</label><input list="v289-placas" data-v="placa" value="' + esc(v.placa) + '" placeholder="Elige la placa"><small>' + esc(CAP[v.placa] ? CAP[v.placa].nombre : '') + '</small></div>' +
-        '<div><label>👤 Chofer</label><input list="v289-choferes" data-v="chofer" value="' + esc(v.chofer) + '" placeholder="Chofer"></div>' +
-        '<div class="grow"><label>🧑‍🤝‍🧑 Auxiliar(es)</label><input list="v289-aux" data-v="auxiliares" value="' + esc(v.auxiliares) + '" placeholder="Ej.: JORDAN, NOE"></div>' +
+      h += '<section class="v289-veh" data-veh="' + i + '"><div class="v289-veh-cab"><div class="v289-placa"><label>Placa</label><select data-v="placa">' + opcionesPlaca(v.placa) + '</select><small>' + esc(CAP[v.placa] ? CAP[v.placa].nombre : '') + '</small></div>' +
+        '<div><label>Chofer</label><select data-v="chofer">' + opcionesChofer(v.chofer) + '</select></div>' +
+        '<div class="grow"><label>Auxiliar(es)</label><input list="v289-aux" data-v="auxiliares" value="' + esc(v.auxiliares) + '" placeholder="Ej.: JORDAN, NOE"></div>' +
         '<div class="v289-kg ' + (cap && kg > cap ? 'pasa' : '') + '"><b>' + kg.toLocaleString('es-PE') + ' kg</b>' + (cap ? '<small>de ' + cap.toLocaleString('es-PE') + ' kg</small><i style="width:' + pct + '%"></i>' : '') + '</div>' +
         '<button type="button" class="ibtn" data-quitar-veh title="Quitar vehículo">✖</button></div>' +
         '<table class="v289-tabla"><thead><tr><th></th><th>Cliente</th><th class="r">Peso (kg)</th><th>Dirección</th><th>N° viaje</th><th>Mover a…</th><th></th></tr></thead><tbody data-zona="' + i + '">' +
         (v.filas || []).map(function (f, k) { return fila(f, i, k); }).join('') +
-        '</tbody></table>' + ((v.filas || []).length ? '' : '<p class="v289-vacio">👇 Arrastra aquí los clientes de este vehículo</p>') +
-        '<button type="button" class="btn sec small" data-add-fila>➕ Agregar cliente</button></section>'; });
-    cont.innerHTML = h || '<p class="v289-vacio">Toca <b>🚚 Agregar vehículo</b> para empezar.</p>';
+        '</tbody></table>' + ((v.filas || []).length ? '' : '<p class="v289-vacio">Arrastra aquí los clientes de este vehículo</p>') +
+        '<button type="button" class="btn sec small" data-add-fila>+ Agregar cliente sin OV</button></section>'; });
+    cont.innerHTML = h || '<p class="v289-vacio">Toca <b>+ Agregar vehículo</b> para empezar.</p>';
     var pool = document.querySelector('[data-pool]'); pool.innerHTML = P.map(function (f, k) { return fila(f, 'pool', k); }).join('');
     document.querySelector('[data-pool-n]').textContent = P.length;
     var sel = document.querySelector('[data-pasar-a]');  /* V290: a qué vehículo pasar las marcadas */
-    sel.innerHTML = V.length ? V.map(function (v, i) { return '<option value="' + i + '">🚚 ' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; }).join('') : '<option value="">Primero agrega un vehículo</option>';
+    sel.innerHTML = V.length ? V.map(function (v, i) { return '<option value="' + i + '">' + esc(v.placa || ('Vehículo ' + (i + 1))) + '</option>'; }).join('') : '<option value="">Primero agrega un vehículo</option>';
     contar(); puntos(); }
   function contar() { var m = P.filter(function (f) { return f._m; });
     document.querySelector('[data-marcadas]').textContent = m.length;
@@ -74,20 +75,38 @@
   function puntos() { document.querySelectorAll('[data-veh]').forEach(function (sec) { var i = +sec.dataset.veh, c = {};
     sec.querySelectorAll('tbody tr').forEach(function (tr, k) { var vj = (V[i].filas[k] || {}).viaje || 1; c[vj] = (c[vj] || 0) + 1;
       var p = tr.querySelector('[data-pto]'); if (p) p.textContent = ORD[c[vj]] + ' punto'; }); }); }
+  /* V291: los vehículos y choferes ya están registrados en el módulo: se eligen de una lista */
+  var CH = D.choferes || [];
+  function opcionesPlaca(actual) { var o = '<option value="">Elige la placa</option>', hay = false;
+    (D.cat || []).forEach(function (c) { if (c.placa === actual) hay = true; o += '<option value="' + esc(c.placa) + '"' + (c.placa === actual ? ' selected' : '') + '>' + esc(c.placa) + (c.capacidad ? ' · ' + c.capacidad.toLocaleString('es-PE') + ' kg' : '') + '</option>'; });
+    if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
+  function opcionesChofer(actual) { var o = '<option value="">Elige el chofer</option>', hay = false;
+    CH.concat(['POR DEFINIR']).forEach(function (c) { if (c === actual) hay = true; o += '<option' + (c === actual ? ' selected' : '') + '>' + esc(c) + '</option>'; });
+    if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
+  function elegir() { var usados = {}; V.forEach(function (v) { if (v.placa) usados[v.placa] = 1; });
+    var h = (D.cat || []).map(function (c, i) { if (usados[c.placa]) return '';
+      return '<button type="button" class="v291-veh-op' + (c.disponible ? '' : ' no') + '" data-elegir-v="' + i + '"><b>' + esc(c.placa) + '</b><span>' + esc(c.nombre || '') + '</span><span>' + (c.capacidad || 0).toLocaleString('es-PE') + ' kg' + (c.chofer ? ' · ' + esc(c.chofer) : '') + (c.disponible ? '' : ' · no disponible') + '</span></button>'; }).join('');
+    document.querySelector('[data-elegir-lista]').innerHTML = h || '<p class="small muted">Ya agregaste todos los vehículos registrados.</p>';
+    var box = document.querySelector('[data-elegir]'); box.hidden = false; box.scrollIntoView({block: 'nearest'}); }
   function lista(z) { return z === 'pool' ? P : V[+z].filas; }
   function mover(zDe, k, zA, antesDe) { var f = lista(zDe).splice(k, 1)[0]; if (!f) return; if (zA !== 'pool') f.viaje = f.viaje || 1;
     var dest = lista(zA); if (antesDe == null || antesDe < 0) dest.push(f); else dest.splice(antesDe, 0, f); marcar(); render(); }
-  var cont = document.querySelector('.v289-hoja').parentNode;
+  var cont = document.querySelector('[data-armar]');  /* V291: barra + hoja + lista (antes la barra quedaba fuera y «Agregar vehículo» no hacía nada) */
   cont.addEventListener('input', function (e) { var t = e.target, tr = t.closest('tr[data-zona]');
     if (t.dataset.f && tr) { var f = lista(tr.dataset.zona)[+tr.dataset.k]; f[t.dataset.f] = t.dataset.f === 'viaje' ? +t.value : t.value; marcar(); if (t.dataset.f === 'viaje') puntos(); if (t.dataset.f === 'peso') { clearTimeout(cont._t); cont._t = setTimeout(render, 600); } }
-    var sec = t.closest('[data-veh]'); if (t.dataset.v && sec) { V[+sec.dataset.veh][t.dataset.v] = t.value; marcar(); if (t.dataset.v === 'placa') { clearTimeout(cont._t); cont._t = setTimeout(render, 600); } } });
+    var sec = t.closest('[data-veh]'); if (t.dataset.v && sec && t.tagName !== 'SELECT') { V[+sec.dataset.veh][t.dataset.v] = t.value; marcar(); if (t.dataset.v === 'placa') { clearTimeout(cont._t); cont._t = setTimeout(render, 600); } } });
   cont.addEventListener('change', function (e) { var t = e.target, tr = t.closest('tr[data-zona]');
     if (t.hasAttribute('data-marca') && tr) { P[+tr.dataset.k]._m = t.checked; contar(); return; }
     if (t.hasAttribute('data-todas')) { P.forEach(function (f) { f._m = t.checked; }); render(); return; }
     if (t.dataset.f === 'viaje' && tr) { lista(tr.dataset.zona)[+tr.dataset.k].viaje = +t.value; marcar(); puntos(); }
-    if (t.hasAttribute('data-mover') && t.value !== '') mover(tr.dataset.zona, +tr.dataset.k, t.value); });
+    if (t.hasAttribute('data-mover') && t.value !== '') mover(tr.dataset.zona, +tr.dataset.k, t.value);
+    var sv = t.closest('[data-veh]'); if (t.dataset.v && sv && t.tagName === 'SELECT') { V[+sv.dataset.veh][t.dataset.v] = t.value;
+      if (t.dataset.v === 'placa' && CAP[t.value] && CAP[t.value].chofer && !V[+sv.dataset.veh].chofer) V[+sv.dataset.veh].chofer = CAP[t.value].chofer;
+      marcar(); render(); } });
   cont.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
-    if (b.hasAttribute('data-add-veh')) { V.push({placa: '', chofer: '', auxiliares: '', filas: []}); marcar(); render(); }
+    if (b.hasAttribute('data-add-veh')) { elegir(); return; }
+    if (b.hasAttribute('data-cerrar-elegir')) { document.querySelector('[data-elegir]').hidden = true; return; }
+    if (b.hasAttribute('data-elegir-v')) { var c = D.cat[+b.dataset.elegirV]; V.push({placa: c ? c.placa : '', chofer: c ? (c.chofer || '') : '', auxiliares: '', filas: []}); document.querySelector('[data-elegir]').hidden = true; marcar(); render(); return; }
     var sec = b.closest('[data-veh]'), tr = b.closest('tr[data-zona]');
     if (b.hasAttribute('data-add-fila')) { V[+sec.dataset.veh].filas.push({cliente: '', peso: '', direccion: '', viaje: 1, ov: ''}); marcar(); render(); }
     if (b.hasAttribute('data-add-pool')) { P.push({cliente: '', peso: '', direccion: '', ov: ''}); marcar(); render(); }
@@ -96,7 +115,7 @@
     if (b.hasAttribute('data-save')) guardar();
     if (b.hasAttribute('data-pasar')) { var dest = document.querySelector('[data-pasar-a]').value;  /* V290 */
       if (dest === '') { alert('Primero agrega un vehículo.'); return; }
-      var marcadas = P.filter(function (f) { return f._m; }); if (!marcadas.length) { alert('Marca ☑ las OV que van en ese vehículo.'); return; }
+      var marcadas = P.filter(function (f) { return f._m; }); if (!marcadas.length) { alert('Marca las OV que van en ese vehículo.'); return; }
       P = P.filter(function (f) { return !f._m; }); marcadas.forEach(function (f) { delete f._m; f.viaje = f.viaje || 1; V[+dest].filas.push(f); }); marcar(); render(); } });
   /* arrastrar y soltar */
   var arr = null;
@@ -113,7 +132,7 @@
   function guardar() { var st = document.querySelector('[data-estado]'); st.textContent = 'Guardando…';
     fetch(location.pathname + '?fecha={{ fecha.isoformat() }}', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF},
       body: JSON.stringify({accion: 'guardar', programacion: datos()})}).then(function (r) { return r.json(); }).then(function (j) {
-      if (j.ok) { cambios = false; var h = new Date(); st.className = 'v289-estado ok'; st.textContent = '✅ Guardado a las ' + h.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'}) + ' · ' + j.vehiculos + ' vehículo(s), ' + j.clientes + ' cliente(s)'; }
+      if (j.ok) { cambios = false; var h = new Date(); st.className = 'v289-estado ok'; st.textContent = 'Guardado a las ' + h.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'}) + ' · ' + j.vehiculos + ' vehículo(s), ' + j.clientes + ' cliente(s)'; }
       else { st.className = 'v289-estado sin'; st.textContent = '✖ ' + (j.error || 'No se pudo guardar'); } }).catch(function () { st.className = 'v289-estado sin'; st.textContent = '✖ Sin conexión: no se guardó'; }); }
   document.querySelector('.v289-crear').addEventListener('submit', function (e) { document.querySelector('[data-datos]').value = JSON.stringify(datos());
     if (!V.some(function (v) { return (v.filas || []).length; })) { e.preventDefault(); alert('Primero pon clientes en algún vehículo.'); } });
@@ -127,7 +146,7 @@
       .then(function (r) { return r.json(); }).then(function (xs) {
         var ya = {}; P.concat.apply(P, V.map(function (v) { return v.filas; })).forEach(function (f) { if (f.ov) ya[f.ov] = 1; });
         RES = xs.filter(function (x) { return !ya[x.ov]; });
-        box.innerHTML = RES.length ? RES.map(function (x, i) { return '<div class="v290-r"><div><b>' + esc(x.cliente) + '</b><small>OV ' + esc(x.ov) + ' · ' + (x.peso || 0).toLocaleString('es-PE') + ' kg' + (x.entrega ? ' · 📅 entrega ' + esc(x.entrega) : '') + '</small></div><button type="button" class="btn small" data-agregar-r="' + i + '">➕ Agregar</button></div>'; }).join('')
+        box.innerHTML = RES.length ? RES.map(function (x, i) { return '<div class="v290-r"><div><b>' + esc(x.cliente) + '</b><small>OV ' + esc(x.ov) + ' · ' + (x.peso || 0).toLocaleString('es-PE') + ' kg' + (x.entrega ? ' · entrega ' + esc(x.entrega) : '') + '</small></div><button type="button" class="btn small" data-agregar-r="' + i + '">Agregar</button></div>'; }).join('')
           : '<p class="small muted">No se encontró (o ya está en la programación).</p>'; })
       .catch(function () { box.textContent = 'Sin conexión.'; }); }
   document.querySelector('[data-buscar-btn]').addEventListener('click', buscar);
