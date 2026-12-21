@@ -164,6 +164,31 @@ def rows_guias(sl, desde, cambios_desde=None):
     return out
 
 
+def rows_traslados(sl, desde, cambios_desde=None):
+    """V278: transferencias de stock entre almacenes CON guía (serie-número de SUNAT, p. ej. T003-836), para ver «todas
+    las guías» aunque no sean de una OV. Solo lectura."""
+    filtro = f"DocDate ge '{desde.isoformat()}'"
+    if cambios_desde:
+        filtro += f" and UpdateDate ge '{cambios_desde.isoformat()}'"
+    out = []
+    for d in sl.get_all("StockTransfers", {"$filter": filtro, "$select": "DocEntry,DocNum,DocDate,FolioPrefixString,"
+                                                                         "FolioNumber,FromWarehouse,ToWarehouse,CardName,"
+                                                                         "StockTransferLines"}):
+        if not d.get("FolioNumber"):
+            continue  # sin guía (traslado interno sin documento SUNAT)
+        ruta = f"{d.get('FromWarehouse') or ''} → {d.get('ToWarehouse') or ''}"
+        for ln in d.get("StockTransferLines") or []:
+            if not ln.get("ItemCode"):
+                continue
+            ruta_l = f"{ln.get('FromWarehouseCode') or d.get('FromWarehouse') or ''} → {ln.get('WarehouseCode') or d.get('ToWarehouse') or ''}"
+            out.append({"clave": f"TRASLADO:{d['DocEntry']}:{ln.get('LineNum', 0)}", "tipo": "TRASLADO",
+                        "docentry": d["DocEntry"], "documento": _folio(d), "fecha": str(d.get("DocDate") or "")[:10],
+                        "ov": "", "of": "", "factura": "",
+                        "cliente": (f"Traslado {ruta_l or ruta}" + (f" · {d.get('CardName')}" if d.get("CardName") else ""))[:200],
+                        "producto": ln["ItemCode"][:30], "cantidad": float(ln.get("Quantity") or 0)})
+    return out
+
+
 def rows_consumos(sl, desde, cambios_desde=None):
     """Emisiones para producción: salidas de mercancía con líneas basadas en una orden de fabricación (BaseType 202)."""
     filtro = f"DocDate ge '{desde.isoformat()}'"
@@ -258,6 +283,13 @@ def sync_historial(user, sl=None, completo=False):
             prod_err = ""
         except Exception as e:  # noqa: BLE001  (sin lectura de entradas: lo demás se guarda igual)
             prod_err = str(e)[:200]
+        tras_err = ""
+        try:  # V278: traslados con guía; la primera vez se leen todos los del período (aún no hay ninguno guardado)
+            from ..db import db as _db
+            hay = _db().execute(select(SapMovement.id).where(SapMovement.tipo == "TRASLADO").limit(1)).first() is not None
+            movs += rows_traslados(sl, desde, cambios if hay else None)
+        except Exception as e:  # noqa: BLE001  (sin lectura de traslados: lo demás se guarda igual)
+            tras_err = str(e)[:200]
         extras_err = ""
         try:  # V88: comentarios y campos internos de las guías (panel «Guía de remisión» de SAP)
             from .sap_doc_extras import sync as _sync_extras
@@ -272,7 +304,8 @@ def sync_historial(user, sl=None, completo=False):
         if propio:
             sl.logout()
     guardar_ordenes(ordenes, completo)
-    tipos = ("GUIA",) + (() if consumo_err else ("CONSUMO",)) + (() if prod_err else ("PRODUCCION",))
+    tipos = ("GUIA",) + (() if consumo_err else ("CONSUMO",)) + (() if prod_err else ("PRODUCCION",)) + \
+        (() if tras_err else ("TRASLADO",))
     guardar_movimientos(movs, completo, tipos)
     res = {"desde": desde.isoformat(), "hasta": HASTA_ABIERTO.isoformat(), "historial": True, "version": HISTORIAL_VERSION,
            "modo": "completa" if completo else f"cambios desde {cambios:%d/%m/%Y}",
@@ -280,7 +313,8 @@ def sync_historial(user, sl=None, completo=False):
            "servicio": len({f["docnum"] for f in ordenes if f["clase"] == "SERVICIO"}),
            "guias": len({m["docentry"] for m in movs if m["tipo"] == "GUIA"}),
            "consumos": len({m["docentry"] for m in movs if m["tipo"] == "CONSUMO"}),
-           "producciones": len({m["docentry"] for m in movs if m["tipo"] == "PRODUCCION"})}
+           "producciones": len({m["docentry"] for m in movs if m["tipo"] == "PRODUCCION"}),
+           "traslados": len({m["docentry"] for m in movs if m["tipo"] == "TRASLADO"})}
     if not completo:
         res["abiertas_releidas"] = releidas
         if abiertas_err:

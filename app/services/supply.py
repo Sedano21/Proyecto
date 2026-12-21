@@ -369,6 +369,7 @@ def ultimas_salidas():
                                         .group_by(SalesHistory.product_code, SalesHistory.origen)):
         poner(code, "produccion" if (origen or "").upper().startswith("CONSUMO") else "venta", f)
     for code, tipo, f in db().execute(select(SapMovement.product_code, SapMovement.tipo, func.max(SapMovement.fecha))
+                                      .where(SapMovement.tipo != "TRASLADO")  # V278: un traslado no es una salida
                                       .group_by(SapMovement.product_code, SapMovement.tipo)):
         poner(code, "produccion" if tipo == "CONSUMO" else "venta", f)
     for code, ts in db().execute(select(SalesOrderLine.product_code, func.max(SalesOrder.salida_ts))

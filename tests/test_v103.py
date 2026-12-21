@@ -69,7 +69,8 @@ def test_produccion_todas_las_lineas_eliminar_parte_y_personal(app, s, U):
     asist = U("asist.produccion")
     set_param("produccion_alcance_usuarios", {asist.username: {"lineas": ["ENV_MANUAL"]}})
     s.commit()
-    assert set(parte.lines_for(asist)) == {c for c, _, _ in lineas()}
+    # V277: además del catálogo, el parte único «RAUMAK 1 y 2» (R1+R2) para quien ve R1 y R2
+    assert set(parte.lines_for(asist)) == {c for c, _, _ in lineas()} | {parte.LINEA_COMBINADA}
     r = _parte(s, of="OF-DEMO")
     with pytest.raises(BusinessError):
         parte.eliminar(asist, r, "prueba")

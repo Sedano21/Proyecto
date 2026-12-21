@@ -248,3 +248,22 @@ debe salir en asistencia porque los tenemos en planta». En «Análisis de asist
 «20 de 24 están en planta (18 a tiempo y 2 con tardanza)» y una barra **Asistencia** apilada (verde: a tiempo; amarillo:
 tardanza) con el total encima. Separadas, las ausencias: faltas en rojo, vacaciones y descanso médico en azul, sin marcar
 en gris, con su leyenda. V275: se quitó «Sin marcar» (confundía). Prueba: `tests/test_v259.py::test_v274_…`.
+
+## V277 · RAUMAK 1 y 2: un parte por máquina o uno solo
+
+Pedido: «cuando selecciona R1 y R2, se debe poder seleccionar si elaboran un solo parte por ambos o partes distintos».
+Decisión del usuario: el parte único queda en una línea propia «RAUMAK 1 y 2». Al elegir «RAUMAK 1 y 2» en el nuevo parte
+sale «¿cómo registran?»: **Un parte por cada máquina** (como antes, V113: dos partes R1 y R2) o **Un solo parte para las
+dos** (código de línea `R1+R2`, tipo ENVASADO, la MP que ingresa es el total de las dos y la velocidad para el OEE es la
+suma de las dos máquinas; sin merma como R1 y R2). Lo ve quien ve R1 y R2 (lista, monitoreo, OEE).
+`tests/test_v277.py`; `tests/test_v103.py` y `tests/test_ronda_23oct.py` actualizados (la lista de líneas visibles ahora
+incluye R1+R2).
+
+## V278 · Guías con detalle: todas las guías
+
+Pedido: «en guías deberíamos poder visualizar todas las guías, así no estén relacionadas con una OV: también las
+internas o de cualquier denominación». Antes solo salían las guías SUNAT cargadas y las pre-guías de las OV. Ahora
+también las que solo están en SAP: **entregas** (SapMovement GUIA) y **traslados entre almacenes con guía** (nuevo:
+`sap_v31.rows_traslados` lee StockTransfers con folio, solo lectura, al «Actualizar con SAP»; la primera vez trae todo el
+período), sin repetir las que ya salen. Los traslados no cuentan como venta en el stock sin rotación ni como consumo en
+costos. Prueba: `tests/test_v278.py`.

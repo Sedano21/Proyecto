@@ -27,6 +27,9 @@ def part_new():
     """Formato único del parte: «Registrar» lo inicia ahora; «Programar» lo deja para la fecha y horario indicados."""
     f = request.form.to_dict()
     combinada = f.get("linea") == ptsvc.LINEA_COMBINADA  # V113: «RAUMAK 1 y 2»: un parte por línea
+    if combinada and f.get("modo_combinada") == "UNO":  # V277: o un solo parte para las dos máquinas
+        f = ptsvc.datos_parte_unico(f)
+        combinada = False
     if f.get("accion") == "programar":
         if combinada:
             def _prog():

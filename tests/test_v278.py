@@ -1,0 +1,33 @@
+"""V278: «Guías con detalle» muestra todas las guías: también las de SAP que no son de una OV (traslados, internas)."""
+from datetime import date
+
+from app.models import SapMovement
+
+
+class _SL:
+    def get_all(self, entidad, params):
+        assert entidad == "StockTransfers"
+        return [{"DocEntry": 7, "DocNum": 70, "DocDate": date.today().isoformat(), "FolioPrefixString": "T003",
+                 "FolioNumber": 836, "FromWarehouse": "ALM-001", "ToWarehouse": "EXT-002", "CardName": "",
+                 "StockTransferLines": [{"LineNum": 0, "ItemCode": "PT-905", "Quantity": 12}]},
+                {"DocEntry": 8, "DocNum": 71, "DocDate": date.today().isoformat(), "FolioNumber": None,
+                 "StockTransferLines": [{"LineNum": 0, "ItemCode": "PT-905", "Quantity": 3}]}]
+
+
+def test_traslados_con_guia_se_leen_y_se_ven(app, s, U):
+    from app.services import guias_v86, sap_v31
+    filas = sap_v31.rows_traslados(_SL(), date.today())
+    assert len(filas) == 1 and filas[0]["documento"] == "T003-836" and "ALM-001 → EXT-002" in filas[0]["cliente"]
+    sap_v31.guardar_movimientos(filas, False, ("TRASLADO",))
+    s.add(SapMovement(clave="GUIA:9:0", tipo="GUIA", docentry=9, documento="T001-555", fecha=date.today(),
+                      cliente="CLIENTE SIN OV DEMO", product_code="PT-905", cantidad=4))
+    s.commit()
+    d = guias_v86.detalle(date.today(), date.today(), q="T003-836")
+    assert len(d) == 1 and d[0]["origen"] == "SAP · TRASLADO" and d[0]["cantidad"] == 12 and d[0]["url"] is None
+    d2 = guias_v86.detalle(date.today(), date.today(), q="T001-555")
+    assert len(d2) == 1 and d2[0]["origen"] == "SAP · ENTREGA"
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    h = c.get(f"/operacion/guias/detalle?desde={date.today()}&hasta={date.today()}&q=T003-836").get_data(as_text=True)
+    assert "T003-836" in h and "SAP · TRASLADO" in h
+

@@ -210,6 +210,8 @@ documentos y se marcan como tales.
 | V274 | Asistencia: a tiempo + tardanza en una sola barra «en planta» | — | 217 |
 | V275 | Asistencia: sin la barra «Sin marcar» | — | 217 |
 | V276 | Movimientos: editar o reabrir con motivo; solo lo pedido hoy; fecha del pedido | — | 216 |
+| V277 | RAUMAK 1 y 2: un parte por máquina o uno solo (línea R1+R2) | — | 217 |
+| V278 | Guías con detalle: también las guías de SAP sin OV (entregas y traslados con guía) | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -18,7 +18,7 @@ from datetime import date, datetime
 from sqlalchemy import select
 
 from ..db import db
-from ..models import SalesOrder, SunatGuide, now
+from ..models import SalesOrder, SapMovement, SunatGuide, now
 from .core import BusinessError, audit, has_perm, param
 
 FORMATO_DEFECTO = "{oc} {producto} Basado en Pedidos de cliente {ov}."
@@ -83,11 +83,17 @@ def solo_cambia_lote(antes, nuevas):
 
 
 # ------------------------------------------------------------------ guías con detalle
+def _desc(code):
+    from ..models import Product
+    p = db().get(Product, code) if code else None
+    return p.descripcion if p else ""
+
+
 def detalle(desde=None, hasta=None, q="", estado=""):
-    """Una fila por producto y lote de cada guía: SUNAT regularizadas y pre-guías de las OV."""
+    """Una fila por producto y lote de cada guía: SUNAT regularizadas, pre-guías de las OV y (V278) las guías que solo
+    están en SAP: entregas y traslados entre almacenes."""
     q = (q or "").strip().lower()
     filas = []
-    from ..models import SapMovement  # V88: guías que ya están en SAP (para ver sus datos internos)
     docs_sap = set(db().execute(select(SapMovement.documento).where(SapMovement.tipo == "GUIA")).scalars())
     sq = select(SunatGuide).order_by(SunatGuide.id.desc())
     for g in db().execute(sq).scalars():
@@ -127,6 +133,24 @@ def detalle(desde=None, hasta=None, q="", estado=""):
                               "codigo": it.get("codigo", ""), "descripcion": it.get("descripcion", ""),
                               "lote": b.get("lote", ""), "fv": b.get("fv", ""), "cantidad": float(b.get("cantidad") or 0),
                               "placa": pg.get("placa", ""), "estado": est, "url": ("com.order_detail", {"oid": o.id})})
+    # V278: «todas las guías, así no estén relacionadas con una OV: también las internas o de cualquier denominación»:
+    # las que solo están en SAP (entregas y traslados entre almacenes con guía) y no salieron ya arriba
+    ya = {x["guia"] for x in filas}
+    ya_entries = {(o.preguia or {}).get("sap", {}).get("docentry") for o in db().execute(oq).scalars()} - {None}
+    por_doc = {}
+    for m in db().execute(select(SapMovement).where(SapMovement.tipo.in_(("GUIA", "TRASLADO")))
+                          .order_by(SapMovement.docentry, SapMovement.id)).scalars():
+        f = m.fecha
+        if f is None or (desde and f < desde) or (hasta and f > hasta):
+            continue
+        if m.documento in ya or (m.tipo == "GUIA" and m.docentry in ya_entries):
+            continue
+        filas.append({"origen": "SAP · TRASLADO" if m.tipo == "TRASLADO" else "SAP · ENTREGA", "guia": m.documento,
+                      "fecha": f, "cliente": m.cliente, "ruc": "", "oc": "", "ov": m.ov_numero or "",
+                      "codigo": m.product_code, "descripcion": por_doc.setdefault(m.product_code, _desc(m.product_code)),
+                      "lote": "", "fv": "", "cantidad": float(m.cantidad or 0), "placa": "", "estado": "EN SAP",
+                      "url": ("com.sap_guide", {"doc": m.documento}) if m.tipo == "GUIA" else None,
+                      "sap_doc": m.documento if m.tipo == "GUIA" else ""})
     if q:
         filas = [x for x in filas if q in " ".join(str(v) for k, v in x.items() if k != "url").lower()]
     if estado:

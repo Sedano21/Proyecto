@@ -319,7 +319,8 @@ def test_alcance_de_asistentes_cambios_de_programa_y_receta(s, U, today):
     from app.services.core import has_perm
     from app.services.lineas_prod import lineas as _lineas
     # V103: el alcance ya no limita a los asistentes de Producción: ven y registran todas las líneas
-    assert parte.lines_for(U("asist.produccion2")) == [c for c, _, _ in _lineas()]
+    # V277: más el parte único «RAUMAK 1 y 2» (R1+R2)
+    assert parte.lines_for(U("asist.produccion2")) == [c for c, _, _ in _lineas()] + [parte.LINEA_COMBINADA]
     assert has_perm(U("asist.produccion"), "produccion.plan_validar")  # aprueba como el Jefe
     assert not has_perm(U("asist.produccion2"), "produccion.plan_validar")
     pl = prod.add_plan(U("asist.produccion2"), "DIA", today, "PT-901", 100, "TRUER")

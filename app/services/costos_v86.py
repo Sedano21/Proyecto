@@ -194,7 +194,8 @@ def auditoria_stock(code, desde=None, hasta=None):
 
     def _ok(f):
         return f is not None and (not desde or f >= desde) and (not hasta or f <= hasta)
-    for m in db().execute(select(SapMovement).where(SapMovement.product_code == code)).scalars():
+    for m in db().execute(select(SapMovement).where(SapMovement.product_code == code,
+                                                    SapMovement.tipo != "TRASLADO")).scalars():  # V278
         if _ok(m.fecha):
             movs.append({"fecha": m.fecha, "origen": "SAP", "tipo": "Guía (salida)" if m.tipo == "GUIA" else "Consumo de producción",
                          "documento": m.documento, "detalle": m.cliente or m.orden_fabricacion or m.ov_numero,

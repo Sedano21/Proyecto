@@ -21,8 +21,16 @@ from .core import BusinessError, audit, has_perm, param, user_scope
 
 ESTADOS_PARTE = ["PROGRAMADO", "EN PROCESO", "PAUSADO", "PENDIENTE", "LIQUIDADO", "LIQ. EXT. PENDIENTE", "LIQ. EXT. LIQUIDADO",
                  "REPROCESO", "REENVASADO", "BLOQUEADO", "ANULADO"]
-LINEAS_ENVASADO = ("R1", "R2", "R3", "ENV_MANUAL")
 LINEA_COMBINADA = "R1+R2"  # V113: opción «RAUMAK 1 y 2» del nuevo parte (se registra un parte por línea)
+# V277: o UN SOLO parte para las dos máquinas, en la línea propia «RAUMAK 1 y 2» (código R1+R2)
+LINEAS_ENVASADO = ("R1", "R2", "R3", "ENV_MANUAL", LINEA_COMBINADA)
+
+
+def _lineas_validas(PRODUCTION_LINES):
+    cods = {c for c, _, _ in PRODUCTION_LINES}
+    if "R1" in cods and "R2" in cods:
+        cods.add(LINEA_COMBINADA)  # V277: parte único de RAUMAK 1 y 2
+    return cods
 
 
 def tipo_linea(linea):
@@ -33,6 +41,14 @@ def tipo_linea(linea):
 
 
 def lines_for(user):
+    """Líneas que ve el usuario. V277: con RAUMAK 1 y RAUMAK 2 también ve los partes únicos «RAUMAK 1 y 2» (R1+R2)."""
+    ls = _lines_for(user)
+    if "R1" in ls and "R2" in ls and LINEA_COMBINADA not in ls:
+        ls = list(ls) + [LINEA_COMBINADA]
+    return ls
+
+
+def _lines_for(user):
     """Líneas que ve el usuario: las de su alcance (asistentes) o todas."""
     from .lineas_prod import lineas as _lineas_v88
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
@@ -295,7 +311,7 @@ def start(user, datos, r=None):
     PRODUCTION_LINES = _lineas_v88()  # V88: con las líneas agregadas en el módulo
     if r is None:
         linea = datos.get("linea")
-        if linea not in {c for c, _, _ in PRODUCTION_LINES}:
+        if linea not in _lineas_validas(PRODUCTION_LINES):
             raise BusinessError("Línea de producción no válida.")
         code = (datos.get("product_code") or "").strip().upper().split(" ")[0]
         if not code or db().get(Product, code) is None:
@@ -476,10 +492,28 @@ def sin_merma(linea):
         return False
     if cod in claves:
         return True
+    if cod == LINEA_COMBINADA:  # V277: el parte único de RAUMAK 1 y 2 sigue la regla de R1 y R2
+        return "R1" in claves and "R2" in claves
     from ..models import ProductionLine
     pl = db().get(ProductionLine, linea)
     nombre = " ".join((getattr(pl, "nombre", "") or "").upper().split()) if pl is not None else ""
     return any(k == cod or (len(k) > 2 and (k in nombre or k in cod)) for k in claves)
+
+
+def datos_parte_unico(datos):
+    """V277: «RAUMAK 1 y 2» en UN SOLO parte: línea R1+R2, la MP que ingresa es el total de las dos y la velocidad para el
+    OEE es la suma de las dos máquinas."""
+    d = {k: v for k, v in datos.items() if not k.endswith("_r2")}
+    d["linea"] = LINEA_COMBINADA
+    try:
+        v1 = float(datos.get("velocidad_maquina") or 0)
+        v2 = float(datos.get("velocidad_maquina_r2") or 0)
+    except (TypeError, ValueError):
+        raise BusinessError("Velocidad de la máquina inválida.") from None
+    if v1 or v2:
+        d["velocidad_maquina"] = v1 + v2
+    d["maquina"] = d.get("maquina") or "RAUMAK 1 y 2"
+    return d
 
 
 def start_combinada(user, datos):
@@ -933,7 +967,7 @@ def program(user, datos):
     if not has_perm(user, "produccion.liquidar"):
         raise BusinessError("Programa los partes Producción.")
     linea = datos.get("linea")
-    if linea not in {c for c, _, _ in PRODUCTION_LINES}:
+    if linea not in _lineas_validas(PRODUCTION_LINES):
         raise BusinessError("Línea de producción no válida.")
     if not can_see_line(user, linea):
         raise BusinessError(f"La línea {linea} no está en su alcance.")
