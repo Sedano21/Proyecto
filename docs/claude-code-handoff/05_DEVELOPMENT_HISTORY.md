@@ -218,6 +218,8 @@ documentos y se marcan como tales.
 | V282 | Guía de SAP tal cual: PDF original adjunto de SAP o el formato de la empresa como el de SAP | — | 217 |
 | V283 | Guías con detalle: también las guías SUNAT y pre-guías que están en SAP abren la guía de SAP | — | 217 |
 | V284 | Picking 1524: la calculadora por peso se abre para todos y hay botón en las pantallas normales | — | 216 |
+| V285 | El choque al guardar (StaleDataError) se reintenta solo | — | 217 |
+| V286 | Checklist vehicular: daños con foto o en el dibujo (o las dos), opcional | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

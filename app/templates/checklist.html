@@ -4,12 +4,15 @@
 <div class="note {{ 'warn' if puede_salir else '' }}">{% if puede_salir %}<b>No puede salir:</b> {{ puede_salir }}{% else %}Checklist de salida validado por Seguridad: el vehículo puede salir.{% endif %}
 Los puntos <b>NN (no negociables)</b> en mal estado impiden la salida hasta corregirlos.</div>
 {% if pend_paso2 %}<div class="note warn">Antes del checklist de <b>retorno</b> complete el paso 2 de: {% for i in pend_paso2 %}<a href="{{ url_for('dist.incident_detail', iid=i.id) }}">incidencia #{{ i.id }}</a>{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
-{% if can('distribucion.checklist') %}<form method="post" class="card" id="nuevo">{{ csrf() }}
+{% if can('distribucion.checklist') %}<form method="post" class="card" id="nuevo" enctype="multipart/form-data">{{ csrf() }}
 <div class="row"><div><label class="req">Momento</label><select name="momento"><option value="SALIDA">Salida</option><option value="RETORNO" {{ 'selected' if r.estado in ['EN_RUTA','CERRADA'] }}>Retorno</option></select></div>
 <div><label class="req">Kilometraje</label><input name="km" type="number" step="any" min="0" required value="{{ r.vehicle.km_actual or '' }}" style="width:130px"></div>
 <div class="grow"><label>Observaciones de choques o raspaduras</label><input name="observaciones"></div></div>
-{% if imagenes %}<fieldset class="ind-group"><legend>Toque en la imagen del vehículo la parte que presenta la falla (opcional)</legend>{{ fotos_vehiculo(imagenes, [], True, 'veh-nuevo', partes) }}</fieldset>
-{% else %}<fieldset class="ind-group"><legend>Marque en el dibujo dónde está cada defecto u observación (opcional)</legend>{{ dibujo([], True, 'veh-nuevo') }}</fieldset>{% endif %}
+<fieldset class="ind-group v286-danos"><legend>🚗 ¿El vehículo tiene algún daño? (choque, raspadura, luz rota…)</legend>
+<p class="v286-guia">Muéstralo como prefieras: <b>📷 tómale una foto</b>, <b>👆 márcalo en el dibujo</b>, o las dos. Si no tiene daños, sigue de largo.</p>
+<label for="chk-danos"><b>📷 Fotos de los daños</b> (opcional)</label><input id="chk-danos" type="file" name="fotos_danos" accept="image/*" capture="environment" multiple>
+<p class="small"><b>👆 Marcar en el dibujo</b> (opcional)</p>
+{% if imagenes %}{{ fotos_vehiculo(imagenes, [], True, 'veh-nuevo', partes) }}{% else %}{{ dibujo([], True, 'veh-nuevo') }}{% endif %}</fieldset>
 <p class="small muted">B = bien · M = mal · NA = no aplica. Marque todos los ítems.</p>
 <div class="grid g2">{% for zona, lst in zonas.items() %}<fieldset class="ind-group"><legend>{{ zona }}</legend>
 <table class="small"><tbody>{% for code, item, nn in lst %}<tr data-prev="{{ (previo or {}).get(code, '') }}"><td>{{ item }}{% if nn %} <b class="err" title="No negociable">NN</b>{% endif %}{% if code == 'SEG_CONOS' %}<br><label class="small">¿Cuántos conos lleva? <input name="i_CONOS_CANTIDAD" type="number" min="0" step="1" inputmode="numeric" style="width:70px"></label>{% endif %}</td>
@@ -24,6 +27,7 @@ Los puntos <b>NN (no negociables)</b> en mal estado impiden la salida hasta corr
 {% set malos = c.items.items()|selectattr(1, 'equalto', 'M')|list %}
 {% if c.nn_fallidos %}<p class="err small"><b>NN en mal estado:</b> {{ c.nn_fallidos|join(', ') }}</p>{% endif %}
 {% if malos %}<p class="small"><b>En mal estado:</b> {% for k, v in malos %}{{ items.get(k, k) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% else %}<p class="small muted">Todos los ítems en buen estado o no aplican.</p>{% endif %}
+{% if (c.fotos or {}).get('danos') %}<p class="small">📷 Fotos de los daños: {% for x in c.fotos.danos %}<a href="{{ url_for('main.evidence', name=x) }}" target="_blank" rel="noopener">foto {{ loop.index }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 {% if c.marcas %}{% if imagenes and c.marcas[0].vista is defined %}{{ fotos_vehiculo(imagenes, c.marcas, False, 'veh-' ~ c.id) }}{% else %}{{ dibujo(c.marcas, False, 'veh-' ~ c.id) }}{% endif %}{% endif %}
 {% if c.observaciones %}<p class="small">Observaciones: {{ c.observaciones }}</p>{% endif %}
 {% if c.estado == 'REGISTRADO' and can('distribucion.checklist_validar') %}<form method="post" class="row">{{ csrf() }}<input type="hidden" name="accion" value="validar"><input type="hidden" name="cid" value="{{ c.id }}">

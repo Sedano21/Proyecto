@@ -80,8 +80,14 @@ def checklist(rid):
             return act(lambda: vc.validate(g.user, c, f.get("aprobar") == "1", f.get("km"), f.get("nota", "")),
                        "Checklist revisado por Seguridad; kilometraje registrado.", back)
         valores = {k[2:]: v for k, v in f.items() if k.startswith("i_")}
-        return act(lambda: vc.register(g.user, r, f.get("momento"), valores, f.get("km"), f.get("observaciones", ""),
-                                       f.get("marcas", "")),
+        def _reg():  # V286: fotos de los daños (opcional: foto, marca en el dibujo o las dos)
+            from flask import current_app
+            from ..services.distribution import save_evidences
+            fotos = save_evidences(request.files.getlist("fotos_danos"), current_app.config["UPLOAD_DIR"],
+                                   f"chk_ruta{r.id}_dano", videos=False)
+            return vc.register(g.user, r, f.get("momento"), valores, f.get("km"), f.get("observaciones", ""),
+                               f.get("marcas", ""), fotos_danos=fotos)
+        return act(_reg,
                    lambda c: "Checklist registrado." + (" Puntos NO NEGOCIABLES en mal estado: el vehículo no puede salir."
                                                         if c.nn_fallidos else ""), back)
     lista = list(db().execute(select(VehicleChecklist).where(VehicleChecklist.route_id == rid)

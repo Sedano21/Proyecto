@@ -106,7 +106,7 @@ def parse_marks(raw):
     return out
 
 
-def register(user, route, momento, valores, km=None, observaciones="", marcas=None):
+def register(user, route, momento, valores, km=None, observaciones="", marcas=None, fotos_danos=()):
     momento = (momento or "").upper()
     if momento not in ("SALIDA", "RETORNO"):
         raise BusinessError("Indique si es el checklist de salida o de retorno.")
@@ -140,10 +140,14 @@ def register(user, route, momento, valores, km=None, observaciones="", marcas=No
     nn = [item for code, zona, item, es_nn in items() if es_nn and vals[code] == "M"]
     c = VehicleChecklist(vehicle_id=route.vehicle_id, route_id=route.id, momento=momento, fecha=date.today(),
                          driver_id=route.driver_id, items=vals, observaciones=(observaciones or "").strip(), km=km,
-                         nn_fallidos=nn, registrado_por=user.id, marcas=parse_marks(marcas))
+                         nn_fallidos=nn, registrado_por=user.id, marcas=parse_marks(marcas),
+                         fotos={"danos": [x for x in (fotos_danos or []) if x]} if fotos_danos else {})
     db().add(c)
     db().flush()
     malos = [item for code, zona, item, _ in items() if vals[code] == "M"]
+    if (c.fotos or {}).get("danos"):  # V286: las fotos de los daños también cuentan como observación
+        c.observaciones = (c.observaciones + "\n" if c.observaciones else "") + \
+            f"{len(c.fotos['danos'])} foto(s) de daños"
     if c.marcas:  # V18: las marcas del dibujo cuentan como observaciones
         c.observaciones = (c.observaciones + "\n" if c.observaciones else "") + "; ".join(
             f"Punto {i + 1}: {m['nota']}" for i, m in enumerate(c.marcas))

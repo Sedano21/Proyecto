@@ -15,8 +15,9 @@
 <div><label class="req">Foto de atrás</label><input type="file" name="foto_atras" accept="image/*" capture="environment" required></div>
 <div class="grow"><label for="chk-otras">Más fotos del vehículo (costados, llantas, cabina, daños…)</label><input id="chk-otras" type="file" name="fotos_otras" accept="image/*" multiple><p class="small muted">Puede elegir o tomar todas las fotos que necesite. En el celular, toque varias veces para ir agregando.</p></div>
 <div class="grow"><label>Observaciones de choques o raspaduras</label><input name="observaciones"></div></div>
-{% if imagenes %}<fieldset class="ind-group"><legend>Toque en la imagen la parte dañada (opcional)</legend>{{ fotos_vehiculo(imagenes, [], True, 'veh-nuevo', partes) }}</fieldset>
-{% else %}<fieldset class="ind-group"><legend>Marque en el dibujo dónde está cada defecto (opcional)</legend>{{ dibujo([], True, 'veh-nuevo') }}</fieldset>{% endif %}
+<fieldset class="ind-group v286-danos"><legend>🚗 ¿El vehículo tiene algún daño? (choque, raspadura, luz rota…)</legend>
+<p class="v286-guia">Muéstralo como prefieras: <b>📷 tómale una foto</b> (en «Más fotos del vehículo», arriba), <b>👆 márcalo en el dibujo</b>, o las dos. Si no tiene daños, sigue de largo.</p>
+{% if imagenes %}{{ fotos_vehiculo(imagenes, [], True, 'veh-nuevo', partes) }}{% else %}{{ dibujo([], True, 'veh-nuevo') }}{% endif %}</fieldset>
 <p class="small muted">B = bien · M = mal · NA = no aplica.</p>
 <div class="grid g2">{% for zona, lst in zonas.items() %}<fieldset class="ind-group"><legend>{{ zona }}</legend>
 <table class="small"><tbody>{% for code, item, nn in lst %}<tr data-prev="{{ (previo or {}).get(code, '') }}"><td>{{ item }}{% if nn %} <b class="err" title="No negociable">NN</b>{% endif %}{% if code == 'SEG_CONOS' %}<br><label class="small">¿Cuántos conos lleva? <input name="i_CONOS_CANTIDAD" type="number" min="0" step="1" inputmode="numeric" style="width:70px"></label>{% endif %}</td>

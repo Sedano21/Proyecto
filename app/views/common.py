@@ -61,12 +61,34 @@ def check_csrf():
             abort(400, "Token CSRF inválido. Recargue la página.")
 
 
+def _con_reintento(fn, intentos=3):
+    """V285: «sale el fallo (StaleDataError … stock_lots) y al volver a enviarlo se guarda normal»: dos personas o la
+    actualización con SAP tocaron el mismo lote a la vez y la base rechazó todo (nada se guardó). Se vuelve a intentar
+    solo, con los datos ya actualizados, antes de mostrar el fallo."""
+    import time
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm.exc import StaleDataError
+    for i in range(intentos):
+        try:
+            result = fn()
+            db().commit()
+            return result
+        except (StaleDataError, OperationalError) as e:
+            if isinstance(e, OperationalError) and not any(k in str(e).lower() for k in ("deadlock", "could not serialize",
+                                                                                        "database is locked")):
+                raise
+            db().rollback()
+            db().expire_all()
+            if i == intentos - 1:
+                raise
+            time.sleep(0.25 * (i + 1))
+
+
 def act(fn, ok_msg, redirect_to, redirect_fn=None):
     """Ejecuta una acción de negocio con commit; ante BusinessError hace rollback y muestra el mensaje.
     redirect_fn(resultado) permite redirigir al objeto creado cuando la acción tiene éxito."""
     try:
-        result = fn()
-        db().commit()
+        result = _con_reintento(fn)
         if ok_msg:
             flash(ok_msg if not callable(ok_msg) else ok_msg(result), "ok")
         if redirect_fn:

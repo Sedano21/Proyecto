@@ -301,3 +301,19 @@ Pruebas: `tests/test_v278.py`.
 SUNAT cargadas al módulo que están en SAP y las pre-guías ya enviadas a SAP abren la guía de SAP (con su PDF adjunto
 de SAP o el formato igual al de SAP). Las que no están en SAP siguen llevando a la lista de guías SUNAT o a la OV.
 Prueba: `tests/test_v278.py`.
+
+## V285 · El choque al guardar se reintenta solo
+
+Reporte: «sale el fallo (StaleDataError: UPDATE on stock_lots expected 1 row; 0 matched) y al volver a enviarlo se
+guarda normal». Pasa cuando dos personas, o la actualización con SAP, cambian el mismo lote al mismo tiempo: la base
+rechaza todo (nada se guarda) y al reenviar ya lee el lote actualizado. `common._con_reintento` (usado por `act`)
+reintenta solo, hasta 3 veces, ante StaleDataError o un bloqueo de la base, antes de mostrar el fallo. Prueba:
+`tests/test_v285.py`.
+
+## V286 · Checklist vehicular: daños con foto o en el dibujo (o las dos)
+
+Pedido: «que sea opcional marcar dónde son los daños; una de dos: que tomen foto a los daños o que marquen en los
+dibujos, cualquiera, o si quieren los dos». En el checklist de salida y retorno se agregó «📷 Fotos de los daños»
+(`VehicleChecklist.fotos["danos"]`, cuentan como observación y se ven en el checklist registrado). En los dos checklists
+(ruta y diario) el paso dice, simple: «🚗 ¿El vehículo tiene algún daño? Muéstralo como prefieras: tómale una foto,
+márcalo en el dibujo, o las dos. Si no tiene daños, sigue de largo». Todo opcional. Prueba: `tests/test_v286.py`.
