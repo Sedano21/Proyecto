@@ -13,15 +13,11 @@
 <input type="number" step="any" min="0" name="costo_tn_otro" value="{{ '%g'|format(r.costo_tn) if otro_c }}" placeholder="monto por TN" {{ 'hidden' if not otro_c }} inputmode="decimal" data-calc aria-label="Otro costo por TN"></div></div>
 <h4 class="v144-t">Mercadería</h4>
 <div id="v144-lineas" class="v144-lineas">{% for x in (lineas or []) + ([{}] if not lineas else []) %}<div class="row dynrow v144-fila" data-fila>
-<div class="grow"><label class="{{ 'req' if loop.first }}">2. Producto o servicio <button type="button" class="sec small v265-varios" data-varios title="Usar «Productos varios» y solo poner la cantidad">{{ ic('layers') }} Productos varios</button></label><input name="producto" value="{{ (x.product_code ~ ' · ' ~ x.descripcion) if x.product_code else (x.descripcion or '') }}" data-sug="productos" autocomplete="off" {{ 'required' if loop.first }} placeholder="código, nombre del producto o el servicio"></div>
+<div class="grow"><label class="{{ 'req' if loop.first }}">2. Producto o servicio</label><input name="producto" value="{{ (x.product_code ~ ' · ' ~ x.descripcion) if x.product_code else (x.descripcion or '') }}" data-sug="productos" data-sug-extra="PRODUCTOS VARIOS" autocomplete="off" {{ 'required' if loop.first }} placeholder="código, nombre del producto o el servicio (o «Productos varios»)"></div>
 <div><label>3. Cantidad de sacos / paquetes</label><input type="number" step="any" min="0" name="cantidad" value="{{ '%g'|format(x.cantidad) if x.cantidad is not none and x.cantidad is defined }}" inputmode="decimal" data-calc></div>
 <div><label>4. Peso por presentación (kg)</label><input type="number" step="any" min="0" name="peso_presentacion" value="{{ '%g'|format(x.peso_presentacion) if x.peso_presentacion is not none and x.peso_presentacion is defined }}" inputmode="decimal" data-calc></div>
 <div class="v144-kg"><label>Kg</label><span data-kg-fila>—</span></div>
 <div class="v144-quitar"><button type="button" class="ibtn" data-delrow aria-label="Quitar esta mercadería" title="Quitar">{{ ic('x') }}</button></div></div>{% endfor %}</div>
-<script>/* V266: «Productos varios»: se elige con un toque y solo se pone la cantidad */
-document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-varios]'); if (!b) return;
-  e.preventDefault(); var fila = b.closest('[data-fila]'), i = fila.querySelector('input[name=producto]'), c = fila.querySelector('input[name=cantidad]');
-  i.value = 'PRODUCTOS VARIOS'; i.dispatchEvent(new Event('input', {bubbles: true})); if (c) c.focus(); });</script>
 <button type="button" class="btn sec small" data-addrow="#v144-lineas" data-max="40">{{ ic('plus') }} Agregar otra mercadería</button></section>
 <section class="card"><h3>Operación</h3>
 <div class="row"><div class="grow">{{ desplegable('cuadrilla', listas.cuadrillas, r.cuadrilla, '6. Cuadrilla / proveedor') }}</div>

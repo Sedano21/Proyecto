@@ -177,6 +177,9 @@ def _sap_estado():
 
 
 def install(app):
+    from ..services import rendimiento  # V267: cuántas consultas a la base hace cada página
+    rendimiento.contar_consultas()
+
     @app.before_request
     def _load_user():
         import time as _t
@@ -228,6 +231,19 @@ def install(app):
                 u = g.get("user")
                 logging.getLogger("operaciones").warning("Página lenta: %.1f s %s %s (%s)", dt, request.method,
                                                          request.full_path, u.username if u else "-")
+            # V267: las páginas lentas quedan para Sistemas (pantalla «Páginas lentas»), con sus consultas a la base
+            try:
+                from ..services.core import param as _param
+                v = _param("pagina_lenta_seg", 1.5)
+                umbral = float(1.5 if v is None else v)
+            except Exception:  # noqa: BLE001
+                umbral = 1.5
+            if dt > umbral and request.endpoint != "static":
+                u = g.get("user")
+                from ..services import rendimiento
+                rendimiento.anotar(app, dt, request.method, request.path if request.method != "GET" else request.full_path,
+                                   request.endpoint, u.username if u else "-", g.get("_nq", 0))
+            resp.headers["Server-Timing"] += f", db;desc=\"{g.get('_nq', 0)} consultas\""
         return resp
 
     def _logo_url():

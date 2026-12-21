@@ -309,7 +309,7 @@ def can_see(user, alert):
 def _cache_v264():
     from .core import _cache
     c = _cache()
-    return c.setdefault("v264", {}) if c is not None else {}
+    return c.setdefault("v264", {}) if c is not None else {"_sin_peticion": True}
 
 
 def _solo_lo_asignado(user, alert):
@@ -337,6 +337,30 @@ def _solo_lo_asignado(user, alert):
     return True
 
 
+def _tipos_por_ov(cache):
+    """Tipos de producto (PT, GR, MP…) de cada OV con alerta abierta, en UNA sola consulta por petición (antes era una
+    consulta por OV y por producto: con cientos de alertas, la bandeja y el contador tardaban)."""
+    if "ov_tipos" in cache:
+        return cache["ov_tipos"]
+    from ..models import Product, SalesOrderLine
+    from .stock import PREFIJO_TIPO
+    ids = {int(x) for (x,) in db().execute(select(Alert.entidad_id).where(Alert.entidad == "SalesOrder",
+                                                                          Alert.estado.notin_(CERRADOS))).all()
+           if str(x or "").isdigit()}
+    out = {}
+    for oid in ids:
+        out[str(oid)] = set()
+    if ids:
+        filas = db().execute(select(SalesOrderLine.order_id, SalesOrderLine.product_code, Product.tipo)
+                             .join(Product, Product.code == SalesOrderLine.product_code, isouter=True)
+                             .where(SalesOrderLine.order_id.in_(ids))).all()
+        for oid, code, tipo in filas:
+            k = tipo if tipo in ("PT", "GR", "MP", "INSUMO") else PREFIJO_TIPO.get((code or "")[:2].upper(), tipo or "")
+            out.setdefault(str(oid), set()).add(k)
+    cache["ov_tipos"] = out
+    return out
+
+
 def _fuera_de_su_almacen(user, alert):
     """V264 (19-dic-2026): «a los asignados al almacén 1524 (EXT-002) no deberían salirles alertas de los otros
     almacenes (OV de PT o MQ, que son de 1560)». Para el personal del almacén de materia prima, granel e insumos: una OV
@@ -356,13 +380,17 @@ def _fuera_de_su_almacen(user, alert):
         return cache[ck]
     fuera = False
     if alert.entidad == "SalesOrder":
-        from ..models import SalesOrder
-        try:
-            o = db().get(SalesOrder, int(alert.entidad_id))
-        except (TypeError, ValueError):
-            o = None
-        if o is not None and o.lines:
-            fuera = not any(product_kind(l.product) in tipos for l in o.lines)
+        # en una página: todas las OV en una consulta; fuera de una petición (avisos del programador), solo esta OV
+        kinds = None if cache.get("_sin_peticion") else _tipos_por_ov(cache).get(str(alert.entidad_id))
+        if kinds is None:  # OV que no estaba en la carga en bloque (p. ej. alerta recién creada)
+            from ..models import SalesOrder
+            try:
+                o = db().get(SalesOrder, int(alert.entidad_id))
+            except (TypeError, ValueError):
+                o = None
+            kinds = {product_kind(l.product) for l in o.lines} if o is not None else set()
+        if kinds:
+            fuera = not (kinds & set(tipos))
     elif alert.entidad not in ("MoveRequest",):
         whs = entity_warehouses(alert.entidad, alert.entidad_id)
         if whs and user.almacen:

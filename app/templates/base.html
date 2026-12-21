@@ -224,7 +224,7 @@
       {% if ve('canales.asignar') or ve('comercial.configurar') or ve('precios.ver') %}{{ nl(url_for('com.executive_channels'), 'users', 'Canales por ejecutivo') }}{% endif %}
       {% if ve('config.editar') %}{{ nl(url_for('alm.uploads', area='Configuración'), 'database', 'Cargas de configuración') }}
       {{ nl(url_for('alm.sap_sync'), 'refresh', 'Integración SAP (estado y cola)') }}
-      {{ nl(url_for('main.system_errors'), 'alert', 'Errores del sistema') }}{% endif %}
+      {{ nl(url_for('main.system_errors'), 'alert', 'Errores del sistema') }}{{ nl(url_for('main.slow_pages'), 'gauge', 'Páginas lentas') }}{% endif %}
       {% if ve('config.ver') %}{{ nl(url_for('main.products'), 'box', 'Artículos (maestro)') }}{% endif %}
       {% if ve('usuarios.administrar') %}{{ nl(url_for('main.users'), 'user', 'Usuarios') }}
       {{ nl(url_for('main.permissions'), 'key', 'Permisos por rol') }}{% endif %}
@@ -372,7 +372,7 @@ d.addEventListener('change',function(e){if(e.target.matches('[data-dest]'))f();}
 <script src="{{ url_for('static', filename='ux.js') }}?v=1.1.0.38"></script>
 <script src="{{ url_for('static', filename='v14.js') }}?v=1.3"></script>
 <script src="{{ url_for('static', filename='v18.js') }}?v=1.0"></script>
-<script src="{{ url_for('static', filename='v130.js') }}?v=1.3"></script>
+<script src="{{ url_for('static', filename='v130.js') }}?v=1.4"></script>
 <script src="{{ url_for('static', filename='v142.js') }}?v=1.0"></script>
 <script src="{{ url_for('static', filename='v146.js') }}?v=1.0"></script>
 {{ velo() }}<script src="{{ url_for('static', filename='v19.js') }}?v=1.7"></script>

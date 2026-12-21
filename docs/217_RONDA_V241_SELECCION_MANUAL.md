@@ -207,7 +207,16 @@ en que se liquidó, en comparación al proceso cuando acabó».
 
 ## V266 · Informe de estibas: «Productos varios»
 
-Pedido: «en la casilla de producto o servicio debe salir la opción "Productos varios" y solo agregar la cantidad». En
-cada mercadería del informe (CP-LOG-002) hay un botón **Productos varios** junto a «2. Producto o servicio»: con un toque
-escribe «PRODUCTOS VARIOS» y lleva a la cantidad. El peso por presentación sigue siendo opcional. Prueba:
-`tests/test_v266.py`.
+Pedido: «en la casilla de producto o servicio debe salir la opción "Productos varios" y solo agregar la cantidad»; luego:
+«no debió ser un botón, debió ser una opción del select». En la lista que se abre al tocar «2. Producto o servicio», la
+primera opción es **PRODUCTOS VARIOS** (atributo `data-sug-extra` en `v130.js`, que antepone opciones fijas a los
+productos); se elige y solo se pone la cantidad (el peso por presentación es opcional). El informe se puede editar
+siempre (lista → número o lápiz). Prueba: `tests/test_v266.py`.
+
+## V267 · Páginas lentas (Sistemas)
+
+Pedido: «ver por qué tanto se demoran las pantallas de carga». Cada página que pasa de `pagina_lenta_seg` (1,5 s) queda
+en `instance/paginas_lentas.jsonl` con pantalla, usuario, segundos y número de consultas a la base; «Sistemas → Páginas
+lentas» (`/sistemas/paginas-lentas`) las resume por pantalla. La cabecera Server-Timing trae también las consultas.
+Además, el filtro de alertas del personal de 1524 (V264) lee los tipos de producto de todas las OV con alerta en una
+sola consulta por página (antes, una por OV y producto). Prueba: `tests/test_v267.py`.

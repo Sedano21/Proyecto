@@ -29,8 +29,15 @@
     return null;
   }
 
+  // V266: opciones fijas antes de los productos (p. ej. «PRODUCTOS VARIOS» en el informe de estibas): data-sug-extra="A|B"
+  function extras(inp) {
+    var xs = (inp.getAttribute('data-sug-extra') || '').split('|').filter(Boolean), q = norm(inp.value.trim());
+    return xs.filter(function (v) { return !q || q.split(/\s+/).every(function (w) { return norm(v).indexOf(w) >= 0; }); })
+      .map(function (v) { return { v: v, l: 'opción general', k: norm(v) }; });
+  }
+
   function opciones(inp) {
-    if (inp.getAttribute('data-sug') === 'productos') return remotas(inp);
+    if (inp.getAttribute('data-sug') === 'productos') { var r = remotas(inp); return r === null ? (extras(inp).length ? extras(inp) : null) : extras(inp).concat(r); }
     var id = inp.getAttribute('data-sug-list') || inp.getAttribute('list');
     var dl = id && document.getElementById(id);
     if (!dl) return [];

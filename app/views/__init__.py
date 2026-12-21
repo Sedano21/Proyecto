@@ -750,6 +750,19 @@ def system_errors():
     return render_template("errores.html", rows=paginate(errores.ultimos(500, q)), q=q)
 
 
+@bp.route("/sistemas/paginas-lentas")
+@perm_required("config.editar")
+def slow_pages():
+    """V267: qué pantallas demoran (el gato se ve mientras el servidor responde) y cuántas consultas hacen."""
+    from flask import current_app
+    from ..services import rendimiento
+    try:
+        dias = max(1, min(int(request.args.get("dias") or 7), 60))
+    except ValueError:
+        dias = 7
+    return render_template("v267_lentas.html", d=rendimiento.resumen(current_app, dias))
+
+
 @bp.route("/correo", methods=["GET", "POST"])
 @perm_required("alertas.configurar")
 def outbox():

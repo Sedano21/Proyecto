@@ -5161,3 +5161,13 @@ PARAMS += [
      "resto de alertas de su rol ya no le llegan: solo lo que se le asigna).", "DEFINIDO",
      "Pedido del usuario del 19-dic-2026 (V264): «al montacarguista solo movimientos y picking asignados»"),
 ]
+
+
+# --- V267 (21-dic-2026): páginas lentas para Sistemas
+PARAMS += [
+    ("pagina_lenta_seg", 1.5, "float", "Sistemas",
+     "Segundos desde los que una página se anota como lenta en «Sistemas → Páginas lentas».", "DEFINIDO",
+     "Pedido del usuario del 21-dic-2026 (V267): «ver por qué tanto se demoran las pantallas de carga»"),
+    ("pagina_lenta_max", 3000, "int", "Sistemas", "Cuántas páginas lentas se guardan como máximo (las últimas).",
+     "DEFINIDO", "V267"),
+]

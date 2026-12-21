@@ -1,0 +1,96 @@
+"""V267 (21-dic-2026): ¿qué pantallas demoran? Registro de las páginas lentas para Sistemas.
+
+«Debes ver por qué tanto se demoran las pantallas de carga (el gato).» El gato se ve mientras el servidor responde:
+para saber qué pantalla demora y por qué, cada respuesta que pasa de «pagina_lenta_seg» (1,5 s) se anota en
+instance/paginas_lentas.jsonl (compartido por todos los procesos del servidor) con: hora, pantalla, método, usuario,
+segundos y cuántas consultas hizo a la base de datos (muchas consultas = hay que agruparlas). Se guardan las últimas
+«pagina_lenta_max» (3000). La pantalla «Sistemas → Páginas lentas» las resume por pantalla (veces, promedio, máximo) y
+muestra las últimas. No guarda datos de los formularios (solo la ruta)."""
+import json
+import os
+import threading
+from collections import defaultdict
+from datetime import datetime
+
+_LOCK = threading.Lock()
+
+
+def _archivo(app):
+    return os.path.join(app.instance_path, "paginas_lentas.jsonl")
+
+
+_INSTALADO = {"ok": False}
+
+
+def contar_consultas():
+    """Cuenta las consultas a la base de datos de cada petición (en g._nq). Una sola vez por proceso."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    if _INSTALADO["ok"]:
+        return
+    _INSTALADO["ok"] = True
+
+    def _cuenta(*_a, **_k):
+        try:
+            from flask import g, has_request_context
+            if has_request_context():
+                g._nq = g.get("_nq", 0) + 1
+        except Exception:  # noqa: BLE001
+            pass
+    event.listen(Engine, "before_cursor_execute", _cuenta)
+
+
+def anotar(app, dt, metodo, ruta, endpoint, usuario, consultas):
+    linea = json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "seg": round(dt, 2), "metodo": metodo,
+                        "ruta": ruta[:300], "pantalla": endpoint or "", "usuario": usuario or "-",
+                        "consultas": consultas}, ensure_ascii=False)
+    try:
+        with _LOCK:
+            p = _archivo(app)
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(linea + "\n")
+            # recorte ocasional: se quedan las últimas N
+            if os.path.getsize(p) > 2_000_000:
+                from .core import param
+                maximo = int(param("pagina_lenta_max", 3000) or 3000)
+                with open(p, encoding="utf-8") as f:
+                    xs = f.readlines()[-maximo:]
+                with open(p, "w", encoding="utf-8") as f:
+                    f.writelines(xs)
+    except OSError:
+        pass
+
+
+def leer(app, limite=3000):
+    try:
+        with open(_archivo(app), encoding="utf-8") as f:
+            xs = f.readlines()[-limite:]
+    except OSError:
+        return []
+    out = []
+    for x in xs:
+        try:
+            out.append(json.loads(x))
+        except ValueError:
+            continue
+    return out
+
+
+def resumen(app, dias=7):
+    from datetime import timedelta
+    desde = (datetime.now() - timedelta(days=dias)).isoformat()
+    xs = [x for x in leer(app) if x.get("ts", "") >= desde]
+    acc = defaultdict(lambda: {"veces": 0, "total": 0.0, "max": 0.0, "consultas": 0, "usuarios": set(), "ejemplo": ""})
+    for x in xs:
+        a = acc[(x.get("metodo", ""), x.get("pantalla") or x.get("ruta", ""))]
+        a["veces"] += 1
+        a["total"] += x.get("seg") or 0
+        if (x.get("seg") or 0) >= a["max"]:
+            a["max"], a["ejemplo"] = x.get("seg") or 0, x.get("ruta", "")
+        a["consultas"] = max(a["consultas"], x.get("consultas") or 0)
+        a["usuarios"].add(x.get("usuario", "-"))
+    filas = [{"metodo": k[0], "pantalla": k[1], "veces": v["veces"], "promedio": round(v["total"] / v["veces"], 2),
+              "max": v["max"], "consultas": v["consultas"], "usuarios": len(v["usuarios"]), "ejemplo": v["ejemplo"],
+              "total": round(v["total"], 1)} for k, v in acc.items()]
+    filas.sort(key=lambda f: -f["total"])
+    return {"filas": filas, "ultimas": list(reversed(xs[-100:])), "n": len(xs), "dias": dias}

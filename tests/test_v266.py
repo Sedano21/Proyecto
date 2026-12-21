@@ -10,4 +10,4 @@ def test_productos_varios_solo_con_cantidad(app, s, U):
     s.commit()
     c = app.test_client(); login(c, "lider.almacen")
     h = c.get("/almacen/estibas/nuevo").get_data(as_text=True)
-    assert "Productos varios" in h and "data-varios" in h
+    assert "data-varios" not in h and "data-sug-extra=\"PRODUCTOS VARIOS\"" in h
