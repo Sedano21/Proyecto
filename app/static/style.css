@@ -1683,3 +1683,12 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v265-liq.no{background:#fff6e5;color:#8a5a00}.v265-liq small{color:inherit;opacity:.9}
 /* V266: estibas: botón «Productos varios» */
 .v265-varios{margin-left:6px;padding:2px 8px;font-size:.8rem;vertical-align:middle}
+/* V268: Mi ruta del chofer, fácil de entender */
+.v268-pasos li{font-size:13.5px}.v268-dib{font-size:24px;line-height:1}.v268-pasos li:not(.actual):not(.hecho) .v268-dib{filter:grayscale(1);opacity:.55}
+.v268-ahora{display:flex;gap:12px;align-items:flex-start;margin:12px 0;padding:14px;border-radius:16px;background:#fff7d6;border:3px solid #f0c400;box-shadow:0 2px 0 rgba(0,0,0,.05)}
+.v268-ahora[hidden]{display:none}.v268-ahora.fin{background:var(--okbg);border-color:var(--cp-verde-700)}
+.v268-ic{font-size:42px;line-height:1}.v268-ahora small{display:block;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8a5a00;font-size:13px}
+.v268-ahora.fin small{color:var(--cp-verde-700)}.v268-ahora .v268-tit{display:block;font-size:1.25rem;line-height:1.25;margin:2px 0 4px}
+.v268-ahora p{margin:4px 0;font-size:1.05rem;line-height:1.4}.v268-dir{font-weight:600}.v268-ir{margin-top:6px;font-size:1.05rem;padding:10px 16px}
+.v268-tag{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#f0c400;color:#3d2c00;margin-bottom:3px}
+.v268-tag.ok{background:var(--okbg);color:var(--ok)}

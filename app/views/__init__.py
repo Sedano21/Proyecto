@@ -294,6 +294,8 @@ def dashboard():
     from ..services import indicators as ind
     from ..services.core import param as _p
     inicio = (_p("inicio_por_rol", {}) or {}).get(g.user.role_code)
+    if inicio is None and g.user.role_code == "CONDUCTOR":  # V268: el chofer entra directo a «Mi ruta» (paso a paso)
+        inicio = "dist.my_route"
     if inicio and not request.args:  # V67: p. ej. el montacarguista entra directo a sus tareas (movimientos)
         try:
             return redirect(url_for(inicio))

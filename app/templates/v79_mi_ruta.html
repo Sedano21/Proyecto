@@ -11,7 +11,21 @@
   <div class="mr-quien"><div>{{ ic('user') }} {{ v.chofer }}</div><div class="small muted">Auxiliar: {{ v.auxiliares|map('usuario_nombre')|join(', ') if v.auxiliares and not practica else ('Auxiliar de práctica' if practica else 'sin auxiliar') }}</div></div>
   {% if v.cap %}<div class="mr-peso {{ 'excede' if v.excede }}"><div class="mr-peso-t"><b>{{ v.peso|n }} kg</b> de {{ v.cap|n }} kg{{ ' (el viaje más cargado)' if v.viajes }}</div>{% if v.viajes %}<div class="small">{% for vj in v.viajes %}{{ vj.texto|capitalize }}: {{ vj.kg|n }} kg{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}<div class="mr-peso-b"><i style="width:{{ v.pct }}%"></i></div>{% if v.excede %}<div class="small err"><b>Excede la capacidad:</b> avise a Distribución antes de salir.</div>{% endif %}</div>{% endif %}
 </header>
-<ol class="mr-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ paso_estado(v, k) }}" data-paso="{{ k }}"><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
+{% set dib = {'CARGA': '📦', 'SALIDA': '🚚', 'ENTREGA': '🤝', 'FIN': '🏁'} %}
+<ol class="mr-pasos v268-pasos" aria-label="Pasos de la ruta">{% for k, t in pasos %}<li class="{{ paso_estado(v, k) }}" data-paso="{{ k }}"><span class="v268-dib" aria-hidden="true">{{ dib[k] }}</span><span class="n">{{ loop.index }}</span>{{ t }}</li>{% endfor %}</ol>
+{# V268: «¿Qué hago ahora?» en una frase, con el botón que hay que tocar (para entenderlo como un niño de primaria) #}
+{% set pa = (v.paradas|selectattr('id', 'equalto', v.actual)|first) if v.actual else none %}
+{% set frase = {'llegada': 'Maneja hasta este cliente. Cuando llegues, toca el botón verde «Llegué al cliente».',
+                'libre_llegada': 'Maneja hasta este cliente. Cuando llegues, toca el botón verde «Llegué al cliente».',
+                'atencion': 'Ya llegaste. Cuando empiecen a bajar la mercadería, toca «Estoy descargando».',
+                'descarga_fin': 'Cuando terminen de bajar todo, toca «Terminé la descarga».',
+                'conformidad': 'Pide al cliente que revise la mercadería y firme la guía. Luego registra cómo salió la entrega.',
+                'libre_entrega': 'Entrega la mercadería, toma la foto y registra la entrega.',
+                'salida': 'Toma la foto de la guía firmada y toca «Salí del cliente».'} %}
+<div class="v268-ahora" data-ahora="CARGA" {{ 'hidden' if v.paso != 'CARGA' }}><span class="v268-ic" aria-hidden="true">📦</span><div><small>👉 Ahora te toca</small><b class="v268-tit">Revisar lo que sube al camión</b><p>Abre cada guía, mira cada producto y toca <b>«Está bien»</b>. Al final toca <b>«Confirmar esta guía»</b>. Vas <b>{{ v.validadas }} de {{ v.guias|length }}</b> guías.</p></div></div>
+<div class="v268-ahora" data-ahora="SALIDA" {{ 'hidden' if v.paso != 'SALIDA' }}><span class="v268-ic" aria-hidden="true">🚚</span><div><small>👉 Ahora te toca</small><b class="v268-tit">Prepararte para salir</b><p>Todo está cargado. Mira abajo qué falta (en verde lo que ya está) y da tu <b>visto bueno de salida</b>. Luego espera el permiso del Líder.</p></div></div>
+<div class="v268-ahora" data-ahora="ENTREGA" {{ 'hidden' if v.paso != 'ENTREGA' }}><span class="v268-ic" aria-hidden="true">🤝</span><div><small>👉 Ahora te toca</small>{% if pa and not practica %}<b class="v268-tit">Cliente {{ pa.orden }}: {{ pa.cliente }}</b>{% if pa.direccion %}<p class="v268-dir">📍 {{ pa.direccion }}{{ ' · cita ' ~ pa.cita if pa.cita }}</p>{% endif %}<p>{{ frase.get(pa.siguiente, 'Sigue los pasos de este cliente.') }}</p><a class="btn v268-ir" href="#parada{{ pa.id }}">⬇ Ir a este cliente</a>{% else %}<b class="v268-tit">Atender a tus clientes en orden</b><p>Ve al cliente que está marcado abajo y toca los botones verdes, uno por uno.</p>{% endif %}</div></div>
+<div class="v268-ahora fin" data-ahora="FIN" {{ 'hidden' if v.paso != 'FIN' }}><span class="v268-ic" aria-hidden="true">🏁</span><div><small>¡Muy bien!</small><b class="v268-tit">Terminaste la ruta</b><p>Ya atendiste a todos tus clientes. Si te falta registrar un peaje, combustible o parqueo, hazlo abajo.</p></div></div>
 {% if v.puntos %}{% set puntos_bol = v.puntos %}{% set sin_ov = true %}{% include "_v99_bolitas.html" %}{% endif %}
 
 {# ---------------- 1. Cargar: guía por guía ---------------- #}
@@ -87,8 +101,8 @@
 <div class="mr-bloque-h"><h2>Sus clientes</h2><span class="mr-cuenta">{{ v.paradas|selectattr('siguiente', 'none')|list|length }} de {{ v.paradas|length }} atendidos</span></div>
 <ol class="mr-clientes">{% for p in v.paradas %}{% set actual = p.id == v.actual %}
 {% if p.nuevo_viaje %}<li class="v109-corte mr-viaje">{% if not loop.first %}{{ ic('truck') }} Vuelve a la base, cargue y salga con el {% endif %}<b>{{ p.texto_viaje }}</b></li>{% endif %}
-<li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if (p.verde if p.verde is defined else (not p.siguiente and v.paso != 'CARGA')) }} {{ 'cancelado' if p.tipo == 'CANCELADO' }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
-<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div><b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{% else %}Guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
+<li class="mr-cli {{ 'actual' if actual }} {{ 'listo' if (p.verde if p.verde is defined else (not p.siguiente and v.paso != 'CARGA')) }} {{ 'cancelado' if p.tipo == 'CANCELADO' }}" id="parada{{ p.id }}" data-parada="{{ p.id }}" data-sig="{{ p.siguiente or '' }}">
+<div class="mr-cli-h"><span class="mr-dot">{{ ic('check') if p.verde else p.orden }}</span><div>{% if actual %}<span class="v268-tag">👉 AHORA</span>{% elif p.verde %}<span class="v268-tag ok">✅ LISTO</span>{% endif %}<b>{{ p.cliente }}</b><small>{% if p.tipo == 'LIBRE' %}Sin OV{% elif p.tipo == 'CANCELADO' %}Cancelado{% else %}Guía {{ p.guia }}{% endif %}{{ ' · ' ~ (p.kg|n) ~ ' kg' if p.kg }}{{ ' · cita ' ~ p.cita if p.cita }}</small><small>{{ p.direccion }}</small></div></div>
 {% if p.tipo == 'CANCELADO' %}<p class="small err">{{ ic('alert') }} Distribución canceló esta visita{{ ': ' ~ p.motivo if p.motivo }}{{ ' (' ~ p.cuando|replace('T', ' ') ~ ')' if p.cuando }}. No vaya a este cliente.</p>
 {% elif p.tipo == 'LIBRE' %}<ol class="mr-hitos"><li class="{{ 'ok' if p.llegada }}">Llegué <b>{{ p.llegada }}</b></li><li class="{{ 'ok' if p.entrega }}">Entregado <b>{{ p.entrega }}</b></li></ol>
 {% if p.siguiente and not practica %}<div class="mr-accion"><form method="post" enctype="multipart/form-data" class="pila">{{ csrf() }}<input type="hidden" name="rid" value="{{ p.rid }}"><input type="hidden" name="ref" value="{{ p.ref }}"><input type="hidden" name="desc" value="{{ p.desc }}">
@@ -157,6 +171,7 @@
   if (!mr.querySelector('.mr-practica')) return;
   function aviso(t) { var a = document.createElement('div'); a.className = 'mr-toast'; a.textContent = t; document.body.appendChild(a); setTimeout(function () { a.remove(); }, 3800); }
   function ir(paso) {
+    mr.querySelectorAll('[data-ahora]').forEach(function (x) { x.hidden = x.getAttribute('data-ahora') !== paso; });  // V268
     mr.querySelectorAll('[data-bloque]').forEach(function (bq) { bq.hidden = bq.getAttribute('data-bloque') !== paso && !(paso === 'FIN' && bq.getAttribute('data-bloque') === 'ENTREGA'); });
     var orden = ['CARGA', 'SALIDA', 'ENTREGA', 'FIN'], i = orden.indexOf(paso);
     mr.querySelectorAll('.mr-pasos li').forEach(function (li) { var j = orden.indexOf(li.getAttribute('data-paso')); li.className = j < i ? 'hecho' : (j === i ? 'actual' : ''); });

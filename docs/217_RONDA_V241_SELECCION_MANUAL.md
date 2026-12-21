@@ -220,3 +220,15 @@ en `instance/paginas_lentas.jsonl` con pantalla, usuario, segundos y número de 
 lentas» (`/sistemas/paginas-lentas`) las resume por pantalla. La cabecera Server-Timing trae también las consultas.
 Además, el filtro de alertas del personal de 1524 (V264) lee los tipos de producto de todas las OV con alerta en una
 sola consulta por página (antes, una por OV y producto). Prueba: `tests/test_v267.py`.
+
+## V268 · «Mi ruta» del chofer, fácil de entender
+
+Pedido: «que la vista de los choferes sea más fácil de comprender y didáctica, como para niños de primaria o inicial».
+Sin cambiar la lógica de la ruta:
+- El chofer (rol CONDUCTOR) entra directo a «Mi ruta» al abrir el sistema (si «inicio_por_rol» no le fija otra cosa).
+- Pasos con dibujos grandes: 📦 Cargar · 🚚 Salir · 🤝 Entregar · 🏁 Terminar (los que faltan, en gris).
+- Cartel amarillo **«👉 Ahora te toca»** con una frase sencilla y el botón que debe tocar: revisar la carga (cuántas
+  guías van), prepararse para salir, el cliente que sigue (nombre, dirección, cita, qué tocar y «⬇ Ir a este cliente»)
+  o «🏁 ¡Muy bien! Terminaste la ruta». En la práctica cambia con los pasos simulados.
+- En la lista de clientes: etiqueta **👉 AHORA** en el que toca y **✅ LISTO** en los atendidos.
+- Prueba: `tests/test_v268.py`.
