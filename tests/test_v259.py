@@ -49,3 +49,14 @@ def test_pantalla(app, s, U):
     for u in ("jefe.produccion", "asist.produccion"):
         html = _cliente(app, u).get("/produccion/asistencia/analisis").get_data(as_text=True)
         assert "Control diario" in html and "% de asistencia por día" in html and "Especialización" in html, u
+
+
+def test_v274_asistencia_suma_a_tiempo_y_tardanza_en_una_barra(app, s, U):
+    """V274: la barra «Asistencia» = a tiempo + tardanza (todos en planta), cada parte con su color."""
+    from .test_web import login
+    _datos(s, U)
+    c = app.test_client(); login(c, "jefe.produccion")
+    h = c.get("/produccion/asistencia/analisis?area=Producción").get_data(as_text=True)
+    assert "<b>2</b> de 3 están en planta (1 a tiempo y 1 con tardanza)" in h
+    assert "v274-atiempo" in h and "v274-tarde" in h and "Llegó tarde (tardanza)" in h
+    assert '<span class="v259-lbl">Tardanza</span>' not in h  # ya no va en una barra aparte

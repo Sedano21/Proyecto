@@ -10,10 +10,21 @@
 <div><label for="v259-h">Hasta</label><input id="v259-h" type="date" name="hasta" value="{{ d.hasta.isoformat() }}"></div><div><button>Ver</button></div></form>
 
 {% set mx = (d.diario|map(attribute=1)|list + [d.sin_marcar, 1])|max %}
+{# V274: «en asistencia, en la misma barra, los que llegaron a tiempo y de otro color los de tardanza; la suma de ambos es
+   asistencia porque los tenemos en planta» #}
+{% set dd = dict(d.diario) %}{% set atiempo, tarde = dd.get('ASISTENCIA', 0), dd.get('TARDANZA', 0) %}{% set planta = atiempo + tarde %}
+{% set otros = d.diario|rejectattr(0, 'in', ['ASISTENCIA', 'TARDANZA'])|list + [('SIN MARCAR', d.sin_marcar)] %}
+{% set mx2 = (otros|map(attribute=1)|list + [planta, 1])|max %}
 <section class="card v259"><h2>Control diario · {{ d.dia|d }}</h2>
-<div class="v259-bars" role="img" aria-label="Control diario: {% for e, n in d.diario %}{{ e|lower }} {{ n }}; {% endfor %}sin marcar {{ d.sin_marcar }}">
-{% for e, n in d.diario + [('SIN MARCAR', d.sin_marcar)] %}<div class="v259-bar" title="{{ e|capitalize }}: {{ n }}"><span class="v259-val">{{ n }}</span><span class="v259-col {{ 'v259-gris' if e == 'SIN MARCAR' }}" style="height:{{ (100 * n / mx)|round(1) }}%"></span><span class="v259-lbl">{{ e|capitalize }}</span></div>{% endfor %}</div>
-<p class="small muted">De {{ d.plantilla }} colaboradores del área: {% for e, n in d.diario if n %}{{ n }} {{ e|lower }}{{ ', ' if not loop.last }}{% endfor %}{{ ' · ' ~ d.sin_marcar ~ ' sin marcar' if d.sin_marcar }}.</p></section>
+<p class="v274-res"><b>{{ planta }}</b> de {{ d.plantilla }} están en planta{% if tarde %} ({{ atiempo }} a tiempo y {{ tarde }} con tardanza){% endif %}.</p>
+<div class="v259-bars v274-bars" role="img" aria-label="Control diario: en planta {{ planta }} ({{ atiempo }} a tiempo, {{ tarde }} tardanza); {% for e, n in otros %}{{ e|lower }} {{ n }}; {% endfor %}">
+<div class="v259-bar v274-planta" title="Asistencia (en planta): {{ planta }} · a tiempo {{ atiempo }} · tardanza {{ tarde }}"><span class="v259-val">{{ planta }}</span>
+<span class="v274-pila" style="height:{{ (100 * planta / mx2)|round(1) }}%">{% if tarde %}<span class="v274-tarde" style="flex:{{ tarde }}">{{ tarde if tarde * 100 / mx2 >= 9 }}</span>{% endif %}{% if atiempo %}<span class="v274-atiempo" style="flex:{{ atiempo }}">{{ atiempo if atiempo * 100 / mx2 >= 9 }}</span>{% endif %}</span>
+<span class="v259-lbl"><b>Asistencia</b></span></div>
+<span class="v274-sep" aria-hidden="true"></span>
+{% for e, n in otros %}<div class="v259-bar" title="{{ e|capitalize }}: {{ n }}"><span class="v259-val">{{ n }}</span><span class="v259-col {{ 'v259-gris' if e == 'SIN MARCAR' else ('v274-no' if 'FALTA' in e else 'v274-perm') }}" style="height:{{ (100 * n / mx2)|round(1) }}%"></span><span class="v259-lbl">{{ e|capitalize }}</span></div>{% endfor %}</div>
+<p class="v274-ley"><span><i class="v274-atiempo"></i> Llegó a tiempo</span><span><i class="v274-tarde"></i> Llegó tarde (tardanza)</span><span><i class="v274-no"></i> Faltó</span><span><i class="v274-perm"></i> Vacaciones o descanso</span><span><i class="v259-gris"></i> Sin marcar</span></p>
+<p class="small muted">Asistencia = a tiempo + tardanza (todos están en planta). {% for e, n in otros if n and e != 'SIN MARCAR' %}{{ n }} {{ e|lower }}{{ ', ' if not loop.last }}{% endfor %}{{ ' · ' ~ d.sin_marcar ~ ' sin marcar' if d.sin_marcar }}.</p></section>
 
 <section class="card v259"><h2>% de asistencia por día</h2>
 {% if d.serie %}{% set W, H, P = 760, 200, 34 %}{% set n = d.serie|length %}{% set paso = (W - 2 * P) / ([n - 1, 1]|max) %}

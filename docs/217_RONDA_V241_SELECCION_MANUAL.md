@@ -240,3 +240,11 @@ una tabla de 7 columnas a **tarjetas**: color y dibujo de urgencia (🔴 urgente
 «👉 Tienes que hacer algo» o «ℹ️ Solo para que sepas», quién la tiene y una línea con fecha, área y estado. Los filtros
 quedan guardados en «🔎 Buscar o filtrar» (se abren solos si hay un filtro puesto). Prueba: `tests/test_v271.py`;
 `tests/test_v85.py` se ajustó por V268 (el chofer entra directo a «Mi ruta»).
+
+## V274 · Control diario de asistencia: a tiempo + tardanza en una sola barra
+
+Pedido: «en asistencia, en la misma barra, los que llegaron a tiempo y de otro color los de tardanza; la suma de ambos
+debe salir en asistencia porque los tenemos en planta». En «Análisis de asistencia» el Control diario muestra arriba
+«20 de 24 están en planta (18 a tiempo y 2 con tardanza)» y una barra **Asistencia** apilada (verde: a tiempo; amarillo:
+tardanza) con el total encima. Separadas, las ausencias: faltas en rojo, vacaciones y descanso médico en azul, sin marcar
+en gris, con su leyenda. Prueba: `tests/test_v259.py::test_v274_…`.
