@@ -365,3 +365,12 @@ día), en tres grupos: **🙋 Para ti**, **🟢 Sin dueño: puedes hacerlo tú**
 HASTA en grande, qué se mueve, ⚡ Ahora / ⏰ A las HH:MM, 🔴 URGENTE, botón del plano y dos pasos con foto («▶️ Empezar» y
 «✅ Terminé»; lote, rack y comentario en «Más datos»), y «⚠️ ¿Pasó algo?». Jefes, coordinadores y supervisores siguen con
 la vista completa (V263/V264).
+
+## V272 · Pantallas más rápidas (menos consultas a la base)
+
+Pedido: «revisa las páginas lentas y acelera las que demoran». Medido con 25 OV reservadas (consultas por carga):
+Stock 686 → 163, Plan automático 346 → 110, Riesgo de entrega 232 → 109, Picking 115 → 61. Cómo: una memoria que dura
+**solo la carga de una página al ver (GET)** (`picking._memo_vista`; al guardar no se usa) para lo que se preguntaba
+una y otra vez por cada reserva: si la OV ya terminó su picking, lo picado de cada línea, las «otras fechas» del lote,
+las tareas de picking de cada OV y los días no laborables (`dias_no_laborables.es_no_laborable`, que se lee una vez).
+Los resultados no cambian (mismas pruebas de picking y stock en verde).

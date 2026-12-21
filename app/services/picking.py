@@ -96,6 +96,12 @@ def _warehouses(order):
 
 
 def tasks_of(order):
+    m = _memo_vista()  # V272: al ver una página, las tareas de cada OV se leen una vez
+    if m is not None:
+        k = ("tareas", order.id)
+        if k not in m:
+            m[k] = list(db().execute(select(PickingTask).where(PickingTask.order_id == order.id).order_by(PickingTask.id)).scalars())
+        return list(m[k])
     return list(db().execute(select(PickingTask).where(PickingTask.order_id == order.id).order_by(PickingTask.id)).scalars())
 
 
@@ -470,7 +476,31 @@ def lot_options(t, line, todos=False):
     return sorted(out, key=clave)
 
 
+def _memo_vista():
+    """V272: memoria por página SOLO al ver (GET): lo mismo no se vuelve a preguntar a la base en la misma carga de la
+    pantalla (Stock, picking, consolidado…). Al guardar (POST) no se usa: los valores cambian dentro de la petición."""
+    try:
+        from flask import has_request_context, request
+        if not has_request_context() or request.method != "GET":
+            return None
+    except ImportError:  # pragma: no cover
+        return None
+    from .core import _cache
+    c = _cache()
+    return c.setdefault("v272", {}) if c is not None else None
+
+
 def _otras_fechas(lot):
+    m = _memo_vista()
+    if m is not None:
+        k = ("otras", lot.id)
+        if k not in m:
+            m[k] = _otras_fechas_db(lot)
+        return m[k]
+    return _otras_fechas_db(lot)
+
+
+def _otras_fechas_db(lot):
     """V253: fechas (FP, FV) de las «otras partes» del mismo número de lote anotadas en el picking (V247, por registrar
     en SAP), del mismo producto y almacén."""
     from . import lotes as _lotes
@@ -499,19 +529,42 @@ def _picado_en(line, lot):
     """Lo ya picado de una línea en ese lote (sus registros de picking). V253: sin contar la otra parte del mismo
     número de lote con otras fechas."""
     otras = _otras_fechas(lot)
-    return sum(x.cantidad or 0 for x in db().execute(select(PickingRecord).where(PickingRecord.line_id == line.id)).scalars()
-               if rec_de_lote(x, lot, otras))
+    m = _memo_vista()
+    if m is not None:
+        k = ("recs", line.id)
+        if k not in m:
+            m[k] = list(db().execute(select(PickingRecord).where(PickingRecord.line_id == line.id)).scalars())
+        recs = m[k]
+    else:
+        recs = db().execute(select(PickingRecord).where(PickingRecord.line_id == line.id)).scalars()
+    return sum(x.cantidad or 0 for x in recs if rec_de_lote(x, lot, otras))
 
 
 def _blanda(r):
     """V169: cuánto de una reserva de otra OV es solo «recomendado» (se puede tomar): lo no picado, mientras esa OV no
     termine su picking. Lo picado o de una OV que ya terminó queda reservado."""
+    m = _memo_vista()
+    if m is not None and ("blanda", r.id) in m:
+        return m[("blanda", r.id)]
     o = r.line.order
     if o.estado not in ("EVALUADA", "EN_PREPARACION"):
-        return 0.0
-    if any(x.estado == "LISTO" for x in db().execute(select(PickingTask).where(PickingTask.order_id == o.id)).scalars()):
-        return 0.0
-    return max((r.cantidad or 0) - _picado_en(r.line, r.lot), 0.0)
+        v = 0.0
+    elif _orden_con_listo(o.id, m):
+        v = 0.0
+    else:
+        v = max((r.cantidad or 0) - _picado_en(r.line, r.lot), 0.0)
+    if m is not None:
+        m[("blanda", r.id)] = v
+    return v
+
+
+def _orden_con_listo(oid, m=None):
+    if m is not None and ("listo", oid) in m:
+        return m[("listo", oid)]
+    v = any(x.estado == "LISTO" for x in db().execute(select(PickingTask).where(PickingTask.order_id == oid)).scalars())
+    if m is not None:
+        m[("listo", oid)] = v
+    return v
 
 
 def lotes_del_despacho(t, producto, excluir_linea=None):

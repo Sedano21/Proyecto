@@ -38,6 +38,14 @@ def areas_de(user):
 
 
 def es_no_laborable(area, fecha):
+    # V272: al ver una página (GET) se lee una sola vez la lista de días no laborables (antes una consulta por fecha)
+    from .picking import _memo_vista
+    m = _memo_vista()
+    if m is not None:
+        if "dias_off" not in m:
+            m["dias_off"] = {(a, f) for a, f in db().execute(select(AreaDayOff.area, AreaDayOff.fecha)
+                                                              .where(AreaDayOff.activo.is_(True))).all()}
+        return (area, fecha) in m["dias_off"]
     return db().execute(select(AreaDayOff.id).where(AreaDayOff.area == area, AreaDayOff.fecha == fecha,
                                                     AreaDayOff.activo.is_(True))).first() is not None
 
