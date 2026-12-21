@@ -317,3 +317,18 @@ dibujos, cualquiera, o si quieren los dos». En el checklist de salida y retorno
 (`VehicleChecklist.fotos["danos"]`, cuentan como observación y se ven en el checklist registrado). En los dos checklists
 (ruta y diario) el paso dice, simple: «🚗 ¿El vehículo tiene algún daño? Muéstralo como prefieras: tómale una foto,
 márcalo en el dibujo, o las dos. Si no tiene daños, sigue de largo». Todo opcional. Prueba: `tests/test_v286.py`.
+
+## V287 · Pantallas más rápidas: el número de alertas y el aviso de nuevas
+
+Con la captura de «Sistemas → Páginas lentas» de producción (7 días): `alertas/estado.json` (la consulta automática de
+cada pestaña para el aviso de nuevas alertas) 2049 veces, 6,3 s en promedio, hasta 76 s; y casi todas las pantallas
+lentas con ~6.600 consultas, lo que cuesta recalcular el número rojo de alertas. Las alertas cambian a cada rato
+(sincronización con SAP), así que la huella casi nunca se repetía y todo se recalculaba en cada página.
+- El número rojo y el aviso de nuevas se reusan por usuario hasta `alerta_estado_cache_seg` (30 s) aunque haya cambios;
+  tras una acción de la misma persona (atender, cerrar, asignar) se recalculan al instante (`alerts.olvidar_usuario`
+  desde `act`). En las pruebas no se reusa.
+- El aviso de nuevas pregunta «¿la puede accionar?» solo en las alertas dirigidas al usuario y lee las alertas de los
+  últimos 200 movimientos en una sola consulta (antes una por movimiento).
+- El registro de páginas lentas guarda también **qué tabla se consulta más** (columna «Tabla más consultada»), para
+  atacar la siguiente.
+Prueba: `tests/test_v287.py`.

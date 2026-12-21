@@ -5165,3 +5165,9 @@ PARAMS += [
     ("pagina_lenta_max", 3000, "int", "Sistemas", "Cuántas páginas lentas se guardan como máximo (las últimas).",
      "DEFINIDO", "V267"),
 ]
+PARAMS += [
+    ("alerta_estado_cache_seg", 30, "int", "Sistemas",
+     "V287: segundos que se reusa, por usuario, el número de alertas y el aviso de nuevas (aunque cambien). Más alto = "
+     "pantallas más rápidas; las alertas nuevas aparecen con ese retraso como máximo. 0 = sin reusar.", "DEFINIDO",
+     "Pedido del usuario del 21-dic-2026: «Páginas lentas» (alertas/estado.json 2049 veces, 6 s en promedio)"),
+]

@@ -30,20 +30,32 @@ def contar_consultas():
         return
     _INSTALADO["ok"] = True
 
-    def _cuenta(*_a, **_k):
+    import re
+    patron = re.compile(r"\bFROM\s+\"?([A-Za-z_]+)", re.I)
+
+    def _cuenta(conn, cursor, statement, *_a, **_k):
         try:
             from flask import g, has_request_context
             if has_request_context():
                 g._nq = g.get("_nq", 0) + 1
+                # V287: qué tabla se consulta más (para saber qué acelerar)
+                m = patron.search(statement or "")
+                if m:
+                    t = g.get("_nq_tablas")
+                    if t is None:
+                        t = {}
+                        g._nq_tablas = t
+                    t[m.group(1)] = t.get(m.group(1), 0) + 1
         except Exception:  # noqa: BLE001
             pass
     event.listen(Engine, "before_cursor_execute", _cuenta)
 
 
-def anotar(app, dt, metodo, ruta, endpoint, usuario, consultas):
+def anotar(app, dt, metodo, ruta, endpoint, usuario, consultas, tablas=None):
+    top = sorted((tablas or {}).items(), key=lambda x: -x[1])[:3]
     linea = json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "seg": round(dt, 2), "metodo": metodo,
                         "ruta": ruta[:300], "pantalla": endpoint or "", "usuario": usuario or "-",
-                        "consultas": consultas}, ensure_ascii=False)
+                        "consultas": consultas, "tablas": ", ".join(f"{k}×{v}" for k, v in top)}, ensure_ascii=False)
     try:
         with _LOCK:
             p = _archivo(app)
@@ -80,17 +92,20 @@ def resumen(app, dias=7):
     from datetime import timedelta
     desde = (datetime.now() - timedelta(days=dias)).isoformat()
     xs = [x for x in leer(app) if x.get("ts", "") >= desde]
-    acc = defaultdict(lambda: {"veces": 0, "total": 0.0, "max": 0.0, "consultas": 0, "usuarios": set(), "ejemplo": ""})
+    acc = defaultdict(lambda: {"veces": 0, "total": 0.0, "max": 0.0, "consultas": 0, "usuarios": set(), "ejemplo": "",
+                               "tablas": ""})
     for x in xs:
         a = acc[(x.get("metodo", ""), x.get("pantalla") or x.get("ruta", ""))]
         a["veces"] += 1
         a["total"] += x.get("seg") or 0
         if (x.get("seg") or 0) >= a["max"]:
             a["max"], a["ejemplo"] = x.get("seg") or 0, x.get("ruta", "")
-        a["consultas"] = max(a["consultas"], x.get("consultas") or 0)
+        if (x.get("consultas") or 0) >= a["consultas"]:
+            a["consultas"], a["tablas"] = x.get("consultas") or 0, x.get("tablas") or a["tablas"]
         a["usuarios"].add(x.get("usuario", "-"))
     filas = [{"metodo": k[0], "pantalla": k[1], "veces": v["veces"], "promedio": round(v["total"] / v["veces"], 2),
               "max": v["max"], "consultas": v["consultas"], "usuarios": len(v["usuarios"]), "ejemplo": v["ejemplo"],
+              "tablas": v["tablas"],
               "total": round(v["total"], 1)} for k, v in acc.items()]
     filas.sort(key=lambda f: -f["total"])
     return {"filas": filas, "ultimas": list(reversed(xs[-100:])), "n": len(xs), "dias": dias}

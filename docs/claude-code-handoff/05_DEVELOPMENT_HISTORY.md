@@ -220,6 +220,7 @@ documentos y se marcan como tales.
 | V284 | Picking 1524: la calculadora por peso se abre para todos y hay botón en las pantallas normales | — | 216 |
 | V285 | El choque al guardar (StaleDataError) se reintenta solo | — | 217 |
 | V286 | Checklist vehicular: daños con foto o en el dibujo (o las dos), opcional | — | 217 |
+| V287 | Pantallas más rápidas: número de alertas y aviso de nuevas reusados 30 s por usuario; páginas lentas con la tabla más consultada | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

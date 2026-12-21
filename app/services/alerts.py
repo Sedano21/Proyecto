@@ -759,6 +759,32 @@ def by_priority(user, rows):
 _CONTADOR = {}
 
 
+def ttl_estado():
+    """V287: segundos que se reusa, por usuario, el número de alertas y el aviso de nuevas (0 en las pruebas)."""
+    try:
+        from flask import current_app
+        if current_app.config.get("TESTING") and not current_app.config.get("CACHE_ALERTAS_EN_PRUEBAS"):
+            return 0
+    except RuntimeError:
+        return 0
+    try:
+        return float(param("alerta_estado_cache_seg", 30) or 0)
+    except (TypeError, ValueError):
+        return 30
+
+
+def olvidar_usuario(user_id):
+    """V287: tras una acción de la persona (atendió, cerró, asignó…), su número de alertas se recalcula al instante."""
+    for k in [k for k in list(_CONTADOR) if len(k) > 1 and k[1] == user_id]:
+        _CONTADOR.pop(k, None)
+    try:
+        from ..views import _ESTADO_USUARIO
+        for k in [k for k in list(_ESTADO_USUARIO) if k[1] == user_id]:
+            _ESTADO_USUARIO.pop(k, None)
+    except ImportError:
+        pass
+
+
 def huella():
     """Cambia con cualquier alerta nueva, evento (asignación, avance, cierre) o cambio de la cantidad de abiertas."""
     from sqlalchemy import func
@@ -780,10 +806,17 @@ def open_count(user):
     v = _CONTADOR.get(clave)
     if v and time.time() - v[0] < 300:
         return v[1]
+    # V287: el número rojo se reusa por usuario hasta 30 s aunque cambien las alertas (en producción cambian a cada
+    # rato y se recalculaba en cada página)
+    r = _CONTADOR.get((app_id, user.id, user.role_code, "reciente"))
+    ttl = ttl_estado()
+    if r and time.time() - r[0] < ttl:
+        return r[1]
     n = len(inbox(user, solo_abiertas=True))
     if len(_CONTADOR) > 2000:
         _CONTADOR.clear()
     _CONTADOR[clave] = (time.time(), n)
+    _CONTADOR[(app_id, user.id, user.role_code, "reciente")] = (time.time(), n)
     return n
 
 

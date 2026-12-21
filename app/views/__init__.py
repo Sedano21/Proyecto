@@ -504,20 +504,33 @@ def alerts_status():
     guardado = _ESTADO_ALERTAS.get(huella)
     if guardado and _t.time() - guardado[0] < 120:
         return guardado[1]
+    # V287: en producción las alertas cambian a cada rato (sincronización con SAP) y la huella casi nunca se repetía: se
+    # recalculaba en cada consulta de cada pestaña (2049 veces en 7 días, 6 s en promedio). Ahora, por usuario, el
+    # resultado se reusa hasta «alerta_estado_cache_seg» (30 s) aunque haya cambios
+    reciente = _ESTADO_USUARIO.get((huella[0], g.user.id, g.user.role_code, huella[3]))
+    ttl = alert_svc.ttl_estado()
+    if reciente and _t.time() - reciente[0] < ttl:
+        return reciente[1]
     resp = _alerts_status_calc()
     if len(_ESTADO_ALERTAS) > 1000:
         _ESTADO_ALERTAS.clear()
+    if len(_ESTADO_USUARIO) > 2000:
+        _ESTADO_USUARIO.clear()
     _ESTADO_ALERTAS[huella] = (_t.time(), resp)
+    _ESTADO_USUARIO[(huella[0], g.user.id, g.user.role_code, huella[3])] = (_t.time(), resp)
     return resp
 
 
 _ESTADO_ALERTAS = {}
+_ESTADO_USUARIO = {}  # V287
 
 
 def _alerts_status_calc():
     from ..services.core import param
     rows = alert_svc.inbox(g.user, solo_abiertas=True)
-    tareas = [a for a in rows if alert_svc.can_act(g.user, a) and alert_svc.is_direct(g.user, a)]
+    # V287: primero lo barato (dirigida al usuario) y solo en esas, si la puede accionar
+    tareas = [a for a in rows if alert_svc.is_direct(g.user, a) and alert_svc.can_act(g.user, a)]
+    tarea_ids = {a.id for a in tareas}
     criticas = [a for a in tareas if a.prioridad == "ALTA"]
     recientes = sorted(rows, key=lambda a: -a.id)[:5]
     # versión: último movimiento (creación, designación, avance, cierre, comentario) de una alerta que el usuario ve;
@@ -525,8 +538,18 @@ def _alerts_status_calc():
     from ..models import AlertEvent
     desde = request.args.get("desde", type=int) or 0
     version, cambios = 0, []
-    for ev in db().execute(select(AlertEvent).order_by(AlertEvent.id.desc()).limit(200)).scalars():
-        if ev.alert is None or not alert_svc.can_see(g.user, ev.alert):
+    evs = list(db().execute(select(AlertEvent).order_by(AlertEvent.id.desc()).limit(200)).scalars())
+    # V287: las alertas de esos movimientos en una sola consulta (antes, una por movimiento: 200 consultas)
+    ids = {ev.alert_id for ev in evs if ev.alert_id}
+    if ids:
+        list(db().execute(select(Alert).where(Alert.id.in_(ids))).scalars())
+    vistos = {}
+    for ev in evs:
+        if ev.alert is None:
+            continue
+        if ev.alert_id not in vistos:
+            vistos[ev.alert_id] = alert_svc.can_see(g.user, ev.alert)
+        if not vistos[ev.alert_id]:
             continue
         version = max(version, ev.id)
         if desde and ev.id > desde and ev.user_id and ev.user_id != g.user.id and len(cambios) < 5:
@@ -537,7 +560,7 @@ def _alerts_status_calc():
             "actualizar_seg": int(param("alerta_actualizacion_seg", 10) or 10),
             "ultimo_id": max([a.id for a in rows], default=0),
             "recientes": [{"id": a.id, "titulo": current_app.jinja_env.filters["titulo_alerta"](a), "prioridad": a.prioridad,
-                           "tarea": alert_svc.can_act(g.user, a) and alert_svc.is_direct(g.user, a), "url": url_for("main.alert_detail", aid=a.id)}
+                           "tarea": a.id in tarea_ids, "url": url_for("main.alert_detail", aid=a.id)}
                           for a in recientes],
             "consulta_seg": int(param("alerta_sonido_consulta_seg", 60) or 60),
             "repetir_seg": int(param("alerta_sonido_repetir_seg", 120) or 120)}

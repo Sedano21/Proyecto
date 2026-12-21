@@ -89,6 +89,9 @@ def act(fn, ok_msg, redirect_to, redirect_fn=None):
     redirect_fn(resultado) permite redirigir al objeto creado cuando la acción tiene éxito."""
     try:
         result = _con_reintento(fn)
+        if g.get("user") is not None:  # V287: su número de alertas se actualiza al instante tras su acción
+            from ..services.alerts import olvidar_usuario
+            olvidar_usuario(g.user.id)
         if ok_msg:
             flash(ok_msg if not callable(ok_msg) else ok_msg(result), "ok")
         if redirect_fn:
@@ -264,7 +267,7 @@ def install(app):
                 u = g.get("user")
                 from ..services import rendimiento
                 rendimiento.anotar(app, dt, request.method, request.path if request.method != "GET" else request.full_path,
-                                   request.endpoint, u.username if u else "-", g.get("_nq", 0))
+                                   request.endpoint, u.username if u else "-", g.get("_nq", 0), g.get("_nq_tablas"))
             resp.headers["Server-Timing"] += f", db;desc=\"{g.get('_nq', 0)} consultas\""
         return resp
 
