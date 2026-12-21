@@ -204,3 +204,10 @@ en que se liquidó, en comparación al proceso cuando acabó».
 - Se revisa solo cada `parte_liq_sap_minutos` (30) para los partes de los últimos `parte_liq_sap_dias` (15), y con los
   botones «Ver en SAP si ya se liquidaron» (lista) y «Ver en SAP si ya se liquidó (y a qué hora)» (detalle).
 - Pruebas: `tests/test_v265.py` (SAP simulado; se comprueba que solo se lee).
+
+## V266 · Informe de estibas: «Productos varios»
+
+Pedido: «en la casilla de producto o servicio debe salir la opción "Productos varios" y solo agregar la cantidad». En
+cada mercadería del informe (CP-LOG-002) hay un botón **Productos varios** junto a «2. Producto o servicio»: con un toque
+escribe «PRODUCTOS VARIOS» y lleva a la cantidad. El peso por presentación sigue siendo opcional. Prueba:
+`tests/test_v266.py`.

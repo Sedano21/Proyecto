@@ -199,6 +199,7 @@ documentos y se marcan como tales.
 | V263 | Movimientos punto a punto: filtro por etapa, resumen en tabla, productividad por persona e incidencias | — | 217 |
 | V264 | 1524: alertas sin PT/MQ, montacarguista solo lo asignado, movimientos por día y más rápidos, picking por peso con calculadora, «Lo que pide Producción» | — | 216 |
 | V265 | Partes: revisa en SAP si ya se liquidaron, trae la OF y la hora y la compara con el fin del proceso | — | 217 |
+| V266 | Informe de estibas: botón «Productos varios» (solo con la cantidad) | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

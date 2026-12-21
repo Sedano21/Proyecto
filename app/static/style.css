@@ -1681,3 +1681,5 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 /* V265: liquidación en SAP vs fin del proceso */
 .v265-liq{border-radius:8px;padding:5px 8px;margin:4px 0;font-size:.88rem;line-height:1.35}.v265-liq.ok{background:var(--okbg);color:var(--ok)}
 .v265-liq.no{background:#fff6e5;color:#8a5a00}.v265-liq small{color:inherit;opacity:.9}
+/* V266: estibas: botón «Productos varios» */
+.v265-varios{margin-left:6px;padding:2px 8px;font-size:.8rem;vertical-align:middle}
