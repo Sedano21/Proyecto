@@ -14,7 +14,7 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 {% for p in prods %}<section class="card v264-prod {{ 'hecho' if p.falta <= 0 }}" id="p-{{ p.producto }}">
 <h3><b>{{ p.producto }}</b> {{ p.descripcion }}</h3>
 <div class="v264-nums"><div><span>Pedido</span><b>{{ p.total|n }} {{ p.unidad|lower }}</b></div><div><span>Ya picado</span><b>{{ p.hecho|n }} {{ p.unidad|lower }}</b></div>
-<div class="{{ 'ok' if p.falta <= 0 else 'falta' }}"><span>Falta</span><b>{{ p.falta|n }} {{ p.unidad|lower }}</b>{% if p.falta > 0 and p.unidad == 'KG' %}<small data-falta-sacos data-falta="{{ p.falta }}">{% if p.peso_saco %}≈ {{ p.sacos_falta }} sacos de {{ p.peso_saco|n }} kg{% else %}escribe el peso de 1 saco{% endif %}</small>{% endif %}</div></div>
+<div class="{{ 'ok' if p.falta <= 0 else 'falta' }}"><span>Falta</span><b>{{ p.falta|n }} {{ p.unidad|lower }}</b>{% if p.falta > 0 and p.unidad == 'KG' %}<small data-falta-sacos data-falta="{{ p.falta }}">{% if p.peso_saco %}≈ {{ p.sacos_falta }} sacos{% else %}escribe el peso de 1 saco{% endif %}</small>{% endif %}</div></div>
 {% if p.falta <= 0 %}<p class="v264-listo">✅ Este producto ya está completo.</p>
 {% elif res.estado != 'PROGRAMADO' and not solo_ver %}<form method="post" class="v264-form" data-calc>{{ csrf() }}<input type="hidden" name="accion" value="peso">{% if sel %}<input type="hidden" name="ov" value="{{ sel.id }}">{% endif %}<input type="hidden" name="producto" value="{{ p.producto }}">
 <fieldset><legend>A. ¿De qué lote es? <small class="muted">(lotes de SAP en este almacén)</small></legend>
@@ -53,7 +53,7 @@ document.querySelectorAll('[data-calc]').forEach(function (f) {
     /* V288: lo que se guarda lo pone SOLO la calculadora (las casillas están bloqueadas) */
     f.querySelector('[data-out=kg]').value = (sacos > 0 && n('peso') > 0) ? Math.round(kg * 1000) / 1000 : '';
     f.querySelector('[data-out=sacos]').value = sacos > 0 ? sacos : '';
-    if (fs && n('peso') > 0) { fs.textContent = '≈ ' + Math.ceil(parseFloat(fs.dataset.falta) / n('peso') - 1e-9) + ' sacos de ' + fmt(n('peso')) + ' kg'; } }
+    if (fs && n('peso') > 0) { fs.textContent = '≈ ' + Math.ceil(parseFloat(fs.dataset.falta) / n('peso') - 1e-9) + ' sacos'; } }
   f.querySelectorAll('[data-c]').forEach(function (i) { i.addEventListener('input', calc); });
   /* V288: lote sin FP/FV en SAP: se piden las del sticker */
   var caja = f.querySelector('[data-fechas]');

@@ -144,7 +144,7 @@ def test_pantalla_por_peso_y_alm001_sigue_igual(app, s, U, new_order):
     r = c.get(url)
     assert r.status_code == 302 and r.headers["Location"].endswith("/peso")
     h = c.get(url + "/peso").get_data(as_text=True)
-    assert "Calculadora de sacos" in h and "G901A" in h and "Recomendado" in h and "≈ 2 sacos" in h
+    assert "Calculadora de sacos" in h and "G901A" in h and "Recomendado" in h and "≈ 2 sacos<" in h and "sacos de 50 kg" not in h
     from .test_web import csrf
     lot_id = s.query(__import__("app.models", fromlist=["x"]).StockLot).filter_by(lote="G901A").one().id
     r = c.post(url + "/peso", data={"_csrf": csrf(c, url + "/peso"), "accion": "peso", "producto": "GR-901",
