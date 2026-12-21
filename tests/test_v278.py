@@ -40,7 +40,25 @@ def test_v281_la_guia_de_traslado_se_ve_y_se_descarga_en_pdf(app, s, U):
     from .test_web import login
     c = app.test_client(); login(c, "coord.distribucion")
     h = c.get("/ov/guia-sap?doc=T003-836&sap=0").get_data(as_text=True)
-    assert "Guía de remisión T003-836" in h and "traslado entre almacenes" in h and "PT-905" in h
-    assert "formato=pdf" in h and "doc=T003-836" in h
-    r = c.get("/ov/guia-sap?doc=T003-836&sap=0&formato=pdf")
-    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data[:4] == b"%PDF"
+    # V282: con el formato impreso de la guía de la empresa, sin mandar a SAP
+    assert "GUÍA ELECTRÓNICA" in h and "T003-836" in h and "PT-905" in h and "Imprimir / guardar PDF" in h
+    assert "Traslado entre establecimientos de la misma empresa" in h and "se imprime desde SAP" not in h
+    assert "Almacén EXT-002" in h or "AVIACION" in h  # partida y llegada salen aunque SAP no responda
+
+
+def test_v282_pdf_de_sap_adjunto_y_formato(app, s, U, monkeypatch):
+    from app.services import ov_sap, sap_v31
+    sap_v31.guardar_movimientos(sap_v31.rows_traslados(_SL(), date.today()), False, ("TRASLADO",))
+    s.commit()
+    monkeypatch.setattr(ov_sap, "pdf_de_sap", lambda de, tipo="GUIA": ("T003-836.pdf", b"%PDF-1.4 prueba"))
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    r = c.get("/ov/guia-sap/7/pdf-sap?tipo=TRASLADO")
+    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data.startswith(b"%PDF")
+    r = c.get("/ov/guia-sap/7/pdf-sap?tipo=TRASLADO&descargar=1")
+    assert "attachment" in r.headers.get("Content-Disposition", "")
+    monkeypatch.setattr(ov_sap, "pdf_de_sap", lambda de, tipo="GUIA": None)
+    r = c.get("/ov/guia-sap/7/pdf-sap?tipo=TRASLADO")
+    assert r.status_code == 302  # sin PDF adjunto en SAP: la guía con el mismo formato desde el módulo
+    h = c.get("/ov/guia-sap?doc=T003-836&sap=0").get_data(as_text=True)
+    assert "Modalidad de Traslado" in h and "N° de orden de compra" in h and "Peso Total" in h

@@ -173,6 +173,25 @@ class ServiceLayer:
             raise SapConnectionError(f"No se pudo conectar con SAP: {e}")
         return json.loads(raw.decode() or "{}") if raw else {}
 
+    def descargar(self, path):
+        """V282: bytes de un archivo de SAP (p. ej. el PDF adjunto a una guía: Attachments2(n)/$value). Solo lectura."""
+        if self._opener is None:
+            from .simulacion import bloqueo_externo
+            motivo = bloqueo_externo()
+            if motivo:
+                raise SapConnectionError(motivo)
+        url = path if path.startswith("http") else f"{self.cfg['url']}/{path.lstrip('/')}"
+        req = urllib.request.Request(url, method="GET", headers={"Accept": "*/*"})
+        if self.session and self._manual_cookie:
+            req.add_header("Cookie", f"B1SESSION={self.session}")
+        try:
+            with self._open(req, self.cfg["timeout"]) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise BusinessError(f"SAP no entregó el archivo ({e.code}).")
+        except (urllib.error.URLError, OSError) as e:
+            raise SapConnectionError(f"No se pudo conectar con SAP: {e}")
+
     def login(self, intentos=None, espera=None):
         """V65 (20-nov-2026): en la base productiva el primer ingreso suele fallar con «Switch company error: -5027» y el
         segundo entra bien (probado a mano). Se reintenta solo ese error, unas veces y con una pausa corta; cualquier otro

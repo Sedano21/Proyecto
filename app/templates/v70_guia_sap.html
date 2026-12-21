@@ -1,7 +1,13 @@
-{% extends "base.html" %}{% from "_m.html" import ic %}
-{% block content %}<div class="page-head"><div><h1>Guía de remisión {{ gd.documento }}{{ ' · traslado entre almacenes' if gd.tipo == 'TRASLADO' }}</h1>
-<p class="sub">Leída de SAP{{ ' (ahora)' if gd.fuente == 'SAP' else ' por el vigilante' }}. Representación de los datos de SAP para consulta e impresión interna; el comprobante electrónico de SUNAT se imprime desde SAP o el OSE.</p></div>
-<div class="row noprint"><button class="btn sec" onclick="window.print()">{{ ic('file') }} Imprimir</button> <a class="btn sec" href="{{ request.path }}?{{ dict(request.args, formato='pdf')|urlencode }}" data-solo>{{ ic('download') }} PDF</a></div></div>
+{% extends "base.html" %}{% from "_m.html" import ic %}{% from "_guia.html" import guia_doc %}
+{# V282: la guía de SAP con el formato impreso de la guía de la empresa (igual que la pre-guía y la guía del sistema) #}
+{% block content %}<div class="acciones noprint"><a class="btn sec" href="javascript:history.back()">{{ ic("chevron", "izq") }} Volver</a>
+{% if gd.pdf_sap %}<a class="btn" href="{{ url_for('com.sap_guide_pdf', docentry=gd.docentry, tipo=gd.tipo) }}" target="_blank" rel="noopener" data-solo>📄 Ver PDF de SAP (con QR)</a>
+<a class="btn sec" href="{{ url_for('com.sap_guide_pdf', docentry=gd.docentry, tipo=gd.tipo, descargar=1) }}" data-solo>{{ ic("download") }} Descargar PDF de SAP</a>{% endif %}
+<a class="btn {{ 'sec' if gd.pdf_sap }}" href="javascript:window.print()" data-solo>{{ ic("file") }} Imprimir / guardar PDF</a></div>
+{% if gd.pdf_sap %}<iframe class="v282-pdf noprint" src="{{ url_for('com.sap_guide_pdf', docentry=gd.docentry, tipo=gd.tipo) }}" title="PDF de la guía en SAP"></iframe>{% endif %}
+{% if gd.aviso_sap %}<div class="note warn small noprint">{{ gd.aviso_sap }}</div>{% endif %}
+{{ guia_doc(gf, rf, 'guia', ruc, peso_de) }}
+<details class="card noprint v282-datos"><summary class="small"><b>Datos leídos de SAP</b> <span class="muted">(DocEntry {{ gd.docentry }}{{ ' · traslado entre almacenes' if gd.tipo == 'TRASLADO' }})</span></summary>
 {% include "_doc_guia_sap.html" %}
-{% set x = gd.internos %}{% set titulo = "Datos de la guía de remisión registrados en SAP (transportista, conductor, vehículo, traslado) y comentarios" %}<div class="noprint">{% include "_v88_datos_internos.html" %}</div>
+{% set x = gd.internos %}{% set titulo = "Datos de la guía de remisión registrados en SAP (transportista, conductor, vehículo, traslado) y comentarios" %}{% include "_v88_datos_internos.html" %}</details>
 {% endblock %}

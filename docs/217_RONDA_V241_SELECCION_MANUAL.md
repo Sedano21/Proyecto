@@ -276,3 +276,21 @@ de la guía (`com.sap_guide`, que acepta también traslados: `ov_sap.guia_sap(�
 StockTransfers en solo lectura, con lotes y «Traslado origen → destino») con **Imprimir** y **PDF**. Se corrigió el
 botón PDF, que perdía el número de la guía al abrirse desde «Guías con detalle». Es la representación del módulo con
 los datos de SAP; el comprobante electrónico SUNAT se imprime desde SAP o el OSE. Prueba: `tests/test_v278.py`.
+
+## V282 · La guía de SAP, tal cual, desde el módulo
+
+Pedido: «al generarse el PDF o imprimir debe quedar tal cual lo hace SAP; no indicar que entre a SAP; todo debe
+visualizarse e imprimirse desde el módulo» (adjuntaron el PDF de SAP de la guía T003-836: mismo modelo que la guía de
+venta; la de traslado se distingue por la serie T003).
+- **PDF original de SAP**: si la guía tiene el PDF adjunto en SAP (`AttachmentEntry` → `Attachments2`), se ve dentro
+  del módulo, se abre en otra pestaña y se descarga (`/ov/guia-sap/<docentry>/pdf-sap`, `ov_sap.pdf_de_sap`,
+  `ServiceLayer.descargar`; solo lectura). Es el mismo archivo de SAP, con su QR y código de validación.
+- **Si SAP no tiene el PDF adjunto**: la guía se arma con el formato impreso de la empresa (`_guia.html`, el mismo de
+  la pre-guía, ahora como el de SAP: recuadro azul, N° de orden de compra, ubigeo de partida y llegada, modalidad,
+  motivo y peso total en una fila, código de validación si SAP lo tiene en sus campos), llenado con los datos de SAP
+  (`guia_formato.armar`: destinatario y RUC, partida y llegada de los campos de la guía o del almacén, lotes con FP y
+  FV, transportista, placa y licencia). Se imprime o guarda en PDF con «Imprimir / guardar PDF». Se quitó el texto que
+  mandaba a imprimir desde SAP.
+- No se pudo comprobar aquí si la base de SAP guarda el PDF como adjunto de la guía: si no lo guarda, se usa el formato
+  del módulo (sin el QR, que lo genera SAP/OSE).
+Pruebas: `tests/test_v278.py`.

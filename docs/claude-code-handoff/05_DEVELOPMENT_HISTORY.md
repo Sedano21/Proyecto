@@ -215,6 +215,7 @@ documentos y se marcan como tales.
 | V279 | Picking: editar lo picado de un lote anotado (ALM-003) y anotar otra fecha del mismo lote como variante | — | 216 |
 | V280 | Picking: OV guiada sigue visible con GUIADO; otras fechas en el mismo lote (sin punto); traslado desde Tránsito | — | 216 |
 | V281 | Guías con detalle: abrir e imprimir/descargar en PDF la guía de traslado de SAP | — | 217 |
+| V282 | Guía de SAP tal cual: PDF original adjunto de SAP o el formato de la empresa como el de SAP | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

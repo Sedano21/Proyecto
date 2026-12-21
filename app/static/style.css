@@ -1730,3 +1730,8 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v277-op{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;cursor:pointer}.v277-op span{display:flex;flex-direction:column}
 .v277-op small{color:var(--muted,#667)}.v277-nota{background:#fff7d6;padding:6px 8px;border-radius:8px}
 .v280-g{color:var(--ok);font-weight:800}.v280-chip{background:var(--okbg)}
+/* V282: guía con el formato de SAP (recuadro azul, modalidad, motivo y peso total en una fila, código de validación) */
+.doc.guia .g-box{border:3px solid #1f3fb5;color:#1f3fb5;font-size:1.15em}
+.doc.guia .g-motivo3{display:flex;justify-content:space-between;gap:4mm;text-align:left}.doc.guia .g-motivo3 span{margin-left:0;font-weight:normal}
+.doc.guia .g-hash{font-family:monospace;font-size:7px;word-break:break-all;margin-top:2mm;color:#333}
+.v282-pdf{width:100%;height:80vh;border:1px solid #dfe6e1;border-radius:8px;margin:8px 0}

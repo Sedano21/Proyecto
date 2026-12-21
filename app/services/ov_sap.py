@@ -396,6 +396,44 @@ def al_dia_vista(orders=None):
         db().rollback()
 
 
+def pdf_adjunto(sl, d):
+    """V282: {entry, nombre} del PDF adjunto al documento en SAP (la guía electrónica con su QR), o None."""
+    entry = (d or {}).get("AttachmentEntry")
+    if not entry:
+        return None
+    try:
+        att = sl._req("GET", f"Attachments2({int(entry)})") or {}
+    except Exception:  # noqa: BLE001
+        return None
+    for ln in reversed(att.get("Attachments2_Lines") or []):
+        if str(ln.get("FileExtension") or "").lower() == "pdf" and ln.get("FileName"):
+            return {"entry": int(entry), "nombre": f"{ln['FileName']}.{ln['FileExtension']}"}
+    return None
+
+
+def pdf_de_sap(docentry, tipo="GUIA"):
+    """V282: bytes del PDF de la guía tal como lo genera SAP (adjunto del documento). None si no tiene."""
+    from . import sap_sl
+    if not sap_sl.configured():
+        return None
+    sl = sap_sl.ServiceLayer()
+    sl.login()
+    try:
+        d = sl._req("GET", f"{'StockTransfers' if tipo == 'TRASLADO' else 'DeliveryNotes'}({int(docentry)})"
+                           "?$select=DocEntry,AttachmentEntry")
+        adj = pdf_adjunto(sl, d)
+        if adj is None:
+            return None
+        import urllib.parse
+        return adj["nombre"], sl.descargar(f"Attachments2({adj['entry']})/$value?filename="
+                                           + urllib.parse.quote(f"'{adj['nombre']}'"))
+    finally:
+        try:
+            sl.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
     """V70: la guía de remisión de SAP para verla e imprimirla en el módulo. Toma las líneas leídas por el vigilante
     (cliente, OV, factura, productos y cantidades) y, si SAP responde, completa la cabecera con una lectura de solo
@@ -426,19 +464,33 @@ def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
                 sl.login()
                 try:
                     d = sl._req("GET", f"{'StockTransfers' if tipo == 'TRASLADO' else 'DeliveryNotes'}({int(docentry)})")
-                    if tipo == "GUIA":
-                        try:  # V88: datos internos de quien registró la guía (panel «Guía de remisión», comentarios)
-                            from .sap_doc_extras import leer_uno
-                            leer_uno(sl, "GUIA", docentry, d)
-                        except Exception:  # noqa: BLE001
-                            pass
+                    try:  # V88/V282: datos internos de la guía (transportista, conductor, vehículo, motivo…)
+                        from .sap_doc_extras import leer_uno
+                        leer_uno(sl, tipo, docentry, d)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    g["pdf_sap"] = pdf_adjunto(sl, d)  # V282: el PDF de la guía electrónica que SAP tenga adjunto
                 finally:
                     sl.logout()
                 if tipo == "TRASLADO":  # V281: de un almacén a otro; las líneas vienen en StockTransferLines
                     d = dict(d, DocumentLines=d.get("StockTransferLines") or [])
                     g["direccion"] = f"Traslado {d.get('FromWarehouse') or ''} → {d.get('ToWarehouse') or ''}"
+                    g["almacen"], g["almacen_destino"] = d.get("FromWarehouse") or "", d.get("ToWarehouse") or ""
                 else:
                     g["direccion"] = d.get("Address2") or d.get("Address") or ""
+                    g["almacen"] = next((ln.get("WarehouseCode") for ln in d.get("DocumentLines") or []
+                                         if ln.get("WarehouseCode")), "")
+                g["doc_date"] = str(d.get("DocDate") or "")[:10]
+                g["tax_date"] = str(d.get("TaxDate") or "")[:10]
+                lotes_det = {}  # V282: lote con su FP y FV, para la guía con el formato de la empresa
+                for ln in d.get("DocumentLines") or []:
+                    for b in ln.get("BatchNumbers") or []:
+                        if b.get("BatchNumber"):
+                            lotes_det.setdefault(ln.get("ItemCode"), []).append(
+                                {"lote": b.get("BatchNumber"), "cantidad": b.get("Quantity") or 0,
+                                 "fp": str(b.get("ManufacturingDate") or "")[:10], "fv": str(b.get("ExpiryDate") or "")[:10]})
+                for x in g["lineas"]:
+                    x["lotes_det"] = lotes_det.get(x["code"], [])
                 g["comentarios"] = d.get("Comments") or ""
                 g["cardcode"] = d.get("CardCode") or ""
                 g["fuente"] = "SAP"
@@ -453,7 +505,7 @@ def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
         except Exception as e:  # noqa: BLE001 - sin conexión: se muestra lo ya leído
             g["aviso_sap"] = f"No se pudo leer la guía en SAP en este momento ({str(e)[:120]}); se muestra lo ya leído."
     from .sap_doc_extras import de as _extra
-    g["internos"] = _extra("GUIA", docentry) if tipo == "GUIA" else {}
+    g["internos"] = _extra(tipo, docentry)
     g["tipo"] = tipo
     return g
 

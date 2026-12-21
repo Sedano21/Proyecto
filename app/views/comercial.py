@@ -1156,12 +1156,39 @@ def sap_guide(docentry=None):
     gd = ov_sap.guia_sap(docentry, leer_sap=request.args.get("sap", "1") != "0", tipo=tipo)
     if gd is None:
         abort(404)
-    html = render_template("v70_guia_sap.html", gd=gd, ov=osvc.order_by_number(gd["ov"]) if gd["ov"] else None)
+    from ..services import guia_formato as gfmt  # V282: con el formato impreso de la guía de la empresa
+    gf, rf, ruc = gfmt.armar(gd)
+    html = render_template("v70_guia_sap.html", gd=gd, gf=gf, rf=rf, ruc=ruc, peso_de=gfmt.peso_de,
+                           ov=osvc.order_by_number(gd["ov"]) if gd["ov"] else None)
     if request.args.get("formato") == "pdf":
         from ..services import pdfreport
         return send_file(io.BytesIO(pdfreport.html_to_pdf(html, f"Guía {gd['documento']}")), mimetype="application/pdf",
                          as_attachment=True, download_name=f"guia_{gd['documento']}.pdf")
     return html
+
+
+@bp.route("/guia-sap/<int:docentry>/pdf-sap")
+@perm_required(*VALIDAN_DOCS)
+def sap_guide_pdf(docentry):
+    """V282: el PDF de la guía electrónica tal como lo genera SAP (con su QR), para verlo, imprimirlo o descargarlo."""
+    import io
+    from flask import flash, send_file
+    from ..services import ov_sap
+    tipo = "TRASLADO" if request.args.get("tipo") == "TRASLADO" else "GUIA"
+    try:
+        res = ov_sap.pdf_de_sap(docentry, tipo)
+    except BusinessError as e:
+        res = None
+        flash(str(e), "error")
+    except Exception:  # noqa: BLE001
+        res = None
+        flash("No se pudo leer el PDF en SAP en este momento.", "error")
+    if res is None:
+        flash("Esta guía no tiene el PDF adjunto en SAP: se muestra con el mismo formato desde el módulo.", "warn")
+        return redirect(url_for("com.sap_guide", docentry=docentry, tipo=tipo))
+    nombre, datos = res
+    return send_file(io.BytesIO(datos), mimetype="application/pdf", as_attachment=request.args.get("descargar") == "1",
+                     download_name=nombre)
 
 
 @bp.route("/factura-sap")

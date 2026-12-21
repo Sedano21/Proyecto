@@ -17,7 +17,8 @@ from sqlalchemy import select
 from ..db import db
 from ..models import SapDocExtra
 
-TABLAS = {"GUIA": ("DeliveryNotes", "ODLN"), "FACTURA": ("Invoices", "OINV"), "NOTA_CREDITO": ("CreditNotes", "ORIN")}
+TABLAS = {"GUIA": ("DeliveryNotes", "ODLN"), "FACTURA": ("Invoices", "OINV"), "NOTA_CREDITO": ("CreditNotes", "ORIN"),
+          "TRASLADO": ("StockTransfers", "OWTR")}  # V282: la guía de un traslado entre almacenes
 
 
 def metas(sl, tabla):
