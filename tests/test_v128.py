@@ -33,7 +33,9 @@ def test_sin_picking_de_ov_ya_despachadas(app, s, U, new_order):
         l.despachado = l.cantidad  # SAP ya la despachó: el picking sin terminar ya no tiene nada por preparar
     s.commit()
     html = _cliente(app, "lider.almacen").get(f"/almacen/picking?fecha={date.today().isoformat()}").get_data(as_text=True)
-    assert os_[1].numero in html and os_[0].numero not in html and "Nada pendiente por preparar" not in html
+    # V280 (regla cambiada por el usuario el 21-dic-2026: «a pesar que se haga la guía, igual debe aparecer en el
+    # listado de picking: debe salir guiado»): la OV ya despachada en SAP sigue, marcada «✅ GUIADO»
+    assert os_[1].numero in html and os_[0].numero in html and "GUIADO" in html and "Nada pendiente por preparar" not in html
 
 
 def test_una_sola_tabla_ov_arriba_productos_abajo(app, s, U, new_order):
