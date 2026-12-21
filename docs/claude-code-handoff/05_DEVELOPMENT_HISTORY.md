@@ -216,6 +216,7 @@ documentos y se marcan como tales.
 | V280 | Picking: OV guiada sigue visible con GUIADO; otras fechas en el mismo lote (sin punto); traslado desde Tránsito | — | 216 |
 | V281 | Guías con detalle: abrir e imprimir/descargar en PDF la guía de traslado de SAP | — | 217 |
 | V282 | Guía de SAP tal cual: PDF original adjunto de SAP o el formato de la empresa como el de SAP | — | 217 |
+| V283 | Guías con detalle: también las guías SUNAT y pre-guías que están en SAP abren la guía de SAP | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

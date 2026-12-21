@@ -62,3 +62,15 @@ def test_v282_pdf_de_sap_adjunto_y_formato(app, s, U, monkeypatch):
     assert r.status_code == 302  # sin PDF adjunto en SAP: la guía con el mismo formato desde el módulo
     h = c.get("/ov/guia-sap?doc=T003-836&sap=0").get_data(as_text=True)
     assert "Modalidad de Traslado" in h and "N° de orden de compra" in h and "Peso Total" in h
+
+
+def test_v283_guia_sunat_que_esta_en_sap_abre_la_guia_de_sap(app, s, U):
+    from app.models import SunatGuide
+    from app.services import guias_v86
+    s.add(SapMovement(clave="GUIA:21:0", tipo="GUIA", docentry=21, documento="T001-900", fecha=date.today(),
+                      cliente="CLIENTE DEMO", product_code="PT-905", cantidad=2))
+    s.add(SunatGuide(serie="T001", numero="900", fecha_emision=date.today(), destinatario="CLIENTE DEMO",
+                     lineas=[{"codigo": "PT-905", "descripcion": "Demo", "cantidad": 2}]))
+    s.commit()
+    d = guias_v86.detalle(date.today(), date.today(), q="T001-900")
+    assert d and all(x["url"] == ("com.sap_guide", {"doc": "T001-900"}) for x in d)

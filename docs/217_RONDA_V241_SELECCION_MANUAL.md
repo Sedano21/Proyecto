@@ -294,3 +294,10 @@ venta; la de traslado se distingue por la serie T003).
 - No se pudo comprobar aquí si la base de SAP guarda el PDF como adjunto de la guía: si no lo guarda, se usa el formato
   del módulo (sin el QR, que lo genera SAP/OSE).
 Pruebas: `tests/test_v278.py`.
+
+## V283 · Todas las guías abren la guía de SAP
+
+«Así para todas las guías, ¿correcto?»: en «Guías con detalle», además de las entregas y traslados de SAP, las guías
+SUNAT cargadas al módulo que están en SAP y las pre-guías ya enviadas a SAP abren la guía de SAP (con su PDF adjunto
+de SAP o el formato igual al de SAP). Las que no están en SAP siguen llevando a la lista de guías SUNAT o a la OV.
+Prueba: `tests/test_v278.py`.

@@ -107,7 +107,9 @@ def detalle(desde=None, hasta=None, q="", estado=""):
                           "ov": g.sap_ov or (g.order.numero if g.order else ""), "codigo": x.get("codigo", ""),
                           "descripcion": x.get("descripcion", ""), "lote": x.get("lote", ""), "fv": x.get("fv", ""),
                           "cantidad": float(x.get("cantidad") or 0), "placa": g.placa, "estado": est,
-                          "url": ("v22.sunat_guides", {}),
+                          # V283: si la guía está en SAP, su número abre la guía de SAP (con su PDF adjunto)
+                          "url": ("com.sap_guide", {"doc": f"{g.serie}-{g.numero}"}) if f"{g.serie}-{g.numero}" in docs_sap
+                          else ("v22.sunat_guides", {}),
                           "sap_doc": f"{g.serie}-{g.numero}" if f"{g.serie}-{g.numero}" in docs_sap else ""})
     oq = select(SalesOrder).where(SalesOrder.preguia.isnot(None))
     for o in db().execute(oq).scalars():
@@ -132,7 +134,10 @@ def detalle(desde=None, hasta=None, q="", estado=""):
                               "ruc": o.customer.ruc if o.customer else "", "oc": o.oc_numero, "ov": o.sap_docnum or o.numero,
                               "codigo": it.get("codigo", ""), "descripcion": it.get("descripcion", ""),
                               "lote": b.get("lote", ""), "fv": b.get("fv", ""), "cantidad": float(b.get("cantidad") or 0),
-                              "placa": pg.get("placa", ""), "estado": est, "url": ("com.order_detail", {"oid": o.id})})
+                              "placa": pg.get("placa", ""), "estado": est,
+                              # V283: la pre-guía ya enviada a SAP abre la guía de SAP (con su PDF adjunto)
+                              "url": ("com.sap_guide", {"docentry": sap["docentry"]}) if sap.get("docentry") and sap.get("docnum")
+                              else ("com.order_detail", {"oid": o.id})})
     # V278: «todas las guías, así no estén relacionadas con una OV: también las internas o de cualquier denominación»:
     # las que solo están en SAP (entregas y traslados entre almacenes con guía) y no salieron ya arriba
     ya = {x["guia"] for x in filas}
