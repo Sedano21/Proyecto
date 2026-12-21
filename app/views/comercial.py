@@ -1146,12 +1146,14 @@ def sap_guide(docentry=None):
     if docentry is None:  # por el número de la guía (serie-correlativo)
         from ..models import SapMovement
         doc = (request.args.get("doc") or "").strip()
-        m = db().execute(select(SapMovement).where(SapMovement.tipo == "GUIA", SapMovement.documento == doc)).scalars().first() \
-            if doc else None
+        m = db().execute(select(SapMovement).where(SapMovement.tipo.in_(("GUIA", "TRASLADO")), SapMovement.documento == doc)
+                         .order_by(SapMovement.tipo)).scalars().first() if doc else None
         if m is None:
             abort(404)
-        docentry = m.docentry
-    gd = ov_sap.guia_sap(docentry, leer_sap=request.args.get("sap", "1") != "0")
+        docentry, tipo = m.docentry, m.tipo
+    else:
+        tipo = "TRASLADO" if request.args.get("tipo") == "TRASLADO" else "GUIA"
+    gd = ov_sap.guia_sap(docentry, leer_sap=request.args.get("sap", "1") != "0", tipo=tipo)
     if gd is None:
         abort(404)
     html = render_template("v70_guia_sap.html", gd=gd, ov=osvc.order_by_number(gd["ov"]) if gd["ov"] else None)

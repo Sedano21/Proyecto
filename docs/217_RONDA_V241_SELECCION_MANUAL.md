@@ -267,3 +267,12 @@ también las que solo están en SAP: **entregas** (SapMovement GUIA) y **traslad
 `sap_v31.rows_traslados` lee StockTransfers con folio, solo lectura, al «Actualizar con SAP»; la primera vez trae todo el
 período), sin repetir las que ya salen. Los traslados no cuentan como venta en el stock sin rotación ni como consumo en
 costos. Prueba: `tests/test_v278.py`.
+
+## V281 · Ver y descargar en PDF la guía de traslado desde «Guías con detalle»
+
+Pedido: «ya me sale la guía (T003-836), pero no puedo hacer clic y visualizar el PDF de la guía desde el módulo; la idea
+es poder visualizar y descargar desde el módulo». El número de cada guía de SAP (entrega o traslado) ahora abre la vista
+de la guía (`com.sap_guide`, que acepta también traslados: `ov_sap.guia_sap(…, tipo="TRASLADO")` lee
+StockTransfers en solo lectura, con lotes y «Traslado origen → destino») con **Imprimir** y **PDF**. Se corrigió el
+botón PDF, que perdía el número de la guía al abrirse desde «Guías con detalle». Es la representación del módulo con
+los datos de SAP; el comprobante electrónico SUNAT se imprime desde SAP o el OSE. Prueba: `tests/test_v278.py`.

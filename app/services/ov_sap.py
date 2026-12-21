@@ -396,13 +396,14 @@ def al_dia_vista(orders=None):
         db().rollback()
 
 
-def guia_sap(docentry, leer_sap=True):
+def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
     """V70: la guía de remisión de SAP para verla e imprimirla en el módulo. Toma las líneas leídas por el vigilante
     (cliente, OV, factura, productos y cantidades) y, si SAP responde, completa la cabecera con una lectura de solo
     lectura del documento (dirección de llegada, comentarios, lotes). No es el comprobante electrónico de SUNAT: ese se
     imprime desde SAP o el OSE."""
     from ..models import Product, SapMovement
-    movs = list(db().execute(select(SapMovement).where(SapMovement.tipo == "GUIA", SapMovement.docentry == int(docentry))
+    tipo = "TRASLADO" if tipo == "TRASLADO" else "GUIA"  # V281: también la guía de un traslado entre almacenes
+    movs = list(db().execute(select(SapMovement).where(SapMovement.tipo == tipo, SapMovement.docentry == int(docentry))
                              .order_by(SapMovement.id)).scalars())
     if not movs:
         return None
@@ -424,15 +425,20 @@ def guia_sap(docentry, leer_sap=True):
                 sl = sap_sl.ServiceLayer()
                 sl.login()
                 try:
-                    d = sl._req("GET", f"DeliveryNotes({int(docentry)})")
-                    try:  # V88: datos internos de quien registró la guía (panel «Guía de remisión», comentarios)
-                        from .sap_doc_extras import leer_uno
-                        leer_uno(sl, "GUIA", docentry, d)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    d = sl._req("GET", f"{'StockTransfers' if tipo == 'TRASLADO' else 'DeliveryNotes'}({int(docentry)})")
+                    if tipo == "GUIA":
+                        try:  # V88: datos internos de quien registró la guía (panel «Guía de remisión», comentarios)
+                            from .sap_doc_extras import leer_uno
+                            leer_uno(sl, "GUIA", docentry, d)
+                        except Exception:  # noqa: BLE001
+                            pass
                 finally:
                     sl.logout()
-                g["direccion"] = d.get("Address2") or d.get("Address") or ""
+                if tipo == "TRASLADO":  # V281: de un almacén a otro; las líneas vienen en StockTransferLines
+                    d = dict(d, DocumentLines=d.get("StockTransferLines") or [])
+                    g["direccion"] = f"Traslado {d.get('FromWarehouse') or ''} → {d.get('ToWarehouse') or ''}"
+                else:
+                    g["direccion"] = d.get("Address2") or d.get("Address") or ""
                 g["comentarios"] = d.get("Comments") or ""
                 g["cardcode"] = d.get("CardCode") or ""
                 g["fuente"] = "SAP"
@@ -447,7 +453,8 @@ def guia_sap(docentry, leer_sap=True):
         except Exception as e:  # noqa: BLE001 - sin conexión: se muestra lo ya leído
             g["aviso_sap"] = f"No se pudo leer la guía en SAP en este momento ({str(e)[:120]}); se muestra lo ya leído."
     from .sap_doc_extras import de as _extra
-    g["internos"] = _extra("GUIA", docentry)
+    g["internos"] = _extra("GUIA", docentry) if tipo == "GUIA" else {}
+    g["tipo"] = tipo
     return g
 
 

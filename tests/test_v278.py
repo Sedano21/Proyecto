@@ -23,7 +23,7 @@ def test_traslados_con_guia_se_leen_y_se_ven(app, s, U):
                       cliente="CLIENTE SIN OV DEMO", product_code="PT-905", cantidad=4))
     s.commit()
     d = guias_v86.detalle(date.today(), date.today(), q="T003-836")
-    assert len(d) == 1 and d[0]["origen"] == "SAP · TRASLADO" and d[0]["cantidad"] == 12 and d[0]["url"] is None
+    assert len(d) == 1 and d[0]["origen"] == "SAP · TRASLADO" and d[0]["cantidad"] == 12 and d[0]["url"][0] == "com.sap_guide"
     d2 = guias_v86.detalle(date.today(), date.today(), q="T001-555")
     assert len(d2) == 1 and d2[0]["origen"] == "SAP · ENTREGA"
     from .test_web import login
@@ -31,3 +31,16 @@ def test_traslados_con_guia_se_leen_y_se_ven(app, s, U):
     h = c.get(f"/operacion/guias/detalle?desde={date.today()}&hasta={date.today()}&q=T003-836").get_data(as_text=True)
     assert "T003-836" in h and "SAP · TRASLADO" in h
 
+
+
+def test_v281_la_guia_de_traslado_se_ve_y_se_descarga_en_pdf(app, s, U):
+    from app.services import sap_v31
+    sap_v31.guardar_movimientos(sap_v31.rows_traslados(_SL(), date.today()), False, ("TRASLADO",))
+    s.commit()
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    h = c.get("/ov/guia-sap?doc=T003-836&sap=0").get_data(as_text=True)
+    assert "Guía de remisión T003-836" in h and "traslado entre almacenes" in h and "PT-905" in h
+    assert "formato=pdf" in h and "doc=T003-836" in h
+    r = c.get("/ov/guia-sap?doc=T003-836&sap=0&formato=pdf")
+    assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data[:4] == b"%PDF"

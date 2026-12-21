@@ -149,7 +149,7 @@ def detalle(desde=None, hasta=None, q="", estado=""):
                       "fecha": f, "cliente": m.cliente, "ruc": "", "oc": "", "ov": m.ov_numero or "",
                       "codigo": m.product_code, "descripcion": por_doc.setdefault(m.product_code, _desc(m.product_code)),
                       "lote": "", "fv": "", "cantidad": float(m.cantidad or 0), "placa": "", "estado": "EN SAP",
-                      "url": ("com.sap_guide", {"doc": m.documento}) if m.tipo == "GUIA" else None,
+                      "url": ("com.sap_guide", {"doc": m.documento}),  # V281: entregas y traslados se abren igual
                       "sap_doc": m.documento if m.tipo == "GUIA" else ""})
     if q:
         filas = [x for x in filas if q in " ".join(str(v) for k, v in x.items() if k != "url").lower()]
