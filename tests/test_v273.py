@@ -2,10 +2,6 @@
 fechas o como otra parte no debe romper el guardado."""
 from datetime import date, timedelta
 
-import pytest
-
-from app.services.core import BusinessError
-
 from .test_v157 import _iniciada
 
 
@@ -20,9 +16,10 @@ def test_dos_partes_del_mismo_lote_con_fechas_distintas_no_revientan(s, U, new_o
     fp2, fv2 = fp1 - timedelta(days=2), fv1 + timedelta(days=2)
     lpl.anotar(t, aux, line, lot.lote, fp1, fv1, 2)
     s.flush()
-    with pytest.raises(BusinessError, match="ya está anotado"):
-        lpl.anotar(t, aux, line, lot.lote, fp2, fv2, 2)
-    # con las mismas fechas se suma a la parte ya anotada
+    # V279: con OTRAS fechas se anota como variante del lote («L905A.», como hace SAP); con las mismas, se suma
+    v = lpl.anotar(t, aux, line, lot.lote, fp2, fv2, 2)
+    s.flush()
+    assert v.lote == lot.lote + "." and (v.fecha_fab, v.fecha_venc) == (fp2, fv2)
     lpl.anotar(t, aux, line, lot.lote, fp1, fv1, 1)
     s.flush()
     n = s.query(StockLot).filter_by(product_code=lot.product_code, warehouse_code=lot.warehouse_code, lote=lot.lote,
@@ -30,3 +27,5 @@ def test_dos_partes_del_mismo_lote_con_fechas_distintas_no_revientan(s, U, new_o
     assert n == 1
     assert s.query(StockLot).filter_by(product_code=lot.product_code, warehouse_code=lot.warehouse_code, lote=lot.lote,
                                        estado="POR_LIQUIDAR").one().cantidad == 3
+    assert s.query(StockLot).filter_by(product_code=lot.product_code, warehouse_code=lot.warehouse_code,
+                                       lote=lot.lote + ".", estado="POR_LIQUIDAR").one().cantidad == 2

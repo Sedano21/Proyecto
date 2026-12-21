@@ -397,3 +397,14 @@ sin cerrar, ocultarlos… debe salir la fecha en que se está pidiendo el movimi
   movimiento reabierto hoy sí sale hoy.
 - La vista simple muestra «📅 Pedido dd/mm hh:mm». Prueba: `tests/test_v276.py`; `tests/test_v264.py` actualizado
   (regla cambiada por el usuario).
+
+## V279 · Lote anotado (por liquidar o por trasladar): se puede editar y anotar otra fecha
+
+Reporte (21-dic-2026): PT-072 con su lote en ALM-003 (Tránsito de Producción), anotado desde «¿No encuentra el lote en
+ALM-001?»: al «Editar lo picado» de 1 a 3 salía «Del lote … solo se pueden tomar 0». Y PT-094, lote ya anotado con
+otras fechas: el aviso de V273 no dejaba seguir.
+- `picking_correccion.corregir`: si el registro es de un lote anotado (POR_LIQUIDAR, de SAP en otro almacén o del
+  sticker), lo anotado sigue a lo picado: al quitar baja su cantidad y su reserva; al subir o cambiar a ese lote, sube.
+- `lote_por_liquidar.anotar`: una parte del mismo lote con OTRAS fechas se anota como **variante del lote** (el mismo
+  número con un punto, «332017FR.», como hace SAP con otra producción del mismo lote), sin bloquear.
+Pruebas: `tests/test_v279.py`, `tests/test_v273.py` (actualizado: ya no se bloquea).

@@ -93,18 +93,37 @@ def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None, _auxi
     db().refresh(line, with_for_update=True)  # V173
     # 1) se quita lo registrado. V199: su reserva queda como lote recomendado (aún por picar): la línea conserva lo que
     # tenía reservado; así, al eliminar, se puede volver a picar, y al corregir, tomar_lote mueve solo lo necesario
+    # V279: el lote «anotado» (por liquidar o por trasladar en SAP) tiene como cantidad justo lo picado: si el registro
+    # era de ese lote, al quitarlo baja lo anotado y su reserva (antes, al editar, salía «solo se pueden tomar 0»)
+    from .picking import rec_de_lote
+    pl1 = next((x for x in _por_liquidar(t, line) if _lotes.misma(x.lote, lote1) and rec_de_lote(rec, x)), None)
     line.preparado = max((line.preparado or 0) - q1, 0)
     db().delete(rec)
     db().flush()
+    if pl1 is not None:
+        pl1.cantidad = max((pl1.cantidad or 0) - q1, 0)
+        _bajar_reserva(line, pl1, q1)
     # 2) se registra lo corregido (mismas reglas que al picar: lote válido, disponible, máximo de lotes del cliente)
     lot2 = None
     if q2 > 1e-9:
         n = len(t.cambios_lote or [])
-        tomar_lote(t, user, line, lote2, q2)
+        # V279: el mismo lote anotado (o un lote que solo está anotado en este almacén): sube lo anotado y su reserva
+        pl2 = pl1 if pl1 is not None and _lotes.misma(lote1, lote2) else None
+        if pl2 is None and not any(_lotes.misma(x.lote, lote2) and (x.cantidad or 0) > 0 and x.estado != "POR_LIQUIDAR"
+                                   for x in db().execute(select(StockLot).where(
+                                       StockLot.product_code == line.product_code,
+                                       StockLot.warehouse_code == t.warehouse_code)).scalars()):
+            pl2 = next((x for x in _por_liquidar(t, line) if _lotes.misma(x.lote, lote2)), None)
+        if pl2 is not None:
+            pl2.cantidad = (pl2.cantidad or 0) + q2
+            _subir_reserva(line, pl2, q2)
+            lot2 = pl2
+        else:
+            tomar_lote(t, user, line, lote2, q2)
         t.cambios_lote = list(t.cambios_lote or [])[:n]  # el cambio queda como corrección (abajo), no como otro lote
-        lot2 = next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
-                                                                    StockLot.warehouse_code == t.warehouse_code)).scalars()
-                     if _lotes.misma(x.lote, lote2) and (x.cantidad or 0) > 0), None)
+        lot2 = lot2 or next((x for x in db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                                            StockLot.warehouse_code == t.warehouse_code)).scalars()
+                             if _lotes.misma(x.lote, lote2) and (x.cantidad or 0) > 0), None)
         line.preparado = (line.preparado or 0) + q2
         db().add(PickingRecord(order_id=t.order_id, line_id=line.id, task_id=t.id, lote=lot2.lote, cantidad=q2,
                                bultos=bultos_de(line.product, q2), fecha_produccion=fp or lot2.fecha_fab,
@@ -120,6 +139,34 @@ def corregir(t, user, record_id, lote, cantidad, motivo, fp=None, fv=None, _auxi
 
 def _f(d):
     return d.strftime("%d/%m/%Y") if d else "—"
+
+
+def _por_liquidar(t, line):
+    from ..models import StockLot
+    return list(db().execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                     StockLot.warehouse_code == t.warehouse_code,
+                                                     StockLot.estado == "POR_LIQUIDAR")).scalars())
+
+
+def _bajar_reserva(line, lot, q):
+    from .stock import _release
+    r = next((r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id == lot.id), None)
+    if r is None:
+        return
+    if (r.cantidad or 0) - q <= 1e-9:
+        _release(r, "Corrección del picking: se quitó lo anotado")
+    else:
+        r.cantidad -= q
+
+
+def _subir_reserva(line, lot, q):
+    from ..models import Reservation
+    r = next((r for r in line.reservations if r.estado == "ACTIVA" and r.lot_id == lot.id), None)
+    if r is None:
+        r = Reservation(ov_line_id=line.id, lot_id=lot.id, cantidad=0, estado="ACTIVA")
+        db().add(r)
+        line.reservations.append(r)
+    r.cantidad = (r.cantidad or 0) + q
 
 
 def _despues(t, user, cambio):

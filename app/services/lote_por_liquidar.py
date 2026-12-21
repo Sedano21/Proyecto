@@ -177,12 +177,23 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
             if (ya.fecha_fab, ya.fecha_venc) == (fp, fv):
                 lot = ya
             else:
-                raise BusinessError(
-                    f"El lote {lote} ya está anotado (falta registrarlo en SAP) con FP "
-                    f"{ya.fecha_fab.strftime('%d/%m/%Y') if ya.fecha_fab else '—'} y FV "
-                    f"{ya.fecha_venc.strftime('%d/%m/%Y') if ya.fecha_venc else '—'}. Este sticker dice FP {fp:%d/%m/%Y} "
-                    f"y FV {fv:%d/%m/%Y}: revise bien el sticker. Si de verdad hay otra fecha más, separe esos sacos o "
-                    "cajas a un costado y avise a su Líder para que la registren en SAP; mientras, complete con otro lote.")
+                # V279: otra parte del mismo lote con OTRAS fechas: se anota como variante del lote (el mismo número con
+                # un punto, como hace SAP con otra producción del mismo lote: «332017FR.»), para poder seguir picando
+                variante = lote
+                for _ in range(6):
+                    variante += "."
+                    otra = s.execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                                            StockLot.warehouse_code == t.warehouse_code,
+                                                            StockLot.lote == variante, StockLot.estado == ESTADO)).scalars().first()
+                    if otra is None:
+                        lote = variante
+                        break
+                    if (otra.fecha_fab, otra.fecha_venc) == (fp, fv):
+                        lot = otra
+                        break
+                else:
+                    raise BusinessError(f"El lote {lote} ya tiene muchas partes anotadas con otras fechas: avise a su "
+                                        "Líder para que las registren en SAP; mientras, complete con otro lote.")
     if lot is None:
         lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
                        estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(),
