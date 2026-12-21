@@ -14,31 +14,26 @@ def test_1524_no_ve_ov_de_pt_y_si_de_gr(s, U, new_order, cust):
     assert alerts.can_see(U("lider.almacen"), a1) or "LIDER_ALMACEN" not in (a1.roles or [])
 
 
-def test_montacarguista_solo_lo_asignado(s, U):
+def test_montacarguista_solo_movimientos_asignados(s, U):
+    """V269: «al montacarguista solo deben aparecerle alertas de movimientos punto a punto asignados, nada más»."""
     from app.services import supply
     mc, otro = U("montacarguista"), U("montacarguista2")
     jp = U("jefe.produccion")
     m1 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=mc.id)
     m2 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=otro.id)
+    m3 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"})  # sin asignar
     s.flush()
-    a1 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m1.id}").one()
-    a2 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m2.id}").one()
+    a1, a2, a3 = (s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m.id}").one() for m in (m1, m2, m3))
     assert alerts.can_see(mc, a1) and not alerts.can_see(mc, a2) and alerts.can_see(otro, a2)
-    # una alerta general de su rol ya no le llega (p. ej. traslado autorizado)
-    a3 = alerts.emit("TRASLADO_AUTORIZADO", "Traslado", "")
+    assert not alerts.can_see(mc, a3)  # sin asignar: lo ve en la pantalla de Movimientos, no como alerta
+    # nada más: ni tareas de su cargo ni lo que le dirijan por nombre (p. ej. picking)
+    a4 = alerts.emit("MONTACARGUISTA_DESPACHO", "Trasladar a despacho", "")
+    a5 = alerts.emit("LIQUIDACION_MONTACARGUISTA", "Mover PT", "", extra_users=[mc.id])
     s.flush()
-    assert not alerts.can_see(mc, a3)
-    # la tarea de mover a despacho de todo el cargo sí, mientras nadie la tome
-    a5 = alerts.emit("MONTACARGUISTA_DESPACHO", "Trasladar a despacho", "")
-    s.flush()
-    assert alerts.can_see(mc, a5)
-    a5.asignado_a = otro.id
-    assert not alerts.can_see(mc, a5) and alerts.can_see(otro, a5)
-    # un movimiento sin asignar sí (alguien debe tomarlo)
-    m3 = supply.request_move(jp, "Línea R2", "Despacho", carga={"tipo": "MERMA", "kg": "8"})
-    s.flush()
-    a4 = s.query(alerts.Alert).filter_by(dedup_key=f"MOV:{m3.id}").one()
-    assert alerts.can_see(mc, a4)
+    assert not alerts.can_see(mc, a4) and not alerts.can_see(mc, a5)
+    assert all(a.entidad == "MoveRequest" for a in alerts.my_tasks(mc))
+    # quien no es solo montacarguista sigue igual
+    assert alerts.can_see(U("coord.almacen"), a4) or "COORD_ALMACEN" not in (a4.roles or [])
 
 
 def test_movimientos_por_dia_sin_perder_pendientes(app, s, U):
@@ -62,7 +57,7 @@ def test_movimientos_por_dia_sin_perder_pendientes(app, s, U):
     assert prog not in d["lista"] and d["proximos"] >= 1
     assert prog in mr.del_dia(mc, manana)["lista"]
     assert hecho_viejo in mr.del_dia(mc, date.today() - timedelta(days=3))["lista"]   # nada se borra
-    c = app.test_client(); login(c, "montacarguista")
+    c = app.test_client(); login(c, "jefe.produccion")  # V270: la vista por días es la de jefes y solicitantes
     h = c.get("/suministro/movimientos").get_data(as_text=True)
     assert "Hoy, " in h and "Quedaron sin terminar de días anteriores" in h and "programado(s) para los próximos días" in h
     assert f"#{prog.id} ·" not in h and f"#{hoy.id} ·" in h and f"#{viejo.id} ·" in h
@@ -159,3 +154,24 @@ def test_pantalla_por_peso_y_alm001_sigue_igual(app, s, U, new_order):
     c2 = app.test_client(); login(c2, "aux.almacen2")
     r2 = c2.get(f"/almacen/picking/cliente/{o2.customer_id}/{o2.fecha_compromiso.isoformat()}/{t2.warehouse_code}")
     assert r2.status_code == 200 and "Calculadora de sacos" not in r2.get_data(as_text=True)
+
+
+def test_v270_montacarguista_vista_simple_de_hoy(app, s, U):
+    """V270: quien hace los movimientos ve solo los de HOY, lo suyo y lo sin dueño; sin pestañas de resumen."""
+    from datetime import datetime, timedelta
+    from app.services import supply
+    from .test_web import login
+    jp, mc, otro = U("jefe.produccion"), U("montacarguista"), U("montacarguista2")
+    mio = supply.request_move(jp, "Línea R2", "Despacho A", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=mc.id)
+    libre = supply.request_move(jp, "Línea R2", "Despacho B", carga={"tipo": "MERMA", "kg": "8"})
+    ajeno = supply.request_move(jp, "Línea R2", "Despacho C", carga={"tipo": "MERMA", "kg": "8"}, asignado_id=otro.id)
+    s.commit()
+    c = app.test_client(); login(c, "montacarguista")
+    h = c.get("/suministro/movimientos?vista=tabla&dia=2026-01-01").get_data(as_text=True)
+    assert "Para ti" in h and "Sin dueño" in h and "Despacho A" in h and "Despacho B" in h and "Despacho C" not in h
+    assert "Resumen en tabla" not in h and "Productividad por persona" not in h and "Día anterior" not in h
+    assert "Empezar" in h
+    # el jefe sigue viendo todo
+    c2 = app.test_client(); login(c2, "coord.almacen")
+    h2 = c2.get("/suministro/movimientos").get_data(as_text=True)
+    assert "Resumen en tabla" in h2 and "Para ti" not in h2

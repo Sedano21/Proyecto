@@ -288,6 +288,9 @@ def can_see(user, alert):
         return False
     if sees_all(user):
         return True
+    # V269: el montacarguista solo ve los movimientos punto a punto que tiene asignados (aunque otra alerta se la dirijan)
+    if _solo_lo_asignado(user, alert):
+        return False
     # V174: tipos que un perfil no debe ver aunque estén dirigidos a su rol (p. ej. las diferencias técnicas con SAP para
     # el Asistente de Distribución); sí si se le designan a él
     if user.id not in (alert.usuarios or []) and alert.asignado_a != user.id:
@@ -298,8 +301,8 @@ def can_see(user, alert):
         if grupo in (param("alertas_tecnicas_grupos", []) or []) and not user.role_code.startswith(
                 tuple(param("alertas_tecnicas_roles", []) or ["SISTEMAS"])):
             return False
-        # V264: el montacarguista solo ve lo que se le asigna; el personal del almacén 1524 no ve lo de otros almacenes
-        if _solo_lo_asignado(user, alert) or _fuera_de_su_almacen(user, alert):
+        # V264: el personal del almacén 1524 no ve lo de otros almacenes
+        if _fuera_de_su_almacen(user, alert):
             return False
     roles = roles_of(user, equivalentes=not _solo_propias(user))
     return (bool(roles & set(alert.roles or [])) or user.id in (alert.usuarios or []) or alert.asignado_a == user.id
@@ -312,29 +315,26 @@ def _cache_v264():
     return c.setdefault("v264", {}) if c is not None else {"_sin_peticion": True}
 
 
+def solo_movimientos_asignados(user):
+    """V269: quien es solo Montacarguista."""
+    return user is not None and roles_of(user, equivalentes=False) == {"MONTACARGUISTA"}
+
+
 def _solo_lo_asignado(user, alert):
-    """V264 (19-dic-2026): «al montacarguista solo le deben llegar alertas de los movimientos que se le asignan y el
-    picking que se le asigna». Lo dirigido a él por nombre ya pasó antes; aquí solo quedan los movimientos que aún no
-    tienen a nadie asignado de su almacén (para que alguien los tome). Solo si su único perfil es Montacarguista."""
-    if roles_of(user, equivalentes=False) != {"MONTACARGUISTA"}:
+    """V264/V269 (21-dic-2026): «al montacarguista solo deben aparecerle alertas de movimientos punto a punto
+    asignados, nada más, porque se complican». Si su único perfil es Montacarguista: solo las alertas de un movimiento
+    (MoveRequest) asignado a él (solo o en el equipo). Nada más: ni picking, ni traslados, ni movimientos sin asignar
+    (esos los ve en la pantalla de Movimientos). Devuelve True si se oculta."""
+    if not solo_movimientos_asignados(user):
         return False
-    if alert.entidad == "MoveRequest" and alert.type_code in ("MOVIMIENTO_SOLICITADO", "MOVIMIENTO_INCIDENCIA"):
-        from ..models import MoveRequest
-        try:
-            m = db().get(MoveRequest, int(alert.entidad_id))
-        except (TypeError, ValueError):
-            m = None
-        if m is None:
-            return True
-        if m.asignado_a or (m.equipo or []):
-            return not (m.asignado_a == user.id or user.id in (m.equipo or []))
-        return bool(m.almacen and user.almacen and m.almacen != user.almacen)
-    # tareas de mover mercadería que son de todo el cargo (p. ej. «Trasladar a la zona de despacho»): se ven mientras
-    # nadie las tome o si las tomó él (no se quita un trabajo que hoy funciona)
-    if alert.type_code in (param("alertas_montacarguista_tareas", ["MONTACARGUISTA_DESPACHO", "LIQUIDACION_MONTACARGUISTA"])
-                           or []):
-        return alert.asignado_a not in (None, user.id)
-    return True
+    if alert.entidad != "MoveRequest" or not (alert.type_code or "").startswith("MOVIMIENTO_"):
+        return True
+    from ..models import MoveRequest
+    try:
+        m = db().get(MoveRequest, int(alert.entidad_id))
+    except (TypeError, ValueError):
+        m = None
+    return m is None or not (m.asignado_a == user.id or user.id in (m.equipo or []))
 
 
 def _tipos_por_ov(cache):
@@ -490,7 +490,7 @@ TAREAS_PERSONALES = {"PICKING_ASIGNADO"}
 def my_tasks(user):
     """Tareas abiertas designadas al usuario o a su cargo (panel de inicio)."""
     q = select(Alert).where(Alert.estado.notin_(CERRADOS)).order_by(Alert.creado_ts.desc())
-    return [a for a in db().execute(q).scalars() if is_assignee(user, a)]
+    return [a for a in db().execute(q).scalars() if is_assignee(user, a) and not _solo_lo_asignado(user, a)]  # V269
 
 
 def _check(user, alert):

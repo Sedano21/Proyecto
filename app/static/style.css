@@ -1692,3 +1692,18 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v268-ahora p{margin:4px 0;font-size:1.05rem;line-height:1.4}.v268-dir{font-weight:600}.v268-ir{margin-top:6px;font-size:1.05rem;padding:10px 16px}
 .v268-tag{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#f0c400;color:#3d2c00;margin-bottom:3px}
 .v268-tag.ok{background:var(--okbg);color:var(--ok)}
+/* V270: movimientos, vista simple para quien los hace */
+.v270-hoy{font-size:1.15rem;margin:6px 0 10px}.v270-h{font-size:1.2rem;margin:16px 0 8px;display:flex;gap:8px;align-items:center}
+.v270-mov{background:var(--panel,#fff);border:2px solid #dfe6e1;border-radius:16px;padding:12px;margin:0 0 12px}
+.v270-mov.urgente{border-color:#e0533d}.v270-mov.encurso{border-color:#2a6fb0;background:#f3f8fd}.v270-mov.hecho{opacity:.75}
+.v270-cab{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.v270-n{font-weight:800;color:var(--muted,#667)}
+.v270-tag{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:#eef2ef}.v270-tag.rojo{background:#fde8e4;color:#b3261e}
+.v270-tag.azul{background:#e3effb;color:#1f5a92}.v270-tag.verde{background:var(--okbg);color:var(--ok)}
+.v270-ruta{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;background:#f6f8f7;border-radius:12px;padding:10px}
+.v270-ruta small{display:block;font-size:12px;font-weight:700;color:var(--muted,#667)}.v270-ruta b{font-size:1.15rem;line-height:1.25}
+.v270-flecha{font-size:26px}.v270-que{font-size:1.05rem;margin:8px 0 4px}.v270-nota,.v270-quien{margin:4px 0;color:var(--muted,#556)}
+.v270-form{display:flex;flex-direction:column;gap:6px;margin-top:10px}.v270-paso{font-size:1.05rem;display:flex;gap:8px;align-items:center}
+.v270-paso .num{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--cp-verde-700,#1f7a43);color:#fff;font-weight:800}
+.v270-btn{font-size:1.2rem;padding:12px 18px}.v270-btn.verde{background:var(--cp-verde-700,#1f7a43)}
+.v270-algo,.v270-mas{margin-top:8px}.v270-algo summary,.v270-mas summary{cursor:pointer;font-weight:600}.v270-vacio{font-size:1.1rem}
+.v270-plano{margin-top:8px}

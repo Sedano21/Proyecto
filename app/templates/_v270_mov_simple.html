@@ -1,0 +1,39 @@
+{# V270: vista SIMPLE de movimientos para quien los hace (montacarguista, auxiliares): solo HOY, como para un niño #}
+{% from "_m.html" import csrf, ic %}
+<div class="v270-hoy">📅 <b>{{ S.dia_texto }}</b></div>
+<div id="movs" data-refresh="60">
+{% macro tarjeta(m, mio) %}<article class="v270-mov {{ 'urgente' if m.prioridad == 'ALTA' }} {{ 'encurso' if m.estado == 'EN_CURSO' }} {{ 'hecho' if m.estado == 'COMPLETADA' }}" id="mov{{ m.id }}">
+<div class="v270-cab"><span class="v270-n">#{{ m.id }}</span>{% if m.prioridad == 'ALTA' %}<span class="v270-tag rojo">🔴 URGENTE</span>{% endif %}
+<span class="v270-tag">{{ '⏰ A las ' ~ m.programado_para.strftime('%H:%M') if m.programado_para else '⚡ Ahora' }}</span>
+{% if m.estado == 'EN_CURSO' %}<span class="v270-tag azul">🚜 Lo estás moviendo</span>{% elif m.estado == 'COMPLETADA' %}<span class="v270-tag verde">✅ Terminado</span>{% endif %}</div>
+<div class="v270-ruta"><div><small>📍 DESDE</small><b>{{ m.origen }}</b></div><span class="v270-flecha" aria-hidden="true">➡️</span><div><small>🏁 HASTA</small><b>{{ m.destino }}</b></div></div>
+{% set pl = (m.carga or {}).get('plano') %}{% if pl %}<button type="button" class="btn sec small v270-plano" data-open="plano-{{ m.id }}">{{ ic('eye') }} Ver en el plano dónde es</button>
+<dialog class="modal ancho" id="plano-{{ m.id }}"><div class="dlg-head"><h3>¿Dónde es? · #{{ m.id }}</h3><button type="button" class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
+<div class="dlg-body"><p class="small"><span class="v136-pin-ley">1</span> Desde: {{ m.origen }} → <span class="v136-pin-ley p2">2</span> Hasta: {{ m.destino }}</p>
+<div class="v136-mapa"><img src="{{ url_for('main.evidence', name=pl.archivo) }}" alt="Plano con los puntos del movimiento {{ m.id }}" loading="lazy">{% if pl.p1 %}<span class="v136-pin p1" style="left:{{ pl.p1[0] }}%;top:{{ pl.p1[1] }}%">1</span>{% endif %}{% if pl.p2 %}<span class="v136-pin p2" style="left:{{ pl.p2[0] }}%;top:{{ pl.p2[1] }}%">2</span>{% endif %}</div></div></dialog>{% endif %}
+{% if m.detalle or m.cantidad %}<p class="v270-que">📦 {{ m.detalle }} {{ m.cantidad }}</p>{% endif %}
+{% if m.observacion and m.estado != 'COMPLETADA' %}<p class="v270-nota">💬 {{ m.observacion }}</p>{% endif %}
+{% if m.solicitante %}<p class="v270-quien">Lo pidió: {{ m.solicitante.nombre }}{{ ' · con ' ~ (m.equipo|map('usuario_nombre')|join(', ')) if m.equipo and m.equipo|length > 1 }}</p>{% endif %}
+{% if m.estado == 'SOLICITADA' and can('movimiento.ejecutar') %}<form method="post" enctype="multipart/form-data" class="v270-form">{{ csrf() }}<input type="hidden" name="move_id" value="{{ m.id }}"><input type="hidden" name="accion" value="iniciar">
+<label class="v270-paso" for="fi{{ m.id }}"><span class="num">1</span><span>📷 Toma una foto de la carga <b>donde está ahora</b></span></label><input id="fi{{ m.id }}" type="file" name="foto" accept="image/*" capture="environment" required>
+<button class="btn v270-btn">▶️ Empezar</button></form>
+{% elif m.estado == 'EN_CURSO' and mio %}<form method="post" enctype="multipart/form-data" class="v270-form">{{ csrf() }}<input type="hidden" name="move_id" value="{{ m.id }}"><input type="hidden" name="accion" value="terminar">
+<label class="v270-paso" for="ff{{ m.id }}"><span class="num">2</span><span>📷 Toma una foto de la carga <b>donde la dejaste</b></span></label><input id="ff{{ m.id }}" type="file" name="foto" accept="image/*" capture="environment" required>
+<details class="v270-mas"><summary>Más datos (si te los piden)</summary>
+<label for="fx{{ m.id }}">Más fotos</label><input id="fx{{ m.id }}" type="file" name="fotos" accept="image/*" multiple>
+<label for="fl{{ m.id }}">Lote que dejaste</label><select id="fl{{ m.id }}" name="lote_id" data-v264-lotes="{{ m.almacen or '' }}" data-no-search><option value="">— toque para elegir —</option></select>
+<label for="fu{{ m.id }}">Rack o ubicación</label><input id="fu{{ m.id }}" name="ubicacion" placeholder="ej. A-01-2">
+<label for="fo{{ m.id }}">Comentario</label><input id="fo{{ m.id }}" name="observacion"></details>
+<button class="btn v270-btn verde">✅ Terminé</button></form>{% endif %}
+{% if m.estado != 'COMPLETADA' %}<details class="v270-algo"><summary>⚠️ ¿Pasó algo?</summary><form method="post" enctype="multipart/form-data" class="v270-form">{{ csrf() }}<input type="hidden" name="move_id" value="{{ m.id }}"><input type="hidden" name="accion" value="incidencia">
+<label for="ti{{ m.id }}">¿Qué pasó?</label><select id="ti{{ m.id }}" name="tipo_incidencia" required data-no-search><option value="">— elige —</option>{% for t in S.tipos_inc %}<option>{{ t }}</option>{% endfor %}</select>
+<label for="di{{ m.id }}">Cuéntalo corto</label><input id="di{{ m.id }}" name="descripcion" required minlength="3" placeholder="ej. el pasillo está bloqueado">
+<label for="fa{{ m.id }}">Foto (si puedes)</label><input id="fa{{ m.id }}" type="file" name="foto" accept="image/*" capture="environment">
+<button class="btn sec">Avisar</button></form></details>{% endif %}
+</article>{% endmacro %}
+<h2 class="v270-h">🙋 Para ti <span class="v256-n">{{ S.mios|length }}</span></h2>
+{% for m in S.mios %}{{ tarjeta(m, true) }}{% else %}<p class="v270-vacio">😊 Ahora no tienes movimientos asignados.</p>{% endfor %}
+{% if S.libres %}<h2 class="v270-h">🟢 Sin dueño: puedes hacerlo tú <span class="v256-n">{{ S.libres|length }}</span></h2>
+{% for m in S.libres %}{{ tarjeta(m, false) }}{% endfor %}{% endif %}
+{% if S.hechos %}<details class="v270-hechos"><summary>✅ Terminados hoy ({{ S.hechos|length }})</summary>{% for m in S.hechos %}{{ tarjeta(m, true) }}{% endfor %}</details>{% endif %}
+</div>

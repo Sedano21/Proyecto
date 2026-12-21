@@ -167,7 +167,12 @@ def moves():
     # V264: las tarjetas muestran un día (por defecto hoy): lo pedido ese día y lo programado para ese día; hoy además
     # lo que quedó sin terminar de días anteriores. Nada se borra: otro día se ve cambiando la fecha.
     from datetime import date as _date
-    dia = _fecha_arg("dia") or _date.today()
+    # V270: quien hace los movimientos (montacarguista, auxiliares) ve una pantalla simple: solo HOY, lo suyo y lo que no
+    # tiene dueño; sin tabla, productividad ni incidencias (eso es para jefes, coordinadores y supervisores)
+    simple = g.user.role_code in ssvc.EJECUTORES_MOV and "movimiento.ver_todos" not in g.perms
+    if simple:
+        vista, etapa_sel = "", ""
+    dia = _date.today() if simple else (_fecha_arg("dia") or _date.today())
     hoy_d = mres.del_dia(g.user, dia) if not vista else {"dia": dia, "lista": [], "previos": [], "proximos": 0}
     periodo_rows = mres.del_periodo(g.user, p_desde, p_hasta) if vista else []
     base = periodo_rows if vista == "tabla" else hoy_d["lista"] + hoy_d["previos"]
@@ -182,7 +187,15 @@ def moves():
                "prod": mres.productividad(periodo_rows) if vista == "prod" else [],
                "inc": mres.lista_incidencias(periodo_rows) if vista == "inc" else [],
                "tipos_inc": mres.tipos_incidencia()}
-    return render_template("moves.html", rows=paginate(lista, 20 if not vista else 50), ejecutores=ssvc.move_executors(),
+    S = None
+    if simple:
+        todos = hoy_d["lista"] + hoy_d["previos"]
+        es_mio = (lambda m: m.asignado_a == g.user.id or g.user.id in (m.equipo or []))
+        S = {"dia_texto": mres.dia_texto(dia), "tipos_inc": mres.tipos_incidencia(),
+             "mios": [m for m in todos if es_mio(m) and m.estado in mres.ABIERTOS],
+             "libres": [m for m in todos if not m.asignado_a and not (m.equipo or []) and m.estado == "SOLICITADA"],
+             "hechos": [m for m in hoy_d["lista"] if es_mio(m) and m.estado == "COMPLETADA"]}
+    return render_template("moves.html", simple=simple, S=S, rows=paginate(lista, 20 if not vista else 50), ejecutores=ssvc.move_executors(),
                            mres=mres, resumen=resumen,
                            tipos_carga=ssvc.TIPOS_CARGA, prod_pt=[p for p in prods if (p.code or "")[:2].upper() in ("PT", "MQ")], prods=prods,  # V135: solo PT y MQ
                            prod_mp=[p for p in prods if product_kind(p) in ("MP", "GR")],

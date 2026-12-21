@@ -42,13 +42,21 @@ def test_picking_preprogramado_asignado_y_ejecutado_con_fotos(s, U, new_order):
 
 
 def test_montacarguista_inicia_y_termina_con_foto_sin_asignar(s, U, new_order):
+    """Actualizado en V269 (regla cambiada por el usuario el 21-dic-2026: el usuario que es solo Montacarguista ve solo
+    las alertas de sus movimientos asignados): el flujo de la tarea con foto se prueba con un usuario que tiene además
+    otro perfil (Montacarguista + Auxiliar de Almacén), que sigue viendo las tareas de su cargo."""
     from app.services import alerts as al
+    from app.services.core import param, set_param
     o = new_order([("PT-905", 10)])
     a = al.emit("MONTACARGUISTA_DESPACHO", "Trasladar OV a despacho", "", "SalesOrder", o.id)
     s.flush()
     m = U("montacarguista")
+    assert not al.can_see(m, a)  # V269
     with pytest.raises(BusinessError):
         al.assign(a, m, m.id)
+    set_param("produccion_alcance_usuarios", dict(param("produccion_alcance_usuarios", {}) or {},
+                                                  montacarguista={"permisos_de": ["AUX_ALMACEN"]}), U("sistemas"))
+    s.flush()
     al.start_with_photo(a, m, "ini.jpg")
     assert a.estado == "EN_EJECUCION" and a.asignado_a == m.id
     al.finish_with_photo(a, m, "fin.jpg", "sin observaciones")

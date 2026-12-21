@@ -345,3 +345,23 @@ granel e insumos) ven solo productos GR, MP e insumos (`almacen_v66.tipos_de_usu
    plan necesita de MP/GR) y «Recibir y acomodar» (traslados que llegan y lo que Producción liquidó en el almacén en los
    últimos 3 días). Solo lectura.
 - Pruebas: `tests/test_v264.py`.
+
+## V269 · El montacarguista solo ve alertas de sus movimientos asignados
+
+Pedido (21-dic-2026): «al montacarguista solo deben aparecerle alertas de movimientos punto a punto asignados, nada más,
+porque se complican». Quien es **solo** Montacarguista ve únicamente las alertas `MOVIMIENTO_*` de un movimiento que
+tiene asignado (solo o en el equipo): ni picking, ni traslados, ni «Trasladar a despacho» / «Mover PT», ni movimientos
+sin asignar (esos los ve en su pantalla de Movimientos). Se aplica también a «Mis tareas» y al aviso en el celular.
+Quien tiene además otro perfil (p. ej. Montacarguista + Auxiliar de Almacén) sigue viendo lo de ese perfil. Se quitó el
+parámetro `alertas_montacarguista_tareas` (V264). `tests/test_v07_almacen.py` se actualizó (regla cambiada por el
+usuario): el flujo de la tarea con foto se prueba con un usuario con doble perfil.
+
+## V270 · Movimientos: vista simple de HOY para quien los hace
+
+Pedido: «no lo hagas tan complicado; solo debe aparecer ya filtrado lo de la fecha actual; al montacarguista no le debe
+aparecer resumen en tabla, productividad, incidencias ni tarjetas: eso lo ven los jefes de almacén». Para los roles que
+ejecutan (Montacarguista, Auxiliar de Almacén, Auxiliar de Despacho) sin `movimiento.ver_todos`: solo HOY (sin cambiar de
+día), en tres grupos: **🙋 Para ti**, **🟢 Sin dueño: puedes hacerlo tú** y **✅ Terminados hoy**. Cada tarjeta: DESDE ➡️
+HASTA en grande, qué se mueve, ⚡ Ahora / ⏰ A las HH:MM, 🔴 URGENTE, botón del plano y dos pasos con foto («▶️ Empezar» y
+«✅ Terminé»; lote, rack y comentario en «Más datos»), y «⚠️ ¿Pasó algo?». Jefes, coordinadores y supervisores siguen con
+la vista completa (V263/V264).

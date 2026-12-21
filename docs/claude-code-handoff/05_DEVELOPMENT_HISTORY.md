@@ -202,6 +202,8 @@ documentos y se marcan como tales.
 | V266 | Informe de estibas: botón «Productos varios» (solo con la cantidad) | — | 217 |
 | V267 | Sistemas: registro y pantalla de páginas lentas; contador de alertas de 1524 en una sola consulta | — | 217 |
 | V268 | Mi ruta del chofer: entra directo, «Ahora te toca», pasos con dibujos, etiquetas AHORA/LISTO | — | 217 |
+| V269 | Montacarguista: solo alertas de sus movimientos asignados | — | 216 |
+| V270 | Movimientos: vista simple de hoy para montacarguista y auxiliares | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
