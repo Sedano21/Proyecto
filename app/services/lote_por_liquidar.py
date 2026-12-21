@@ -167,6 +167,23 @@ def anotar(t, user, line, lote, fp, fv, cantidad, observacion=""):
             raise BusinessError(f"{t.order.customer.nombre} acepta máximo {maxl} lote(s) por producto en su despacho: "
                                 "complete con un lote que ya está usando.")
     if lot is None:
+        # V273: un lote solo puede tener UN registro «por liquidar» con ese número exacto (regla de la base
+        # «uq_lote_estado»). Si ya hay uno: con las mismas fechas se suma ahí; con otras fechas, aviso claro (antes se
+        # intentaba crear otro igual y salía «Ocurrió un fallo en el sistema»)
+        ya = s.execute(select(StockLot).where(StockLot.product_code == line.product_code,
+                                              StockLot.warehouse_code == t.warehouse_code, StockLot.lote == lote,
+                                              StockLot.estado == ESTADO)).scalars().first()
+        if ya is not None:
+            if (ya.fecha_fab, ya.fecha_venc) == (fp, fv):
+                lot = ya
+            else:
+                raise BusinessError(
+                    f"El lote {lote} ya está anotado (falta registrarlo en SAP) con FP "
+                    f"{ya.fecha_fab.strftime('%d/%m/%Y') if ya.fecha_fab else '—'} y FV "
+                    f"{ya.fecha_venc.strftime('%d/%m/%Y') if ya.fecha_venc else '—'}. Este sticker dice FP {fp:%d/%m/%Y} "
+                    f"y FV {fv:%d/%m/%Y}: revise bien el sticker. Si de verdad hay otra fecha más, separe esos sacos o "
+                    "cajas a un costado y avise a su Líder para que la registren en SAP; mientras, complete con otro lote.")
+    if lot is None:
         lot = StockLot(product_code=line.product_code, warehouse_code=t.warehouse_code, lote=lote, cantidad=0,
                        estado=ESTADO, fecha_fab=fp, fecha_venc=fv, fecha_admision=date.today(),
                        origen=(OTRA_FECHA if otras_fechas else FALTA_STOCK if real is not None else

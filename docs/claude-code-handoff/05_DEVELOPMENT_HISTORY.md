@@ -206,6 +206,7 @@ documentos y se marcan como tales.
 | V270 | Movimientos: vista simple de hoy para montacarguista y auxiliares | — | 216 |
 | V271 | Alertas: lista simple en tarjetas con colores | — | 217 |
 | V272 | Pantallas más rápidas: memoria por página al ver (stock, plan, riesgo, picking) | — | 216 |
+| V273 | Picking: sin fallo «uq_lote_estado» al anotar dos veces el mismo lote del sticker con otras fechas | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

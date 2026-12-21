@@ -374,3 +374,12 @@ Stock 686 → 163, Plan automático 346 → 110, Riesgo de entrega 232 → 109, 
 una y otra vez por cada reserva: si la OV ya terminó su picking, lo picado de cada línea, las «otras fechas» del lote,
 las tareas de picking de cada OV y los días no laborables (`dias_no_laborables.es_no_laborable`, que se lee una vez).
 Los resultados no cambian (mismas pruebas de picking y stock en verde).
+
+## V273 · Fallo «uq_lote_estado» al anotar un lote del sticker
+
+Reporte (21-dic-2026, picking manual): «Ocurrió un fallo en el sistema… UniqueViolation… uq_lote_estado». Causa: al
+anotar un lote del sticker por liquidar en SAP (V177/V247), si ese mismo número de lote ya tenía una parte anotada
+«por liquidar» con OTRAS fechas, se intentaba crear un segundo registro igual (producto, almacén, lote y estado), que la
+base no permite. Ahora (`lote_por_liquidar.anotar`): con las mismas fechas se suma a la parte ya anotada; con otras
+fechas sale un aviso claro (revisar el sticker, separar esos sacos y avisar al Líder para registrarla en SAP; completar
+con otro lote). Nada de lo ya guardado se pierde. Prueba: `tests/test_v273.py`.

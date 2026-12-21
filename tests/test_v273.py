@@ -1,0 +1,32 @@
+"""V273: «uq_lote_estado» al anotar un lote del sticker: el mismo número de lote ya anotado (por liquidar) con otras
+fechas o como otra parte no debe romper el guardado."""
+from datetime import date, timedelta
+
+import pytest
+
+from app.services.core import BusinessError
+
+from .test_v157 import _iniciada
+
+
+def test_dos_partes_del_mismo_lote_con_fechas_distintas_no_revientan(s, U, new_order):
+    from app.models import StockLot
+    from app.services import lote_por_liquidar as lpl
+    o, t, line, res = _iniciada(s, U, new_order, q=30)
+    lot = res.lot
+    aux = U("aux.almacen2")
+    hoy = date.today()
+    fp1, fv1 = (lot.fecha_fab or hoy - timedelta(days=30)) - timedelta(days=3), (lot.fecha_venc or hoy + timedelta(days=300)) + timedelta(days=3)
+    fp2, fv2 = fp1 - timedelta(days=2), fv1 + timedelta(days=2)
+    lpl.anotar(t, aux, line, lot.lote, fp1, fv1, 2)
+    s.flush()
+    with pytest.raises(BusinessError, match="ya está anotado"):
+        lpl.anotar(t, aux, line, lot.lote, fp2, fv2, 2)
+    # con las mismas fechas se suma a la parte ya anotada
+    lpl.anotar(t, aux, line, lot.lote, fp1, fv1, 1)
+    s.flush()
+    n = s.query(StockLot).filter_by(product_code=lot.product_code, warehouse_code=lot.warehouse_code, lote=lot.lote,
+                                    estado="POR_LIQUIDAR").count()
+    assert n == 1
+    assert s.query(StockLot).filter_by(product_code=lot.product_code, warehouse_code=lot.warehouse_code, lote=lot.lote,
+                                       estado="POR_LIQUIDAR").one().cantidad == 3
