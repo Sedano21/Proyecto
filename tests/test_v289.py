@@ -204,3 +204,28 @@ def test_v300_varios_auxiliares(app, s, U, new_order):
     c = app.test_client(); login(c, "coord.distribucion")
     h = c.get("/operacion/despacho/armar").get_data(as_text=True)
     assert '"auxiliares": [' in h and "data-aux-add" in h
+
+
+def test_v301_buscador_con_guiadas_y_ojito(app, s, U, new_order):
+    """«en el buscador debe poder seleccionar de otras fechas (atrasadas o adelantadas) y las que han sido guiadas»; el
+    ojito muestra la OV; cada OV trae su fecha de despacho."""
+    from app.services import programacion_armada as pa
+    from .test_web import login
+    adelantada = new_order([("PT-905", 5)], dias=9)
+    guiada = new_order([("PT-905", 2)], dias=0)
+    guiada.estado = "DESPACHADA"
+    s.commit()
+    num = lambda o: o.sap_docnum or o.numero  # noqa: E731
+    assert any(r["ov"] == num(adelantada) and r["entrega"] for r in pa.buscar(adelantada.numero))
+    r = next(r for r in pa.buscar(guiada.numero) if r["ov"] == num(guiada))
+    assert r["guiada"]
+    hoy = next(x for x in pa.por_programar(adelantada.fecha_compromiso) if x.get("ov") == num(adelantada))
+    assert hoy["entrega"] and "guiada" in hoy
+    info = pa.info_ov(num(adelantada))
+    assert info["lineas"][0]["codigo"] == "PT-905" and info["entrega"] and info["kg"] >= 0
+    c = app.test_client(); login(c, "coord.distribucion")
+    j = c.get(f"/operacion/despacho/armar?ov_info={num(adelantada)}").get_json()
+    assert j["cliente"] and j["lineas"]
+    assert "error" in c.get("/operacion/despacho/armar?ov_info=NO-EXISTE").get_json()
+    h = c.get("/operacion/despacho/armar").get_data(as_text=True)
+    assert "data-modal" in h

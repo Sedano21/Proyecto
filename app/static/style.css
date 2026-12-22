@@ -1834,3 +1834,12 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v300-chips{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:3px}
 .v300-chip{display:inline-flex;align-items:center;gap:2px;background:#e8f4ec;border:1px solid #b9d9c3;border-radius:12px;padding:1px 4px 1px 8px;font-size:.8rem;font-weight:600}
 .v300-chip button{border:0;background:transparent;cursor:pointer;font-size:.75rem;color:#7a2b22;padding:0 3px}
+/* V301: fecha de despacho, ojito y dirección editable */
+.v301-desp{font-size:.78rem;color:#2c5f3f;background:#eef7f0;border-radius:8px;padding:0 6px;white-space:nowrap}.v301-desp.atr{color:#9b2c1f;background:#fdecea}
+.v301-ojo{flex-shrink:0;min-width:30px;min-height:26px;color:#1d5c3a;border:1px solid #c9d3cc;background:#fff;border-radius:8px;cursor:pointer;padding:0 5px;font-size:.9rem;line-height:1.5}
+.v301-ojo:hover{background:#e8f4ec}.v294-c .v301-ojo{margin-top:3px}
+.v294-hoja textarea[data-f=direccion]{border:1px solid #c9d3cc!important;background:#fff!important;border-radius:6px}
+.v301-modal{border:0;border-radius:14px;padding:14px;max-width:min(640px,94vw);width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.v301-modal::backdrop{background:rgba(0,0,0,.35)}.v301-modal-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.v301-dl{display:grid;grid-template-columns:140px 1fr;gap:4px 10px;margin:0 0 10px}.v301-dl dt{color:var(--muted,#667);font-size:.85rem}.v301-dl dd{margin:0}
+.v294-ov{display:grid!important;grid-template-columns:1fr auto auto;grid-template-areas:"ov kg ojo" "desp desp desp";gap:2px 8px;align-items:center}.v294-ov label{grid-area:ov;white-space:nowrap;font-weight:600}.v294-ov .v301-desp{grid-area:desp;justify-self:start;margin-left:22px}.v294-ov .b{grid-column:1/-1;justify-self:start;margin-left:22px}.v294-ov>span:not(.v301-desp):not(.b){grid-area:kg}.v294-ov .v301-ojo{grid-area:ojo}.v301-ojo .ic{width:16px;height:16px;vertical-align:-3px}

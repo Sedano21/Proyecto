@@ -20,6 +20,7 @@
 <div class="v294-pasar noprint"><label><input type="checkbox" data-todas> Todas</label><span><b data-marcadas>0</b> marcada(s) · <b data-marcadas-kg>0</b> kg</span>
 <div class="row nowrap"><select data-pasar-a aria-label="Vehículo"></select><button type="button" class="btn small" data-pasar>Pasar</button></div></div>
 <div class="v294-lista" data-pool data-zona="pool"></div></aside></div></div>
+<dialog class="v301-modal" data-modal><div class="v301-modal-cab"><b data-modal-tit>OV</b><button type="button" class="btn sec small" data-modal-cerrar>Cerrar</button></div><div data-modal-cuerpo>Cargando…</div></dialog>
 <datalist id="v289-placas">{% for v in cat.vehiculos %}<option value="{{ v.placa }}">{{ v.nombre }} · {{ v.capacidad|n }} kg</option>{% endfor %}</datalist>
 <datalist id="v289-choferes">{% for c in cat.choferes %}<option value="{{ c }}"></option>{% endfor %}<option value="POR DEFINIR"></option></datalist>
 <datalist id="v289-aux">{% for c in cat.auxiliares %}<option value="{{ c }}"></option>{% endfor %}</datalist>
@@ -59,12 +60,16 @@
         '<label><input type="checkbox" data-marca-cli' + (todas ? ' checked' : '') + '> <b>' + esc(g.cli) + '</b></label><small>' + kgTxt(kg) + ' kg</small></div>' +
         g.items.map(function (x) { var f = x[0], k = x[1];
           return '<div class="v294-ov" draggable="true" data-zona="pool" data-k="' + k + '"><label><input type="checkbox" data-marca' + (f._m ? ' checked' : '') + '> ' +
-            (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || 'Traslado')) + '</label><span>' + kgTxt(f.peso) + ' kg</span>' +
-            (f.atrasada ? '<span class="b ALTA">Atrasada ' + esc(f.entrega) + '</span>' : '') + '</div>'; }).join('') + '</div>'; }).join('')
+            (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || 'Traslado')) + '</label>' +
+            (f.entrega ? '<span class="v301-desp' + (f.atrasada ? ' atr' : '') + '" title="Fecha de despacho">' + (f.atrasada ? 'Atrasada · ' : 'Desp. ') + esc(f.entrega) + '</span>' : '') +
+            (f.guiada ? '<span class="b ok">Guiada</span>' : '') + '<span>' + kgTxt(f.peso) + ' kg</span>' +
+            (f.ov ? '<button type="button" class="v301-ojo" data-ojo="' + esc(f.ov) + '" title="Ver la OV" aria-label="Ver la OV ' + esc(f.ov) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>' : '') + '</div>'; }).join('') + '</div>'; }).join('')
       || '<p class="small muted">No hay OV por programar para este día.</p>'; }
   function celdas(f, i, k) {  /* cliente, peso, dirección, n° viaje */
     var conOv = f.ov || f.traslado;
-    return '<td class="v294-c">' + (conOv ? '<b>' + esc(f.cliente) + '</b><small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) + '</small>'
+    return '<td class="v294-c">' + (conOv ? '<b>' + esc(f.cliente) + '</b><small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) +
+        (f.entrega ? ' · desp. ' + esc(f.entrega) : '') + (f.guiada ? ' · guiada' : '') + '</small>' +
+        (f.ov ? '<button type="button" class="v301-ojo" data-ojo="' + esc(f.ov) + '" title="Ver la OV" aria-label="Ver la OV ' + esc(f.ov) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>' : '')
         : '<input data-f="cliente" value="' + esc(f.cliente) + '" placeholder="Cliente">') + '</td>' +
       '<td class="r">' + (conOv ? kgTxt(f.peso) : '<input data-f="peso" type="number" step="any" min="0" value="' + esc(f.peso || '') + '" placeholder="kg">') + '</td>' +
       '<td><textarea data-f="direccion" rows="2" placeholder="Dirección">' + esc(f.direccion) + '</textarea></td>' +
@@ -193,13 +198,30 @@
       .then(function (r) { return r.json(); }).then(function (xs) {
         var ya = {}; P.concat.apply(P, V.map(function (v) { return v.filas; })).forEach(function (f) { if (f.ov) ya[f.ov] = 1; });
         RES = xs.filter(function (x) { return !ya[x.ov]; });
-        box.innerHTML = RES.length ? RES.map(function (x, i) { return '<div class="v290-r"><div><b>' + esc(x.cliente) + '</b><small>OV ' + esc(x.ov) + ' · ' + (x.peso || 0).toLocaleString('es-PE') + ' kg' + (x.entrega ? ' · entrega ' + esc(x.entrega) : '') + '</small></div><button type="button" class="btn small" data-agregar-r="' + i + '">Agregar</button></div>'; }).join('')
+        box.innerHTML = RES.length ? RES.map(function (x, i) { return '<div class="v290-r"><div><b>' + esc(x.cliente) + '</b><small>OV ' + esc(x.ov) + ' · ' + (x.peso || 0).toLocaleString('es-PE') + ' kg' + (x.entrega ? ' · desp. ' + esc(x.entrega) : '') + (x.guiada ? ' · <b>guiada</b>' : '') + (x.recojo ? ' · recojo' : '') + '</small></div><button type="button" class="v301-ojo" data-ojo="' + esc(x.ov) + '" title="Ver la OV"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button><button type="button" class="btn small" data-agregar-r="' + i + '">Agregar</button></div>'; }).join('')
           : '<p class="small muted">No se encontró (o ya está en la programación).</p>'; })
       .catch(function () { box.textContent = 'Sin conexión.'; }); }
   document.querySelector('[data-buscar-btn]').addEventListener('click', buscar);
   document.querySelector('[data-buscar]').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); buscar(); } });
   document.querySelector('[data-resultados]').addEventListener('click', function (e) { var b = e.target.closest('[data-agregar-r]'); if (!b) return;
-    var x = RES[+b.dataset.agregarR]; P.unshift({ov: x.ov, cliente: x.cliente, peso: x.peso, direccion: x.direccion}); b.closest('.v290-r').remove(); marcar(); render(); });
+    var x = RES[+b.dataset.agregarR]; P.unshift({ov: x.ov, cliente: x.cliente, peso: x.peso, direccion: x.direccion, entrega: (x.entrega || '').slice(0, 5), guiada: x.guiada, recojo: x.recojo}); b.closest('.v290-r').remove(); marcar(); render(); });
+  var OV_URL = '{{ url_for('com.order_detail', oid=0) }}';
+  /* V301: el ojito: lo principal de la OV en una ventana, sin salir de la programación */
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-ojo]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); var dlg = document.querySelector('[data-modal]'), cu = dlg.querySelector('[data-modal-cuerpo]');
+    dlg.querySelector('[data-modal-tit]').textContent = 'OV ' + b.dataset.ojo; cu.textContent = 'Cargando…';
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    fetch(location.pathname + '?fecha={{ fecha.isoformat() }}&ov_info=' + encodeURIComponent(b.dataset.ojo), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); }).then(function (o) { if (o.error) { cu.textContent = o.error; return; }
+        cu.innerHTML = '<dl class="v301-dl"><dt>Cliente</dt><dd><b>' + esc(o.cliente) + '</b>' + (o.ruc ? ' · RUC ' + esc(o.ruc) : '') + '</dd>' +
+          '<dt>Fecha de despacho</dt><dd><b>' + esc(o.entrega || '—') + '</b></dd><dt>Estado</dt><dd>' + esc(o.estado) + (o.guiada ? ' · <b>guiada</b>' + (o.guia ? ' (' + esc(o.guia) + ')' : '') : '') + '</dd>' +
+          '<dt>Dirección</dt><dd>' + esc(o.direccion || '—') + '</dd><dt>Entrega</dt><dd>' + esc(o.modalidad || '—') + '</dd>' + (o.oc ? '<dt>OC</dt><dd>' + esc(o.oc) + '</dd>' : '') +
+          '<dt>Peso total</dt><dd><b>' + kgTxt(o.kg) + ' kg</b></dd></dl>' +
+          '<table class="tbl small"><thead><tr><th>Producto</th><th class="r">Cantidad</th><th class="r">kg</th><th class="r">Despachado</th></tr></thead><tbody>' +
+          o.lineas.map(function (l) { return '<tr><td><b>' + esc(l.codigo) + '</b><br><small>' + esc(l.descripcion) + '</small></td><td class="r">' + kgTxt(l.cantidad) + ' ' + esc(l.um) + '</td><td class="r">' + kgTxt(l.kg) + '</td><td class="r">' + kgTxt(l.despachado) + '</td></tr>'; }).join('') +
+          '</tbody></table><p class="small"><a href="' + OV_URL.replace(/0$/, o.oid) + '" target="_blank" rel="noopener">Abrir la OV completa en otra pestaña</a></p>'; })
+      .catch(function () { cu.textContent = 'Sin conexión.'; }); }, true);
+  document.querySelector('[data-modal-cerrar]').addEventListener('click', function () { var d = document.querySelector('[data-modal]'); if (d.close) d.close(); else d.removeAttribute('open'); });
   render();
 })();</script>
 {% endblock %}

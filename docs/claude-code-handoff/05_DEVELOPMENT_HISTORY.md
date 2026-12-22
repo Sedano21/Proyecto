@@ -234,6 +234,7 @@ documentos y se marcan como tales.
 | V298 | Pendiente por producto: las OV de «Por fecha de entrega» y «A qué clientes» se abren con un clic | — | 216 |
 | V299 | Armar programación: vehículos fijos, EXTERNO (con empresa) y RECOJO EN PLANTA; DIRECCIÓN con ancho fijo | — | 217 |
 | V300 | Armar programación: varios auxiliares por vehículo (lista y etiquetas con ✕) | — | 217 |
+| V301 | Armar programación: fecha de despacho en cada OV, ojito con el detalle, dirección editable y buscador con guiadas | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

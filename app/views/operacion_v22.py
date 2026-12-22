@@ -79,6 +79,8 @@ def build_schedule():
         abort(400)
     if request.args.get("buscar") is not None:  # V290: OV o cliente de otra fecha
         return jsonify(pa.buscar(request.args.get("buscar", "")))
+    if request.args.get("ov_info"):  # V301: el ojito
+        return jsonify(pa.info_ov(request.args.get("ov_info")) or {"error": "No se encontró la OV."})
     actual = pa.cargar(fecha)
     if request.args.get("excel"):
         return Response(pa.excel(fecha, actual or {"vehiculos": []}), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -49,7 +49,8 @@ def _limpio(data):
                 viaje = 1
             filas.append({"cliente": cli, "peso": peso, "direccion": str(f.get("direccion") or "").strip()[:160],
                           "viaje": viaje, "ov": str(f.get("ov") or "").strip()[:30],
-                          "traslado": str(f.get("traslado") or "").strip()[:12]})
+                          "traslado": str(f.get("traslado") or "").strip()[:12],
+                          "entrega": str(f.get("entrega") or "").strip()[:10]})  # V301: fecha de despacho de la OV
         placa = str(v.get("placa") or "").strip()[:40]
         tipo = v.get("tipo") if v.get("tipo") in ("EXTERNO", "RECOJO") else ""
         # V299: los vehículos registrados, EXTERNO y RECOJO EN PLANTA están siempre en la hoja: solo se guarda lo que
@@ -91,6 +92,7 @@ def por_programar(fecha, data=None):
     ya_tr = {str(f.get("traslado")) for v in (data or {}).get("vehiculos") or [] for f in v.get("filas") or []
              if f.get("traslado")}
     ovs, tras = [], []
+    from .picking_cliente import guiada
     # V291: «lo primero que tienen que salir es los clientes con OV para despacho con esa fecha» (se programa un día
     # antes): primero las OV de ese día por cliente, luego las atrasadas y al final los traslados
     for o in ov_por_programar(fecha):
@@ -101,7 +103,7 @@ def por_programar(fecha, data=None):
         ovs.append({"ov": num, "cliente": o.customer.nombre if o.customer else "", "peso": round(order_weight_kg(o)[0] or 0, 2),
                     "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or ""),
                     "entrega": o.fecha_compromiso.strftime("%d/%m") if o.fecha_compromiso else "",
-                    "atrasada": atrasada})
+                    "atrasada": atrasada, "guiada": guiada(o)})
     # V299: «también debemos poder jalar recojo en planta»: las OV que el cliente recoge (no van en una ruta)
     from ..models import SalesOrder
     from .rutas_excel import ESTADOS_PROGRAMABLES
@@ -142,11 +144,14 @@ def _dir_almacen(code):
 
 
 def buscar(q, limite=30):
-    """V290: «puede que a una OV no le cambiaron la fecha de despacho: el coordinador y su asistente pueden buscar una
-    OV o cliente fuera de fecha»: cualquier OV abierta que se pueda programar (de cualquier fecha), por número o
-    cliente."""
+    """V290/V301: «el buscador debe poder seleccionar de otras fechas (atrasadas o adelantadas) y también las que han
+    sido guiadas»: cualquier OV abierta que se pueda programar (de cualquier fecha) y las ya guiadas de los últimos
+    «programacion_buscar_guiadas_dias» días (60), por número, N° SAP o cliente (sin tildes)."""
     import unicodedata
+    from datetime import timedelta
+    from ..models import SalesOrder
     from .orders import order_weight_kg
+    from .picking_cliente import guiada
     from .rutas_excel import ov_por_programar
 
     def _n(t):
@@ -154,17 +159,51 @@ def buscar(q, limite=30):
     pal = [p for p in _n(q).split() if p]
     if not pal:
         return []
+    cand = list(ov_por_programar(date(9999, 12, 31)))
+    ids = {o.id for o in cand}
+    desde = date.today() - timedelta(days=60)
+    for o in db().execute(select(SalesOrder).where(SalesOrder.estado.in_(("DESPACHADA", "ENTREGA_PARCIAL", "PREPARADA",
+                                                                          "EN_PREPARACION")),
+                                                   SalesOrder.fecha_compromiso >= desde)).scalars():
+        if o.id not in ids and guiada(o):
+            cand.append(o)
+            ids.add(o.id)
     out = []
-    for o in ov_por_programar(date(9999, 12, 31)):
+    for o in cand:
         k = _n(f"{o.numero} {o.sap_docnum or ''} {o.customer.nombre if o.customer else ''}")
         if all(p in k for p in pal):
             out.append({"ov": o.sap_docnum or o.numero, "cliente": o.customer.nombre if o.customer else "",
                         "peso": round(order_weight_kg(o)[0] or 0, 2),
                         "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or ""),
-                        "entrega": o.fecha_compromiso.strftime("%d/%m/%Y") if o.fecha_compromiso else ""})
+                        "entrega": o.fecha_compromiso.strftime("%d/%m/%Y") if o.fecha_compromiso else "",
+                        "guiada": guiada(o), "recojo": (o.modalidad_entrega or "") == "RECOJO"})
             if len(out) >= limite:
                 break
     return out
+
+
+def info_ov(numero):
+    """V301: «un ojito para que se despliegue un pop-up y revise si no está seguro»: lo principal de la OV."""
+    from ..models import SalesOrder
+    from .orders import kg_unidad, order_weight_kg
+    from .picking_cliente import guiada
+    n = str(numero or "").strip()
+    if not n:
+        return None
+    o = db().execute(select(SalesOrder).where((SalesOrder.numero == n) | (SalesOrder.sap_docnum == n))).scalars().first()
+    if o is None:
+        return None
+    lineas = [{"codigo": l.product_code, "descripcion": (l.product.descripcion if l.product else "") or "",
+               "cantidad": l.cantidad or 0, "um": (l.product.um if l.product else "") or "",
+               "kg": round((l.cantidad or 0) * kg_unidad(l.product), 2), "despachado": l.despachado or 0}
+              for l in o.lines if l.activa]
+    pg = o.preguia or {}
+    return {"ov": o.sap_docnum or o.numero, "numero": o.numero, "cliente": o.customer.nombre if o.customer else "",
+            "ruc": (o.customer.ruc if o.customer else "") or "", "estado": o.estado,
+            "entrega": o.fecha_compromiso.strftime("%d/%m/%Y") if o.fecha_compromiso else "",
+            "direccion": " ".join(x for x in (o.direccion, o.distrito) if x), "modalidad": o.modalidad_entrega or "",
+            "oc": o.oc_numero or "", "kg": round(order_weight_kg(o)[0] or 0, 2), "guiada": guiada(o),
+            "guia": ((pg.get("sap") or {}).get("docnum") or ""), "lineas": lineas, "oid": o.id}
 
 
 def _motivo_no_disponible(v):

@@ -458,3 +458,19 @@ Prueba: `tests/test_v289.py`.
 - En cada vehículo los auxiliares se eligen uno por uno de la lista de auxiliares de despacho («+ Agregar auxiliar»), u
   «Otro (escribir)…». Se ven como etiquetas con ✕ para quitarlos. La lista avisa «(ya en otro vehículo)».
 - Se guardan separados por coma, como ya lo leía el importador de rutas. Pruebas: `tests/test_v289.py::test_v300_varios_auxiliares`.
+
+## V301 · Armar programación: fecha de despacho, ojito, dirección editable y buscador con guiadas
+
+- Pedido: «en dirección debe poder editarlo; las OV que traen al costado ¿son las que se despachan el día del
+  calendario?; también esas OV deben salir con su fecha de despacho, y un ojito para que se despliegue un pop-up y revise
+  si no está seguro; en el buscador igual debe poder seleccionar de otras fechas (atrasadas o adelantadas); también
+  debe poder seleccionar las que han sido guiadas».
+- La lista del costado trae las OV con despacho el día elegido y las **atrasadas** (antes y sin despachar), marcadas.
+  Cada OV muestra «Desp. dd/mm» (en rojo si está atrasada) y «Guiada» si ya tiene guía. En la hoja también.
+- **Ojito:** en la lista, en la hoja y en el buscador. Abre una ventana con cliente, RUC, fecha de despacho, estado
+  (guiada y su guía), dirección, modalidad, OC, peso y productos (cantidad, kg, despachado), y un enlace a la OV completa.
+  GET `?ov_info=` (`programacion_armada.info_ov`).
+- **Buscador:** OV de cualquier fecha (atrasadas o adelantadas) y también las **guiadas** de los últimos 60 días
+  (`programacion_armada.buscar`). Muestra la fecha de despacho y si está guiada o es recojo.
+- **Dirección:** casilla con borde, editable en cada fila.
+- Pruebas: `tests/test_v289.py::test_v301_buscador_con_guiadas_y_ojito`.
