@@ -115,3 +115,15 @@ def test_v322_conciliacion_despacho_vs_facturacion(app, s, U):
     assert c["por_factura"]["sin_factura"] == 50
     assert c["facturas"] == {"de_guias_periodo": 100.0, "de_guias_anteriores": 70.0, "sin_guia": 30.0}
     assert c["facturado"] == 200
+
+
+def test_v324_produccion_liquidada_en_sap(app, s, U):
+    from datetime import date as _d
+    from app.models import SapMovement
+    from app.services import empresa_v24
+    hoy = _d.today()
+    s.add(SapMovement(clave="PRODUCCION:77:0", tipo="PRODUCCION", docentry=77, documento="77", fecha=hoy,
+                      product_code="GR-901", cantidad=1500, cliente=""))
+    s.commit()
+    c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Producción liquidada en SAP"))
+    assert c["valor"] == "1,500 kg" and "partes del módulo" in c["corto"]

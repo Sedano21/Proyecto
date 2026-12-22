@@ -265,9 +265,26 @@ def tablero(hoy=None, ver_costos=False, canal=""):
     rend = [r.rendimiento_pct for r in partes if r.rendimiento_pct]
     par = sum(r.parada_min or 0 for r in partes)
     r_prom = round(sum(rend) / len(rend), 1) if rend else None
-    cards.append(_card("Producción", "Producción del mes", f"{kg_p:,.0f} kg",
-                       f"{len(partes)} partes; rendimiento {r_prom if r_prom is not None else '—'} %; {par:,} min de parada",
-                       "" if r_prom is None else ("ok" if r_prom >= 95 else "warn"), _url("prod.reports", "/produccion/partes")))
+    # V324: «¿producción del mes es lo que han liquidado en SAP?»: la cifra es lo LIQUIDADO en SAP (entradas de producto
+    # de las órdenes de fabricación, en kg); los partes del módulo (kg que entraron a línea) quedan como referencia
+    from ..models import Product, SapMovement
+    from .orders import kg_unidad
+    liq = list(s.execute(select(SapMovement).where(SapMovement.tipo == "PRODUCCION", SapMovement.fecha >= ini,
+                                                   SapMovement.fecha <= hoy)).scalars())
+    prods = {p.code: p for p in s.execute(select(Product).where(Product.code.in_(list({m.product_code for m in liq}) or [""])))
+             .scalars()}
+    kg_liq = sum((m.cantidad or 0) * (kg_unidad(prods.get(m.product_code)) or 0) for m in liq)
+    if liq:
+        cards.append(_card("Producción", f"Producción liquidada en SAP ({_MESES[ini.month - 1]})", f"{kg_liq:,.0f} kg",
+                           f"{len({m.docentry for m in liq})} liquidación(es) en SAP · partes del módulo: {len(partes)} con "
+                           f"{kg_p:,.0f} kg que entraron a línea; rendimiento {r_prom if r_prom is not None else '—'} %; "
+                           f"{par:,} min de parada", "", _url("prod.reports", "/produccion/partes"),
+                           corto=f"partes del módulo: {kg_p:,.0f} kg entraron a línea"))
+    else:
+        cards.append(_card("Producción", "Producción del mes (partes del módulo)", f"{kg_p:,.0f} kg",
+                           f"{len(partes)} partes; rendimiento {r_prom if r_prom is not None else '—'} %; {par:,} min de parada",
+                           "" if r_prom is None else ("ok" if r_prom >= 95 else "warn"), _url("prod.reports", "/produccion/partes"),
+                           corto="kg que entraron a línea (aún sin liquidaciones de SAP)"))
     from .indicators import production_summary
     try:
         for nivel, texto in production_summary(ini, hoy)["alertas"][:2]:

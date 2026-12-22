@@ -639,3 +639,10 @@ Prueba: `tests/test_v289.py`.
   OV)», la conciliación y «sin factura» cuentan solo las guías con OV; las guías sin OV (internas, traslados) se muestran
   aparte como «no cuentan».
 - Pruebas: `tests/test_v58.py` (actualizada: la guía sin OV ya no suma).
+
+## V324 · Producción del mes = liquidado en SAP
+
+- Pregunta: «¿producción del mes es lo que han liquidado en SAP?». No lo era: sumaba los kg que entraron a línea según los
+  partes del módulo. Ahora la tarjeta «Producción liquidada en SAP (mes)» suma las liquidaciones de SAP (entradas de
+  producto de las órdenes de fabricación, `SapMovement` PRODUCCION) en kg; los partes del módulo quedan como referencia.
+- Pruebas: `tests/test_v307.py::test_v324_produccion_liquidada_en_sap`.
