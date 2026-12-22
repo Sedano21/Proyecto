@@ -555,4 +555,6 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - En el almacén por peso, la OV que ya salió con guía (despachada o entrega parcial) y aún tiene saldo sigue en el
   picking con el botón «Completar lo que falta» (`picking_cliente.completar_guiada`): abre otro picking como un faltante
   por el saldo; lo que ya salió con la guía deja de contarse como preparado y como picado de este nuevo picking.
-- Pruebas: `tests/test_v264.py::test_v318_completar_ov_guiada_1524`.
+- También si la guía está en SAP (pre-guía con número) pero en el módulo la OV sigue «preparada» con su picking
+  terminado.
+- Pruebas: `tests/test_v264.py::test_v318_completar_ov_guiada_1524`, `test_v318_guiada_en_sap_aun_preparada`.

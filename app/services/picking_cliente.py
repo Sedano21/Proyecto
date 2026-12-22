@@ -43,9 +43,14 @@ def tareas(customer_id, fecha, almacen):
 
 def saldo_guiada(o):
     """V318: lo que le falta a una OV que ya salió con guía (parcial): pedido − lo ya despachado (o preparado)."""
-    if o is None or o.estado not in ("DESPACHADA", "ENTREGA_PARCIAL"):
+    if o is None:
         return 0.0
-    return sum(max((l.cantidad or 0) - max(l.despachado or 0, l.preparado or 0), 0) for l in o.lines if l.activa)
+    if o.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):
+        return sum(max((l.cantidad or 0) - max(l.despachado or 0, l.preparado or 0), 0) for l in o.lines if l.activa)
+    # V318: guiada en SAP (su pre-guía ya tiene guía) pero en el módulo aún «preparada»: lo que falta preparar
+    if guiada(o) and o.estado not in ("CANCELADA", "BORRADOR", "ENTREGADA", "CERRADA"):
+        return sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for l in o.lines if l.activa)
+    return 0.0
 
 
 def completar_guiada(user, t):
