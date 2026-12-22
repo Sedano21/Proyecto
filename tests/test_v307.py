@@ -362,3 +362,15 @@ def test_v338_respaldo_sin_userfieldsmd(app, s, U):
     g = gd._G({"motivo_codigo": "01", "fecha_traslado": "2026-12-23", "motivo_otros": "VENTA", "placa": "ABC"})
     out = guias_sunat.campos_guia_remision(g, metas)
     assert out == {"U_EXX_MOTTRA": "01", "U_EXX_FECINI": "2026-12-23", "U_EXX_OTROS": "VENTA", "U_EXX_PLACA": "ABC"}
+
+
+def test_v339_transportista_privado_fijo_publico_nada(app, s, U):
+    from app.services import guia_datos as gd, guias_sunat
+    metas = [{"nombre": "EXX_CODTRA", "descripcion": "Código de transportista", "valores": []},
+             {"nombre": "EXX_NOMTRA", "descripcion": "Nombre de transportista", "valores": []},
+             {"nombre": "EXX_RUCTRA", "descripcion": "RUC del transportista", "valores": []},
+             {"nombre": "EXX_DIRTRA", "descripcion": "Dirección de transportista", "valores": []}]
+    out = guias_sunat.campos_guia_remision(gd._G({"transporte": "privado"}), metas)
+    assert out == {"U_EXX_CODTRA": "P20517540341", "U_EXX_NOMTRA": "CORPORACION PRODUCTIVA SOCIEDAD ANONIMA CERRADA",
+                   "U_EXX_RUCTRA": "20517540341", "U_EXX_DIRTRA": "AV. AVIACION NRO. 1560"}
+    assert guias_sunat.campos_guia_remision(gd._G({"transporte": "publico", "transportista_nombre": "X"}), metas) == {}

@@ -142,6 +142,16 @@ class _G:
                            "transportista_nombre": d.get("transportista_nombre") or "",
                            "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
                            "peso_um": "KGM"}  # V332: la UM del peso bruto siempre es KGM
+        # V339: «cuando es transporte privado va todo (el transportista somos nosotros, fijo); cuando es público no se
+        # rellena nada de ello»
+        if (d.get("transporte") or "") == "privado":
+            from .core import param as _p
+            t = _p("guia_transportista_propio", {}) or {}
+            self.transporte.update({"transportista_codigo": t.get("codigo", ""), "transportista_nombre": t.get("nombre", ""),
+                                    "transportista_ruc": t.get("ruc", ""), "transportista_direccion": t.get("direccion", "")})
+        else:
+            for k in ("transportista_nombre", "transportista_ruc", "transportista_direccion", "transportista_codigo"):
+                self.transporte[k] = ""
         self.motivo_otros = d.get("motivo_otros") or ""
         try:
             self.fecha_entrega = date.fromisoformat(d.get("fecha_entrega")) if d.get("fecha_entrega") else None

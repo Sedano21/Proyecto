@@ -52,8 +52,7 @@ def armar(o, leer_sap=True):
         errores.append("Serie 001: falta el último número usado de la guía interna («guia_interna_ultimo»).")
     if d["serie"] != gd.SERIE_INTERNA and d.get("transporte") == "privado" and not (d.get("placa") and d.get("conductor_nombre")):
         avisos.append("Transporte privado sin placa o sin conductor: revise la ruta del día.")
-    if d.get("transporte") == "publico" and not d.get("transportista_nombre"):
-        avisos.append("Transporte público sin nombre del transportista.")
+    # V339: con transporte público no se envía nada del transportista (ya no se avisa)
     filas = []
     prep = {x["codigo"]: x for x in pg.get("items") or []}
     pos_linea = {}

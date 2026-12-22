@@ -29,7 +29,8 @@
 <p class="small muted">01 · Venta va con la serie T001, 001 o 07 (devolución). 11 · Transferencia entre almacenes va con la serie T003 y el motivo de traslado 04.</p>
 <div class="row"><div><label>Placa</label><input name="placa" value="{{ gd.placa }}" size="10"></div><div><label>Marca</label><input name="marca" value="{{ gd.marca }}" size="12"></div>
 <div class="grow"><label>Conductor (chofer)</label><input name="conductor_nombre" value="{{ gd.conductor_nombre }}"></div><div><label>Licencia</label><input name="licencia" value="{{ gd.licencia }}" size="12"></div>
-<div class="grow"><label>Transportista (si es público)</label><input name="transportista_nombre" value="{{ gd.transportista_nombre }}"></div></div>
+</div>
+<p class="small muted">Transportista: {{ 'con transporte privado van nuestros datos (Corporación Productiva, RUC 20517540341, Av. Aviación 1560)' if gd.transporte != 'publico' else 'con transporte público no se envía nada del transportista' }}.</p>
 <div class="row"><div><label>OC del cliente</label><input name="oc" value="{{ gd.oc }}"></div>
 <div class="grow"><label>Comentario (va a SAP)</label><input name="comentario" value="{{ gd.comentario or v.body.Comments or '' }}" maxlength="250"></div></div>
 <div class="row"><button class="btn sec" name="accion" value="guardar">Guardar y ver cómo queda</button>

@@ -495,6 +495,8 @@ def campos_guia_remision(g, metas):
             val = tr.get("conductor_nombre")
         elif "marca" in d and "vehic" in d:
             val = tr.get("marca")
+        elif "transportista" in d and ("codigo" in d or "cod." in d):
+            val = tr.get("transportista_codigo")  # V339
         elif "transportista" in d and "ruc" in d:
             val = tr.get("transportista_ruc")
         elif "transportista" in d and ("nombre" in d or "razon" in d):
@@ -551,7 +553,9 @@ def _metas_entrega(sl):
 # UserFieldsMD (el de motivo de traslado, EXX_MOTTRA, confirmado en SAP por el usuario)
 NOMBRES_LOCALIZACION = {"MOTTRA": "Motivo de Traslado", "MODTRA": "Modalidad de Traslado", "FECINI": "Fecha Inicio Traslado",
                         "PLACA": "Placa del vehiculo", "MARCA": "Marca del vehiculo", "LICCON": "Licencia del conductor",
-                        "NOMCON": "Nombre del conductor", "OTROS": "Motivo Traslado / Otros", "PESO": "Peso Neto"}
+                        "NOMCON": "Nombre del conductor", "OTROS": "Motivo Traslado / Otros", "PESO": "Peso Neto",
+                        "CODTRA": "Codigo de transportista", "NOMTRA": "Nombre de transportista",
+                        "RUCTRA": "RUC del transportista", "DIRTRA": "Direccion de transportista"}
 
 
 def _metas_de_entregas(sl):

@@ -657,3 +657,11 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   EXX_LICCON, EXX_NOMCON, EXX_OTROS, EXX_PESO). La guía guarda y muestra qué campos se mandaron.
 - Indicador de vehículo M1/L: SAP usa 0 Sin / 1 Con; antes «si» coincidía dentro de «Sin» y elegía 0 siendo público.
 - Pruebas: `tests/test_v307.py::test_v338_*`.
+
+## V339 · Guía: transportista fijo con transporte privado; nada con público
+
+- «Cuando es transporte público no rellena nada de ello; en transporte privado sí va todo» (imagen de SAP: código
+  P20517540341, CORPORACION PRODUCTIVA…, RUC 20517540341, AV. AVIACION NRO. 1560).
+- Parámetro `guia_transportista_propio`; `_G` lo pone con transporte privado y deja vacío el transportista con público.
+  Se reconoce también «Código de transportista». Se quitó la casilla «Transportista (si es público)» y su aviso.
+- Pruebas: `tests/test_v307.py::test_v339_*`.

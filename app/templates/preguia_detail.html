@@ -38,7 +38,8 @@
 <div class="grow"><label>Cliente</label><input name="cliente" value="{{ gd.cliente }}"></div></div>
 <div class="row"><div><label>Placa</label><input name="placa" value="{{ gd.placa }}" size="10"></div><div><label>Marca</label><input name="marca" value="{{ gd.marca }}" size="12"></div>
 <div class="grow"><label>Conductor</label><input name="conductor_nombre" value="{{ gd.conductor_nombre }}"></div><div><label>Licencia</label><input name="licencia" value="{{ gd.licencia }}" size="12"></div>
-<div class="grow"><label>Transportista (si es público)</label><input name="transportista_nombre" value="{{ gd.transportista_nombre }}"></div></div>
+</div>
+<p class="small muted">Transportista: {{ 'con transporte privado van nuestros datos (Corporación Productiva, RUC 20517540341, Av. Aviación 1560)' if gd.transporte != 'publico' else 'con transporte público no se envía nada del transportista' }}.</p>
 <p class="small muted">Conductor y vehículo salen de la ruta de Distribución. La serie 001 (el cliente recoge) toma el siguiente número del módulo, único para todos. {% if gd.tipo_operacion == '13' %}<b>Muestra:</b> sus campos en SAP aún no están definidos; se registra en SAP como hoy.{% endif %}</p></fieldset>
 <div class="tw"><table class="small"><thead><tr><th>Producto</th><th>Presentación</th><th class="r">Pedido</th><th class="r">Cantidad a guiar</th><th>Lotes (cantidad · FP · FV)</th><th>Quitar</th></tr></thead><tbody>
 {% for x in pg['items'] %}{% set i = loop.index0 %}<tr><td>{{ x.codigo }} <span class="muted">{{ x.descripcion[:50] }}</span></td>

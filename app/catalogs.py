@@ -5211,3 +5211,10 @@ PARAMS += [
 # Serie / N.°». Si el formato sigue siendo el anterior, pasa al de SAP (una sola vez)
 PARAMS_CAMBIO.append(("guia_comentario_formato", "{oc} {producto} Basado en Pedidos de cliente {ov}.",
                       "Basado en Pedidos de cliente {ov}.", "V334: comentario igual que SAP (22-dic-2026)"))
+PARAMS += [
+    ("guia_transportista_propio", {"codigo": "P20517540341", "nombre": "CORPORACION PRODUCTIVA SOCIEDAD ANONIMA CERRADA",
+                                   "ruc": "20517540341", "direccion": "AV. AVIACION NRO. 1560"}, "json", "Distribución",
+     "V339: datos del transportista que van a la guía en SAP cuando el transporte es PRIVADO (nuestras unidades). Con "
+     "transporte público no se envía nada del transportista.", "DEFINIDO",
+     "Usuario 22-dic-2026: «cuando es transporte privado va todo (imagen de SAP); cuando es público no rellena nada»"),
+]
