@@ -580,3 +580,5 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - OV creadas en SAP: no tenían DocEntry. `sap_sl.ubicar_ov` (solo lectura) la busca por su número y el código del
   cliente, guarda el DocEntry y la línea de SAP de cada producto (`preguia.sap_lineas` → BaseLine).
 - Pruebas: `tests/test_v307.py::test_v329_*`; actualizadas `tests/test_v12.py` y `tests/test_v18.py` (regla nueva).
+- Las guías ya validadas antes de V329 y aún sin enviar tampoco se envían solas: el reintento automático solo toca las que
+  alguien envió con «Enviar a SAP» (o con cambio de fecha ya en SAP).

@@ -1447,7 +1447,10 @@ def push_pending_guides(sl=None):
     for o in db().execute(select(SalesOrder).where(SalesOrder.sap_docentry.isnot(None))).scalars():
         sap = (o.preguia or {}).get("sap") or {}
         # V329: las POR_ENVIAR esperan a que Distribución complete los datos y toque «Enviar a SAP»
-        if (o.preguia or {}).get("estado") == "VALIDADA" and (sap.get("estado") == "PENDIENTE" or sap.get("fecha_pendiente")):
+        manual = param("guia_envio_sap_manual", True)
+        nueva_sin_enviar = manual and not sap.get("docentry") and not sap.get("enviado_por")
+        if (o.preguia or {}).get("estado") == "VALIDADA" and not nueva_sin_enviar and (
+                sap.get("estado") == "PENDIENTE" or sap.get("fecha_pendiente")):
             if try_push(o, None, sl).get("estado") == "ENVIADA":
                 n += 1
     return n
