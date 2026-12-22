@@ -667,3 +667,16 @@ Prueba: `tests/test_v289.py`.
 - Orden para el canal: el de la OV en SAP → canal de precios del cliente → sus canales → su grupo → canales de su
   ejecutivo. Aviso con cuántos clientes quedan sin canal y qué campo de SAP se usa.
 - Pruebas: `tests/test_v307.py::test_v326_*`.
+
+## V327 · Guías anuladas y documentos de cancelación fuera; OV del mes vs sus guías
+
+- Reporte: «por despachar 3.5 MM + despachado 4 MM = 7 MM, pero OV con despacho en diciembre dice 6 MM».
+- Las bases: OV del mes = ya salió (según la OV) + por despachar (cuadra: 2.73 + 3.58 = 6.31). Las guías del mes son otra
+  base (también OV de otros meses), pero sus guías de OV del mes deberían parecerse a «ya salió».
+- Error encontrado: al anular una guía, SAP crea un DOCUMENTO DE CANCELACIÓN (CancelStatus csCancellation, Cancelled
+  tNO) que se sumaba como otra guía; y una guía anulada después de leída quedaba guardada. Ahora `rows_guias` descarta
+  los de cancelación y cada lectura pide a SAP solo los números de guías anuladas y de cancelación y las quita
+  (`guias_anuladas`, `quitar_guias`; solo lectura en SAP).
+- Conciliación, sección 3: OV con despacho en el periodo, «ya salió» vs todas sus guías, y las OV donde no cuadra.
+- Pruebas: `tests/test_v307.py::test_v327_*`; `tests/test_v31.py` actualizada (la consulta de anuladas es completa a
+  propósito).

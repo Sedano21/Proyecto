@@ -189,3 +189,37 @@ def test_v326_canal_de_la_orden_de_sap(app, s, U):
     assert param("sap_campo_canal_ov") == "U_CANAL_VENTA" and param("sap_canal_ov")["9601"] == "MAYORISTA"
     d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=_d(2026, 12, 22))
     assert [n for n, _ in d["por"]["canal"]["TOTAL"]] == ["MAYORISTA"]
+
+
+def test_v327_guias_anuladas_y_cancelacion_no_cuentan(app, s, U):
+    from datetime import date as _d
+    from app.models import SapMovement
+    from app.services import facturacion_sap as fs, sap_v31
+
+    class SL:
+        def get_all(self, path, params=None):
+            f = params["$filter"]
+            if "Cancelled eq 'tYES'" in f:
+                return [{"DocEntry": 801, "Cancelled": "tYES"}]
+            if "csCancellation" in f:
+                return [{"DocEntry": 802, "CancelStatus": "csCancellation"}]
+            return [{"DocEntry": 803, "DocNum": 803, "DocDate": "2026-12-05", "CardName": "C", "CancelStatus": "csNo",
+                     "DocumentLines": [{"ItemCode": "PT-905", "Quantity": 10, "LineTotal": 100, "BaseType": -1}]},
+                    {"DocEntry": 802, "DocNum": 802, "DocDate": "2026-12-05", "CardName": "C", "CancelStatus": "csCancellation",
+                     "DocumentLines": [{"ItemCode": "PT-905", "Quantity": 10, "LineTotal": 100, "BaseType": -1}]}]
+
+        def _req(self, *a, **k):
+            return {}
+    filas = sap_v31.rows_guias(SL(), _d(2026, 12, 1))
+    assert {f["docentry"] for f in filas} == {803}  # el documento de cancelación no es un despacho
+    s.add(SapMovement(clave="GUIA:801:0", tipo="GUIA", docentry=801, documento="T-801", fecha=_d(2026, 12, 3),
+                      product_code="PT-905", cantidad=5, total=50, cliente="C", ov_numero="9701"))
+    s.commit()
+    assert sap_v31.quitar_guias(sap_v31.guias_anuladas(SL(), _d(2026, 12, 1))) == 1
+    # comparación por OV: «ya salió» vs sus guías
+    _linea(s, "9702", "PT-905", 10, 5, 100, _d(2026, 12, 1), _d(2026, 12, 10))
+    s.add(SapMovement(clave="GUIA:804:0", tipo="GUIA", docentry=804, documento="T-804", fecha=_d(2026, 12, 9),
+                      product_code="PT-905", cantidad=10, total=100, cliente="C", ov_numero="9702"))
+    s.commit()
+    om = fs.conciliacion(_d(2026, 12, 1), _d(2026, 12, 31))["ov_mes"]
+    assert om["salio"] == 50 and om["guias"] == 100 and om["diferencias"][0]["ov"] == "9702"

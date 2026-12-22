@@ -565,6 +565,32 @@ def conciliacion(desde, hasta):
             fac["de_guias_anteriores"] += val
         else:
             fac["de_guias_periodo"] += val
+    # V327: las OV con despacho en el periodo: «ya salió» (según la OV en SAP) frente al valor de sus guías (de cualquier
+    # fecha), OV por OV, para encontrar dónde no cuadran
+    lin = list(db().execute(select(SapOrderLine).where(SapOrderLine.fecha_entrega >= desde, SapOrderLine.fecha_entrega <= hasta,
+                                                       SapOrderLine.estado != "CANCELADA")).scalars())
+    salio, cli_ov = defaultdict(float), {}
+    for x in lin:
+        if x.cantidad:
+            salio[x.docnum] += (x.total or 0) * min((x.entregado or 0) / x.cantidad, 1.0)
+        cli_ov.setdefault(x.docnum, x.cliente)
+    g_ov, g_ov_mes, g_ov_antes = defaultdict(float), defaultdict(float), defaultdict(float)
+    docs_ov = sorted(salio)
+    for i in range(0, len(docs_ov), 500):
+        for m in db().execute(select(SapMovement).where(SapMovement.tipo == "GUIA",
+                                                        SapMovement.ov_numero.in_(docs_ov[i:i + 500]))).scalars():
+            v = m.total or 0
+            g_ov[m.ov_numero] += v
+            if m.fecha and m.fecha < desde:
+                g_ov_antes[m.ov_numero] += v
+            elif m.fecha and m.fecha <= hasta:
+                g_ov_mes[m.ov_numero] += v
+    dif = sorted(({"ov": o, "cliente": cli_ov.get(o, ""), "salio": round(salio[o], 2), "guias": round(g_ov[o], 2),
+                   "dif": round(g_ov[o] - salio[o], 2)} for o in set(salio) | set(g_ov) if abs(g_ov[o] - salio[o]) > 1),
+                 key=lambda r: -abs(r["dif"]))
+    ov_mes = {"salio": round(sum(salio.values()), 2), "guias": round(sum(g_ov.values()), 2),
+              "guias_mes": round(sum(g_ov_mes.values()), 2), "guias_antes": round(sum(g_ov_antes.values()), 2),
+              "diferencias": dif[:25], "n_dif": len(dif)}
     res = resumen(desde, hasta) or {}
     r2 = lambda d: {k: round(v, 2) for k, v in d.items()}  # noqa: E731
     con_ov = [e for e in guia_val if guia_info[e].ov_numero]
@@ -572,4 +598,4 @@ def conciliacion(desde, hasta):
             "sin_ov_excluidas": round(por_ov["sin_ov"], 2), "guias_sin_ov": len(guia_val) - len(con_ov),
             "por_ov": r2(por_ov), "por_factura": r2(por_fact), "n_por_factura": dict(n_por_fact), "facturas": r2(fac),
             "facturado": round(res.get("facturas_sin_igv", 0.0), 2), "notas": round(res.get("notas_sin_igv", 0.0), 2),
-            "neto": round(res.get("neto_sin_igv", 0.0), 2)}
+            "neto": round(res.get("neto_sin_igv", 0.0), 2), "ov_mes": ov_mes}

@@ -192,8 +192,12 @@ def rows_guias(sl, desde, cambios_desde=None):
     filtro = f"DocDate ge '{desde.isoformat()}' and Cancelled eq 'tNO'"
     if cambios_desde:
         filtro += f" and UpdateDate ge '{cambios_desde.isoformat()}'"
-    docs = sl.get_all("DeliveryNotes", {"$filter": filtro, "$select": "DocEntry,DocNum,FolioPrefixString,FolioNumber,DocDate,"
-                                                                       "CardName,DocumentLines"})
+    sel = "DocEntry,DocNum,FolioPrefixString,FolioNumber,DocDate,CardName,DocumentLines"
+    try:  # V327: también CancelStatus: el DOCUMENTO DE CANCELACIÓN de una guía anulada no es un despacho
+        docs = sl.get_all("DeliveryNotes", {"$filter": filtro, "$select": sel + ",CancelStatus"})
+    except Exception:  # noqa: BLE001  (versión de SAP sin ese campo)
+        docs = sl.get_all("DeliveryNotes", {"$filter": filtro, "$select": sel})
+    docs = [d for d in docs if d.get("CancelStatus") not in ("csCancellation", "csYes", "C", "Y")]
     # V70: una guía también puede salir de una factura (BaseType 13, p. ej. una factura de reserva): su OV es la de la
     # factura y la factura queda enlazada a la guía
     facts = _por_entry(sl, "Invoices", [l.get("BaseEntry") for d in docs for l in d.get("DocumentLines") or []
@@ -284,6 +288,36 @@ def rows_producciones(sl, desde, cambios_desde=None):
     return out
 
 
+def guias_anuladas(sl, desde):
+    """V327: DocEntry de las guías anuladas (Cancelled = tYES) y de los documentos de cancelación que SAP crea al anular
+    (CancelStatus = csCancellation): ninguno es un despacho. Solo el número: lectura liviana."""
+    out = set()
+    for d in sl.get_all("DeliveryNotes", {"$filter": f"DocDate ge '{desde.isoformat()}' and Cancelled eq 'tYES'",
+                                          "$select": "DocEntry,Cancelled"}):
+        if d.get("Cancelled") == "tYES":  # se comprueba también aquí: nunca quitar una guía vigente
+            out.add(int(d["DocEntry"]))
+    try:
+        for d in sl.get_all("DeliveryNotes", {"$filter": f"DocDate ge '{desde.isoformat()}' and CancelStatus eq 'csCancellation'",
+                                              "$select": "DocEntry,CancelStatus"}):
+            if d.get("CancelStatus") == "csCancellation":
+                out.add(int(d["DocEntry"]))
+    except Exception:  # noqa: BLE001  (versión de SAP sin ese campo)
+        pass
+    return out
+
+
+def quitar_guias(entries):
+    if not entries:
+        return 0
+    s, n = db(), 0
+    lst = sorted(entries)
+    for i in range(0, len(lst), 500):
+        n += s.execute(delete(SapMovement).where(SapMovement.tipo == "GUIA",
+                                                 SapMovement.docentry.in_(lst[i:i + 500]))).rowcount or 0
+    s.flush()
+    return n
+
+
 def guardar_movimientos(filas, completo, tipos=("GUIA", "CONSUMO")):
     s = db()
     if completo:
@@ -336,6 +370,10 @@ def sync_historial(user, sl=None, completo=False):
             except Exception as e:  # noqa: BLE001  (lo demás se guarda igual)
                 abiertas_err = str(e)[:200]
         movs = rows_guias(sl, desde, cambios)
+        try:  # V327: guías anuladas (y sus documentos de cancelación) que el módulo tenga guardadas
+            anuladas = guias_anuladas(sl, desde)
+        except Exception:  # noqa: BLE001
+            anuladas = set()
         try:
             movs += rows_consumos(sl, desde, cambios)
             consumo_err = ""
@@ -370,8 +408,9 @@ def sync_historial(user, sl=None, completo=False):
     tipos = ("GUIA",) + (() if consumo_err else ("CONSUMO",)) + (() if prod_err else ("PRODUCCION",)) + \
         (() if tras_err else ("TRASLADO",))
     guardar_movimientos(movs, completo, tipos)
+    quitadas = quitar_guias(anuladas)
     res = {"desde": desde.isoformat(), "hasta": HASTA_ABIERTO.isoformat(), "historial": True, "version": HISTORIAL_VERSION,
-           "modo": "completa" if completo else f"cambios desde {cambios:%d/%m/%Y}",
+           "modo": "completa" if completo else f"cambios desde {cambios:%d/%m/%Y}", "guias_anuladas_quitadas": quitadas,
            "ordenes": len({f["docnum"] for f in ordenes}), "lineas": len(ordenes),
            "servicio": len({f["docnum"] for f in ordenes if f["clase"] == "SERVICIO"}),
            "guias": len({m["docentry"] for m in movs if m["tipo"] == "GUIA"}),

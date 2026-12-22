@@ -90,8 +90,10 @@ def test_historial_sap_desde_julio(app, s, U):
     sl2 = _SLHist()
     r2 = sap_v31.sync_historial(U("sistemas"), sl=sl2)
     s.commit()
+    # V327: salvo la consulta liviana de guías anuladas (solo números, de todo el periodo, para quitarlas)
     assert r2["modo"].startswith("cambios desde") and all("UpdateDate ge" in f for p, f in sl2.filtros
-                                                          if p in ("DeliveryNotes", "InventoryGenExits"))
+                                                          if p in ("DeliveryNotes", "InventoryGenExits")
+                                                          and "Cancelled eq 'tYES'" not in f and "csCancellation" not in f)
     assert s.query(SapMovement).count() == 3  # no se duplica
 
 

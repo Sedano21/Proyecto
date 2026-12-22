@@ -30,6 +30,16 @@
 <tr class="tot"><th>Facturación neta</th><td>{{ sol(c.neto) }}</td></tr>
 </tbody></table>
 <p class="small muted">Lo despachado se valoriza con el precio de cada guía (o de su OV) y lo facturado con el de cada factura: puede haber pequeñas diferencias de precio.</p></section></div>
+{% set om = c.ov_mes %}<section class="card"><h2>3. OV con despacho en este periodo: lo que salió según la OV vs sus guías</h2>
+<table class="tbl small v322-t"><tbody>
+<tr><td>«Ya salió» según las OV en SAP (cantidad entregada × precio)</td><td>{{ sol(om.salio) }}</td></tr>
+<tr><td>Guías de esas OV en este periodo</td><td>{{ sol(om.guias_mes) }}</td></tr>
+<tr><td>Guías de esas OV antes del periodo (adelantadas)</td><td>{{ sol(om.guias_antes) }}</td></tr>
+<tr class="tot"><th>Todas las guías de esas OV</th><td>{{ sol(om.guias) }}</td></tr>
+</tbody></table>
+<p class="small muted">Por despachar + ya salió = total de las OV del periodo. Las guías del periodo también incluyen OV de otros meses (sección 1). Si una OV tiene guías por más de lo que SAP dice que salió (devoluciones, guías anuladas o precios distintos), aparece abajo.</p>
+{% if om.diferencias %}<details><summary><b>{{ om.n_dif }} OV donde no cuadra</b> (las 25 mayores)</summary><table class="tbl small"><thead><tr><th>OV</th><th>Cliente</th><th class="r">Ya salió (OV)</th><th class="r">Guías</th><th class="r">Diferencia</th></tr></thead><tbody>
+{% for r in om.diferencias %}<tr><td>{{ r.ov }}</td><td>{{ r.cliente }}</td><td class="r">{{ sol(r.salio) }}</td><td class="r">{{ sol(r.guias) }}</td><td class="r">{{ sol(r.dif) }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}</section>
 <h2>Guías sin factura</h2>
 <div class="kpis"><div class="kpi warn"><span>Sin factura de la guía (sin IGV)</span><b>S/ {{ '{:,.2f}'.format(total) }}</b><small>{{ filas|length }} guía(s)</small></div></div>
 <div class="card"><div class="tw"><table class="tbl small"><thead><tr><th>Guía</th><th>Fecha</th><th>Cliente</th><th>OV</th><th class="r">Valor sin IGV</th><th class="r">Con IGV</th><th>Nota</th></tr></thead><tbody>
