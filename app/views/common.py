@@ -267,7 +267,8 @@ def install(app):
                 u = g.get("user")
                 from ..services import rendimiento
                 rendimiento.anotar(app, dt, request.method, request.path if request.method != "GET" else request.full_path,
-                                   request.endpoint, u.username if u else "-", g.get("_nq", 0), g.get("_nq_tablas"))
+                                   request.endpoint, u.username if u else "-", g.get("_nq", 0), g.get("_nq_tablas"),
+                                   g.get("_nq_donde"))
             resp.headers["Server-Timing"] += f", db;desc=\"{g.get('_nq', 0)} consultas\""
         return resp
 

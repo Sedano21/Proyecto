@@ -142,25 +142,35 @@ def detalle(desde=None, hasta=None, q="", estado=""):
     # las que solo están en SAP (entregas y traslados entre almacenes con guía) y no salieron ya arriba
     ya = {x["guia"] for x in filas}
     ya_entries = {(o.preguia or {}).get("sap", {}).get("docentry") for o in db().execute(oq).scalars()} - {None}
-    por_doc = {}
-    for m in db().execute(select(SapMovement).where(SapMovement.tipo.in_(("GUIA", "TRASLADO")))
-                          .order_by(SapMovement.docentry, SapMovement.id)).scalars():
+    movs = [m for m in db().execute(select(SapMovement).where(SapMovement.tipo.in_(("GUIA", "TRASLADO")))
+                                    .order_by(SapMovement.docentry, SapMovement.id)).scalars()
+            if m.fecha is not None and not ((desde and m.fecha < desde) or (hasta and m.fecha > hasta))]
+    # V296: las descripciones en UNA consulta (antes «setdefault(code, _desc(code))» consultaba el producto en cada
+    # fila: 10 000 consultas en producción con un rango de 3 meses)
+    from ..models import Product
+    codigos = {m.product_code for m in movs if m.product_code}
+    por_doc = {c: (d or "") for c, d in db().execute(select(Product.code, Product.descripcion)
+                                                     .where(Product.code.in_(codigos))).all()} if codigos else {}
+    for m in movs:
         f = m.fecha
-        if f is None or (desde and f < desde) or (hasta and f > hasta):
-            continue
         if m.documento in ya or (m.tipo == "GUIA" and m.docentry in ya_entries):
             continue
         filas.append({"origen": "SAP · TRASLADO" if m.tipo == "TRASLADO" else "SAP · ENTREGA", "guia": m.documento,
                       "fecha": f, "cliente": m.cliente, "ruc": "", "oc": "", "ov": m.ov_numero or "",
-                      "codigo": m.product_code, "descripcion": por_doc.setdefault(m.product_code, _desc(m.product_code)),
+                      "codigo": m.product_code, "descripcion": por_doc.get(m.product_code, ""),
                       "lote": "", "fv": "", "cantidad": float(m.cantidad or 0), "placa": "", "estado": "EN SAP",
                       "url": ("com.sap_guide", {"doc": m.documento}),  # V281: entregas y traslados se abren igual
                       "sap_doc": m.documento if m.tipo == "GUIA" else ""})
+    filas.sort(key=lambda x: (x["fecha"], x["guia"]), reverse=True)
+    return filtrar(filas, q, estado)
+
+
+def filtrar(filas, q="", estado=""):
+    q = (q or "").strip().lower()
     if q:
         filas = [x for x in filas if q in " ".join(str(v) for k, v in x.items() if k != "url").lower()]
     if estado:
         filas = [x for x in filas if x["estado"] == estado]
-    filas.sort(key=lambda x: (x["fecha"], x["guia"]), reverse=True)
     return filas
 
 

@@ -412,3 +412,18 @@ Prueba: `tests/test_v289.py`.
 - **No escribe nada en SAP.** Usa lo mismo que el envío real: `sap_sl.delivery_body` (separado de `push_delivery`) y
   `guia_datos.propuesta`. Con «Leer de SAP los campos de la localización» lee (solo lectura) los campos que se agregarían.
 - Servicio `app/services/guia_vista_previa.py`. Pruebas: `tests/test_v295.py` (comprueba que no se llama a SAP).
+
+## V296 · Páginas lentas: «¿Desde dónde?» y Guías con detalle más rápida
+
+- Captura de producción (7 días): `main.alerts_status` 2730 veces, 4,9 s promedio (máx. 69 s), hasta 6943 consultas
+  (stock_lots×2348, repack_requests×2200, products×527); el inicio, picking y alertas con el mismo patrón;
+  `v22.guides_detail` hasta 10 470 consultas (products×10 392).
+- **Guías con detalle:** la descripción del producto de cada fila de SAP se consultaba en la base fila por fila
+  (`setdefault(code, _desc(code))` evalúa `_desc` siempre). Ahora todas en una consulta, y la pantalla calcula el detalle
+  una sola vez (antes dos: una para las filas y otra para la lista de estados; `guias_v86.filtrar`).
+- **Estado de alertas:** no se reproduce aquí: con 831 alertas abiertas de todos los tipos y entidades, y con todos los
+  perfiles, hace 16–37 consultas. La captura de 7 días puede incluir registros de antes de V272/V287. Para encontrar la
+  causa sin adivinar, el registro de páginas lentas ahora anota, para las tablas más consultadas, **desde qué líneas del
+  código** se repiten (muestra de la pila al llegar a 30 consultas de la misma tabla). En «Páginas lentas» se ve en
+  «¿Desde dónde?».
+- Pruebas: `tests/test_v296.py`.

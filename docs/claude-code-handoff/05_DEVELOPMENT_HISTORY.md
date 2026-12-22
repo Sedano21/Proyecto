@@ -229,6 +229,7 @@ documentos y se marcan como tales.
 | V293 | Las fotos tomadas ya no se borran (recarga automática y recarga del celular) en todas las pantallas | — | 216 |
 | V294 | Armar programación: una sola hoja como su Excel y lista «CLIENTES» con sus OV en casillas | — | 217 |
 | V295 | Vista previa de la guía para SAP desde la pre-guía (sin enviar): datos, lotes, errores y guía imprimible | — | 217 |
+| V296 | Páginas lentas: «¿Desde dónde?» (línea de código de las consultas repetidas); Guías con detalle sin una consulta por fila | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

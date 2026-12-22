@@ -454,11 +454,12 @@ def guides_detail():
     from ..services import guias_v86
     hoy = date.today()
     desde, hasta = f_date("desde") or hoy.replace(day=1), f_date("hasta") or hoy
-    filas = guias_v86.detalle(desde, hasta, request.args.get("q", ""), request.args.get("estado", ""))
+    todas = guias_v86.detalle(desde, hasta)  # V296: una sola vez (antes se calculaba dos veces)
+    filas = guias_v86.filtrar(todas, request.args.get("q", ""), request.args.get("estado", ""))
     if request.args.get("salida") == "xlsx":
         return Response(guias_v86.detalle_excel(filas), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f"attachment; filename=guias_detalle_{desde:%Y%m%d}_{hasta:%Y%m%d}.xlsx"})
-    estados = sorted({x["estado"] for x in guias_v86.detalle(desde, hasta)})
+    estados = sorted({x["estado"] for x in todas})
     return render_template("v86_guias_detalle.html", filas=paginate(filas, 50), total=len(filas), desde=desde, hasta=hasta,
                            q=request.args.get("q", ""), estado=request.args.get("estado", ""), estados=estados,
                            kg=sum(x["cantidad"] for x in filas), guias=len({(x["origen"], x["guia"]) for x in filas}))

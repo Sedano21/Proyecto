@@ -45,17 +45,32 @@ def contar_consultas():
                     if t is None:
                         t = {}
                         g._nq_tablas = t
-                    t[m.group(1)] = t.get(m.group(1), 0) + 1
+                    n = t.get(m.group(1), 0) + 1
+                    t[m.group(1)] = n
+                    # V296: desde dónde se repite (una muestra de la pila al llegar a 30 de la misma tabla), para saber
+                    # qué acelerar sin adivinar
+                    if n == 30:
+                        import traceback
+                        fr = [x for x in traceback.extract_stack(limit=40)
+                              if "/app/" in x.filename and "/rendimiento.py" not in x.filename]
+                        d = g.get("_nq_donde")
+                        if d is None:
+                            d = {}
+                            g._nq_donde = d
+                        d[m.group(1)] = " ← ".join(f"{x.filename.split('/app/')[-1]}:{x.lineno} {x.name}"
+                                                    for x in reversed(fr[-6:]))
         except Exception:  # noqa: BLE001
             pass
     event.listen(Engine, "before_cursor_execute", _cuenta)
 
 
-def anotar(app, dt, metodo, ruta, endpoint, usuario, consultas, tablas=None):
+def anotar(app, dt, metodo, ruta, endpoint, usuario, consultas, tablas=None, donde=None):
     top = sorted((tablas or {}).items(), key=lambda x: -x[1])[:3]
+    donde = {k: v for k, v in (donde or {}).items() if k in dict(top)}
     linea = json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "seg": round(dt, 2), "metodo": metodo,
                         "ruta": ruta[:300], "pantalla": endpoint or "", "usuario": usuario or "-",
-                        "consultas": consultas, "tablas": ", ".join(f"{k}×{v}" for k, v in top)}, ensure_ascii=False)
+                        "consultas": consultas, "tablas": ", ".join(f"{k}×{v}" for k, v in top),
+                        "donde": donde}, ensure_ascii=False)
     try:
         with _LOCK:
             p = _archivo(app)
@@ -93,7 +108,7 @@ def resumen(app, dias=7):
     desde = (datetime.now() - timedelta(days=dias)).isoformat()
     xs = [x for x in leer(app) if x.get("ts", "") >= desde]
     acc = defaultdict(lambda: {"veces": 0, "total": 0.0, "max": 0.0, "consultas": 0, "usuarios": set(), "ejemplo": "",
-                               "tablas": ""})
+                               "tablas": "", "donde": {}})
     for x in xs:
         a = acc[(x.get("metodo", ""), x.get("pantalla") or x.get("ruta", ""))]
         a["veces"] += 1
@@ -102,10 +117,12 @@ def resumen(app, dias=7):
             a["max"], a["ejemplo"] = x.get("seg") or 0, x.get("ruta", "")
         if (x.get("consultas") or 0) >= a["consultas"]:
             a["consultas"], a["tablas"] = x.get("consultas") or 0, x.get("tablas") or a["tablas"]
+        if x.get("donde"):  # V296: la muestra más reciente de desde dónde se repiten las consultas
+            a["donde"] = x["donde"]
         a["usuarios"].add(x.get("usuario", "-"))
     filas = [{"metodo": k[0], "pantalla": k[1], "veces": v["veces"], "promedio": round(v["total"] / v["veces"], 2),
               "max": v["max"], "consultas": v["consultas"], "usuarios": len(v["usuarios"]), "ejemplo": v["ejemplo"],
-              "tablas": v["tablas"],
+              "tablas": v["tablas"], "donde": v["donde"],
               "total": round(v["total"], 1)} for k, v in acc.items()]
     filas.sort(key=lambda f: -f["total"])
     return {"filas": filas, "ultimas": list(reversed(xs[-100:])), "n": len(xs), "dias": dias}
