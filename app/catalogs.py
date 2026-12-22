@@ -5184,7 +5184,11 @@ PARAMS += [
      "guardadas (historial, informes y auditoría) y se ven filtrando por fechas. Las programadas (código con PROGRAM) se "
      "ven siempre. 0 = sin límite.", "DEFINIDO",
      "Pedido del usuario del 22-dic-2026: «que solo se quede aprox. 15 días, a menos que sean programadas» (ocultar, no borrar)"),
-    ("alertas_tipos_siempre_visibles", [], "json", "Sistemas",
+    ("alertas_tipos_siempre_visibles", ["LOTE_POR_LIQUIDAR"], "json", "Sistemas",
      "V309: tipos de alerta que se ven siempre aunque tengan más de «alertas_dias_visibles» días (además de las "
-     "programadas). Ej.: [\"LOTE_POR_LIQUIDAR\"].", "DEFINIDO", "Pedido del usuario del 22-dic-2026"),
+     "programadas). Por defecto, los lotes por liquidar (la pre-guía los sigue esperando).", "DEFINIDO",
+     "Pedido del usuario del 22-dic-2026: «Lotes siempre visibles»"),
 ]
+# V309: «Lotes siempre visibles»: si ya se creó vacío, pasa a incluir los lotes por liquidar (una sola vez)
+PARAMS_CAMBIO.append(("alertas_tipos_siempre_visibles", [], ["LOTE_POR_LIQUIDAR"],
+                      "V309: «Lotes siempre visibles» (22-dic-2026)"))

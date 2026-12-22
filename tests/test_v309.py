@@ -69,6 +69,10 @@ def test_alertas_de_mas_de_15_dias_se_ocultan_salvo_programadas(app, s, U):
     a3 = Alert(type_code="LOTE_POR_LIQUIDAR", titulo="Nueva ficticia", mensaje="x", prioridad="MEDIA", area="Almacén",
                roles=["SISTEMAS"], estado="PENDIENTE")
     s.add_all([a1, a2, a3]); s.commit()
+    # V309: por defecto los lotes por liquidar se ven siempre («Lotes siempre visibles»)
+    assert a1.id in {a.id for a in alerts.visible_alerts(U("sistemas"), solo_abiertas=True)}
+    set_param("alertas_tipos_siempre_visibles", [], U("sistemas"))
+    s.commit()
     ids = {a.id for a in alerts.visible_alerts(U("sistemas"), solo_abiertas=True)}
     assert a1.id not in ids and a2.id in ids and a3.id in ids
     assert a1.id in {a.id for a in alerts.visible_alerts(U("sistemas"), solo_abiertas=True, ventana=False)}
