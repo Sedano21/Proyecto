@@ -228,11 +228,30 @@ def _queue_emails(alert, t, roles, usuarios):
 
 
 # ------------------------------ visibilidad --------------------------------
+def ventana_visible(q):
+    """V309: «que solo se quede aprox. 15 días, a menos que sean programadas»: las alertas creadas hace más de
+    «alertas_dias_visibles» días ya no se ven en las listas ni en el contador (siguen guardadas: historial, informes y
+    auditoría; se ven filtrando por fechas). Las programadas (tipos con PROGRAM en el código) y los tipos de
+    «alertas_tipos_siempre_visibles» se ven siempre."""
+    from datetime import timedelta
+    from sqlalchemy import or_
+    dias = int(param("alertas_dias_visibles", 15) or 0)
+    if dias <= 0:
+        return q
+    fijos = list(param("alertas_tipos_siempre_visibles", []) or [])
+    conds = [Alert.creado_ts >= now() - timedelta(days=dias), Alert.type_code.like("%PROGRAM%")]
+    if fijos:
+        conds.append(Alert.type_code.in_(fijos))
+    return q.where(or_(*conds))
+
+
 def visible_alerts(user, estado=None, area=None, prioridad=None, grupo=None, type_code=None, solo_abiertas=False,
-                   dias_cerradas=None):
+                   dias_cerradas=None, ventana=True):
     """Alertas visibles para el usuario con filtros (área, estado, urgencia, grupo/tipo). IF §14, §22.
     dias_cerradas (V20): las cerradas solo de los últimos N días (las abiertas, todas), para que la lista no crezca sin fin."""
     q = select(Alert).order_by(Alert.creado_ts.desc(), Alert.id.desc())
+    if ventana:
+        q = ventana_visible(q)
     if estado:
         q = q.where(Alert.estado == estado)
     if solo_abiertas:

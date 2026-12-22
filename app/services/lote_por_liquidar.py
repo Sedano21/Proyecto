@@ -388,11 +388,16 @@ def al_cargar_stock(b, user, almacenes):
             if not (es_variante(real, p.fecha_fab, p.fecha_venc)
                     or (real.fecha_fab, real.fecha_venc) == (p.fecha_fab, p.fecha_venc)):
                 continue
-        if falta_stock(p) or otra_fecha(p):  # V226: solo cuando SAP ya tiene el stock para lo picado (regularizado)
-            from .stock import reserved_qty
-            ocupado = reserved_qty(real) + sum(r.cantidad or 0 for r in real.reservations if r.estado == "CONSUMIDA")
-            if (real.cantidad or 0) + 1e-9 < ocupado + (p.cantidad or 0):
-                continue
+        # V309: «cuando se vayan ingresando liquidaciones o ingresos de productos debe ir restando de lo que se anotó»:
+        # lo que SAP ya tiene libre en el lote se descuenta de lo anotado; si no alcanza para todo, queda el saldo
+        # (la pre-guía sigue esperando hasta que el saldo llegue a cero)
+        libre = (real.cantidad or 0) - _ocupado(real)
+        if libre <= 1e-9:
+            continue
+        if libre + 1e-9 < (p.cantidad or 0):
+            if _descontar(p, real, libre, b, user):
+                unidos += 1
+            continue
         ordenes = set()
         movido = 0.0
         for r in list(p.reservations):
@@ -428,8 +433,7 @@ def al_cargar_stock(b, user, almacenes):
             alerts.close_by_system(k, motivo)
         s.flush()
         from .stock import reserved_qty
-        if reserved_qty(real) + sum(r.cantidad or 0 for r in real.reservations if r.estado == "CONSUMIDA") > \
-                (real.cantidad or 0) + 1e-9 and movido > 1e-9:
+        if _ocupado(real) > (real.cantidad or 0) + 1e-9 and movido > 1e-9:  # V309: sin contar dos veces lo guiado
             alerts.emit("LOTE_POR_LIQUIDAR", f"Lote {real.lote} de {real.product_code}: SAP trajo menos de lo picado",
                         f"Se picaron {movido:g} del sticker y SAP tiene {real.cantidad:g} en {real.warehouse_code} para el "
                         f"lote {real.lote}. Revise la liquidación.", "StockLot", real.id, prioridad="ALTA",
@@ -448,6 +452,84 @@ def al_cargar_stock(b, user, almacenes):
     except Exception:  # noqa: BLE001 — no detiene la carga de stock
         pass
     return unidos
+
+
+def _ocupado(real):
+    """V309: lo del lote de SAP que ya es de otras OV. «La guía también resta del stock»: lo que salió con guía YA
+    REGISTRADA EN SAP ya no está en el stock que trae SAP (no se cuenta dos veces); lo reservado (activo) y lo
+    despachado cuya guía aún no está en SAP, sí."""
+    from .stock import reserved_qty
+    pendiente_sap = 0.0
+    for r in real.reservations:
+        if r.estado != "CONSUMIDA":
+            continue
+        o = r.line.order if r.line is not None else None
+        en_sap = bool(o is not None and (((o.preguia or {}).get("sap") or {}).get("docnum")))
+        if not en_sap:
+            pendiente_sap += r.cantidad or 0
+    return reserved_qty(real) + pendiente_sap
+
+
+def _descontar(p, real, q, b, user):
+    """V309: pasa «q» de lo anotado (p, por liquidar) al lote de SAP (real): reservas y pre-guías por esa cantidad; el
+    resto sigue anotado (saldo). Devuelve lo descontado."""
+    s = db()
+    resto, por_orden = q, {}
+    for r in sorted([r for r in p.reservations if r.estado in ("ACTIVA", "CONSUMIDA")], key=lambda r: r.id):
+        if resto <= 1e-9:
+            break
+        x = min(r.cantidad or 0, resto)
+        if x <= 1e-9:
+            continue
+        otra = next((y for y in real.reservations if y.ov_line_id == r.ov_line_id and y.estado == r.estado), None)
+        if otra is None:
+            from ..models import Reservation
+            otra = Reservation(ov_line_id=r.ov_line_id, lot_id=real.id, cantidad=0, estado=r.estado)
+            s.add(otra)
+            real.reservations.append(otra)
+        otra.cantidad = (otra.cantidad or 0) + x
+        r.cantidad = (r.cantidad or 0) - x
+        if r.cantidad <= 1e-9:
+            s.delete(r)
+        o = r.line.order
+        por_orden[o] = por_orden.get(o, 0.0) + x
+        resto -= x
+    hecho = q - resto
+    if hecho <= 1e-9:
+        return 0.0
+    p.cantidad = round((p.cantidad or 0) - hecho, 6)
+    for o, x in por_orden.items():  # la pre-guía: esa cantidad ya es del lote de SAP; el resto sigue «por liquidar»
+        if not (o.preguia and o.preguia.get("items")):
+            continue
+        pg = dict(o.preguia)
+        items = []
+        for it in pg["items"]:
+            it = dict(it)
+            if it.get("codigo") == p.product_code:
+                nuevos, falta = [], x
+                for l in it.get("lotes", []):
+                    if falta > 1e-9 and l.get("por_liquidar") and _lotes.misma(l.get("lote", ""), p.lote):
+                        y = min(float(l.get("cantidad") or 0), falta)
+                        falta -= y
+                        nuevos.append(dict(l, lote=real.lote, cantidad=y, por_liquidar=False,
+                                           fp=real.fecha_fab.isoformat() if real.fecha_fab and not otra_fecha(p) else l.get("fp", ""),
+                                           fv=real.fecha_venc.isoformat() if real.fecha_venc and not otra_fecha(p) else l.get("fv", "")))
+                        if float(l.get("cantidad") or 0) - y > 1e-9:
+                            nuevos.append(dict(l, cantidad=round(float(l.get("cantidad") or 0) - y, 6)))
+                    else:
+                        nuevos.append(l)
+                it["lotes"] = nuevos
+            items.append(it)
+        pg["items"] = items
+        o.preguia = pg
+    a = s.execute(select(Alert).where(Alert.dedup_key == f"LOTE_LIQ:{p.id}", Alert.estado.notin_(alerts.CERRADOS))).scalars().first()
+    if a is not None:
+        a.mensaje = (f"SAP ya trajo {hecho:g} (carga de stock #{b.id}); falta {p.cantidad:g}. " + _mensaje(p))[:4000]
+    audit(user, "LOTE_POR_LIQUIDAR_DESCONTADO", "StockLot", real.id,
+          {"lote": real.lote, "producto": real.product_code, "almacen": real.warehouse_code, "descontado": hecho,
+           "saldo": p.cantidad, "ov": sorted(o.numero for o in por_orden), "carga": b.id, "anotado": p.id})
+    s.flush()
+    return hecho
 
 
 def _repuntar(de, a):

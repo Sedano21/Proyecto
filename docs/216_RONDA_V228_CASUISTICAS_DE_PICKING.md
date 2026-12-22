@@ -490,3 +490,18 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   bloqueaba las fechas. Ahora propone las de SAP pero se pueden cambiar a las del sticker, con la explicación de qué pasa
   en cada caso. En «está en otro almacén» (traslado) siguen siendo las de SAP.
 - Pruebas: `tests/test_v226.py::test_v308_mismo_lote_sin_stock_sap_y_otras_fechas_del_sticker`.
+
+## V309 · Lo anotado del sticker se va restando con cada liquidación o ingreso; alertas de 15 días
+
+- Pedido: «cuando se vayan ingresando liquidaciones o ingresos de productos debe ir restando de lo que se anotó como
+  pendiente de regularización» (respuesta: «Sí, que vaya restando»). Y: «recuerda que la guía también resta del stock».
+- `lote_por_liquidar.al_cargar_stock`: en cada carga de stock de SAP, lo que el lote de SAP tiene LIBRE se descuenta de lo
+  anotado (`_descontar`: reservas, pre-guías y aviso con «SAP ya trajo X; falta Y»). Si alcanza, se une todo como antes;
+  si no, queda el saldo y la pre-guía sigue esperando hasta que el saldo llegue a cero.
+- Libre = stock de SAP − lo reservado (activo) − lo despachado cuya guía aún NO está en SAP (`_ocupado`). Lo despachado con
+  guía ya registrada en SAP no se cuenta: SAP ya lo descontó del stock (antes se contaba dos veces).
+- Alertas: «que solo se quede aprox. 15 días, a menos que sean programadas» (respuesta: «Ocultarlas», no borrarlas). Las
+  alertas creadas hace más de `alertas_dias_visibles` (15) días no se ven en las listas ni en el contador; siguen
+  guardadas y se ven filtrando por fechas. Las programadas (código con PROGRAM) y los tipos de
+  `alertas_tipos_siempre_visibles` se ven siempre (`alerts.ventana_visible`).
+- Pruebas: `tests/test_v309.py`.

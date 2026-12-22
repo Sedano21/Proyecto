@@ -424,9 +424,12 @@ def alerts():
     desde, hasta = f_date("desde"), f_date("hasta")
     if desde and hasta and hasta < desde:
         desde, hasta = hasta, desde
-    dias = int(request.args.get("dias") or 30)
+    from ..services.core import param as _param
+    dias = int(request.args.get("dias") or _param("alertas_dias_visibles", 15) or 15)  # V309: 15 días
     if desde:
         dias = max(dias, (date.today() - desde).days + 1)
+    if desde or request.args.get("dias"):  # V309: con fechas elegidas se ven también las más antiguas
+        f["ventana"] = False
     # V107: «las alertas atendidas y resueltas deben salir del panel»: por defecto solo las abiertas; las cerradas
     # (completadas, desaprobadas, reconocidas) siguen guardadas y se consultan con «Ver historial» o filtrando su estado
     historial = request.args.get("historial") == "1"

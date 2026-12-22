@@ -5178,3 +5178,13 @@ PARAMS += [
      "persona (chofer o auxiliar).", "DEFINIDO",
      "Pedido del usuario del 22-dic-2026: «Terry sí está pero está con otro apodo»"),
 ]
+PARAMS += [
+    ("alertas_dias_visibles", 15, "int", "Sistemas",
+     "V309: días que se ven las alertas en las listas y el contador (abiertas o cerradas); las más antiguas quedan "
+     "guardadas (historial, informes y auditoría) y se ven filtrando por fechas. Las programadas (código con PROGRAM) se "
+     "ven siempre. 0 = sin límite.", "DEFINIDO",
+     "Pedido del usuario del 22-dic-2026: «que solo se quede aprox. 15 días, a menos que sean programadas» (ocultar, no borrar)"),
+    ("alertas_tipos_siempre_visibles", [], "json", "Sistemas",
+     "V309: tipos de alerta que se ven siempre aunque tengan más de «alertas_dias_visibles» días (además de las "
+     "programadas). Ej.: [\"LOTE_POR_LIQUIDAR\"].", "DEFINIDO", "Pedido del usuario del 22-dic-2026"),
+]
