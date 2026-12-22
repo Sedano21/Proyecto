@@ -232,6 +232,7 @@ documentos y se marcan como tales.
 | V296 | Páginas lentas: «¿Desde dónde?» (línea de código de las consultas repetidas); Guías con detalle sin una consulta por fila | — | 217 |
 | V297 | Armar programación: motivo de «no disponible» y columna DIRECCIÓN visible en pantallas angostas | — | 217 |
 | V298 | Pendiente por producto: las OV de «Por fecha de entrega» y «A qué clientes» se abren con un clic | — | 216 |
+| V299 | Armar programación: vehículos fijos, EXTERNO (con empresa) y RECOJO EN PLANTA; DIRECCIÓN con ancho fijo | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

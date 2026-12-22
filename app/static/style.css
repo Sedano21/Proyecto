@@ -1824,3 +1824,9 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v297-scroll{overflow-x:auto}.v297-scroll .v294-hoja{min-width:900px}
 .v297-motivo{display:block;color:#b03a2e!important;font-size:.8rem;margin-top:2px}.v291-veh-op.no{opacity:.85}
 .v298-ov{max-width:220px}.v298-ov a{white-space:nowrap}
+/* V299: vehículos fijos, EXTERNO y RECOJO EN PLANTA */
+.v297-scroll .v294-hoja{min-width:1030px}
+.v299-nom{display:block;font-size:.95rem;line-height:1.25;margin-bottom:4px;text-align:center}
+.v294-placa{text-align:center}.v294-placa input{width:100%;margin:2px 0;border:1px solid #c9d3cc;background:#fff;font-size:.82rem}
+.v299-externo{background:#fff3d6!important}.v299-recojo{background:#e3eefb!important}
+.v299-recojo small{display:block;color:var(--muted,#667);font-size:.75rem}

@@ -149,3 +149,42 @@ def test_v297_motivo_de_vehiculo_no_disponible(app, s, U):
     s.flush()
     m = {c["placa"]: c for c in pa.catalogos()["vehiculos"]}[v.placa]
     assert not m["disponible"] and "avería grave" in m["motivo"] and "Frenos" in m["motivo"]
+
+
+def test_v299_externo_y_recojo_en_planta(app, s, U, new_order):
+    """«también debemos poder jalar externo y recojo en planta… fijo… en el nombre de ECOFER también falta si es externo»."""
+    import io
+    import os
+    from openpyxl import load_workbook
+    from app.services import programacion_armada as pa
+    from app.services import rutas_excel as rx
+    o = new_order([("PT-905", 5)], dias=1)
+    r = new_order([("PT-905", 3)], dias=1)
+    r.modalidad_entrega = "RECOJO"
+    s.commit()
+    f = o.fecha_compromiso
+    pool = pa.por_programar(f)
+    rec = next(x for x in pool if x.get("ov") in (r.numero, r.sap_docnum))
+    assert rec.get("recojo") and rec["direccion"] == "RECOJO EN PLANTA"
+    ovf = next(x for x in pool if x.get("ov") in (o.numero, o.sap_docnum))
+    datos = {"vehiculos": [
+        {"tipo": "EXTERNO", "placa": "EXTERNO", "empresa": "ECOFER", "chofer": "Juan Ficticio", "auxiliares": "",
+         "filas": [dict(ovf, viaje=1)]},
+        {"tipo": "RECOJO", "placa": "RECOJO EN PLANTA", "filas": [dict(rec, viaje=1)]},
+        {"placa": "SIN-FILAS", "filas": []}]}
+    d = pa.guardar(U("coord.distribucion"), f, datos)
+    assert [v["tipo"] for v in d["vehiculos"]] == ["EXTERNO", "RECOJO"]  # sin clientes no se guarda
+    assert d["vehiculos"][0]["empresa"] == "ECOFER"
+    ws = load_workbook(io.BytesIO(pa.excel(f, d))).active
+    col = [str(ws.cell(i, 1).value or "") for i in range(4, ws.max_row + 1)]
+    assert any(c.startswith("EXTERNO - ECOFER") for c in col) and any("RECOJO" in c for c in col)
+    ws2 = load_workbook(io.BytesIO(pa.excel(f, d, para_rutas=True))).active
+    assert not any("RECOJO" in str(ws2.cell(i, 1).value or "") for i in range(4, ws2.max_row + 1))
+    up = app.config["UPLOAD_DIR"]; os.makedirs(up, exist_ok=True)
+    path = os.path.join(up, "rutas_excel_prueba299.xlsx")
+    with open(path, "wb") as fh:
+        fh.write(pa.excel(f, d, para_rutas=True))
+    res = rx.procesar(U("coord.distribucion"), path, f, aplicar=False)
+    ruta = res["rutas"][0]
+    assert ruta.get("externo") or any("externo" in a.lower() for a in ruta.get("avisos") or []), ruta
+    s.rollback()

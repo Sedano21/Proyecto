@@ -51,10 +51,17 @@ def _limpio(data):
                           "viaje": viaje, "ov": str(f.get("ov") or "").strip()[:30],
                           "traslado": str(f.get("traslado") or "").strip()[:12]})
         placa = str(v.get("placa") or "").strip()[:40]
-        if not placa and not filas:
+        tipo = v.get("tipo") if v.get("tipo") in ("EXTERNO", "RECOJO") else ""
+        # V299: los vehículos registrados, EXTERNO y RECOJO EN PLANTA están siempre en la hoja: solo se guarda lo que
+        # tiene clientes
+        if not filas:
             continue
-        out.append({"placa": placa or "POR DEFINIR", "chofer": str(v.get("chofer") or "").strip()[:80],
-                    "auxiliares": str(v.get("auxiliares") or "").strip()[:160], "filas": filas})
+        out.append({"placa": placa or ("EXTERNO" if tipo == "EXTERNO" else "RECOJO EN PLANTA" if tipo == "RECOJO"
+                                       else "POR DEFINIR"),
+                    "tipo": tipo, "empresa": str(v.get("empresa") or "").strip()[:80] if tipo == "EXTERNO" else "",
+                    "chofer": str(v.get("chofer") or "").strip()[:80] if tipo != "RECOJO" else "",
+                    "auxiliares": str(v.get("auxiliares") or "").strip()[:160] if tipo != "RECOJO" else "",
+                    "filas": filas})
     return {"vehiculos": out}
 
 
@@ -95,6 +102,20 @@ def por_programar(fecha, data=None):
                     "direccion": " ".join(x for x in (o.distrito, o.direccion) if x)[:160] or (o.direccion or ""),
                     "entrega": o.fecha_compromiso.strftime("%d/%m") if o.fecha_compromiso else "",
                     "atrasada": atrasada})
+    # V299: «también debemos poder jalar recojo en planta»: las OV que el cliente recoge (no van en una ruta)
+    from ..models import SalesOrder
+    from .rutas_excel import ESTADOS_PROGRAMABLES
+    for o in db().execute(select(SalesOrder).where(SalesOrder.estado.in_(ESTADOS_PROGRAMABLES),
+                                                   SalesOrder.modalidad_entrega == "RECOJO")).scalars():
+        if o.fecha_compromiso is not None and o.fecha_compromiso > fecha:
+            continue
+        num = o.sap_docnum or o.numero
+        if num in ya or o.numero in ya:
+            continue
+        ovs.append({"ov": num, "cliente": o.customer.nombre if o.customer else "", "peso": round(order_weight_kg(o)[0] or 0, 2),
+                    "direccion": "RECOJO EN PLANTA", "recojo": True,
+                    "entrega": o.fecha_compromiso.strftime("%d/%m") if o.fecha_compromiso else "",
+                    "atrasada": bool(o.fecha_compromiso and o.fecha_compromiso < fecha)})
     ovs.sort(key=lambda f: (f["atrasada"], f["cliente"], f["ov"]))
     # V290: «recuerda que también se programan los traslados»: los traslados entre almacenes por programar
     from .orders import kg_unidad
@@ -166,7 +187,8 @@ def catalogos():
     from .rutas_excel import _auxiliares, _choferes, _vehiculos
     from ..models import Driver
     choferes = {d.id: d.nombre for d in db().execute(select(Driver)).scalars()}
-    return {"vehiculos": [{"placa": v.placa, "nombre": " ".join(x for x in ((v.marca or "").upper(), v.modelo or "", v.descripcion or "") if x).strip(),
+    return {"vehiculos": [{"placa": v.placa, "marca": (v.marca or "").upper(),
+                           "nombre": " ".join(x for x in ((v.marca or "").upper(), v.modelo or "", v.descripcion or "") if x).strip(),
                            "capacidad": v.capacidad_kg, "chofer": choferes.get(v.conductor_habitual_id, ""),
                            "disponible": bool(v.disponible), "motivo": _motivo_no_disponible(v)} for v in _vehiculos()],
             "choferes": [c.nombre for c in _choferes()], "auxiliares": [u.nombre for u in _auxiliares()]}
@@ -176,8 +198,9 @@ def texto_viaje(viaje, punto):
     return f"{ORD.get(viaje, str(viaje))} VIAJE - {ORD.get(punto, str(punto))} PTO"
 
 
-def excel(fecha, data):
-    """El Excel con el mismo formato que usa Distribución."""
+def excel(fecha, data, para_rutas=False):
+    """El Excel con el mismo formato que usa Distribución. para_rutas (V299): sin el bloque RECOJO EN PLANTA (el cliente
+    recoge: no va en una ruta)."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     wb = Workbook()
@@ -209,7 +232,7 @@ def excel(fecha, data):
     cats = {v["placa"]: v["nombre"] for v in catalogos()["vehiculos"]}
     for v in (data or {}).get("vehiculos") or []:
         filas = v.get("filas") or []
-        if not filas:
+        if not filas or (para_rutas and v.get("tipo") == "RECOJO"):
             continue
         ini = r
         puntos = {}
@@ -222,7 +245,14 @@ def excel(fecha, data):
                 c.alignment, c.border = centro, borde
             r += 1
         ws.merge_cells(start_row=ini, start_column=1, end_row=r - 1, end_column=1)
-        c = ws.cell(ini, 1, (cats.get(v["placa"]) or v["placa"]).replace(" ", "\n", 1))
+        if v.get("tipo") == "EXTERNO":  # V299: «EXTERNO - ECOFER» (el importador lo reconoce como transporte externo)
+            txt = "EXTERNO" + (f" - {v['empresa']}" if v.get("empresa") else "") + (
+                f"\n{v['placa']}" if v.get("placa") and v["placa"] != "EXTERNO" else "")
+        elif v.get("tipo") == "RECOJO":
+            txt = "RECOJO EN\nPLANTA"
+        else:
+            txt = (cats.get(v["placa"]) or v["placa"]).replace(" ", "\n", 1)
+        c = ws.cell(ini, 1, txt)
         c.alignment, c.font, c.fill = centro, negrita, gris
         for j in range(1, len(cab) + 1):  # línea gruesa entre vehículos
             ws.cell(r - 1, j).border = Border(left=fino, right=fino, top=fino, bottom=grueso)

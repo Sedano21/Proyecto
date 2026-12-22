@@ -436,3 +436,18 @@ Prueba: `tests/test_v289.py`.
 - En pantallas angostas la columna DIRECCIÓN quedaba sin espacio y desaparecía: la hoja tiene ancho mínimo y se desliza
   de lado.
 - Pruebas: `tests/test_v289.py::test_v297_motivo_de_vehiculo_no_disponible`.
+
+## V299 · Armar programación: vehículos fijos, EXTERNO y RECOJO EN PLANTA
+
+- Pedido: «también debemos poder jalar externo y recojo en planta, pero que sea fijo, en vez de estar agregando uno por
+  uno; asimismo falta dirección; en nombre de ECOFER también falta si es externo».
+- La hoja ya trae, fijos y en orden, **todos los vehículos disponibles** registrados en Flota (marca y placa, como en su
+  Excel), luego **EXTERNO** y **RECOJO EN PLANTA**. Lo guardado se pone en su bloque. «+ Otro vehículo» agrega uno no
+  disponible si hace falta. Solo se guardan los bloques con clientes.
+- **EXTERNO:** casilla «Empresa (ej. ECOFER)», placa opcional y chofer escrito a mano. En el Excel sale «EXTERNO -
+  ECOFER» (el importador lo reconoce como transporte externo: placa y chofer se regularizan después).
+- **RECOJO EN PLANTA:** las OV con modalidad RECOJO de esa fecha (o atrasadas) entran solas a este bloque. Sale en el Excel
+  descargado, pero **no** en el que crea las rutas (`excel(..., para_rutas=True)`): el cliente recoge.
+- **DIRECCIÓN:** todas las columnas tienen ancho fijo (DIRECCIÓN 230 px) y la hoja se desliza de lado en pantallas
+  angostas.
+- Pruebas: `tests/test_v289.py::test_v299_externo_y_recojo_en_planta`.

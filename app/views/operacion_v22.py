@@ -65,7 +65,7 @@ def build_schedule():
                 os.makedirs(up, exist_ok=True)
                 archivo = f"rutas_excel_{os.urandom(4).hex()}.xlsx"
                 with open(os.path.join(up, archivo), "wb") as fh:
-                    fh.write(pa.excel(fecha, d))
+                    fh.write(pa.excel(fecha, d, para_rutas=True))
                 res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=False)
                 db().rollback()
             except BusinessError as e:
