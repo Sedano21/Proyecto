@@ -639,3 +639,10 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   en los campos de traslado y entrega.
 - El rechazo de SAP se muestra en rojo (antes salía en verde) y el del tipo de cambio se explica en simple.
 - Pruebas: `tests/test_v307.py::test_v336_*`.
+
+## V337 · Guía: explicación de las fechas
+
+- «Mejor poner arriba de los campos específicamente cuál es la diferencia de esas fechas». Recuadro arriba de los datos
+  de la guía (Completar y enviar a SAP y revisión de la pre-guía): fecha del documento y contabilización = hoy (la pone
+  SAP; tipo de cambio de hoy), inicio del traslado (sale de planta) y fecha de entrega (llega al cliente). La vista
+  previa muestra las tres por separado.

@@ -1883,3 +1883,5 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v331-picado th,.v331-picado td{padding:4px 6px;border-bottom:1px solid #e3e8e4;vertical-align:top}
 .v331-picado tr.v331-ok td{background:#e9f7ee}.v331-picado tr.v331-parcial td{background:#fff5e0}.v331-picado tr.v331-nada td{background:#fdecec}
 .v331-lote{display:inline-block;margin:0 8px 2px 0;font-weight:700;white-space:nowrap}
+/* V337: explicación de las fechas de la guía */
+.v336-fechas ul{margin:4px 0 0 18px;padding:0}.v336-fechas li{margin:2px 0}
