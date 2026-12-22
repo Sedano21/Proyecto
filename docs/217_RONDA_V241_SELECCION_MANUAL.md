@@ -646,3 +646,12 @@ Prueba: `tests/test_v289.py`.
   partes del módulo. Ahora la tarjeta «Producción liquidada en SAP (mes)» suma las liquidaciones de SAP (entradas de
   producto de las órdenes de fabricación, `SapMovement` PRODUCCION) en kg; los partes del módulo quedan como referencia.
 - Pruebas: `tests/test_v307.py::test_v324_produccion_liquidada_en_sap`.
+
+## V325 · Demanda proyectada: avance, sobre y debajo de la demanda
+
+- Pedido: «aquí debo poder ver cuánto de la demanda se avanza, qué está sobre o debajo de la demanda».
+- En «Ejecución del periodo» (Demanda proyectada) se agrega «Avance contra la demanda proyectada»: por Mayoristas y Demás
+  canales, barras de proyectado, pedido (OV, %) y despachado (%), y «sobre/debajo de la demanda» (pedido − proyectado); con
+  las listas de productos debajo y sobre la demanda. Si no hay proyección cargada para el mes, lo dice y enlaza a
+  «Proyección de demanda».
+- `demanda_v23.cumplimiento`: `pedido_kg`, `sobre_kg` por producto y `por_grupo`. Pruebas: `tests/test_v307.py::test_v325_avance_contra_la_demanda`.

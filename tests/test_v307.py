@@ -127,3 +127,20 @@ def test_v324_produccion_liquidada_en_sap(app, s, U):
     s.commit()
     c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Producción liquidada en SAP"))
     assert c["valor"] == "1,500 kg" and "partes del módulo" in c["corto"]
+
+
+def test_v325_avance_contra_la_demanda(app, s, U, new_order):
+    from datetime import date as _d
+    from app.models import DemandForecast
+    from app.services import demanda_v23
+    from .test_web import login
+    mes = _d.today().strftime("%Y-%m")
+    s.add(DemandForecast(mes=mes, product_code="PT-905", cantidad=1000))
+    s.commit()
+    ini = _d.today().replace(day=1)
+    cu = demanda_v23.cumplimiento(ini, demanda_v23._rango_mes(mes)[1], "SEMANA")
+    assert "por_grupo" in cu and cu["por_grupo"]["DEMAS"]["proyectado_kg"] > 0
+    assert cu["por_grupo"]["DEMAS"]["sobre_kg"] < 0  # sin pedidos: debajo de la demanda
+    c = app.test_client(); login(c, "jefe.operaciones")
+    h = c.get(f"/analisis/demanda?mes={mes}").get_data(as_text=True)
+    assert "Avance contra la demanda proyectada" in h and "Debajo de la demanda" in h

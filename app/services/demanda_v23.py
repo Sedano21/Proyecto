@@ -150,6 +150,9 @@ def cumplimiento(desde, hasta, gran="SEMANA", hoy=None, clase=None):
         productos.append({"code": c, "descripcion": p.descripcion if p else "", "segmento": segmento(p) if p else "",
                           "proyectado": round(x["proy"], 1), "pedido": round(x["pedido"], 1), "despachado": round(x["desp"], 1),
                           "proyectado_kg": round(_kg(p, x["proy"]), 1), "despachado_kg": round(_kg(p, x["desp"]), 1),
+                          "pedido_kg": round(_kg(p, x["pedido"]), 1),
+                          # V325: «que está sobre o debajo de la demanda»: lo pedido frente a lo proyectado (kg)
+                          "sobre_kg": round(_kg(p, x["pedido"]) - _kg(p, x["proy"]), 1),
                           "cumplimiento": _pct(x["desp"], x["proy"]), "brecha": round(x["proy"] - x["desp"], 1)})
     productos.sort(key=lambda r: (r["cumplimiento"] if r["cumplimiento"] is not None else 999))
     tot = {k: round(sum(f[k] for f in filas), 1) for k in ("proyectado_kg", "pedido_kg", "despachado_kg")}
@@ -157,7 +160,21 @@ def cumplimiento(desde, hasta, gran="SEMANA", hoy=None, clase=None):
     tot["cumplimiento"] = _pct(tot["despachado_kg"], tot["proyectado_a_hoy_kg"])
     tot["cumplimiento_mes"] = _pct(tot["despachado_kg"], tot["proyectado_kg"])
     tot["avance_pedido"] = _pct(tot["pedido_kg"], tot["proyectado_kg"])
-    return {"filas": filas, "productos": productos, "total": tot}
+    # V325: por grupo (Mayoristas: GR y MP; Demás canales: MQ y PT), como los indicadores comerciales
+    from .indicadores_comerciales import GRUPOS, grupo_de
+    por_grupo = {g: {"nombre": n, "proyectado_kg": 0.0, "pedido_kg": 0.0, "despachado_kg": 0.0} for g, n in GRUPOS.items()}
+    for r in productos:
+        g = por_grupo[grupo_de(r["code"])]
+        g["proyectado_kg"] += r["proyectado_kg"]
+        g["pedido_kg"] += r["pedido_kg"]
+        g["despachado_kg"] += r["despachado_kg"]
+    for g in por_grupo.values():
+        for k in ("proyectado_kg", "pedido_kg", "despachado_kg"):
+            g[k] = round(g[k], 1)
+        g["avance_pedido"] = _pct(g["pedido_kg"], g["proyectado_kg"])
+        g["avance_despacho"] = _pct(g["despachado_kg"], g["proyectado_kg"])
+        g["sobre_kg"] = round(g["pedido_kg"] - g["proyectado_kg"], 1)
+    return {"filas": filas, "productos": productos, "total": tot, "por_grupo": por_grupo}
 
 
 def comparativo(mes):

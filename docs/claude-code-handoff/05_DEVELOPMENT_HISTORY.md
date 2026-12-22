@@ -258,6 +258,7 @@ documentos y se marcan como tales.
 | V322 | Conciliación despacho vs facturación; guías del mes vs OV del mes explicadas; «sin facturar» por guía | — | 217 |
 | V323 | Despachado = solo guías relacionadas con OV (las sin OV aparte) | — | 217 |
 | V324 | Cómo va la empresa: producción del mes = liquidado en SAP (partes del módulo como referencia) | — | 217 |
+| V325 | Demanda proyectada: avance contra la demanda, sobre/debajo por grupo y producto | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
