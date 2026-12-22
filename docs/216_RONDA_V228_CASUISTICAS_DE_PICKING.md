@@ -558,3 +558,10 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - También si la guía está en SAP (pre-guía con número) pero en el módulo la OV sigue «preparada» con su picking
   terminado.
 - Pruebas: `tests/test_v264.py::test_v318_completar_ov_guiada_1524`, `test_v318_guiada_en_sap_aun_preparada`.
+
+## V319 · Sin el aviso de notificaciones; el mensaje de «ya están guiadas» dice por qué
+
+- «Quitar esta pregunta, sale activar y no activa nada»: el aviso «¿Recibir las alertas en este dispositivo?» ya no se
+  muestra.
+- «Todas las OV de este despacho ya están guiadas» ahora dice, por OV, su estado, lo pedido, despachado y picado: si lo
+  despachado es igual a lo pedido, SAP le cerró el saldo (no queda nada por picar en el módulo).

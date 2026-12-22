@@ -986,7 +986,18 @@ def picking_customer(cid, fecha, almacen):
     if not ts:
         if guiadas_fuera and request.method == "GET":
             from flask import flash
-            flash(f"Todas las OV de este despacho ({len(guiadas_fuera)}) ya están guiadas ✅.", "ok")
+            # V319: por qué no deja abrir: lo pedido, despachado y picado de cada OV guiada (si SAP la cerró, lo pedido
+            # ya es igual a lo entregado y no queda saldo)
+            det = []
+            for tg in guiadas_fuera:
+                o = tg.order
+                ped = sum(l.cantidad or 0 for l in o.lines if l.activa)
+                desp = sum(l.despachado or 0 for l in o.lines if l.activa)
+                prep = sum(l.preparado or 0 for l in o.lines if l.activa)
+                det.append(f"OV {o.numero}: {o.estado.lower().replace('_', ' ')} · pedido {ped:,.0f} · despachado "
+                           f"{desp:,.0f} · picado {prep:,.0f}")
+            flash(f"Todas las OV de este despacho ({len(guiadas_fuera)}) ya están guiadas ✅. " + "; ".join(det)
+                  + ". Si a una aún le falta y aquí sale despachado igual a lo pedido, en SAP le cerraron el saldo.", "ok")
             return redirect(url_for("alm.picking_schedule"))
         abort(404)
     asigna = "picking.asignar" in g.perms
