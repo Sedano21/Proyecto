@@ -83,8 +83,9 @@ def propuesta(order, pg=None):
     base["motivo_otros"] = ya.get("motivo_otros") or ""
     base["peso_um"] = "KGM"
     # V333: «FEX GR fecha entrega: también falta como campo»: por defecto la fecha de despacho de la OV
-    base["fecha_entrega"] = ya.get("fecha_entrega") or (order.fecha_compromiso.isoformat() if order.fecha_compromiso
-                                                        else base.get("fecha_traslado") or "")
+    # «son iguales, pero por si acaso en campos distintos»: por defecto, la misma fecha del inicio del traslado
+    base["fecha_entrega"] = ya.get("fecha_entrega") or base.get("fecha_traslado") or (
+        order.fecha_compromiso.isoformat() if order.fecha_compromiso else "")
     base["indicador"] = base.get("transporte") == "publico"  # «esto cuando es público es un indicador; si no, no»
     return base
 
