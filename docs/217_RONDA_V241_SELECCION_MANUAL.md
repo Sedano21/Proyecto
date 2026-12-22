@@ -451,3 +451,10 @@ Prueba: `tests/test_v289.py`.
 - **DIRECCIÓN:** todas las columnas tienen ancho fijo (DIRECCIÓN 230 px) y la hoja se desliza de lado en pantallas
   angostas.
 - Pruebas: `tests/test_v289.py::test_v299_externo_y_recojo_en_planta`.
+
+## V300 · Armar programación: varios auxiliares por vehículo
+
+- Pedido: «en auxiliares también puede haber más de 1 auxiliar».
+- En cada vehículo los auxiliares se eligen uno por uno de la lista de auxiliares de despacho («+ Agregar auxiliar»), u
+  «Otro (escribir)…». Se ven como etiquetas con ✕ para quitarlos. La lista avisa «(ya en otro vehículo)».
+- Se guardan separados por coma, como ya lo leía el importador de rutas. Pruebas: `tests/test_v289.py::test_v300_varios_auxiliares`.

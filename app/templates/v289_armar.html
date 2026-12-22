@@ -23,7 +23,7 @@
 <datalist id="v289-placas">{% for v in cat.vehiculos %}<option value="{{ v.placa }}">{{ v.nombre }} · {{ v.capacidad|n }} kg</option>{% endfor %}</datalist>
 <datalist id="v289-choferes">{% for c in cat.choferes %}<option value="{{ c }}"></option>{% endfor %}<option value="POR DEFINIR"></option></datalist>
 <datalist id="v289-aux">{% for c in cat.auxiliares %}<option value="{{ c }}"></option>{% endfor %}</datalist>
-<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos, "choferes": cat.choferes}|tojson }}</script>
+<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos, "choferes": cat.choferes, "auxiliares": cat.auxiliares}|tojson }}</script>
 <script>(function () {
   var D = JSON.parse(document.getElementById('v289-datos').textContent);
   var V = D.vehiculos || [], P = D.pool || [], CAP = {}; (D.cat || []).forEach(function (c) { CAP[c.placa] = c; });
@@ -87,7 +87,7 @@
       var per = v.tipo === 'RECOJO' ? '<td rowspan="' + n + '" class="v294-per muted">—</td><td rowspan="' + n + '" class="v294-per muted">—</td>'
         : '<td rowspan="' + n + '" class="v294-per">' + (v.tipo === 'EXTERNO' ? '<input data-v="chofer" value="' + esc(v.chofer) + '" placeholder="Chofer" aria-label="Chofer">'
           : '<select data-v="chofer" aria-label="Chofer">' + opcionesChofer(v.chofer) + '</select>') + '</td>' +
-        '<td rowspan="' + n + '" class="v294-per"><input list="v289-aux" data-v="auxiliares" value="' + esc(v.auxiliares) + '" placeholder="Auxiliares" aria-label="Auxiliares"></td>';
+        '<td rowspan="' + n + '" class="v294-per">' + auxHtml(v) + '</td>';
       h += '<tbody class="v294-veh" data-veh="' + i + '" data-zona="' + i + '">';
       fs.forEach(function (f, k) { h += '<tr draggable="true" data-zona="' + i + '" data-k="' + k + '">' + (k === 0 ? placa : '') + celdas(f, i, k) + (k === 0 ? per : '') +
         '<td class="noprint"><button type="button" class="ibtn" data-quitar title="Devolver a la lista">✕</button></td></tr>'; });
@@ -118,6 +118,15 @@
       return '<button type="button" class="v291-veh-op' + (c.disponible ? '' : ' no') + '" data-elegir-v="' + i + '"><b>' + esc(c.placa) + '</b><span>' + esc(c.nombre || '') + '</span><span>' + (c.capacidad || 0).toLocaleString('es-PE') + ' kg' + (c.chofer ? ' · ' + esc(c.chofer) : '') + '</span>' + (c.disponible ? '' : '<span class="v297-motivo">No disponible: ' + esc(c.motivo || '') + '</span>') + '</button>'; }).join('');
     document.querySelector('[data-elegir-lista]').innerHTML = h || '<p class="small muted">Ya agregaste todos los vehículos registrados.</p>';
     var box = document.querySelector('[data-elegir]'); box.hidden = false; box.scrollIntoView({block: 'nearest'}); }
+  /* V300: «en auxiliares también puede haber más de 1»: se eligen uno por uno de la lista (etiquetas con ✕) */
+  function auxDe(v) { return String(v.auxiliares || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function auxHtml(v) { var ya = auxDe(v), usados = {};
+    V.forEach(function (w) { if (w !== v) auxDe(w).forEach(function (x) { usados[x] = 1; }); });
+    var o = '<option value="">+ Agregar auxiliar</option>' + (D.auxiliares || []).filter(function (x) { return ya.indexOf(x) < 0; })
+      .map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + (usados[x] ? ' (ya en otro vehículo)' : '') + '</option>'; }).join('') +
+      '<option value="__otro">Otro (escribir)…</option>';
+    return '<div class="v300-chips">' + ya.map(function (x, j) { return '<span class="v300-chip">' + esc(x) + '<button type="button" data-aux-quitar="' + j + '" aria-label="Quitar ' + esc(x) + '">✕</button></span>'; }).join('') + '</div>' +
+      '<select data-aux-add aria-label="Agregar auxiliar">' + o + '</select>'; }
   function lista(z) { return z === 'pool' ? P : V[+z].filas; }
   function mover(zDe, k, zA, antesDe) { var f = lista(zDe).splice(k, 1)[0]; if (!f) return; if (zA !== 'pool') f.viaje = f.viaje || 1;
     var dest = lista(zA); if (antesDe == null || antesDe < 0) dest.push(f); else dest.splice(antesDe, 0, f); marcar(); render(); }
@@ -131,6 +140,9 @@
     if (t.hasAttribute('data-todas')) { P.forEach(function (f) { f._m = t.checked; }); render(); return; }
     if (t.dataset.f === 'viaje' && tr) { lista(tr.dataset.zona)[+tr.dataset.k].viaje = +t.value; marcar(); puntos(); }
     if (t.hasAttribute('data-mover') && t.value !== '') mover(tr.dataset.zona, +tr.dataset.k, t.value);
+    if (t.hasAttribute('data-aux-add') && t.value) { var va = V[+t.closest('[data-veh]').dataset.veh], nom = t.value;
+      if (nom === '__otro') { nom = (prompt('Nombre del auxiliar') || '').trim().toUpperCase(); if (!nom) { t.value = ''; return; } }
+      var xs = auxDe(va); if (xs.indexOf(nom) < 0) xs.push(nom); va.auxiliares = xs.join(', '); marcar(); render(); return; }
     var sv = t.closest('[data-veh]'); if (t.dataset.v && sv && t.tagName === 'SELECT') { V[+sv.dataset.veh][t.dataset.v] = t.value;
       if (t.dataset.v === 'placa' && CAP[t.value] && CAP[t.value].chofer && !V[+sv.dataset.veh].chofer) V[+sv.dataset.veh].chofer = CAP[t.value].chofer;
       marcar(); render(); } });
@@ -142,6 +154,7 @@
     if (b.hasAttribute('data-add-fila')) { V[+sec.dataset.veh].filas.push({cliente: '', peso: '', direccion: '', viaje: 1, ov: ''}); marcar(); render(); }
     if (b.hasAttribute('data-quitar') && tr) { var f = lista(tr.dataset.zona).splice(+tr.dataset.k, 1)[0]; if (f && f.ov && tr.dataset.zona !== 'pool') P.push(f); marcar(); render(); }
     if (b.hasAttribute('data-quitar-veh') && confirm('¿Quitar este vehículo? Sus clientes vuelven a «Por programar».')) { var v = V.splice(+sec.dataset.veh, 1)[0]; (v.filas || []).forEach(function (f) { P.push(f); }); marcar(); render(); }
+    if (b.hasAttribute('data-aux-quitar')) { var vq = V[+b.closest('[data-veh]').dataset.veh], xq = auxDe(vq); xq.splice(+b.dataset.auxQuitar, 1); vq.auxiliares = xq.join(', '); marcar(); render(); return; }
     if (b.hasAttribute('data-save')) guardar();
     if (b.hasAttribute('data-pasar')) { var dest = document.querySelector('[data-pasar-a]').value;  /* V290 */
       if (dest === '') { alert('Primero agrega un vehículo.'); return; }

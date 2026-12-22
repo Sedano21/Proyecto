@@ -188,3 +188,19 @@ def test_v299_externo_y_recojo_en_planta(app, s, U, new_order):
     ruta = res["rutas"][0]
     assert ruta.get("externo") or any("externo" in a.lower() for a in ruta.get("avisos") or []), ruta
     s.rollback()
+
+
+def test_v300_varios_auxiliares(app, s, U, new_order):
+    """«en auxiliares también puede haber más de 1»: se guardan juntos y la pantalla trae la lista para elegirlos."""
+    from app.services import programacion_armada as pa
+    from .test_web import login
+    o = new_order([("PT-905", 5)], dias=1)
+    s.commit()
+    f = o.fecha_compromiso
+    ovf = next(x for x in pa.por_programar(f) if x.get("ov") in (o.numero, o.sap_docnum))
+    d = pa.guardar(U("coord.distribucion"), f, {"vehiculos": [{"placa": "X", "chofer": "", "auxiliares": "ANA, LUIS, NOE",
+                                                               "filas": [dict(ovf, viaje=1)]}]})
+    assert d["vehiculos"][0]["auxiliares"] == "ANA, LUIS, NOE"
+    c = app.test_client(); login(c, "coord.distribucion")
+    h = c.get("/operacion/despacho/armar").get_data(as_text=True)
+    assert '"auxiliares": [' in h and "data-aux-add" in h

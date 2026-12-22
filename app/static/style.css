@@ -1830,3 +1830,7 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v294-placa{text-align:center}.v294-placa input{width:100%;margin:2px 0;border:1px solid #c9d3cc;background:#fff;font-size:.82rem}
 .v299-externo{background:#fff3d6!important}.v299-recojo{background:#e3eefb!important}
 .v299-recojo small{display:block;color:var(--muted,#667);font-size:.75rem}
+/* V300: varios auxiliares por vehículo */
+.v300-chips{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:3px}
+.v300-chip{display:inline-flex;align-items:center;gap:2px;background:#e8f4ec;border:1px solid #b9d9c3;border-radius:12px;padding:1px 4px 1px 8px;font-size:.8rem;font-weight:600}
+.v300-chip button{border:0;background:transparent;cursor:pointer;font-size:.75rem;color:#7a2b22;padding:0 3px}
