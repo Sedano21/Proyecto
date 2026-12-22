@@ -540,3 +540,20 @@ Prueba: `tests/test_v289.py`.
   el Excel, el apodo se reconoce como esa persona (`rutas_excel._buscar`), y en las listas de chofer y auxiliares sale
   «Nombre («APODO»)».
 - Pruebas: `tests/test_v305.py::test_v306_apodo_y_chofer_escrito`.
+
+## V307 · Indicadores comerciales como los calcula Comercial (Mayoristas y Demás canales)
+
+- Fórmulas del usuario (22-dic-2026):
+  - **Atrasado:** OV abiertas con despacho ya pasado (en el periodo): solo lo que falta entregar (hay parciales).
+  - **Pendiente:** OV abiertas con despacho de hoy al fin del periodo: lo que falta entregar.
+  - **Perdido:** lo cerrado y no entregado: de las OV cerradas (o líneas cerradas), solo los ítems no entregados.
+  - **Fill rate:** de las OV subidas (emitidas) en el periodo, cuántas se entregaron completas (aunque sea en varias
+    fechas).
+  - **OTIF:** de las OV con despacho en el periodo (ya vencidas al corte: ayer), cuántas salieron completas y a tiempo
+    (lo guiado hasta su fecha de despacho cubre todo lo pedido).
+  - Dos indicadores: **Mayoristas** (GR y MP) y **Demás canales** (MQ y PT), más el total; detalle por canal, cliente y
+    ejecutivo (clic) y las OV de cada uno.
+- Pantalla `/gestion/indicadores-comerciales` (`v24.commercial_indicators`, menú «Indicadores comerciales»), con
+  desde/hasta. Montos sin IGV (valor de la línea de la OV de SAP). Una OV con productos de los dos grupos cuenta en cada
+  grupo con sus productos y una sola vez en el total.
+- Servicio `app/services/indicadores_comerciales.py`. Pruebas: `tests/test_v307.py`.

@@ -1847,3 +1847,8 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v302-filtro{align-items:flex-end;gap:12px;padding:10px 14px}.v302-dias{display:flex;gap:6px;align-items:flex-end}
 .v302-reg{display:flex;flex-direction:column;gap:3px;margin:4px 0 8px;padding:6px 10px;background:#f6faf7;border-radius:8px}
 .v302-item.ok{color:#1d5c3a}.v302-item.falta{color:#9b2c1f}
+/* V307: indicadores comerciales */
+.v307-grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.v307-g.sel{outline:2px solid var(--brand,#0a6b3a)}.v307-dl{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin:0}
+.v307-dl dt{font-size:.88rem;color:var(--muted,#667)}.v307-dl dd{margin:0;text-align:right}.v307-dl dd b{font-size:1.05rem}
+.v307-ver{margin:10px 0 0}.v307-act td{background:#eef7f0}

@@ -240,6 +240,7 @@ documentos y se marcan como tales.
 | V304 | Cómo va la empresa: facturación y NC sin IGV y al día anterior (como el reporte de Comercial) | — | 217 |
 | V305 | Programación en Excel: se crea para la fecha que dice el archivo; la pantalla abre en el siguiente día hábil | — | 217 |
 | V306 | Programación: chofer escrito (externo) y apodos del personal reconocidos al subir el Excel | — | 217 |
+| V307 | Indicadores comerciales (atrasado, pendiente, perdido, fill rate, OTIF) por Mayoristas y Demás canales, con detalle | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

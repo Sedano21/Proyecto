@@ -540,3 +540,18 @@ def imports_tracking():
                            conectadas={k: nv.conectada(k) for k in nv.NAVIERAS},
                            puede="importaciones.gestionar" in g.perms,
                            horas=__import__("app.services.core", fromlist=["x"]).param("navieras_horas_consulta", 12))
+
+
+@bp.route("/indicadores-comerciales")
+@perm_required("tablero.empresa", "objetivos.ver")
+def commercial_indicators():
+    """V307: atrasado, pendiente, perdido, fill rate y OTIF como los calcula Comercial: Mayoristas (GR y MP) y Demás canales
+    (MQ y PT), con detalle por canal, cliente y ejecutivo de venta (clic) y las OV de cada uno."""
+    from ..services import indicadores_comerciales as ic
+    d = ic.calcular(f_date("desde"), f_date("hasta"))
+    grupo = request.args.get("grupo") if request.args.get("grupo") in ("MAYORISTAS", "DEMAS", "TOTAL") else "TOTAL"
+    ver = request.args.get("ver") if request.args.get("ver") in ("canal", "cliente", "ejecutivo") else "canal"
+    nombre = request.args.get("nombre") or ""
+    ovs = [x for x in d["ovs"] if (grupo == "TOTAL" or x["grupo"] == grupo) and (not nombre or x[ver] == nombre)
+           and (x["atrasado"] or x["pendiente"] or x["perdido"] or x["en_fill"] or x["en_otif"])] if nombre else []
+    return render_template("v307_indicadores_comerciales.html", d=d, grupo=grupo, ver=ver, nombre=nombre, ovs=ovs)
