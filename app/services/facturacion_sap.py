@@ -400,3 +400,54 @@ def ov_ingresadas(desde, hasta, canales=None, clientes=None):
             "por_canal": sorted((fila(n, a) for n, a in acc_c.items()), key=lambda r: -r["soles"]),
             "por_cliente": sorted((fila(n, a) for n, a in acc_cli.items()), key=lambda r: -r["soles"])[:40],
             "fuente": "OV de SAP del periodo (abiertas y cerradas) + OV del módulo aún no enviadas a SAP"}
+
+
+def indice_facturas():
+    """V310: «hay facturas que no se están jalando: tal vez solo las relacionan a la OC o a la guía». Las facturas de SAP
+    (no anuladas) por cada vía de relación: OV (líneas copiadas de la OV), guía (copiadas de la entrega: DocEntry) y OC del
+    cliente (NumAtCard, para las hechas sueltas). Una sola lectura por petición."""
+    try:
+        from flask import g, has_request_context
+        if has_request_context() and getattr(g, "_idx_facturas", None) is not None:
+            return g._idx_facturas
+    except ImportError:  # pragma: no cover
+        has_request_context = None
+    from collections import defaultdict
+    por_ov, por_guia, por_oc = defaultdict(set), defaultdict(set), defaultdict(set)
+    for f in db().execute(select(SapBilling).where(SapBilling.tipo == "FACTURA")).scalars():
+        o = f.origenes or {}
+        for n in o.get("ovs") or []:
+            por_ov[str(n)].add(f.numero)
+        for e in o.get("guias") or []:
+            por_guia[int(e)].add(f.numero)
+        oc = str(o.get("oc") or "").strip().upper()
+        if oc:
+            por_oc[(_cli(f.cliente), oc)].add(f.numero)
+    idx = {"ov": por_ov, "guia": por_guia, "oc": por_oc}
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            g._idx_facturas = idx
+    except ImportError:  # pragma: no cover
+        pass
+    return idx
+
+
+def _cli(nombre):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFKD", str(nombre or "")).encode("ascii", "ignore").decode().upper().split())
+
+
+def facturas_de_ov(docnum, guias_docentry=(), oc="", cliente=""):
+    """V310: números de factura de SAP de una OV: por la OV, por sus guías o por su OC (del mismo cliente)."""
+    idx = indice_facturas()
+    out = set(idx["ov"].get(str(docnum), set()))
+    for e in guias_docentry or ():
+        try:
+            out |= idx["guia"].get(int(e), set())
+        except (TypeError, ValueError):
+            continue
+    oc = str(oc or "").strip().upper()
+    if oc:
+        out |= idx["oc"].get((_cli(cliente), oc), set())
+    return out

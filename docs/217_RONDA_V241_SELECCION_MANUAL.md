@@ -557,3 +557,14 @@ Prueba: `tests/test_v289.py`.
   desde/hasta. Montos sin IGV (valor de la línea de la OV de SAP). Una OV con productos de los dos grupos cuenta en cada
   grupo con sus productos y una sola vez en el total.
 - Servicio `app/services/indicadores_comerciales.py`. Pruebas: `tests/test_v307.py`.
+
+## V310 · Facturas de la OV: también las relacionadas por la guía o la OC
+
+- Reporte: «hay facturas que no se están jalando o no aparecen; busca en SAP su relación, tal vez solo lo relacionan a
+  la OC o la guía» (OV con guía T001-36432 y «Facturas: —»).
+- Causa: la pantalla de despachos de SAP (OV frente a sus guías) solo mostraba las facturas cargadas en Finanzas y unidas
+  a mano a una OV del módulo. No usaba las facturas que el módulo ya lee de SAP (`SapBilling`), que traen su relación:
+  con la OV (líneas copiadas de la OV), con la guía (copiadas de la entrega: lo más común) y con la OC (NumAtCard).
+- Ahora (`facturacion_sap.facturas_de_ov`, índice una vez por petición) la factura sale si está relacionada por la OV, por
+  cualquiera de sus guías (DocEntry de la entrega) o por la OC del mismo cliente.
+- Pruebas: `tests/test_v310.py`.

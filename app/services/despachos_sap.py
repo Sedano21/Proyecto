@@ -120,6 +120,7 @@ def conciliar(ov_batch=None, guias_batch=None, clase=None):
         if mod is not None:  # V27: también las facturas traídas de SAP a Finanzas que están unidas a la OV
             facturas |= {inv.numero for inv in db().execute(select(CustomerInvoice).where(
                 CustomerInvoice.order_id == mod.id, CustomerInvoice.tipo == "FACTURA")).scalars()}
+        facturas |= _facturas_sap(n, o, mod, (g or {}).get("entries"))  # V310
         ords = servicios.get(n, [])
         if ords and est != "COMPLETO":  # V27: OV de maquila atendida con orden de servicio/fabricación
             plan = sum(x["planificado"] for x in ords)
@@ -226,6 +227,7 @@ def conciliar_historial(mes="", clase=None, situacion="ABIERTAS", desde=None, ha
                 g = guias[m.ov_numero]
                 g["guias"][m.documento] = m.fecha.isoformat() if m.fecha else ""
                 g["cant"][m.product_code] += m.cantidad
+                g.setdefault("entries", set()).add(m.docentry)  # V310: para sus facturas
     servicios = defaultdict(list)
     for x in ((param("sap_servicios_ultimo", {}) or {}).get("filas") or []):
         servicios[_txt(x.get("ov"))].append(x)
@@ -256,6 +258,7 @@ def conciliar_historial(mes="", clase=None, situacion="ABIERTAS", desde=None, ha
         if mod is not None:
             facturas = {inv.numero for inv in s.execute(select(CustomerInvoice).where(
                 CustomerInvoice.order_id == mod.id, CustomerInvoice.tipo == "FACTURA")).scalars()}
+        facturas |= _facturas_sap(n, o, mod, (g or {}).get("entries"))  # V310
         ords = servicios.get(n, [])
         if ords and est != "COMPLETO":
             plan = sum(x["planificado"] for x in ords)
@@ -277,3 +280,17 @@ def conciliar_historial(mes="", clase=None, situacion="ABIERTAS", desde=None, ha
             "por_situacion": dict(por_sit), "historial": True, "historial_ts": (ult.get("ts") or "").replace("T", " "),
             "historial_desde": ult.get("desde", ""),
             "servicios_ts": (param("sap_servicios_ultimo", {}) or {}).get("ts", "")}
+
+
+def _facturas_sap(n, o, mod, entries=None):
+    """V310: las facturas de SAP de la OV por la OV, por sus guías (DocEntry de la entrega) o por su OC."""
+    from ..models import SapMovement
+    from .facturacion_sap import facturas_de_ov
+    if entries is None:
+        entries = {m for (m,) in db().execute(select(SapMovement.docentry).where(SapMovement.tipo == "GUIA",
+                                                                                SapMovement.ov_numero == str(n))).all()}
+    cliente = (o or {}).get("cliente") if isinstance(o, dict) else ""
+    oc = (mod.oc_numero if mod is not None else "") or ((o or {}).get("oc") if isinstance(o, dict) else "")
+    if mod is not None and not cliente and mod.customer is not None:
+        cliente = mod.customer.nombre
+    return facturas_de_ov(n, entries, oc, cliente or "")

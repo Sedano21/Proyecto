@@ -243,6 +243,7 @@ documentos y se marcan como tales.
 | V307 | Indicadores comerciales (atrasado, pendiente, perdido, fill rate, OTIF) por Mayoristas y Demás canales, con detalle | — | 217 |
 | V308 | Sticker con el mismo lote y otras fechas: la pantalla deja cambiar las fechas (otra parte del lote) | — | 216 |
 | V309 | Lo anotado del sticker se resta con cada liquidación (sin contar dos veces lo guiado); alertas visibles 15 días salvo programadas | — | 216 |
+| V310 | Facturas de la OV: también las relacionadas solo por la guía o por la OC | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
