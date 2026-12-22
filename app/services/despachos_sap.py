@@ -231,10 +231,29 @@ def conciliar_historial(mes="", clase=None, situacion="ABIERTAS", desde=None, ha
     servicios = defaultdict(list)
     for x in ((param("sap_servicios_ultimo", {}) or {}).get("filas") or []):
         servicios[_txt(x.get("ov"))].append(x)
+    # V311: «Despachos de SAP» tardaba hasta 96 s (35 401 consultas: notas de crédito y OV del módulo una por OV). Ahora
+    # todo en bloque
+    from sqlalchemy import func as _f
+    from ..models import CustomerInvoice as _CI, OrderCreditNote as _NC, SalesOrder as _SO
+    nums = list(ordenes)
+    ncs_de, mod_de, fact_de = defaultdict(dict), {}, defaultdict(set)
+    for i in range(0, len(nums), 500):
+        parte = nums[i:i + 500]
+        for ov, prod, c in s.execute(select(_NC.ov_numero, _NC.product_code, _f.sum(_NC.aplicada)).where(
+                _NC.ov_numero.in_(parte), _NC.estado == "APLICADA").group_by(_NC.ov_numero, _NC.product_code)):
+            ncs_de[str(ov)][prod] = float(c or 0)
+        for m in s.execute(select(_SO).where((_SO.numero.in_(parte)) | (_SO.sap_docnum.in_(parte))).order_by(_SO.id)).scalars():
+            for k in (m.numero, m.sap_docnum):
+                if k and k in ordenes and k not in mod_de:
+                    mod_de[k] = m
+    ids = [m.id for m in mod_de.values()]
+    for i in range(0, len(ids), 500):
+        for inv in s.execute(select(_CI).where(_CI.order_id.in_(ids[i:i + 500]), _CI.tipo == "FACTURA")).scalars():
+            fact_de[inv.order_id].add(inv.numero)
     filas, tot = [], defaultdict(int)
     for n, o in ordenes.items():
         g = guias.get(n)
-        ncs = aplicadas_por_ov(n)
+        ncs = ncs_de.get(str(n), {})
         lineas = []
         for prod, ln in o["lineas"].items():
             guiado = g["cant"].get(prod, 0.0) if g else 0.0
@@ -253,11 +272,8 @@ def conciliar_historial(mes="", clase=None, situacion="ABIERTAS", desde=None, ha
             alertas.append("Nota de crédito: no se despacha " + ", ".join(f"{k} {v:g}" for k, v in ncs.items()) + ".")
         if any(not l["cuadra"] for l in lineas):
             alertas.append("Lo guiado no cuadra con lo entregado según la orden (guías anteriores a julio, anuladas o devueltas).")
-        mod = order_by_number(n)
-        facturas = set()
-        if mod is not None:
-            facturas = {inv.numero for inv in s.execute(select(CustomerInvoice).where(
-                CustomerInvoice.order_id == mod.id, CustomerInvoice.tipo == "FACTURA")).scalars()}
+        mod = mod_de.get(n)
+        facturas = set(fact_de.get(mod.id, set())) if mod is not None else set()
         facturas |= _facturas_sap(n, o, mod, (g or {}).get("entries"))  # V310
         ords = servicios.get(n, [])
         if ords and est != "COMPLETO":

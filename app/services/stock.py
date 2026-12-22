@@ -50,11 +50,37 @@ def base_qty(lot):
     return lot.cantidad
 
 
+def _retenidos_vista():
+    """V311: «Páginas lentas»: pantallas con miles de lotes hacían 2 consultas por lote (reempaques y desembalajes en
+    curso: repack_requests ×2215). Al VER una página (GET), todo lo retenido se lee una sola vez: {lot_id: cantidad}."""
+    from .picking import _memo_vista
+    m = _memo_vista()
+    if m is None:
+        return None
+    if "retenidos" not in m:
+        from collections import defaultdict
+        from ..models import RepackRequest
+        from .desembalaje import PENDIENTES, Unpacking
+        d = defaultdict(float)
+        for lot_id, q in db().execute(select(RepackRequest.lot_id, RepackRequest.cantidad).where(
+                RepackRequest.estado.in_(["SOLICITADA", "APROBADA", "EN_EJECUCION"]))).all():
+            d[lot_id] += q or 0
+        for u in db().execute(select(Unpacking).where(Unpacking.estado.in_(PENDIENTES))).scalars():
+            for x in (u.lineas or []):
+                if x.get("lot_id") is not None:
+                    d[x.get("lot_id")] += float(x.get("cantidad") or 0)
+        m["retenidos"] = d
+    return m["retenidos"]
+
+
 def held_qty(lot):
     """Cantidad retenida por reempaques en curso sobre parte de un lote disponible."""
     from ..models import RepackRequest
     if lot.id is None or lot.estado != "DISPONIBLE":
         return 0.0
+    r = _retenidos_vista()  # V311: al ver, en una sola lectura
+    if r is not None:
+        return r.get(lot.id, 0.0)
     q = select(RepackRequest).where(RepackRequest.lot_id == lot.id,
                                     RepackRequest.estado.in_(["SOLICITADA", "APROBADA", "EN_EJECUCION"]))
     total = sum(r.cantidad for r in db().execute(q).scalars())

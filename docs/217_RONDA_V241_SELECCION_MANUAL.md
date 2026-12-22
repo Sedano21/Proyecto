@@ -568,3 +568,14 @@ Prueba: `tests/test_v289.py`.
 - Ahora (`facturacion_sap.facturas_de_ov`, índice una vez por petición) la factura sale si está relacionada por la OV, por
   cualquiera de sus guías (DocEntry de la entrega) o por la OC del mismo cliente.
 - Pruebas: `tests/test_v310.py`.
+
+## V311 · Páginas lentas (captura del 22/12): Despachos de SAP y lo retenido por lote
+
+- `alm.sap_dispatch_check` (Despachos de SAP): hasta 96 s y 35 401 consultas (notas de crédito y OV del módulo, una
+  consulta por OV). Ahora en bloque (`despachos_sap.conciliar_historial`): con 300 OV, 30 consultas y 0,07 s.
+- Lo retenido de cada lote (reempaques y desembalajes en curso, `stock.held_qty`) se consultaba lote por lote
+  (repack_requests ×2215 en varias pantallas). Al ver una página (GET) se lee todo una sola vez
+  (`stock._retenidos_vista`).
+- El patrón stock_lots ×≈2365 / products ×≈525 en el estado de alertas, inicio, movimientos y picking no se reproduce
+  aquí: falta abrir «¿Desde dónde?» en Páginas lentas para ver la línea exacta.
+- Pruebas: 282 de stock, reempaque, desembalaje y picking; 47 de despachos de SAP.
