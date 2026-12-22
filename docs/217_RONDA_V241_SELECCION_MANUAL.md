@@ -655,3 +655,15 @@ Prueba: `tests/test_v289.py`.
   las listas de productos debajo y sobre la demanda. Si no hay proyección cargada para el mes, lo dice y enlaza a
   «Proyección de demanda».
 - `demanda_v23.cumplimiento`: `pedido_kg`, `sobre_kg` por producto y `por_grupo`. Pruebas: `tests/test_v307.py::test_v325_avance_contra_la_demanda`.
+
+## V326 · Indicadores comerciales: canal desde la orden de SAP; por despachar y perdido separados
+
+- Pedido: «por despachar y perdido deben ir separados»; «no figura nada cuando colocas por canal, y esa información la
+  tienes en cada orden del SAP, ahí se coloca canal».
+- Gráficos separados: «Por despachar» (atrasado + pendiente) y «Perdido: cerrado sin entregar».
+- Canal de cada OV leído de SAP (solo lectura): parámetro `sap_campo_canal_ov` (vacío = se detecta en una muestra de
+  órdenes un campo cuyo nombre contenga «CANAL», de preferencia U_…); `rows_ordenes` lo lee y lo guarda en
+  `sap_canal_ov` {OV: canal}; la primera vez `rellenar_canales` lee solo número y canal de todas las OV del periodo.
+- Orden para el canal: el de la OV en SAP → canal de precios del cliente → sus canales → su grupo → canales de su
+  ejecutivo. Aviso con cuántos clientes quedan sin canal y qué campo de SAP se usa.
+- Pruebas: `tests/test_v307.py::test_v326_*`.

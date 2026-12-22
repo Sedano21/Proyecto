@@ -70,7 +70,11 @@ def calcular(desde=None, hasta=None, hoy=None):
     cli = {}
     for c in db().execute(select(Customer)).scalars():
         cli.setdefault(_norm(c.nombre), c)
-    usuarios = {u.id: u.nombre for u in db().execute(select(User)).scalars()}
+    from .core import param as _param
+    canal_ov = {str(k): str(v) for k, v in (_param("sap_canal_ov", {}) or {}).items() if str(v or "").strip()}
+    _us = list(db().execute(select(User)).scalars())
+    usuarios = {u.id: u.nombre for u in _us}
+    canales_us = {u.id: [str(x).strip().upper() for x in (u.canales or []) if str(x).strip()] for u in _us}
     _canal_cache = {}
 
     def canal_de(nombre):
@@ -82,7 +86,10 @@ def calcular(desde=None, hasta=None, hoy=None):
             else:  # canal de precios; si no, sus canales comerciales (V148); si no, su grupo de SAP
                 ch = channel(c)
                 if ch in ("", "(sin canal)"):
-                    ch = ((c.canales or [None])[0] or (c.grupo or "").strip() or "(sin canal)")
+                    ch = ((c.canales or [None])[0] or (c.grupo or "").strip() or "")
+                if not ch and c.vendedor_id:  # V326: si no, el canal de su ejecutivo (si tiene uno solo… o el primero)
+                    ch = (canales_us.get(c.vendedor_id) or [""])[0]
+                ch = ch or "(sin canal)"
             _canal_cache[k] = ch
         return _canal_cache[k]
 
@@ -121,7 +128,7 @@ def calcular(desde=None, hasta=None, hoy=None):
         en_otif = en_periodo_desp and f_ent <= corte
         otif = en_otif and all(a_fecha[p] >= q - 1e-9 for p, q in pedido.items())
         nombre = cab.cliente
-        claves = {"canal": canal_de(nombre), "cliente": nombre or "(sin cliente)", "ejecutivo": ejecutivo_de(nombre)}
+        claves = {"canal": canal_ov.get(str(docnum)) or canal_de(nombre), "cliente": nombre or "(sin cliente)", "ejecutivo": ejecutivo_de(nombre)}
         for acc in [tot[grupo]] + [por[k][v][grupo] for k, v in claves.items()]:
             acc["atrasado"] += atrasado
             acc["pendiente"] += pendiente
@@ -173,5 +180,11 @@ def calcular(desde=None, hasta=None, hoy=None):
                              key=lambda x: -(x[1]["por_despachar"] + x[1]["perdido"]))
                    for g in list(GRUPOS) + ["TOTAL"]} for k, d in por.items()}
     detalle.sort(key=lambda x: (x["despacho"] or date.max, x["ov"]))
+    # V326: por qué sale «(sin canal)»: cuántos clientes y cuánto valor, y cuántos no están en el maestro
+    sc = [x for x in detalle if x["canal"] in ("(sin canal)", "(cliente no está en el maestro)")]
+    sin_canal = {"clientes": len({x["cliente"] for x in sc}),
+                 "no_maestro": len({x["cliente"] for x in sc if x["canal"] == "(cliente no está en el maestro)"}),
+                 "valor": round(sum(x.get("atrasado", 0) + x.get("pendiente", 0) for x in sc), 2)} if sc else None
     return {"desde": desde, "hasta": hasta, "hoy": hoy, "corte": corte, "grupos": grupos, "por": por_out,
-            "ovs": detalle, "nombres": GRUPOS}
+            "ovs": detalle, "nombres": GRUPOS, "sin_canal": sin_canal,
+            "campo_canal": (_param("sap_campo_canal_ov", "") or "").strip(), "ovs_con_canal_sap": len(canal_ov)}

@@ -21,14 +21,20 @@
 <p class="v307-ver noprint">Ver por: {% for k, t in [('canal', 'canal'), ('cliente', 'cliente'), ('ejecutivo', 'ejecutivo')] %}<a class="btn small {{ '' if grupo == g and ver == k else 'sec' }}" href="{{ url_for('v24.commercial_indicators', desde=d.desde.isoformat(), hasta=d.hasta.isoformat(), grupo=g, ver=k) }}">{{ t }}</a> {% endfor %}</p></section>{% endfor %}</div>
 
 {# V321: «debería poder verse en gráficos para mejor interacción y al final la lista» #}
-{% set G = d.grupos %}{% set mx = [G.MAYORISTAS.por_despachar + G.MAYORISTAS.perdido, G.DEMAS.por_despachar + G.DEMAS.perdido, 1]|max %}
+{% set G = d.grupos %}{% set mx = [G.MAYORISTAS.por_despachar, G.DEMAS.por_despachar, 1]|max %}{% set mxp = [G.MAYORISTAS.perdido, G.DEMAS.perdido, 1]|max %}
+{% if d.sin_canal and ver == 'canal' %}<p class="note warn small"><b>{{ d.sin_canal.clientes }} cliente(s) no tienen canal</b> (S/ {{ '{:,.2f}'.format(d.sin_canal.valor) }} por despachar): en su ficha no hay canal de precios, ni canales comerciales, ni grupo de SAP con canal, y su ejecutivo no tiene canales asignados. {% if d.sin_canal.no_maestro %}{{ d.sin_canal.no_maestro }} no están en el maestro de clientes. {% endif %}{% if d.campo_canal %}El canal se lee del campo <b>{{ d.campo_canal }}</b> de cada orden de SAP ({{ d.ovs_con_canal_sap }} OV con canal); esas OV no lo tienen lleno o aún no se releyeron (toca «Actualizar con SAP»).{% else %}Aún no se encontró en las órdenes de SAP un campo de canal: toca «Actualizar con SAP»; si sigue igual, hay que indicar su nombre técnico (Sistemas → parámetro «sap_campo_canal_ov»).{% endif %}</p>{% endif %}
 <div class="v321-graf">
-<section class="card"><h2>Por despachar y perdido (S/ sin IGV)</h2>
-<div class="v321-ley"><span class="v321-c atr"></span>Atrasado <span class="v321-c pen"></span>Pendiente <span class="v321-c per"></span>Perdido</div>
+{# V326: «por despachar y perdido deben ir separados» #}
+<section class="card"><h2>Por despachar (S/ sin IGV)</h2>
+<div class="v321-ley"><span class="v321-c atr"></span>Atrasado <span class="v321-c pen"></span>Pendiente</div>
 {% for g in ['MAYORISTAS', 'DEMAS'] %}{% set m = G[g] %}<div class="v321-fila"><span class="v321-nom">{{ d.nombres[g] }}</span>
-<div class="v321-barra" role="img" aria-label="{{ d.nombres[g] }}: atrasado {{ sol(m.atrasado) }}, pendiente {{ sol(m.pendiente) }}, perdido {{ sol(m.perdido) }}">
-<i class="atr" style="width:{{ (100 * m.atrasado / mx)|round(2) }}%"></i><i class="pen" style="width:{{ (100 * m.pendiente / mx)|round(2) }}%"></i><i class="per" style="width:{{ (100 * m.perdido / mx)|round(2) }}%"></i></div>
-<span class="v321-val">{{ sol(m.por_despachar + m.perdido) }}</span></div>{% endfor %}</section>
+<div class="v321-barra" role="img" aria-label="{{ d.nombres[g] }}: atrasado {{ sol(m.atrasado) }}, pendiente {{ sol(m.pendiente) }}">
+<i class="atr" style="width:{{ (100 * m.atrasado / mx)|round(2) }}%"></i><i class="pen" style="width:{{ (100 * m.pendiente / mx)|round(2) }}%"></i></div>
+<span class="v321-val">{{ sol(m.por_despachar) }}</span></div>{% endfor %}</section>
+<section class="card"><h2>Perdido: cerrado sin entregar (S/ sin IGV)</h2>
+{% for g in ['MAYORISTAS', 'DEMAS'] %}{% set m = G[g] %}<div class="v321-fila"><span class="v321-nom">{{ d.nombres[g] }}</span>
+<div class="v321-barra" role="img" aria-label="{{ d.nombres[g] }}: perdido {{ sol(m.perdido) }}"><i class="per" style="width:{{ (100 * m.perdido / mxp)|round(2) }}%"></i></div>
+<span class="v321-val">{{ sol(m.perdido) }}</span></div>{% endfor %}</section>
 <section class="card"><h2>OTIF y fill rate (%)</h2>
 {% for g in ['MAYORISTAS', 'DEMAS', 'TOTAL'] %}{% set m = G[g] %}<div class="v321-fila"><span class="v321-nom">{{ d.nombres.get(g, 'Total empresa') }}</span>
 <div class="v321-doble"><div class="v321-barra"><i class="otif" style="width:{{ m.otif or 0 }}%"></i></div><div class="v321-barra"><i class="fill" style="width:{{ m.fill_rate or 0 }}%"></i></div></div>

@@ -144,3 +144,48 @@ def test_v325_avance_contra_la_demanda(app, s, U, new_order):
     c = app.test_client(); login(c, "jefe.operaciones")
     h = c.get(f"/analisis/demanda?mes={mes}").get_data(as_text=True)
     assert "Avance contra la demanda proyectada" in h and "Debajo de la demanda" in h
+
+
+def test_v326_canal_del_ejecutivo_y_aviso_sin_canal(app, s, U, cust):
+    from datetime import date as _d
+    from app.services import indicadores_comerciales as ic
+    from .test_web import login
+    c = cust if not callable(cust) else cust()
+    c.canal_precio, c.canales, c.grupo = "", [], ""
+    from app.models import User
+    ej = s.query(User).filter_by(role_code="EJECUTIVO_VENTAS").first()
+    ej.canales = ["CANAL FICTICIO"]
+    c.vendedor_id = ej.id
+    _linea(s, "9501", "PT-905", 10, 0, 100, _d(2026, 12, 1), _d(2026, 12, 10), cliente=c.nombre)
+    _linea(s, "9502", "PT-905", 10, 0, 50, _d(2026, 12, 1), _d(2026, 12, 10), cliente="CLIENTE QUE NO EXISTE")
+    s.commit()
+    d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=_d(2026, 12, 22))
+    assert "CANAL FICTICIO" in [n for n, _ in d["por"]["canal"]["TOTAL"]]
+    assert d["sin_canal"] == {"clientes": 1, "no_maestro": 1, "valor": 50.0}
+    cl = app.test_client(); login(cl, "jefe.operaciones")
+    h = cl.get("/gestion/indicadores-comerciales?desde=2026-12-01&hasta=2026-12-31&ver=canal").get_data(as_text=True)
+    assert "Perdido: cerrado sin entregar" in h and "Por despachar (S/ sin IGV)" in h
+
+
+def test_v326_canal_de_la_orden_de_sap(app, s, U):
+    from datetime import date as _d
+    from app.services import indicadores_comerciales as ic, sap_v31
+    from app.services.core import param
+
+    class SL:
+        def _req(self, m, url, **k):
+            return {"value": [{"DocNum": 1, "U_CANAL_VENTA": "MAYORISTA", "Comments": ""}]}
+
+        def get_all(self, path, params=None):
+            assert "U_CANAL_VENTA" in params["$select"]
+            return [{"DocNum": 9601, "DocDate": "2026-12-01", "DocDueDate": "2026-12-10", "CardName": "CLIENTE X",
+                     "DocumentStatus": "bost_Open", "Cancelled": "tNO", "DocType": "dDocument_Items", "Series": 1,
+                     "U_CANAL_VENTA": "mayorista",
+                     "DocumentLines": [{"ItemCode": "PT-905", "Quantity": 10, "RemainingOpenQuantity": 10,
+                                        "LineTotal": 100, "TaxTotal": 18}]}]
+    filas = sap_v31.rows_ordenes(SL(), _d(2026, 12, 1))
+    sap_v31.guardar_ordenes(filas, False)
+    s.commit()
+    assert param("sap_campo_canal_ov") == "U_CANAL_VENTA" and param("sap_canal_ov")["9601"] == "MAYORISTA"
+    d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=_d(2026, 12, 22))
+    assert [n for n, _ in d["por"]["canal"]["TOTAL"]] == ["MAYORISTA"]

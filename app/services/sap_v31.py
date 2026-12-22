@@ -50,9 +50,13 @@ def rows_ordenes(sl, desde, cambios_desde=None, docnums=None):
     if docnums:  # V201: releer órdenes puntuales (las que el módulo tiene abiertas y SAP ya no)
         filtro = "(" + " or ".join(f"DocNum eq {int(n)}" for n in docnums) + ")"
     out = []
+    campo = campo_canal(sl)  # V326: el canal de la orden (campo de SAP)
+    canales = {}
     for o in sl.get_all("Orders", {"$filter": filtro,
                                    "$select": "DocNum,DocDate,DocDueDate,CardName,DocumentStatus,Cancelled,DocType,Series,"
-                                              "Comments,DocumentLines"}):
+                                              "Comments,DocumentLines" + ("," + campo if campo else "")}):
+        if campo and str(o.get(campo) or "").strip():
+            canales[str(o.get("DocNum"))] = str(o.get(campo)).strip().upper()[:60]
         estado = "CANCELADA" if o.get("Cancelled") == "tYES" else ("CERRADA" if o.get("DocumentStatus") == "bost_Close"
                                                                     else "ABIERTA")
         clase, serie = clase_de(o), nombre_serie(o)
@@ -81,7 +85,62 @@ def rows_ordenes(sl, desde, cambios_desde=None, docnums=None):
                         "cantidad": q, "entregado": max(q - pend, 0.0) if estado != "CANCELADA" else 0.0,
                         "linea_cerrada": ln.get("LineStatus") == "bost_Close", "total": float(ln.get("LineTotal") or 0),
                         "igv": float(ln.get("TaxTotal") or 0)})
+    if canales:
+        guardar_canales(canales)
     return out
+
+
+def campo_canal(sl):
+    """V326: «esa información la tienes en cada orden del SAP, ahí se coloca canal». El nombre técnico del campo se toma
+    del parámetro «sap_campo_canal_ov»; si está vacío, se busca en una muestra de órdenes un campo cuyo nombre contenga
+    «CANAL» (de preferencia uno de usuario U_…) y se recuerda. Solo lectura en SAP."""
+    import urllib.parse
+    from .core import set_param
+    campo = (param("sap_campo_canal_ov", "") or "").strip()
+    if campo:
+        return campo
+    try:
+        r = sl._req("GET", "Orders?" + urllib.parse.urlencode({"$top": 20, "$orderby": "DocEntry desc"}, safe="$,'() "))
+    except Exception:  # noqa: BLE001  (sin muestra: sin canal de la orden)
+        return ""
+    docs = r.get("value", []) if isinstance(r, dict) else []
+    cand = {}
+    for d in docs:
+        for k, v in d.items():
+            if "CANAL" in k.upper() and not isinstance(v, (dict, list)):
+                cand[k] = cand.get(k, 0) + (1 if str(v or "").strip() else 0)
+    if not cand:
+        return ""
+    campo = sorted(cand, key=lambda k: (-cand[k], not k.startswith("U_"), k))[0]
+    try:
+        set_param("sap_campo_canal_ov", campo)
+    except Exception:  # noqa: BLE001
+        pass
+    return campo
+
+
+def rellenar_canales(sl, desde):
+    if param("sap_canal_ov", {}):
+        return 0
+    campo = campo_canal(sl)
+    if not campo:
+        return 0
+    filtro = f"(DocDate ge '{desde.isoformat()}' or DocDueDate ge '{desde.isoformat()}')"
+    canales = {str(o.get("DocNum")): str(o.get(campo)).strip().upper()[:60]
+               for o in sl.get_all("Orders", {"$filter": filtro, "$select": "DocNum," + campo}) if str(o.get(campo) or "").strip()}
+    if canales:
+        guardar_canales(canales)
+    return len(canales)
+
+
+def guardar_canales(canales):
+    from .core import set_param
+    d = dict(param("sap_canal_ov", {}) or {})
+    d.update(canales)
+    try:
+        set_param("sap_canal_ov", d)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def revisar_abiertas(sl, desde, ya_leidas=()):
@@ -264,6 +323,10 @@ def sync_historial(user, sl=None, completo=False):
         if propio:
             sl.login()
         ordenes = rows_ordenes(sl, desde, cambios)
+        try:  # V326: la primera vez, el canal de TODAS las órdenes del periodo (solo número y canal: lectura liviana)
+            rellenar_canales(sl, desde)
+        except Exception:  # noqa: BLE001  (sin canal: lo demás se guarda igual)
+            pass
         abiertas_err, releidas = "", 0
         if not completo:  # V201: cerrar en el módulo lo que SAP ya cerró aunque no haya cambiado su fecha de actualización
             try:

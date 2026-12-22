@@ -5192,3 +5192,12 @@ PARAMS += [
 # V309: «Lotes siempre visibles»: si ya se creó vacío, pasa a incluir los lotes por liquidar (una sola vez)
 PARAMS_CAMBIO.append(("alertas_tipos_siempre_visibles", [], ["LOTE_POR_LIQUIDAR"],
                       "V309: «Lotes siempre visibles» (22-dic-2026)"))
+PARAMS += [
+    ("sap_campo_canal_ov", "", "str", "Sistemas",
+     "V326: nombre técnico del campo de la orden de venta de SAP donde se registra el canal (p. ej. un campo de usuario "
+     "U_…). Vacío = el módulo lo detecta solo en una muestra de órdenes (un campo cuyo nombre contenga «CANAL»).",
+     "DEFINIDO", "Usuario 22-dic-2026: «esa información la tienes en cada orden del SAP, ahí se coloca canal»"),
+    ("sap_canal_ov", {}, "json", "Sistemas",
+     "V326: canal de cada orden de venta leído de SAP ({número de OV: canal}); lo llena la lectura de SAP (solo lectura).",
+     "DEFINIDO", "Usuario 22-dic-2026: «esa información la tienes en cada orden del SAP, ahí se coloca canal»"),
+]
