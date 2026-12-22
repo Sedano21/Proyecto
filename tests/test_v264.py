@@ -270,3 +270,20 @@ def test_v313_calculadora_con_paletas():
     from app.services import picking_peso as pp
     assert pp.calcular(50, 5, 10, 0, 25) == {"sacos": 1250, "kg": 62500}
     assert pp.calcular(50, 5, 10, 2) == {"sacos": 52, "kg": 2600}  # sin paletas: como antes
+
+
+def test_v315_mas_que_lo_recomendado_del_mismo_lote(s, U, new_order):
+    """«Se pickeó 23600 pero solo faltan 1378.2 de MP-038 lote 260343MU»: lo recomendado se registra y el resto se toma
+    del mismo lote (tiene stock libre)."""
+    from app.models import PickingRecord
+    from app.services import picking_peso as pp
+    o, t = _picking_gr(s, U, new_order, 100)
+    p = pp.productos([t])[0]
+    rec = next(x["lot"] for x in p["lotes"] if x["recomendado"])
+    res = next(r for r in o.lines[0].reservations if r.estado == "ACTIVA" and r.lot_id == rec.id)
+    res.cantidad = 30  # solo 30 recomendados de ese lote
+    s.commit()
+    q = pp.registrar(U("aux.almacen.mp"), [t], "GR-901", rec.id, 100, 2)
+    s.flush()
+    assert abs(q - 100) < 1e-6 and pp.productos([t])[0]["falta"] == 0
+    assert sum(r.cantidad for r in s.query(PickingRecord).filter_by(task_id=t.id)) == 100

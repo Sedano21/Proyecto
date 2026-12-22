@@ -525,3 +525,11 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   sueltos. El resultado muestra el detalle, p. ej. «(5 × 10 × 25 paletas) = 1,250 sacos × 50 kg = 62,500 kg».
   `picking_peso.calcular(..., paletas=1)`.
 - Pruebas: `tests/test_v264.py::test_v313_calculadora_con_paletas`.
+
+## V315 · Picking por peso: más que lo recomendado del mismo lote
+
+- Error urgente (foto): «Se pickeó 23600 pero solo faltan 1378.2 de MP-038 lote 260343MU para las OV de este cliente».
+  El lote recomendado tenía reservados 1 378,2 kg para la OV, pero a la OV le faltaba mucho más.
+- Ahora `picking_peso.registrar`: lo recomendado de ese lote se registra y el resto se toma del MISMO lote (si tiene stock
+  libre en SAP), igual que al elegir otro lote; solo si se pesa más de lo que falta a la OV sale el aviso de sobrante.
+- Pruebas: `tests/test_v264.py::test_v315_mas_que_lo_recomendado_del_mismo_lote`.

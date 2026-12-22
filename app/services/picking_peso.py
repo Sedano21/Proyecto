@@ -141,8 +141,17 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
     prod, q, b = _cantidades(ts, producto, kg, sacos)
     filas = [f for f in pc.consolidado(ts) if f["producto"] == producto and lotes.misma(f["lote"], lot.lote)
              and not f.get("por_liquidar")]
+    hecho = 0.0
     if filas and filas[0]["pendiente"] > 1e-9:
-        return pc.registrar(user, ts, producto, lot.lote, q, b, fp, fv)
+        pend = filas[0]["pendiente"]
+        if q <= pend + 1e-9:
+            return pc.registrar(user, ts, producto, lot.lote, q, b, fp, fv)
+        # V315: «se pickeó 23600 pero solo faltan 1378.2 de MP-038 lote 260343MU»: lo recomendado de ese lote se
+        # registra y el RESTO se toma del mismo lote (si tiene stock libre en SAP), como al elegir otro lote
+        b1 = round(b * pend / q, 2) if b else None
+        pc.registrar(user, ts, producto, lot.lote, pend, b1, fp, fv)
+        db().flush()
+        hecho, q, b = pend, q - pend, (round(b - b1, 2) if b else b)
     # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
     pares, q = _pares(user, ts, producto, prod, q, lot.lote)
     resto, total = q, q
@@ -155,7 +164,7 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
         pk.record(t, user, lid, y, lot.lote, fecha_produccion=fp, fecha_venc=fv,
                   bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
         resto -= y
-    return q
+    return hecho + q
 
 
 def _cantidades(ts, producto, kg, sacos):
