@@ -5201,3 +5201,9 @@ PARAMS += [
      "V326: canal de cada orden de venta leído de SAP ({número de OV: canal}); lo llena la lectura de SAP (solo lectura).",
      "DEFINIDO", "Usuario 22-dic-2026: «esa información la tienes en cada orden del SAP, ahí se coloca canal»"),
 ]
+PARAMS += [
+    ("guia_envio_sap_manual", True, "bool", "Distribución",
+     "V329: al validar la pre-guía, la guía NO se manda sola a SAP: queda «por enviar» para completar serie, transporte, "
+     "placa, conductor, OC y comentario, y se envía con «Enviar a SAP». Falso = como antes (se envía al validar).",
+     "DEFINIDO", "Usuario 22-dic-2026: «al validar debería salir para completar lo que falta y recién enviar a SAP»"),
+]

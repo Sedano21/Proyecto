@@ -1314,6 +1314,17 @@ def push_delivery(o, preguia, sl=None):
     motivo = write_enabled(sl.cfg if sl is not None else None)
     if motivo:
         raise BusinessError(motivo)
+    own0 = sl is None
+    if not o.sap_docentry or not (preguia or {}).get("sap_lineas"):
+        # V329: la OV nació en SAP (o se cargó de SAP): se busca su DocEntry y sus líneas por número y cliente (lectura)
+        sl0 = sl or ServiceLayer()
+        if own0:
+            sl0.login()
+        try:
+            ubicar_ov(o, preguia, sl0)
+        finally:
+            if own0:
+                sl0.logout()
     if not o.sap_docentry:
         raise BusinessError("La OV aún no está registrada en SAP: la guía se registrará cuando se cree la OV en SAP.")
     body, lines = delivery_body(o, preguia)
@@ -1344,6 +1355,43 @@ def push_delivery(o, preguia, sl=None):
     return r
 
 
+def docnum_de(o):
+    n = (o.sap_docnum or "").strip() or (o.numero or "").strip()
+    return n if n.isdigit() else ""
+
+
+def ubicar_ov(o, preguia, sl):
+    """V329 (solo lectura): «en SAP sí está la OV». Las OV que se crearon en SAP no guardaban su DocEntry (solo las que
+    envió el módulo), y la guía se basa en él. Se busca la OV por su número (y el código del cliente, porque el mismo
+    número puede repetirse en otra serie) y se guarda su DocEntry y la línea de SAP de cada producto (BaseLine)."""
+    import urllib.parse
+    n = docnum_de(o)
+    if not n:
+        return None
+    r = sl._req("GET", "Orders?" + urllib.parse.urlencode(
+        {"$filter": f"DocNum eq {int(n)}", "$select": "DocEntry,DocNum,CardCode,DocumentStatus,Cancelled,DocumentLines"},
+        safe="$,'() "))
+    docs = [d for d in (r.get("value", []) if isinstance(r, dict) else []) if d.get("Cancelled") != "tYES"]
+    cod = (o.customer.codigo_sap if o.customer else "") or ""
+    if cod:
+        docs = [d for d in docs if (d.get("CardCode") or "") == cod] or docs
+    if len(docs) != 1:
+        if len(docs) > 1:
+            raise BusinessError(f"Hay {len(docs)} OV {n} en SAP para este cliente: no se puede saber en cuál basar la guía.")
+        return None
+    d = docs[0]
+    o.sap_docentry = int(d["DocEntry"])
+    o.sap_docnum = o.sap_docnum or str(d.get("DocNum") or n)
+    lineas = {}
+    for ln in d.get("DocumentLines") or []:
+        if ln.get("ItemCode") and ln.get("LineStatus", "bost_Open") != "bost_Close":
+            lineas.setdefault(ln["ItemCode"], ln.get("LineNum", 0))
+    if preguia is not None:
+        preguia["sap_lineas"] = lineas
+        o.preguia = dict(preguia)
+    return d
+
+
 def delivery_body(o, preguia):
     """V295: el cuerpo de la entrega (sin los campos de la localización, que se leen de SAP al enviar). Lo usan el envío
     real y la vista previa «cómo quedaría en SAP» (que no envía nada)."""
@@ -1355,7 +1403,9 @@ def delivery_body(o, preguia):
             continue
         x = prep.get(l.product_code)
         if x and x["preparado"] > 0:
-            d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": pos, "Quantity": x["preparado"]}
+            # V329: la línea de la OV en SAP (si se leyó de SAP); si no, su posición (OV enviada por el módulo)
+            base_line = ((preguia or {}).get("sap_lineas") or {}).get(l.product_code, pos)
+            d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": base_line, "Quantity": x["preparado"]}
             lotes = [{"BatchNumber": b["lote"], "Quantity": b["cantidad"]} for b in x.get("lotes") or [] if b.get("lote")]
             if lotes:
                 d["BatchNumbers"] = lotes
@@ -1364,8 +1414,8 @@ def delivery_body(o, preguia):
     from .guia_datos import propuesta as _prop
     body = {"CardCode": o.customer.codigo_sap or "", "DocDate": (preguia or {}).get("fecha_guia"),
             "TaxDate": (preguia or {}).get("fecha_guia"),
-            "Comments": __import__("app.services.guias_v86", fromlist=["x"]).comentario_guia(
-                o, oc=_prop(o, preguia).get("oc", "")),
+            "Comments": (_prop(o, preguia).get("comentario") or "").strip() or __import__(
+                "app.services.guias_v86", fromlist=["x"]).comentario_guia(o, oc=_prop(o, preguia).get("oc", "")),
             "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
     return body, lines
 
@@ -1396,6 +1446,7 @@ def push_pending_guides(sl=None):
     n = 0
     for o in db().execute(select(SalesOrder).where(SalesOrder.sap_docentry.isnot(None))).scalars():
         sap = (o.preguia or {}).get("sap") or {}
+        # V329: las POR_ENVIAR esperan a que Distribución complete los datos y toque «Enviar a SAP»
         if (o.preguia or {}).get("estado") == "VALIDADA" and (sap.get("estado") == "PENDIENTE" or sap.get("fecha_pendiente")):
             if try_push(o, None, sl).get("estado") == "ENVIADA":
                 n += 1

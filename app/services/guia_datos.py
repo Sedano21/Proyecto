@@ -68,7 +68,7 @@ def propuesta(order, pg=None):
 
 
 CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
-          "conductor_nombre", "licencia", "transportista_nombre")
+          "conductor_nombre", "licencia", "transportista_nombre", "comentario")  # V329: comentario editable
 
 
 def guardar(pg, form):
@@ -76,7 +76,7 @@ def guardar(pg, form):
     g = dict(pg.get("guia") or {})
     for k in CAMPOS:
         if k in form:
-            g[k] = (form.get(k) or "").strip()[:160]
+            g[k] = (form.get(k) or "").strip()[:250 if k == "comentario" else 160]
     if g.get("serie") and g["serie"] not in SERIES:
         raise BusinessError("Serie de guía no válida.")
     if g.get("tipo_operacion") and g["tipo_operacion"] not in TIPOS_OPERACION:

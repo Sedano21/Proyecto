@@ -262,6 +262,7 @@ documentos y se marcan como tales.
 | V326 | Indicadores comerciales: canal leído de cada OV de SAP; por despachar y perdido en gráficos separados | — | 217 |
 | V327 | Guías anuladas y documentos de cancelación de SAP ya no cuentan; OV del mes vs sus guías | — | 217 |
 | V328 | Órdenes de venta: vista consolidada por fecha comprometida y SKU con sus OV | — | 217 |
+| V329 | Validar la pre-guía abre «Completar y enviar a SAP» (ya no se envía sola); OV de SAP ubicada por número | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -17,11 +17,26 @@ def armar(o, leer_sap=True):
     from . import lote_por_liquidar as lpl
     from .sap_sl import configured, delivery_body, write_enabled
     pg = o.preguia or {}
+    buscada = ""
+    if not o.sap_docentry and configured():  # V329: «en SAP sí está la OV»: se busca por su número y cliente (lectura)
+        from .sap_sl import ServiceLayer, docnum_de, ubicar_ov
+        try:
+            sl = ServiceLayer()
+            sl.login()
+            try:
+                pg = dict(pg)
+                ubicar_ov(o, pg, sl)
+            finally:
+                sl.logout()
+            buscada = "encontrada" if o.sap_docentry else f"no se encontró la OV {docnum_de(o) or o.numero} en SAP"
+        except Exception as e:  # noqa: BLE001  (SAP no responde: solo se avisa)
+            buscada = f"no se pudo consultar SAP ({str(e)[:120]})"
     body, lines = delivery_body(o, pg)
     d = gd.propuesta(o, pg)
     errores, avisos = [], []
     if not o.sap_docentry:
-        errores.append("La OV aún no está registrada en SAP: SAP no puede crear la guía (se basa en la OV de SAP).")
+        errores.append("La OV aún no está registrada en SAP: SAP no puede crear la guía (se basa en la OV de SAP)."
+                       + (f" Búsqueda por su número: {buscada}." if buscada else ""))
     if not (o.customer and o.customer.codigo_sap):
         errores.append("El cliente no tiene código de SAP.")
     if not lines:

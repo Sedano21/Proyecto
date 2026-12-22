@@ -306,7 +306,11 @@ def test_preguia_tras_picking_validacion_y_cambio_de_fecha(s, U, cust):
     with pytest.raises(BusinessError, match="Coordinador y el Asistente"):
         guides.validate(U("coord.almacen"), o, True)
     guides.validate(U("asist.distribucion"), o, True, "ok")
-    assert o.preguia["estado"] == "VALIDADA" and o.preguia["sap"]["estado"] == "PENDIENTE"  # sin SAP conectado
+    # V329: validada, la guía queda POR_ENVIAR (se completa y se envía con «Enviar a SAP»)
+    assert o.preguia["estado"] == "VALIDADA" and o.preguia["sap"]["estado"] == "POR_ENVIAR"
+    r_env = guides.enviar_sap(U("asist.distribucion"), o, {"placa": "ABC-123", "comentario": "Comentario ficticio"})
+    assert r_env["estado"] != "ENVIADA" and o.preguia["sap"]["estado"] == "POR_ENVIAR"  # sin SAP conectado
+    assert o.preguia["guia"]["placa"] == "ABC-123" and o.preguia["guia"]["comentario"] == "Comentario ficticio"
     manana = date.today() + timedelta(days=1)
     guides.change_date(U("coord.distribucion"), o, manana, "El pedido sale mañana")
     assert o.preguia["fecha_guia"] == manana.isoformat() and o.preguia["cambios"][-1]["motivo"] == "El pedido sale mañana"

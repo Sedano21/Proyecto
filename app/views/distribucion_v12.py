@@ -155,18 +155,22 @@ def preguias():
     if request.method == "POST":
         f = request.form
         if f.get("grupo"):  # V186: la pre-guía del despacho del cliente (todas sus OV juntas)
+            # V329: validada → se abre «Completar y enviar a SAP» (no se manda sola)
             return act(lambda: gsvc.validate_group(g.user, f.get("grupo"), f.get("aprobar") == "1", f.get("observacion", ""),
                                                    f_date("fecha")),
-                       lambda xs: (f"Pre-guía del despacho validada ({len(xs)} OV)." if f.get("aprobar") == "1"
-                                   else f"Pre-guía del despacho observada ({len(xs)} OV)."), back)
+                       lambda xs: (f"Pre-guía del despacho validada ({len(xs)} OV). Completa los datos de la guía y toca "
+                                   "«Enviar a SAP»." + (" Las demás OV del despacho quedan en «Guías validadas · por enviar»."
+                                                        if len(xs) > 1 else "") if f.get("aprobar") == "1"
+                                   else f"Pre-guía del despacho observada ({len(xs)} OV)."), back,
+                       (lambda xs: url_for("dist.preguia_sap_preview", oid=xs[0][0].id)) if f.get("aprobar") == "1" else None)
         o = db().get(SalesOrder, int(f.get("oid") or 0)) or abort(404)
         if f.get("accion") == "fecha":
             return act(lambda: gsvc.change_date(g.user, o, f_date("fecha", True), f.get("motivo", "")),
                        "Fecha de la guía cambiada (se envía a SAP si ya está registrada).", back)
         return act(lambda: gsvc.validate(g.user, o, f.get("aprobar") == "1", f.get("observacion", ""), f_date("fecha")),
-                   lambda pg: "Pre-guía validada." + (" Registrada en SAP." if (pg.get("sap") or {}).get("estado") == "ENVIADA" else
-                                                      " Se registrará en SAP cuando la conexión esté disponible.")
-                   if pg.get("estado") == "VALIDADA" else "Pre-guía observada.", back)
+                   lambda pg: "Pre-guía validada. Completa los datos de la guía y toca «Enviar a SAP»."
+                   if pg.get("estado") == "VALIDADA" else "Pre-guía observada.", back,
+                   (lambda pg: url_for("dist.preguia_sap_preview", oid=o.id)) if f.get("aprobar") == "1" else None)
     pend = gsvc.pending_validation()
     # V302: «un calendario arriba para filtrar por fecha de despacho»
     despacho = f_date("despacho")
@@ -218,9 +222,9 @@ def preguia_detail(oid):
         if acc == "observar":
             return act(lambda: gsvc.validate(g.user, o, False, f.get("observacion", "")), "Pre-guía observada.", back)
         if acc == "aprobar":
-            return act(lambda: gsvc.validate(g.user, o, True, f.get("observacion", "")), lambda pg: "Pre-guía aprobada: guía emitida" + (f" (SAP N.° {pg['sap'].get('docnum')})."
-                                                                              if (pg.get("sap") or {}).get("docnum") else
-                                                                              "; se registrará en SAP cuando la conexión esté disponible."), back)
+            return act(lambda: gsvc.validate(g.user, o, True, f.get("observacion", "")),
+                       "Pre-guía aprobada. Completa los datos de la guía y toca «Enviar a SAP».", back,
+                       lambda pg: url_for("dist.preguia_sap_preview", oid=o.id))
         return act(lambda: gsvc.review(g.user, o, f), "Revisión guardada.", back)
     if "distribucion.guia_modificar" in g.perms and request.args.get("imprimir") != "1":
         gsvc.start_review(g.user, o)
@@ -250,13 +254,27 @@ def preguia_detail(oid):
                            lapiz="distribucion.guia_modificar" in g.perms and pg.get("estado") == "VALIDADA")
 
 
-@bp.route("/preguia/<int:oid>/vista-sap")
+@bp.route("/preguia/<int:oid>/vista-sap", methods=["GET", "POST"])
 @perm_required("distribucion.ver", "distribucion.guia_modificar")
 def preguia_sap_preview(oid):
-    """V295: cómo quedaría la guía en SAP, sin enviarla («para poder revisarlo sin necesidad de mandarlo a SAP»)."""
+    """V295: cómo quedaría la guía en SAP, sin enviarla («para poder revisarlo sin necesidad de mandarlo a SAP»).
+    V329: tras validar, aquí se completan los datos de la guía (serie, transporte, placa, conductor, OC, comentario) y
+    recién con «Enviar a SAP» se registra."""
     o = db().get(SalesOrder, oid) or abort(404)
     if not o.preguia:
         abort(404)
+    aqui = url_for("dist.preguia_sap_preview", oid=oid)
+    if request.method == "POST":
+        if "distribucion.guia_modificar" not in g.perms:
+            abort(403)
+        f = request.form
+        if f.get("accion") == "enviar":
+            return act(lambda: gsvc.enviar_sap(g.user, o, f),
+                       lambda r: (f"Guía registrada en SAP (N.° {r.get('docnum')})." if r.get("estado") == "ENVIADA" else
+                                  "SAP no registró la guía: " + (r.get("error") or "la conexión con SAP no está disponible")
+                                  + ". Lo completado quedó guardado: corrige y vuelve a tocar «Enviar a SAP»."), aqui, lambda r: aqui)
+        return act(lambda: gsvc.guardar_datos_guia(g.user, o, f), "Datos de la guía guardados (aún no se envía a SAP).",
+                   aqui, lambda r: aqui)
     from ..services import guia_vista_previa as gvp
     v = gvp.armar(o, leer_sap=request.args.get("leer_sap") == "1")
     pg = o.preguia
@@ -280,7 +298,12 @@ def preguia_sap_preview(oid):
             return None
         return it["cantidad"] if (p.um or "").upper().startswith("K") else (it["cantidad"] * p.peso_kg if p.peso_kg else None)
     import json
+    from ..services import guia_datos as _gd
+    sap_pg = pg.get("sap") or {}
+    completar = (pg.get("estado") == "VALIDADA" and not sap_pg.get("docentry")
+                 and "distribucion.guia_modificar" in g.perms)
     return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
+                           completar=completar, sap_pg=sap_pg, gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
 
 

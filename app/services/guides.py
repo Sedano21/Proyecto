@@ -133,7 +133,9 @@ def validate(user, order, aprobar, observacion="", fecha_guia=None):
     pg.update({"estado": "VALIDADA" if aprobar else "OBSERVADA", "validado_por": user.nombre,
                "validado_ts": now().isoformat(timespec="minutes"), "observacion": (observacion or "").strip()})
     if aprobar:
-        pg["sap"] = {"estado": "PENDIENTE"}
+        # V329: «al validar no debe mandarse automáticamente a SAP: debe salir para completar lo que falta (chofer, placa,
+        # serie, comentario) y recién darle en Enviar a SAP». Queda POR_ENVIAR hasta que Distribución la envíe
+        pg["sap"] = {"estado": "POR_ENVIAR" if param("guia_envio_sap_manual", True) else "PENDIENTE"}
     order.preguia = pg
     st = _stop(order)
     if st is not None and aprobar:
@@ -141,9 +143,48 @@ def validate(user, order, aprobar, observacion="", fecha_guia=None):
     alerts.close_by_system(f"PREGUIA:{order.id}", "Pre-guía validada" if aprobar else "Pre-guía observada")
     audit(user, "PREGUIA_VALIDADA" if aprobar else "PREGUIA_OBSERVADA", "SalesOrder", order.numero,
           {"observacion": observacion, "fecha_guia": pg.get("fecha_guia")})
-    if aprobar:
+    if aprobar and pg["sap"]["estado"] == "PENDIENTE":
         try_push(order, user)
     return pg
+
+
+def enviar_sap(user, order, form=None):
+    """V329: Distribución completa los datos de la guía (serie, transporte, placa, conductor, OC, comentario…) y recién
+    entonces la envía a SAP. Se puede reintentar si SAP la rechazó."""
+    from . import guia_datos as gd
+    _guarda(user)
+    pg = dict(order.preguia or {})
+    sap = dict(pg.get("sap") or {})
+    if pg.get("estado") != "VALIDADA":
+        raise BusinessError("Primero valide la pre-guía.")
+    if sap.get("docentry"):
+        raise BusinessError(f"La guía ya está en SAP (N.° {sap.get('docnum') or sap.get('docentry')}).")
+    if form is not None:
+        pg = gd.guardar(pg, form)
+    sap.update({"estado": "PENDIENTE", "enviado_por": user.nombre, "enviado_ts": now().isoformat(timespec="minutes")})
+    pg["sap"] = sap
+    order.preguia = pg
+    audit(user, "GUIA_ENVIAR_SAP", "SalesOrder", order.numero, {"guia": pg.get("guia") or {}})
+    r = try_push(order, user)
+    if r.get("estado") != "ENVIADA":  # lo completado queda guardado (sin rollback) para corregir y reenviar
+        r = dict(r)
+        pg = dict(order.preguia or {})
+        sap2 = dict(pg.get("sap") or {})
+        sap2["estado"] = "POR_ENVIAR"  # no se reintenta sola: la reenvía Distribución tras corregir
+        pg["sap"] = sap2
+        order.preguia = pg
+    return r
+
+
+def guardar_datos_guia(user, order, form):
+    """V329: guarda lo completado de la guía sin enviarla."""
+    from . import guia_datos as gd
+    _guarda(user)
+    pg = dict(order.preguia or {})
+    if ((pg.get("sap") or {}).get("docentry")):
+        raise BusinessError("La guía ya está en SAP: los cambios se hacen con el lápiz (con motivo).")
+    order.preguia = gd.guardar(pg, form)
+    return order.preguia
 
 
 def try_push(order, user=None, sl=None):

@@ -565,3 +565,18 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   muestra.
 - «Todas las OV de este despacho ya están guiadas» ahora dice, por OV, su estado, lo pedido, despachado y picado: si lo
   despachado es igual a lo pedido, SAP le cerró el saldo (no queda nada por picar en el módulo).
+
+## V329 · Validar la guía ya no la manda sola a SAP: completar y «Enviar a SAP»
+
+- Pedido: «al darle Validar la guía del despacho desapareció y se mandó automáticamente a SAP; se debe editar chofer,
+  placa, serie, comentario… al validar debería salir para completar lo que falta y recién Enviar a SAP»; «no tiene
+  sentido que tenga que apretar dentro de la OV con letras verdes»; «en SAP sí está la OV».
+- Al validar (desde la lista o el detalle) la guía queda `sap.estado = POR_ENVIAR` (parámetro `guia_envio_sap_manual`,
+  por defecto verdadero) y el módulo abre «Completar y enviar la guía a SAP» (la vista previa de V295 con un formulario:
+  serie, tipo de operación, motivo, inicio del traslado, transporte, placa, marca, conductor, licencia, transportista, OC
+  y comentario). «Guardar y ver cómo queda» no envía; «Enviar a SAP» crea la guía (si SAP la rechaza, lo completado
+  queda guardado y vuelve a POR_ENVIAR). El reintento automático no toca las POR_ENVIAR. En «Guías validadas»: botón
+  «Completar y enviar a SAP».
+- OV creadas en SAP: no tenían DocEntry. `sap_sl.ubicar_ov` (solo lectura) la busca por su número y el código del
+  cliente, guarda el DocEntry y la línea de SAP de cada producto (`preguia.sap_lineas` → BaseLine).
+- Pruebas: `tests/test_v307.py::test_v329_*`; actualizadas `tests/test_v12.py` y `tests/test_v18.py` (regla nueva).

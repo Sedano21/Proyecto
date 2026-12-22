@@ -234,3 +234,25 @@ def test_v328_ov_consolidado_por_fecha_y_sku(app, s, U, new_order):
     h = c.get("/ov/?vista=consolidado").get_data(as_text=True)
     assert "Ver consolidado (SKU por fecha)" in h and "PT-905" in h
     assert f"{o1.numero}: 10.00" in h and f"{o2.numero}: 5.00" in h and "15.00" in h
+
+
+def test_v329_ubicar_ov_de_sap_y_linea_base(app, s, U, new_order):
+    from app.services import sap_sl
+    o = new_order([("PT-905", 10)], dias=3)
+    o.customer.codigo_sap = "C20000000001"
+    o.sap_docnum = "1637607"
+    s.flush()
+
+    class SL:
+        def _req(self, m, url, *a, **k):
+            assert "DocNum+eq+1637607" in url or "DocNum eq 1637607" in url
+            return {"value": [{"DocEntry": 5501, "DocNum": 1637607, "CardCode": "C20000000001", "Cancelled": "tNO",
+                               "DocumentLines": [{"ItemCode": "PT-999", "LineNum": 0}, {"ItemCode": "PT-905", "LineNum": 3}]},
+                              {"DocEntry": 77, "DocNum": 1637607, "CardCode": "COTRO", "Cancelled": "tNO", "DocumentLines": []}]}
+    pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2026-12-23"}
+    sap_sl.ubicar_ov(o, pg, SL())
+    assert o.sap_docentry == 5501 and pg["sap_lineas"] == {"PT-999": 0, "PT-905": 3}
+    body, lines = sap_sl.delivery_body(o, pg)
+    assert lines[0]["BaseEntry"] == 5501 and lines[0]["BaseLine"] == 3
+    pg["guia"] = {"comentario": "Mi comentario"}
+    assert sap_sl.delivery_body(o, pg)[0]["Comments"] == "Mi comentario"

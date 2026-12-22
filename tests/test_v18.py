@@ -267,7 +267,8 @@ def test_preguia_desde_la_alerta_y_desde_la_lista(app, s, U, cust):
     csrf = page.split('name="_csrf" value="')[1].split('"')[0]
     x = c.post(f"/distribucion/preguia/{o.id}", data={"_csrf": csrf, "accion": "aprobar", "observacion": "ok"},
                follow_redirects=True).get_data(as_text=True)
-    assert "guía emitida" in x and "GUÍA ELECTRÓNICA" in x
+    # V329: al aprobar se abre «Completar y enviar la guía a SAP» (no se manda sola)
+    assert "Completar y enviar la guía a SAP" in x and "Enviar a SAP" in x and "GUÍA ELECTRÓNICA" in x
     s.expire_all()
     from app.services.alerts import CERRADOS
     assert a.estado in CERRADOS  # aprobada en la pre-guía, la alerta se cierra en el mismo momento
