@@ -630,3 +630,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   «solo debe haber una casilla de motivo de traslado (select) y otra motivo de traslado / otros donde se escribe».
 - `guia_datos.propuesta`: lo guardado manda también si está vacío. Se quitó la casilla de texto «Motivo»: el texto del
   motivo sale del código elegido. Pruebas: `tests/test_v307.py::test_v335_*`.
+
+## V336 · Guía a SAP: fecha del documento = hoy (tipo de cambio) y rechazo en rojo
+
+- SAP respondió «Update the exchange rate» al enviar la guía con fecha 23/12. «La encargada hace en SAP guías para otro
+  día sin problema». En SAP ella deja fecha de contabilización y de documento de HOY y el día siguiente solo en «Fecha
+  inicio traslado» y «FEX GR fecha entrega». `delivery_body` ahora manda DocDate/TaxDate = hoy; la fecha de la guía va
+  en los campos de traslado y entrega.
+- El rechazo de SAP se muestra en rojo (antes salía en verde) y el del tipo de cambio se explica en simple.
+- Pruebas: `tests/test_v307.py::test_v336_*`.

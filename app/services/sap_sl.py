@@ -1415,8 +1415,11 @@ def delivery_body(o, preguia):
             lines.append(d)
         pos += 1
     from .guia_datos import propuesta as _prop
-    body = {"CardCode": o.customer.codigo_sap or "", "DocDate": (preguia or {}).get("fecha_guia"),
-            "TaxDate": (preguia or {}).get("fecha_guia"),
+    # V336: «la encargada hace en SAP guías para otro día sin problema»: como ella, la fecha de contabilización y del
+    # documento son las de HOY (SAP toma el tipo de cambio del día); la fecha de la guía (p. ej. mañana) va solo en
+    # «Fecha inicio traslado» y «FEX GR fecha entrega». Antes iba como fecha del documento y SAP pedía el tipo de cambio
+    hoy = date.today().isoformat()
+    body = {"CardCode": o.customer.codigo_sap or "", "DocDate": hoy, "TaxDate": hoy,
             "Comments": (_prop(o, preguia).get("comentario") or "").strip() or __import__(
                 "app.services.guias_v86", fromlist=["x"]).comentario_guia(o, oc=_prop(o, preguia).get("oc", "")),
             "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución

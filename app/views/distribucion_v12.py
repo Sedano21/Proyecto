@@ -270,10 +270,14 @@ def preguia_sap_preview(oid):
             abort(403)
         f = request.form
         if f.get("accion") == "enviar":
-            return act(lambda: gsvc.enviar_sap(g.user, o, f),
-                       lambda r: (f"Guía registrada en SAP (N.° {r.get('docnum')})." if r.get("estado") == "ENVIADA" else
-                                  "SAP no registró la guía: " + (r.get("error") or "la conexión con SAP no está disponible")
-                                  + ". Lo completado quedó guardado: corrige y vuelve a tocar «Enviar a SAP»."), aqui, lambda r: aqui)
+            def _msg(r):
+                if r.get("estado") == "ENVIADA":
+                    return f"Guía registrada en SAP (N.° {r.get('docnum')})."
+                # V336: el rechazo se muestra en rojo (no como si hubiera salido bien)
+                flash("SAP no registró la guía: " + (r.get("error") or "la conexión con SAP no está disponible")
+                      + " Lo completado quedó guardado: corrige y vuelve a tocar «Enviar a SAP».", "error")
+                return None
+            return act(lambda: gsvc.enviar_sap(g.user, o, f), _msg, aqui, lambda r: aqui)
         return act(lambda: gsvc.guardar_datos_guia(g.user, o, f), "Datos de la guía guardados (aún no se envía a SAP).",
                    aqui, lambda r: aqui)
     from ..services import guia_vista_previa as gvp

@@ -214,7 +214,12 @@ def try_push(order, user=None, sl=None):
             _to_file(order, sap["docnum"], user)
         sap["error"] = ""
     except BusinessError as e:
-        sap.update({"estado": "PENDIENTE", "error": str(e)[:250]})
+        msg = str(e)
+        if "exchange rate" in msg.lower():  # V336: explicado en simple
+            msg = (f"SAP no tiene cargado el tipo de cambio del {pg.get('fecha_guia') or 'día de la guía'}. Finanzas debe "
+                   "registrarlo en SAP (tipos de cambio) o cambie la fecha de la guía a un día que ya lo tenga. "
+                   f"(SAP: {msg[:120]})")
+        sap.update({"estado": "PENDIENTE", "error": msg[:300]})
     pg["sap"] = sap
     order.preguia = pg
     st = _stop(order)

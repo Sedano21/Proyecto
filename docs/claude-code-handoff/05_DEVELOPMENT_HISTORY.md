@@ -269,6 +269,7 @@ documentos y se marcan como tales.
 | V333 | Pre-guía: fecha de entrega propia (FEX GR fecha entrega) | — | 216 |
 | V334 | Guía: OC tomada de la OV en SAP (Referencia) y comentario igual que SAP | — | 216 |
 | V335 | Guía: campos vaciados quedan vacíos; un solo motivo (lista) + motivo otros | — | 216 |
+| V336 | Guía a SAP: fecha del documento = hoy (sin pedir tipo de cambio de mañana); rechazo en rojo | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

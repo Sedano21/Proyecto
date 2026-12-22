@@ -315,3 +315,26 @@ def test_v335_vacio_queda_vacio_y_un_solo_motivo(app, s, U, new_order):
     assert d["placa"] == "" and d["conductor_nombre"] == "" and d["licencia"] == ""
     assert d["motivo"] == "Venta" and d["motivo_otros"] == "VENTAS"
     assert gd.propuesta(o, gd.guardar({}, {"motivo_codigo": "04"}))["motivo"].startswith("Traslado entre")
+
+
+def test_v336_tipo_de_cambio_explicado(app, s, U, new_order, monkeypatch):
+    from app.services import guides, sap_sl
+    from app.services.core import BusinessError
+    o = new_order([("PT-905", 10)], dias=3)
+    o.preguia = {"estado": "VALIDADA", "fecha_guia": "2026-12-23", "sap": {"estado": "POR_ENVIAR"}, "items": []}
+
+    def boom(*a, **k):
+        raise BusinessError("SAP respondió 400: Update the exchange rate")
+    monkeypatch.setattr(sap_sl, "push_delivery", boom)
+    r = guides.enviar_sap(U("asist.distribucion"), o, {})
+    assert "tipo de cambio del 2026-12-23" in r["error"] and o.preguia["sap"]["estado"] == "POR_ENVIAR"
+
+
+def test_v336_fecha_del_documento_es_hoy(app, s, U, new_order):
+    from datetime import date as _d
+    from app.services import sap_sl
+    o = new_order([("PT-905", 10)], dias=3)
+    o.sap_docentry = 1
+    pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2099-12-31"}
+    body, _l = sap_sl.delivery_body(o, pg)
+    assert body["DocDate"] == _d.today().isoformat() == body["TaxDate"]

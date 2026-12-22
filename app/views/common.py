@@ -93,7 +93,9 @@ def act(fn, ok_msg, redirect_to, redirect_fn=None):
             from ..services.alerts import olvidar_usuario
             olvidar_usuario(g.user.id)
         if ok_msg:
-            flash(ok_msg if not callable(ok_msg) else ok_msg(result), "ok")
+            _m = ok_msg if not callable(ok_msg) else ok_msg(result)
+            if _m:  # V336: un mensaje vacío (la acción ya avisó, p. ej. un rechazo de SAP en rojo) no se muestra
+                flash(_m, "ok")
         if redirect_fn:
             return redirect(redirect_fn(result))
     except BusinessError as e:
