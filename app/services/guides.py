@@ -509,3 +509,25 @@ def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
     for o in gr["ordenes"]:
         out.append((o, validate(user, o, aprobar, observacion, fecha_guia)))
     return out
+
+
+def registro_picking(o):
+    """V302: «debe estar registrado los pedidos pickados y validados por el líder operativo o asistente de almacén»:
+    por cada picking de la OV, quién lo picó, cuándo terminó y quién lo validó (o si falta validar)."""
+    from ..models import PickingRecord, PickingTask, User
+    from .picking_validacion import ESTADOS
+    out = []
+    for t in db().execute(select(PickingTask).where(PickingTask.order_id == o.id).order_by(PickingTask.id)).scalars():
+        uids = list(dict.fromkeys(uid for (uid,) in db().execute(select(PickingRecord.user_id)
+                                                                  .where(PickingRecord.task_id == t.id)).all() if uid))
+        uids = uids or [u for u in (t.asignados or []) if isinstance(u, int)]
+        nombres = [u.nombre for u in (db().get(User, i) for i in uids) if u is not None]
+        vf = t.validacion_final or {}
+        est = vf.get("estado", "")
+        out.append({"almacen": t.warehouse_code, "picaron": nombres, "estado_picking": t.estado,
+                    "termino": t.fin_ts, "validacion": ESTADOS.get(est, est or "Sin validar"),
+                    "validado_por": vf.get("validado_por") or (vf.get("user") if est == "COINCIDE" else ""),
+                    "validado_ts": (vf.get("validado_ts") or (vf.get("ts") if est == "COINCIDE" else "") or "")[:16]
+                    .replace("T", " "),
+                    "ok": est in ("VALIDADO", "COINCIDE")})
+    return out

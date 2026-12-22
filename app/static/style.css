@@ -1843,3 +1843,7 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v301-modal::backdrop{background:rgba(0,0,0,.35)}.v301-modal-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .v301-dl{display:grid;grid-template-columns:140px 1fr;gap:4px 10px;margin:0 0 10px}.v301-dl dt{color:var(--muted,#667);font-size:.85rem}.v301-dl dd{margin:0}
 .v294-ov{display:grid!important;grid-template-columns:1fr auto auto;grid-template-areas:"ov kg ojo" "desp desp desp";gap:2px 8px;align-items:center}.v294-ov label{grid-area:ov;white-space:nowrap;font-weight:600}.v294-ov .v301-desp{grid-area:desp;justify-self:start;margin-left:22px}.v294-ov .b{grid-column:1/-1;justify-self:start;margin-left:22px}.v294-ov>span:not(.v301-desp):not(.b){grid-area:kg}.v294-ov .v301-ojo{grid-area:ojo}.v301-ojo .ic{width:16px;height:16px;vertical-align:-3px}
+/* V302: pre-guías por fecha de despacho y registro del picking */
+.v302-filtro{align-items:flex-end;gap:12px;padding:10px 14px}.v302-dias{display:flex;gap:6px;align-items:flex-end}
+.v302-reg{display:flex;flex-direction:column;gap:3px;margin:4px 0 8px;padding:6px 10px;background:#f6faf7;border-radius:8px}
+.v302-item.ok{color:#1d5c3a}.v302-item.falta{color:#9b2c1f}

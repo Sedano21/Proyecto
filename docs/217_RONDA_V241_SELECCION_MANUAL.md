@@ -474,3 +474,14 @@ Prueba: `tests/test_v289.py`.
   (`programacion_armada.buscar`). Muestra la fecha de despacho y si está guiada o es recojo.
 - **Dirección:** casilla con borde, editable en cada fila.
 - Pruebas: `tests/test_v289.py::test_v301_buscador_con_guiadas_y_ojito`.
+
+## V302 · Pre-guías: filtro por fecha de despacho y registro del picking
+
+- Pedido: «en las pre-guías debe salir un calendario arriba para filtrar por fecha de despacho; de igual modo debe estar
+  registrado los pedidos pickados y validados por el líder operativo o asistente de almacén».
+- Arriba: «Fecha de despacho» (calendario) y botones Hoy / Mañana / Todas (`?despacho=`). Filtra las pre-guías por validar
+  y las guías validadas de esa fecha.
+- En cada despacho, «Picking:» por OV: quién picó (los que registraron, o los asignados), cuándo terminó y **quién validó**
+  el picking con fecha y hora (en verde), o «Por validar» / «Devuelto para corregir» (en rojo).
+  `guides.registro_picking(o)`.
+- Pruebas: `tests/test_v302.py`.

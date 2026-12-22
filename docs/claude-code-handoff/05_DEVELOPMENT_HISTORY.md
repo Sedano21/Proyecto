@@ -235,6 +235,7 @@ documentos y se marcan como tales.
 | V299 | Armar programación: vehículos fijos, EXTERNO (con empresa) y RECOJO EN PLANTA; DIRECCIÓN con ancho fijo | — | 217 |
 | V300 | Armar programación: varios auxiliares por vehículo (lista y etiquetas con ✕) | — | 217 |
 | V301 | Armar programación: fecha de despacho en cada OV, ojito con el detalle, dirección editable y buscador con guiadas | — | 217 |
+| V302 | Pre-guías: calendario por fecha de despacho y quién picó y validó el picking | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

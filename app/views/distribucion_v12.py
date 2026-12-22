@@ -1,7 +1,7 @@
 """Vistas de Distribución de la ronda V12 (29-oct-2026): checklist vehicular, flujo de incidencias, pre-guías,
 transporte tercero y presupuesto del área. Se registran en el blueprint de Distribución."""
 import os
-from datetime import date
+from datetime import date, timedelta
 
 from flask import abort, current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
@@ -168,13 +168,23 @@ def preguias():
                                                       " Se registrará en SAP cuando la conexión esté disponible.")
                    if pg.get("estado") == "VALIDADA" else "Pre-guía observada.", back)
     pend = gsvc.pending_validation()
-    recientes = [o for o in db().execute(select(SalesOrder).order_by(SalesOrder.id.desc()).limit(300)).scalars()
-                 if (o.preguia or {}).get("estado") == "VALIDADA"][:40]
+    # V302: «un calendario arriba para filtrar por fecha de despacho»
+    despacho = f_date("despacho")
+    grupos = gsvc.grupos_pendientes()
+    if despacho:
+        grupos = [x for x in grupos if x["fecha"] == despacho]
+        recientes = [o for o in db().execute(select(SalesOrder).where(SalesOrder.fecha_compromiso == despacho)
+                                             .order_by(SalesOrder.id.desc())).scalars()
+                     if (o.preguia or {}).get("estado") == "VALIDADA"]
+    else:
+        recientes = [o for o in db().execute(select(SalesOrder).order_by(SalesOrder.id.desc()).limit(300)).scalars()
+                     if (o.preguia or {}).get("estado") == "VALIDADA"][:40]
     # V18: indicador de cambios en guías emitidas (Jefe de Logística, Jefe de Operaciones y gerencias)
     indicador = gsvc.change_rate(f_date("desde"), f_date("hasta")) if g.user.role_code in INDICADOR_GUIAS_ROLES or \
         has_perm(g.user, "vista.total") else None
-    return render_template("preguias.html", grupos=gsvc.grupos_pendientes(), pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
-                           indicador=indicador, dur=gsvc.durations)
+    return render_template("preguias.html", grupos=grupos, pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
+                           indicador=indicador, dur=gsvc.durations, despacho=despacho, registro=gsvc.registro_picking,
+                           manana=date.today() + timedelta(days=1))
 
 
 INDICADOR_GUIAS_ROLES = ("JEFE_LOGISTICA", "JEFE_OPERACIONES", "GERENTE_GENERAL", "GERENTE_GENERAL_ADJUNTO",
