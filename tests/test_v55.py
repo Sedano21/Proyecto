@@ -38,7 +38,10 @@ def test_ov_del_mes_y_notas_de_credito_aparte(app, s, U):
     from app.services import empresa_v24, facturacion_sap
     hoy = date.today()
     ini = hoy.replace(day=1)
-    facturacion_sap.sync(U("sistemas"), sl=_SLFact(hoy))
+    # V304: la tarjeta es «al día anterior» (como el reporte de Comercial): los documentos, de ayer
+    from datetime import timedelta
+    ayer = hoy - timedelta(days=1) if hoy.day > 1 else hoy
+    facturacion_sap.sync(U("sistemas"), sl=_SLFact(ayer))
     _ov_sap(s, "800001", "MP-902", 10, 5, 1000.0, 180.0, ini)
     _ov_sap(s, "800002", "MP-902", 10, 0, 500.0, 90.0, ini, estado="CANCELADA")  # anulada: no cuenta
     s.commit()
@@ -47,10 +50,12 @@ def test_ov_del_mes_y_notas_de_credito_aparte(app, s, U):
     cards = empresa_v24.tablero()["cards"]
     tit = [c["titulo"] for c in cards]
     assert "OV ingresadas del mes" not in tit and any(t.startswith("OV con despacho en") for t in tit)
-    f = next(c for c in cards if c["titulo"] == "Facturación del mes (SAP)")
-    assert f["valor"] == "S/ 4,602" and "facturado S/ 4,720 − notas de crédito S/ 118 = S/ 4,602" in f["frase"]
-    nc = next(c for c in cards if c["titulo"] == "Notas de crédito del mes (SAP)")
-    assert nc["valor"] == "S/ 118"
+    # V304: sin IGV y al día anterior (como el reporte de Comercial); con IGV en la frase
+    f = next(c for c in cards if c["titulo"].startswith("Facturación al ") and "sin IGV" in c["titulo"])
+    assert f["valor"] == "S/ 3,900.00" and "facturado S/ 4,000.00 − notas de crédito S/ 100.00 = S/ 3,900.00" in f["frase"]
+    assert "con IGV S/ 4,602" in f["frase"]
+    nc = next(c for c in cards if c["titulo"].startswith("Notas de crédito al "))
+    assert nc["valor"] == "S/ 100.00"
     assert all(c["url"] for c in cards), [c["titulo"] for c in cards if not c["url"]]  # toda tarjeta abre su detalle
     c = _cliente(app, "jefe.operaciones")
     html = c.get("/gestion/facturacion-sap").get_data(as_text=True)

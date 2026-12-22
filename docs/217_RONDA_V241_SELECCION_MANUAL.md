@@ -498,3 +498,19 @@ Prueba: `tests/test_v289.py`.
   campo, se lee como antes. La próxima sincronización (mes en curso y anterior) borra los ya guardados.
 - Además: el inicio cuenta hasta HOY (incluye lo facturado el 22/12 en la mañana); el reporte de Comercial es al 21/12.
 - Pruebas: `tests/test_v303.py`.
+
+## V304 · Cómo va la empresa: facturación y NC como el reporte de Comercial (sin IGV y al día anterior)
+
+- Comparación con el status de Comercial al 22/12 10:00 (captura del módulo):
+  - NC: Comercial S/ 372,788.02 = módulo **sin IGV** S/ 372,788 (con IGV S/ 402,878).
+  - Facturación: Comercial S/ 3,572,146.89 ≈ módulo sin IGV S/ 3,577,402 (con IGV S/ 3,752,992); la diferencia
+    (≈ S/ 5,255) es lo facturado el 22/12 en la mañana.
+  - Total: Comercial S/ 3,199,358.87 ≈ módulo sin IGV S/ 3,204,614 (con IGV S/ 3,350,114).
+  - Conclusión: los datos sí estaban; el módulo mostraba CON IGV y HASTA HOY, y Comercial reporta SIN IGV y AL DÍA
+    ANTERIOR.
+- Las tarjetas ahora son «Facturación al dd/mm (SAP, sin IGV)» y «Notas de crédito al dd/mm (SAP, sin IGV)», al día
+  anterior (el 1.° del mes, hasta hoy), con dos decimales. La frase trae el valor con IGV y lo facturado hoy aparte. La
+  variación contra el mes anterior es al mismo corte y sin IGV.
+- Pruebas actualizadas (el usuario cambió la regla): `tests/test_v52.py`, `tests/test_v55.py`.
+- Pendiente de definir con el usuario: pedidos atrasados de diciembre, pendientes del 22 al 26/12, perdido, fill rate y
+  OTIF (el módulo usa otras bases; ver la respuesta del 22/12).

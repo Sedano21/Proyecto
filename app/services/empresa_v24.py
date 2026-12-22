@@ -103,21 +103,32 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                               f" · sin IGV S/ {ovm['sin_igv']:,.0f} · ingresadas en el mes: {ovm['n_ingresadas']} OV por "
                               f"S/ {ovm['ingresadas']:,.0f}{meta}", "", _url("v24.ov_mes_sap", "/gestion/ov-mes-sap")))
     if fx is not None:
-        var_f = _pct(fx["neto"] - fa["neto"], fa["neto"]) if fa and fa["neto"] else None
+        # V304: «en SAP sale así y en nuestro módulo es diferente»: Comercial reporta SIN IGV y AL DÍA ANTERIOR
+        # (status al 22/12 10:00 → facturación al 21/12). La tarjeta muestra lo mismo; lo de hoy y con IGV, aparte.
+        corte = hoy - timedelta(days=1) if hoy.day > 1 else hoy
+        fc = _fact(ini, corte, canal) if corte != hoy else fx
+        fac_ant = _fact(ant_ini, ant_ini.replace(day=min(corte.day, dia_eq)), canal) if fa is not None else None
+        var_f = _pct(fc["neto_sin_igv"] - fac_ant["neto_sin_igv"], fac_ant["neto_sin_igv"]) \
+            if fac_ant and fac_ant["neto_sin_igv"] else None
+        hoy_extra = round(fx["neto_sin_igv"] - fc["neto_sin_igv"], 2) if corte != hoy else 0
         extra = ""
         if ovm is not None and fx["neto"] > ovm["despachado"] + 1:
             extra = (" · incluye lo facturado en el mes de OV de meses anteriores y documentos sin OV (servicios, "
                      "ajustes)")
-        cards.insert(0, _card("Comercial", "Facturación del mes (SAP)", f"S/ {fx['neto']:,.0f}",
-                              f"facturado S/ {fx['facturas']:,.0f} − notas de crédito S/ {fx['notas_credito']:,.0f}"
-                              f" = S/ {fx['neto']:,.0f} · sin IGV S/ {fx['neto_sin_igv']:,.0f}"
+        cards.insert(0, _card("Comercial", f"Facturación al {corte:%d/%m} (SAP, sin IGV)", f"S/ {fc['neto_sin_igv']:,.2f}",
+                              f"facturado S/ {fc['facturas_sin_igv']:,.2f} − notas de crédito S/ {fc['notas_sin_igv']:,.2f}"
+                              f" = S/ {fc['neto_sin_igv']:,.2f} (como el reporte de Comercial)"
+                              f" · con IGV S/ {fc['neto']:,.0f}"
+                              + (f" · hoy {hoy:%d/%m}: {hoy_extra:+,.0f} sin IGV" if corte != hoy and hoy_extra else "")
                               + (f" · {var_f:+.0f} % vs el mismo corte del mes anterior" if var_f is not None else "")
-                              + (f" · hasta el {fx['ultima']:%d/%m}" if fx.get("ultima") else "") + extra, "",
+                              + extra, "",
                               _url("v24.facturacion_sap", "/gestion/facturacion-sap")))
-        var_nc = _pct(fx["notas_credito"] - fa["notas_credito"], fa["notas_credito"]) if fa and fa["notas_credito"] else None
-        pct_nc = _pct(fx["notas_credito"], fx["facturas"])
-        cards.insert(1, _card("Comercial", "Notas de crédito del mes (SAP)", f"S/ {fx['notas_credito']:,.0f}",
-                              f"{fx['n_notas']} nota(s) · sin IGV S/ {fx['notas_sin_igv']:,.0f}"
+        var_nc = _pct(fc["notas_sin_igv"] - fac_ant["notas_sin_igv"], fac_ant["notas_sin_igv"]) \
+            if fac_ant and fac_ant["notas_sin_igv"] else None
+        pct_nc = _pct(fc["notas_sin_igv"], fc["facturas_sin_igv"])
+        fx = fc
+        cards.insert(1, _card("Comercial", f"Notas de crédito al {corte:%d/%m} (SAP, sin IGV)", f"S/ {fx['notas_sin_igv']:,.2f}",
+                              f"{fx['n_notas']} nota(s) · con IGV S/ {fx['notas_credito']:,.0f}"
                               + (f" · por devolución S/ {fx['nc_devolucion']:,.0f} · por diferencia de precio "
                                  f"S/ {fx['nc_precio']:,.0f}" if fx.get("nc_devolucion") or fx.get("nc_precio") else "")
                               + (f" · {fx['n_nc_otro_mes']} corrigen facturas de meses anteriores (S/ {fx['nc_otro_mes']:,.0f})"
