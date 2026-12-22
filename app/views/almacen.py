@@ -967,6 +967,35 @@ def _sticker(ts, accion, volver, consolidado=False):
             "check": url_for("alm.picking_find_lot", tid=abiertas[0].id)}
 
 
+def _picado_de(t):
+    """V331: «el líder quiere el resumen de lo que realmente picaron, al costado y en color, para agilizar; los cambios en
+    otra parte». Por producto: pedido, picado (de este picking) y sus lotes con cantidad y fechas."""
+    from collections import OrderedDict
+    from ..models import PickingRecord
+    recs = list(db().execute(select(PickingRecord).where(PickingRecord.task_id == t.id)
+                             .order_by(PickingRecord.id)).scalars())
+    if not recs:
+        recs = list(db().execute(select(PickingRecord).where(PickingRecord.order_id == t.order_id)
+                                 .order_by(PickingRecord.id)).scalars())
+    lineas = {l.id: l for l in t.order.lines}
+    out = OrderedDict()
+    for l in t.order.lines:
+        if l.activa:
+            out[l.id] = {"code": l.product_code, "desc": (l.product.descripcion if l.product else "")[:45],
+                         "pedido": (l.cantidad or 0) - (l.despachado or 0), "picado": 0.0, "lotes": OrderedDict()}
+    for r in recs:
+        x = out.get(r.line_id)
+        if x is None:
+            continue
+        x["picado"] += r.cantidad or 0
+        lt = x["lotes"].setdefault(r.lote, {"lote": r.lote, "cantidad": 0.0, "fv": r.fecha_venc})
+        lt["cantidad"] += r.cantidad or 0
+    for x in out.values():
+        x["lotes"] = list(x["lotes"].values())
+        x["estado"] = "ok" if x["picado"] >= x["pedido"] - 1e-6 else ("parcial" if x["picado"] > 0 else "nada")
+    return list(out.values())
+
+
 @bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>", methods=["GET", "POST"])
 @perm_required("preparacion.registrar", "picking.asignar", "tareas.ejecutar", "picking.ver")
 def picking_customer(cid, fecha, almacen):
@@ -1104,7 +1133,7 @@ def picking_customer(cid, fecha, almacen):
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+    return render_template("picking_cliente.html", picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),

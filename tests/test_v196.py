@@ -47,3 +47,15 @@ def test_devolver_todo_y_avance_por_cliente(app, s, U, new_order):
     s.commit()
     html = _cliente(app, "jefe.operaciones").get("/almacen/picking").get_data(as_text=True)
     assert "v196-avance" in html and "100 %" in html
+
+
+def test_v331_resumen_de_lo_picado_al_validar(app, s, U, new_order):
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    lote = pc.consolidado(ts)[0]["lote"]
+    pc.registrar(U("aux.almacen2"), ts, "PT-905", lote, 6)
+    pc.finalizar(U("aux.almacen2"), ts, "fin.jpg", "faltó 1", falta=True)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}"
+    html = c.get(url).get_data(as_text=True)
+    assert html.count("Lo que picaron") == 2 and "v331-ok" in html and "v331-parcial" in html and lote in html

@@ -591,3 +591,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   07; 11 → T003 (13 sin restricción, no confirmado). Tipo 11: motivo «Traslado entre establecimientos de la misma
   empresa», código de motivo 04 a SAP. El tipo elegido reemplaza al copiado de las últimas entregas (U_…TIPOOPER).
 - Pruebas: `tests/test_v307.py::test_v330_tipo_11_y_series_por_tipo`.
+
+## V331 · Por validar: resumen de lo que realmente picaron, en color
+
+- Pedido (foto de la validación del líder): «el producto quiere algo resumido, resumen al costado de lo que ha picado o
+  de un color para agilizar; el cambio sale en otra parte, lo que quiere ver es lo que realmente picaron».
+- En «Por validar» (picking por cliente), bajo cada OV, la tabla «Lo que picaron»: producto, pedido, picado y sus lotes
+  (cantidad y FV); fila verde = completo, ámbar = parcial, roja = nada. Los cambios de lote siguen en «Ver cambios de
+  lote y correcciones».
+- Pruebas: `tests/test_v196.py::test_v331_resumen_de_lo_picado_al_validar`.

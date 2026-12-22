@@ -1878,3 +1878,8 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v325-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px}.v325-g{border:1px solid #e3e8e4;border-radius:10px;padding:8px 10px;background:#fff}
 /* V328: consolidado de OV por fecha y SKU */
 .v328-dia h2{margin:0 0 6px}.v328-ov{white-space:nowrap}
+/* V331: lo que picaron, en color (verde completo, ámbar parcial, rojo nada) */
+.v331-picado{width:100%;margin:6px 0;border-collapse:collapse}.v331-picado caption{text-align:left;font-weight:800;padding:2px 0}
+.v331-picado th,.v331-picado td{padding:4px 6px;border-bottom:1px solid #e3e8e4;vertical-align:top}
+.v331-picado tr.v331-ok td{background:#e9f7ee}.v331-picado tr.v331-parcial td{background:#fff5e0}.v331-picado tr.v331-nada td{background:#fdecec}
+.v331-lote{display:inline-block;margin:0 8px 2px 0;font-weight:700;white-space:nowrap}
