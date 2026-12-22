@@ -15,13 +15,19 @@ Según la capacitación (transcripción del 16/17-dic-2026) y las respuestas del
 - Conductor y vehículo: de la ruta que sube Distribución.
 La pre-guía propone todo esto; Distribución lo revisa y, al validar, la guía se crea en SAP con esos datos (autorizado
 por el usuario el 17-dic-2026). Las muestras quedan pendientes: el usuario definirá luego sus campos en SAP."""
+import re
 from ..db import db
 from ..models import Route
 from .core import BusinessError, audit, param, set_param
 
 SERIES = {"T001": "Venta (la despachamos nosotros; número de SAP)", "001": "Guía interna (el cliente recoge; número del módulo)",
           "T003": "Traslado a otro lado (almacenes o locales propios)", "07": "Devolución"}
-TIPOS_OPERACION = {"01": "Venta", "13": "Muestra"}
+TIPOS_OPERACION = {"01": "Venta", "11": "Salida por transferencia entre almacenes", "13": "Muestra"}
+# V330: «para tipo de operación 01 solo va T001, 001 y la de devolución (07)»; «11 es salida por transferencia entre
+# almacenes, su motivo de traslado 04 y serie 003 (T003)». El 13 (muestra) sin restricción por ahora.
+SERIES_POR_TIPO = {"01": ("T001", "001", "07"), "11": ("T003",)}
+MOTIVO_CODIGO_POR_TIPO = {"11": "04"}
+MOTIVO_POR_TIPO = {"11": "Traslado entre establecimientos de la misma empresa"}
 MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empresa", "Devolución")
 SERIE_INTERNA = "001"
 
@@ -63,6 +69,11 @@ def propuesta(order, pg=None):
         "numero": "",
     }
     base.update({k: v for k, v in ya.items() if v not in (None, "")})
+    if base["tipo_operacion"] in SERIES_POR_TIPO and base["serie"] not in SERIES_POR_TIPO[base["tipo_operacion"]]:
+        base["serie"] = SERIES_POR_TIPO[base["tipo_operacion"]][0]
+    if base["tipo_operacion"] in MOTIVO_POR_TIPO and not ya.get("motivo"):
+        base["motivo"] = MOTIVO_POR_TIPO[base["tipo_operacion"]]
+    base["motivo_codigo"] = MOTIVO_CODIGO_POR_TIPO.get(base["tipo_operacion"], "")
     base["indicador"] = base.get("transporte") == "publico"  # «esto cuando es público es un indicador; si no, no»
     return base
 
@@ -80,7 +91,13 @@ def guardar(pg, form):
     if g.get("serie") and g["serie"] not in SERIES:
         raise BusinessError("Serie de guía no válida.")
     if g.get("tipo_operacion") and g["tipo_operacion"] not in TIPOS_OPERACION:
-        raise BusinessError("Tipo de operación no válido (01 venta, 13 muestra).")
+        raise BusinessError("Tipo de operación no válido (01 venta, 11 transferencia entre almacenes, 13 muestra).")
+    tipo, serie = g.get("tipo_operacion") or "", g.get("serie") or ""
+    if tipo in SERIES_POR_TIPO and serie and serie not in SERIES_POR_TIPO[tipo]:
+        raise BusinessError(f"El tipo de operación {tipo} ({TIPOS_OPERACION[tipo]}) solo va con la serie "
+                            + " o ".join(SERIES_POR_TIPO[tipo]) + f", no con {serie}.")
+    if tipo in MOTIVO_POR_TIPO and not (form.get("motivo") or "").strip():
+        g["motivo"] = MOTIVO_POR_TIPO[tipo]
     pg["guia"] = g
     return pg
 
@@ -97,7 +114,8 @@ class _G:
             self.fecha_traslado = None
         self.transporte = {"modalidad": d.get("transporte") or "", "conductor_nombre": d.get("conductor_nombre") or "",
                            "licencia": d.get("licencia") or "", "marca": d.get("marca") or "",
-                           "transportista_nombre": d.get("transportista_nombre") or ""}
+                           "transportista_nombre": d.get("transportista_nombre") or "",
+                           "motivo_codigo": d.get("motivo_codigo") or ""}  # V330: 04 para la transferencia
 
 
 def campos_sap(sl, order, pg):
@@ -115,6 +133,12 @@ def campos_sap(sl, order, pg):
     if udf.get("series"):
         cab["Series"] = udf["series"]
     cab.update(campos_guia_remision(_G(d), _metas_entrega(sl)))
+    # V330: el tipo de operación elegido manda sobre el que se copió de las últimas entregas (mismo formato que en SAP)
+    for k in list(cab):
+        if re.search(r"TIPOOPER", k, re.I) and d.get("tipo_operacion"):
+            v0 = cab[k]
+            cab[k] = int(d["tipo_operacion"]) if isinstance(v0, int) else (
+                d["tipo_operacion"] if len(str(v0)) == 2 else str(int(d["tipo_operacion"])))
     # la fecha de contabilización y del documento las pone SAP; la de inicio del traslado va en el campo de la guía
     if d.get("oc"):
         cab["NumAtCard"] = d["oc"][:100]  # referencia del cliente (la OC) en SAP

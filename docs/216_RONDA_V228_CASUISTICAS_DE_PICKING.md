@@ -582,3 +582,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - Pruebas: `tests/test_v307.py::test_v329_*`; actualizadas `tests/test_v12.py` y `tests/test_v18.py` (regla nueva).
 - Las guías ya validadas antes de V329 y aún sin enviar tampoco se envían solas: el reintento automático solo toca las que
   alguien envió con «Enviar a SAP» (o con cambio de fecha ya en SAP).
+
+## V330 · Tipo de operación 11 y series por tipo
+
+- «Tipo de operación falta: 11 – su motivo de traslado 04 y 003; para tipo 01 solo va T001 y 001 y el número de
+  devolución»; «11 es salida por transferencia entre almacenes; sí, la 7 es la devolución».
+- `guia_datos.TIPOS_OPERACION` agrega 11 · Salida por transferencia entre almacenes. `SERIES_POR_TIPO`: 01 → T001, 001,
+  07; 11 → T003 (13 sin restricción, no confirmado). Tipo 11: motivo «Traslado entre establecimientos de la misma
+  empresa», código de motivo 04 a SAP. El tipo elegido reemplaza al copiado de las últimas entregas (U_…TIPOOPER).
+- Pruebas: `tests/test_v307.py::test_v330_tipo_11_y_series_por_tipo`.

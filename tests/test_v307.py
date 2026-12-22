@@ -256,3 +256,18 @@ def test_v329_ubicar_ov_de_sap_y_linea_base(app, s, U, new_order):
     assert lines[0]["BaseEntry"] == 5501 and lines[0]["BaseLine"] == 3
     pg["guia"] = {"comentario": "Mi comentario"}
     assert sap_sl.delivery_body(o, pg)[0]["Comments"] == "Mi comentario"
+
+
+def test_v330_tipo_11_y_series_por_tipo(app, s, U):
+    import pytest
+    from app.services import guia_datos as gd
+    from app.services.core import BusinessError
+    assert "11" in gd.TIPOS_OPERACION
+    with pytest.raises(BusinessError, match="solo va con la serie T001"):
+        gd.guardar({}, {"tipo_operacion": "01", "serie": "T003"})
+    with pytest.raises(BusinessError, match="T003"):
+        gd.guardar({}, {"tipo_operacion": "11", "serie": "T001"})
+    pg = gd.guardar({}, {"tipo_operacion": "11", "serie": "T003"})
+    assert pg["guia"]["motivo"].startswith("Traslado entre establecimientos")
+    assert gd.guardar({}, {"tipo_operacion": "01", "serie": "07"})["guia"]["serie"] == "07"
+    assert gd._G({"motivo_codigo": "04"}).transporte["motivo_codigo"] == "04"
