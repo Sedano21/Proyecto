@@ -618,3 +618,17 @@ Prueba: `tests/test_v289.py`.
 - Gráficos de barras: por despachar y perdido (atrasado / pendiente / perdido) por Mayoristas y Demás; OTIF y fill rate;
   y los 12 mayores por canal, cliente o ejecutivo (clic → sus OV). La lista queda al final.
 - Pruebas: `tests/test_v307.py::test_v321_canal_con_nombre_distinto_en_sap`.
+
+## V322 · Conciliación despacho vs facturación (sin incongruencias)
+
+- Reporte: «bajo OV con despacho en diciembre pones despachado 2.7 MM y en despachado en diciembre 4 MM; si solo falta
+  facturar 170 mil, ¿por qué la diferencia entre facturado y despachado es casi un millón? Revísame cuidadosamente».
+- Son bases distintas: «OV con despacho en diciembre → ya salió» es lo entregado de las OV con FECHA DE DESPACHO en
+  diciembre; «Guías de diciembre» es TODO lo que salió en el mes (también OV atrasadas de noviembre, adelantadas y sin OV).
+  Las tarjetas lo dicen así ahora.
+- «Sin facturar» estaba subestimado: se daba por facturada una guía si su OV tenía CUALQUIER factura. Ahora una guía está
+  facturada solo si una factura la referencia (o si salió de una factura de reserva).
+- Nueva conciliación (`facturacion_sap.conciliacion`, en «Despachado vs facturado»): guías del periodo por OV (del periodo,
+  de otros meses, sin OV) y por factura (facturadas en el periodo, antes, solo por la OV, sin factura); facturas del
+  periodo por su guía (del periodo, de meses anteriores, sin guía) y − NC = neta. Todo sin IGV.
+- Pruebas: `tests/test_v307.py::test_v322_conciliacion_despacho_vs_facturacion`, `tests/test_v58.py`.

@@ -1869,3 +1869,7 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v321-c{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:-8px}
 .v321-c.atr{background:#c0392b}.v321-c.pen{background:#2f6fb2}.v321-c.per{background:#8a8f94}.v321-c.otif{background:#1f7a43}.v321-c.fill{background:#d08a1c}
 @media (max-width:600px){.v321-fila{grid-template-columns:1fr;gap:3px}.v321-val{text-align:left}}
+/* V322: conciliación despacho vs facturación */
+.v322-conc{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin:12px 0}
+.v322-t td:last-child,.v322-t th+td{text-align:right;white-space:nowrap}.v322-t tr.tot th,.v322-t tr.tot td{font-weight:800;border-top:2px solid #1d2b22}
+.v322-sub{background:#f4f7f5;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#667)}

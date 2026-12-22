@@ -107,7 +107,7 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                               f"S/ {ovm['por_despachar_sin']:,.2f} · perdido (cerradas sin entregar) S/ {ovm['perdido_sin']:,.2f}"
                               f" · con IGV S/ {ovm['total']:,.0f} · ingresadas en el mes: {ovm['n_ingresadas']} OV{meta}", "",
                               _url("v24.ov_mes_sap", "/gestion/ov-mes-sap"),
-                              corto=f"despachado S/ {ovm['despachado_sin']:,.0f} · falta S/ {ovm['por_despachar_sin']:,.0f}"))
+                              corto=f"de estas OV ya salió S/ {ovm['despachado_sin']:,.0f} · falta S/ {ovm['por_despachar_sin']:,.0f}"))
     if fx is not None:
         # V304: «en SAP sale así y en nuestro módulo es diferente»: Comercial reporta SIN IGV y AL DÍA ANTERIOR
         # (status al 22/12 10:00 → facturación al 21/12). La tarjeta muestra lo mismo; lo de hoy y con IGV, aparte.
@@ -162,14 +162,17 @@ def tablero(hoy=None, ver_costos=False, canal=""):
         if pt["SIN_OV"]:
             partes.append(f"sin OV S/ {pt['SIN_OV']:,.0f}")
         pos = next((i + 1 for i, c in enumerate(cards) if c["titulo"].startswith("OV con despacho")), min(2, len(cards)))
-        cards.insert(pos, _card("Comercial", f"Despachado en {_MESES[ini.month - 1]} (guías SAP, sin IGV)", f"S/ {en['sin_igv']:,.2f}",
+        from .facturacion_sap import conciliacion as _conc
+        cc = _conc(ini, hoy)
+        cards.insert(pos, _card("Comercial", f"Guías de {_MESES[ini.month - 1]} (todo lo despachado, sin IGV)", f"S/ {cc['despachado']:,.2f}",
                                 f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.2f} ({en['sin_factura_guias']} guía(s)) · "
                                 f"{en['guias']} guía(s) de {en['ovs']} OV · " + " · ".join(partes)
                                 + f" · con IGV S/ {en['total']:,.0f}"
                                 + (f" · {var_e:+.0f} % vs el mismo corte del mes anterior" if var_e is not None else "")
                                 + (f" · {en['estimadas']} línea(s) valorizadas con el precio de su OV hasta releer SAP"
                                    if en["estimadas"] else ""), "", _url("v24.dispatched_not_invoiced", "/gestion/despachado-sin-facturar"),
-                                corto=f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.0f}"))
+                                corto=f"sin factura S/ {cc['por_factura']['sin_factura']:,.0f} · de OV de otros meses "
+                                      f"S/ {cc['por_ov']['otros_meses']:,.0f}"))
     # V69: diferencia por despachar de las OV abiertas de SAP: cuánto está vencido y cuánto en plazo
     from .por_despachar import calcular as _por_desp
     pd = _por_desp(hoy, canal)

@@ -85,3 +85,33 @@ def test_v321_canal_con_nombre_distinto_en_sap(app, s, U, cust):
     s.commit()
     d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=_d(2026, 12, 22))
     assert [n for n, _ in d["por"]["canal"]["TOTAL"]] == ["MAYORISTA FICTICIO"]
+
+
+def test_v322_conciliacion_despacho_vs_facturacion(app, s, U):
+    from datetime import date as _d
+    from app.models import SapBilling, SapMovement
+    from app.services import facturacion_sap as fs
+    ini, fin = _d(2026, 12, 1), _d(2026, 12, 31)
+    _linea(s, "9401", "PT-905", 10, 10, 100, ini, _d(2026, 12, 5))   # OV de diciembre
+    _linea(s, "9402", "PT-905", 10, 10, 200, ini, _d(2026, 11, 28))  # OV de noviembre (atrasada) que salió en diciembre
+    def guia(e, ov, f, total, fact=""):
+        s.add(SapMovement(clave=f"G322-{e}", tipo="GUIA", docentry=e, documento=f"T001-{e}", fecha=f, product_code="PT-905",
+                          cantidad=10, total=total, igv=0, cliente="CLIENTE FICTICIO A", ov_numero=ov, factura=fact))
+    guia(1, "9401", _d(2026, 12, 6), 100)                    # facturada en diciembre
+    guia(2, "9402", _d(2026, 12, 7), 200, fact="F001-RES")   # salió de una factura de reserva (anterior)
+    guia(3, "9401", _d(2026, 12, 8), 50)                      # sin factura
+    guia(4, "9401", _d(2026, 11, 29), 70)                     # guía de noviembre
+    def fact(n, f, total, guias=(), ovs=()):
+        s.add(SapBilling(clave=f"FACTURA:{n}", tipo="FACTURA", numero=f"F001-{n}", fecha=f, cliente="CLIENTE FICTICIO A",
+                         total=total, igv=0, origenes={"guias": list(guias), "ovs": list(ovs), "leido": True}))
+    fact(1, _d(2026, 12, 9), 100, guias=[1])    # de guía del periodo
+    fact(2, _d(2026, 12, 10), 70, guias=[4])    # de guía de noviembre
+    fact(3, _d(2026, 12, 11), 30)               # sin guía (servicio)
+    s.commit()
+    c = fs.conciliacion(ini, fin)
+    assert c["despachado"] == 350
+    assert c["por_ov"] == {"del_periodo": 150.0, "otros_meses": 200.0, "sin_ov": 0.0}
+    assert c["por_factura"]["facturada_periodo"] == 100 and c["por_factura"]["facturada_antes"] == 200
+    assert c["por_factura"]["sin_factura"] == 50
+    assert c["facturas"] == {"de_guias_periodo": 100.0, "de_guias_anteriores": 70.0, "sin_guia": 30.0}
+    assert c["facturado"] == 200

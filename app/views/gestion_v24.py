@@ -570,4 +570,4 @@ def dispatched_not_invoiced():
     desde, hasta = f_date("desde") or hoy.replace(day=1), f_date("hasta") or hoy
     filas = fs.sin_facturar(desde, hasta)
     return render_template("v320_sin_facturar.html", filas=filas, desde=desde, hasta=hasta,
-                           total=round(sum(x["sin_igv"] for x in filas), 2))
+                           total=round(sum(x["sin_igv"] for x in filas), 2), c=fs.conciliacion(desde, hasta))

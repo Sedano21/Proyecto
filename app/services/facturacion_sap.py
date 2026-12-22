@@ -322,7 +322,7 @@ def entregado(desde, hasta, canal=""):
     # V314: «¿por qué tanta diferencia entre lo despachado y lo facturado?»: las guías del periodo que aún no tienen
     # factura en SAP (ni por la guía ni por su OV)
     idx = indice_facturas()
-    sin_fact = [m for m, _ in filas if int(m.docentry) not in idx["guia"] and str(m.ov_numero or "") not in idx["ov"]]
+    sin_fact = [m for m, _ in filas if int(m.docentry) not in idx["guia"] and not (m.factura or "").strip()]
     return {"total": round(total, 2), "sin_igv": round(sin_igv, 2), "guias": len({m.docentry for m, _ in filas}),
             "sin_factura_sin_igv": round(sum(m._sin_igv for m in sin_fact), 2),
             "sin_factura_guias": len({m.docentry for m in sin_fact}),
@@ -474,13 +474,97 @@ def sin_facturar(desde, hasta, canal=""):
     idx = indice_facturas()
     guias = {}
     for m, v in filas:
-        if int(m.docentry) in idx["guia"] or str(m.ov_numero or "") in idx["ov"]:
+        # V322: solo por la guía (o la factura de reserva de la que salió): que la OV tenga OTRA factura no significa
+        # que esta guía esté facturada
+        if int(m.docentry) in idx["guia"] or (m.factura or "").strip():
             continue
         g = guias.setdefault(m.docentry, {"guia": m.documento, "fecha": m.fecha, "cliente": m.cliente, "ov": m.ov_numero or "",
-                                          "sin_igv": 0.0, "con_igv": 0.0})
+                                          "sin_igv": 0.0, "con_igv": 0.0,
+                                          "ov_con_factura": bool(m.ov_numero and str(m.ov_numero) in idx["ov"])})
         g["sin_igv"] += m._sin_igv
         g["con_igv"] += v
     out = sorted(guias.values(), key=lambda g: (g["fecha"] or date.min, g["guia"]))
     for g in out:
         g["sin_igv"], g["con_igv"] = round(g["sin_igv"], 2), round(g["con_igv"], 2)
     return out
+
+
+def conciliacion(desde, hasta):
+    """V322: «no debe existir incongruencias; revísame cuidadosamente»: lo despachado (guías del periodo) frente a lo
+    facturado (facturas − NC del periodo), todo sin IGV, explicando cada diferencia:
+    - guías del periodo según su OV: de OV con despacho en el periodo, de OV de otros meses, sin OV;
+    - guías del periodo según su factura: facturadas en el periodo, facturadas antes (factura de reserva o anticipada),
+      con factura solo por su OV (no se puede asegurar que esa guía esté facturada) y sin factura;
+    - facturas del periodo según su guía: de guías del periodo, de guías de meses anteriores, sin guía (servicios, reserva,
+      ajustes)."""
+    from collections import defaultdict
+    from ..models import SapMovement, SapOrderLine
+    filas, _t, _n = _guias_del_periodo(desde, hasta)
+    guia_val = defaultdict(float)
+    guia_info = {}
+    for m, _v in filas:
+        guia_val[int(m.docentry)] += m._sin_igv
+        guia_info.setdefault(int(m.docentry), m)
+    # fecha de despacho de cada OV (de SAP)
+    ovs = sorted({m.ov_numero for m in guia_info.values() if m.ov_numero})
+    f_ov = {}
+    for i in range(0, len(ovs), 500):
+        for d, f in db().execute(select(SapOrderLine.docnum, SapOrderLine.fecha_entrega).where(
+                SapOrderLine.docnum.in_(ovs[i:i + 500]))).all():
+            f_ov.setdefault(d, f)
+    # facturas (no anuladas) por guía y por OV, con su fecha
+    fact_guia, fact_ov = defaultdict(list), defaultdict(list)
+    facturas_periodo = []
+    for f in db().execute(select(SapBilling).where(SapBilling.tipo == "FACTURA")).scalars():
+        o = f.origenes or {}
+        for e in o.get("guias") or []:
+            fact_guia[int(e)].append(f)
+        for n in o.get("ovs") or []:
+            fact_ov[str(n)].append(f)
+        if f.fecha and desde <= f.fecha <= hasta:
+            facturas_periodo.append(f)
+    por_ov = {"del_periodo": 0.0, "otros_meses": 0.0, "sin_ov": 0.0}
+    por_fact = {"facturada_periodo": 0.0, "facturada_antes": 0.0, "solo_por_ov": 0.0, "sin_factura": 0.0}
+    n_por_fact = defaultdict(int)
+    for e, val in guia_val.items():
+        m = guia_info[e]
+        fe = f_ov.get(m.ov_numero) if m.ov_numero else None
+        k = "sin_ov" if not m.ov_numero else ("del_periodo" if fe and desde <= fe <= hasta else "otros_meses")
+        por_ov[k] += val
+        fs = fact_guia.get(e, [])
+        if any(f.fecha and desde <= f.fecha <= hasta for f in fs):
+            c = "facturada_periodo"
+        elif any(f.fecha and f.fecha < desde for f in fs) or (m.factura or "").strip():
+            c = "facturada_antes"  # factura de reserva o anticipada (la guía salió de la factura)
+        elif fs:
+            c = "sin_factura"  # su factura es posterior al periodo
+        elif m.ov_numero and fact_ov.get(str(m.ov_numero)):
+            c = "solo_por_ov"
+        else:
+            c = "sin_factura"
+        por_fact[c] += val
+        n_por_fact[c] += 1
+    # facturas del periodo según su guía
+    fecha_guia = {}
+    ents = sorted({int(e) for f in facturas_periodo for e in (f.origenes or {}).get("guias") or []})
+    for i in range(0, len(ents), 500):
+        for e, fch in db().execute(select(SapMovement.docentry, SapMovement.fecha).where(
+                SapMovement.tipo == "GUIA", SapMovement.docentry.in_(ents[i:i + 500]))).all():
+            fecha_guia.setdefault(int(e), fch)
+    fac = {"de_guias_periodo": 0.0, "de_guias_anteriores": 0.0, "sin_guia": 0.0}
+    for f in facturas_periodo:
+        val = (f.total or 0) - (f.igv or 0)
+        gs = [int(e) for e in (f.origenes or {}).get("guias") or []]
+        fechas = [fecha_guia.get(e) for e in gs]
+        if not gs:
+            fac["sin_guia"] += val
+        elif any(x is not None and x < desde for x in fechas) and not any(x is not None and x >= desde for x in fechas):
+            fac["de_guias_anteriores"] += val
+        else:
+            fac["de_guias_periodo"] += val
+    res = resumen(desde, hasta) or {}
+    r2 = lambda d: {k: round(v, 2) for k, v in d.items()}  # noqa: E731
+    return {"desde": desde, "hasta": hasta, "despachado": round(sum(guia_val.values()), 2), "guias": len(guia_val),
+            "por_ov": r2(por_ov), "por_factura": r2(por_fact), "n_por_factura": dict(n_por_fact), "facturas": r2(fac),
+            "facturado": round(res.get("facturas_sin_igv", 0.0), 2), "notas": round(res.get("notas_sin_igv", 0.0), 2),
+            "neto": round(res.get("neto_sin_igv", 0.0), 2)}
