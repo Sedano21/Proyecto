@@ -529,3 +529,14 @@ Prueba: `tests/test_v289.py`.
 - Además, en ese Excel el chofer «ERNIQUE» y el auxiliar «TERRY» no coinciden con nadie registrado: la ruta queda sin
   chofer ni auxiliar (aviso en la revisión).
 - Pruebas: `tests/test_v305.py`.
+
+## V306 · Programación: chofer escrito (externo) y apodos del personal
+
+- Respuesta del usuario: «el chofer Enrique es externo creo porque uno se accidentó; Terry sí está pero está con otro
+  apodo».
+- **Chofer externo u ocasional:** en «Armar programación», la lista de choferes tiene «Otro (escribir)…». Si va a manejar
+  seguido, conviene registrarlo en Distribución → Flota → Conductores con «Externo: Sí» (así la ruta queda con su chofer).
+- **Apodos:** parámetro `apodos_personal` (Configuración, grupo Distribución) `{"APODO": "Nombre registrado"}`. Al subir
+  el Excel, el apodo se reconoce como esa persona (`rutas_excel._buscar`), y en las listas de chofer y auxiliares sale
+  «Nombre («APODO»)».
+- Pruebas: `tests/test_v305.py::test_v306_apodo_y_chofer_escrito`.

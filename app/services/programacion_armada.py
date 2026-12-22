@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from ..db import db
 from ..models import AuditLog
-from .core import BusinessError, audit, has_perm
+from .core import param, BusinessError, audit, has_perm
 
 ACCION = "PROGRAMACION_ARMADA"
 DIAS = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"]
@@ -230,7 +230,9 @@ def catalogos():
                            "nombre": " ".join(x for x in ((v.marca or "").upper(), v.modelo or "", v.descripcion or "") if x).strip(),
                            "capacidad": v.capacidad_kg, "chofer": choferes.get(v.conductor_habitual_id, ""),
                            "disponible": bool(v.disponible), "motivo": _motivo_no_disponible(v)} for v in _vehiculos()],
-            "choferes": [c.nombre for c in _choferes()], "auxiliares": [u.nombre for u in _auxiliares()]}
+            "choferes": [c.nombre for c in _choferes()], "auxiliares": [u.nombre for u in _auxiliares()],
+            # V306: apodos (para mostrarlos junto al nombre en las listas)
+            "apodos": {v: k for k, v in (param("apodos_personal", {}) or {}).items() if k and v}}
 
 
 def texto_viaje(viaje, punto):

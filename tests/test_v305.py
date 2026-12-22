@@ -34,3 +34,19 @@ def test_fecha_del_archivo_manda(app, s, U, new_order):
     # la pantalla abre en el siguiente día hábil
     h = c.get(url).get_data(as_text=True)
     assert f'value="{date.today().isoformat()}"' not in h.split('id="rx_f"')[1][:80]
+
+
+def test_v306_apodo_y_chofer_escrito(app, s, U):
+    """«Terry sí está pero está con otro apodo»: el apodo se reconoce; el chofer externo se puede escribir."""
+    from app.services import programacion_armada as pa
+    from app.services import rutas_excel as rx
+    from app.services.core import set_param
+    from .test_web import login
+    aux = rx._auxiliares()[0]
+    set_param("apodos_personal", {"TERRY": aux.nombre}, U("sistemas"))
+    s.commit()
+    assert rx._buscar("Terry", rx._auxiliares(), ("nombre", "username")).id == aux.id
+    assert pa.catalogos()["apodos"][aux.nombre] == "TERRY"
+    c = app.test_client(); login(c, "coord.distribucion")
+    h = c.get("/operacion/despacho/armar").get_data(as_text=True)
+    assert '"apodos": {' in h and "Otro (escribir)" in h

@@ -87,6 +87,11 @@ def _buscar(nombre, lista, campos):
     q = _n(nombre)
     if not q:
         return None
+    # V306: «está con otro apodo»: el apodo registrado (Configuración → apodos_personal) es esa persona
+    from .core import param as _param
+    apodos = {_n(k): v for k, v in (_param("apodos_personal", {}) or {}).items() if k and v}
+    if q in apodos:
+        q = _n(apodos[q])
     exactos = [x for x in lista if any(_n(getattr(x, c, "")) == q for c in campos)]
     if len(exactos) == 1:
         return exactos[0]

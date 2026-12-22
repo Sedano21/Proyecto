@@ -5171,3 +5171,10 @@ PARAMS += [
      "pantallas más rápidas; las alertas nuevas aparecen con ese retraso como máximo. 0 = sin reusar.", "DEFINIDO",
      "Pedido del usuario del 21-dic-2026: «Páginas lentas» (alertas/estado.json 2049 veces, 6 s en promedio)"),
 ]
+PARAMS += [
+    ("apodos_personal", {}, "json", "Distribución",
+     "V306: apodos del personal para la programación de rutas: {\"APODO\": \"Nombre como está registrado\"}. Ej.: "
+     "{\"TERRY\": \"Juan Pérez\"}. Al subir el Excel o elegir en «Armar programación», el apodo se reconoce como esa "
+     "persona (chofer o auxiliar).", "DEFINIDO",
+     "Pedido del usuario del 22-dic-2026: «Terry sí está pero está con otro apodo»"),
+]

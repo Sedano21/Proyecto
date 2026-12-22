@@ -24,7 +24,7 @@
 <datalist id="v289-placas">{% for v in cat.vehiculos %}<option value="{{ v.placa }}">{{ v.nombre }} · {{ v.capacidad|n }} kg</option>{% endfor %}</datalist>
 <datalist id="v289-choferes">{% for c in cat.choferes %}<option value="{{ c }}"></option>{% endfor %}<option value="POR DEFINIR"></option></datalist>
 <datalist id="v289-aux">{% for c in cat.auxiliares %}<option value="{{ c }}"></option>{% endfor %}</datalist>
-<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos, "choferes": cat.choferes, "auxiliares": cat.auxiliares}|tojson }}</script>
+<script id="v289-datos" type="application/json">{{ {"vehiculos": actual.vehiculos, "pool": pool, "cat": cat.vehiculos, "choferes": cat.choferes, "auxiliares": cat.auxiliares, "apodos": cat.apodos}|tojson }}</script>
 <script>(function () {
   var D = JSON.parse(document.getElementById('v289-datos').textContent);
   var V = D.vehiculos || [], P = D.pool || [], CAP = {}; (D.cat || []).forEach(function (c) { CAP[c.placa] = c; });
@@ -116,8 +116,10 @@
     (D.cat || []).forEach(function (c) { if (c.placa === actual) hay = true; o += '<option value="' + esc(c.placa) + '"' + (c.placa === actual ? ' selected' : '') + '>' + esc(c.placa) + '</option>'; });
     if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
   function opcionesChofer(actual) { var o = '<option value="">Elige el chofer</option>', hay = false;
-    CH.concat(['POR DEFINIR']).forEach(function (c) { if (c === actual) hay = true; o += '<option' + (c === actual ? ' selected' : '') + '>' + esc(c) + '</option>'; });
-    if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
+    CH.concat(['POR DEFINIR']).forEach(function (c) { if (c === actual) hay = true; o += '<option value="' + esc(c) + '"' + (c === actual ? ' selected' : '') + '>' + esc(c) + apodo(c) + '</option>'; });
+    if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>';
+    return o + '<option value="__otro">Otro (escribir)…</option>'; }  /* V306: chofer externo u ocasional */
+  function apodo(n) { var a = (D.apodos || {})[n]; return a ? ' («' + esc(a) + '»)' : ''; }
   function elegir() { var usados = {}; V.forEach(function (v) { if (v.placa) usados[v.placa] = 1; });
     var h = (D.cat || []).map(function (c, i) { if (usados[c.placa]) return '';
       return '<button type="button" class="v291-veh-op' + (c.disponible ? '' : ' no') + '" data-elegir-v="' + i + '"><b>' + esc(c.placa) + '</b><span>' + esc(c.nombre || '') + '</span><span>' + (c.capacidad || 0).toLocaleString('es-PE') + ' kg' + (c.chofer ? ' · ' + esc(c.chofer) : '') + '</span>' + (c.disponible ? '' : '<span class="v297-motivo">No disponible: ' + esc(c.motivo || '') + '</span>') + '</button>'; }).join('');
@@ -128,7 +130,7 @@
   function auxHtml(v) { var ya = auxDe(v), usados = {};
     V.forEach(function (w) { if (w !== v) auxDe(w).forEach(function (x) { usados[x] = 1; }); });
     var o = '<option value="">+ Agregar auxiliar</option>' + (D.auxiliares || []).filter(function (x) { return ya.indexOf(x) < 0; })
-      .map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + (usados[x] ? ' (ya en otro vehículo)' : '') + '</option>'; }).join('') +
+      .map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + apodo(x) + (usados[x] ? ' (ya en otro vehículo)' : '') + '</option>'; }).join('') +
       '<option value="__otro">Otro (escribir)…</option>';
     return '<div class="v300-chips">' + ya.map(function (x, j) { return '<span class="v300-chip">' + esc(x) + '<button type="button" data-aux-quitar="' + j + '" aria-label="Quitar ' + esc(x) + '">✕</button></span>'; }).join('') + '</div>' +
       '<select data-aux-add aria-label="Agregar auxiliar">' + o + '</select>'; }
@@ -148,7 +150,9 @@
     if (t.hasAttribute('data-aux-add') && t.value) { var va = V[+t.closest('[data-veh]').dataset.veh], nom = t.value;
       if (nom === '__otro') { nom = (prompt('Nombre del auxiliar') || '').trim().toUpperCase(); if (!nom) { t.value = ''; return; } }
       var xs = auxDe(va); if (xs.indexOf(nom) < 0) xs.push(nom); va.auxiliares = xs.join(', '); marcar(); render(); return; }
-    var sv = t.closest('[data-veh]'); if (t.dataset.v && sv && t.tagName === 'SELECT') { V[+sv.dataset.veh][t.dataset.v] = t.value;
+    var sv = t.closest('[data-veh]'); if (t.dataset.v && sv && t.tagName === 'SELECT') {
+      if (t.value === '__otro') { var nom = (prompt('Nombre del chofer (por ejemplo, el externo)') || '').trim().toUpperCase(); if (!nom) { render(); return; } V[+sv.dataset.veh][t.dataset.v] = nom; marcar(); render(); return; }
+      V[+sv.dataset.veh][t.dataset.v] = t.value;
       if (t.dataset.v === 'placa' && CAP[t.value] && CAP[t.value].chofer && !V[+sv.dataset.veh].chofer) V[+sv.dataset.veh].chofer = CAP[t.value].chofer;
       marcar(); render(); } });
   cont.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
