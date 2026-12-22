@@ -168,7 +168,7 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                                 + f" · con IGV S/ {en['total']:,.0f}"
                                 + (f" · {var_e:+.0f} % vs el mismo corte del mes anterior" if var_e is not None else "")
                                 + (f" · {en['estimadas']} línea(s) valorizadas con el precio de su OV hasta releer SAP"
-                                   if en["estimadas"] else ""), "", _url("v24.entregado_sap", "/gestion/entregado-sap"),
+                                   if en["estimadas"] else ""), "", _url("v24.dispatched_not_invoiced", "/gestion/despachado-sin-facturar"),
                                 corto=f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.0f}"))
     # V69: diferencia por despachar de las OV abiertas de SAP: cuánto está vencido y cuánto en plazo
     from .por_despachar import calcular as _por_desp

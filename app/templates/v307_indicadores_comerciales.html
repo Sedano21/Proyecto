@@ -11,10 +11,11 @@
 <div class="v307-grupos">{% for g in ['MAYORISTAS', 'DEMAS', 'TOTAL'] %}{% set m = d.grupos[g] %}
 <section class="card v307-g {{ 'sel' if grupo == g }}"><h2>{{ d.nombres.get(g, 'Total empresa') }}</h2>
 <dl class="v307-dl">
-<dt>Pedidos atrasados</dt><dd><b>{{ sol(m.atrasado) }}</b> <small>{{ m.atrasado_ov }} OV</small></dd>
-<dt>Pendientes del {{ d.hoy.strftime('%d/%m') }} al {{ d.hasta.strftime('%d/%m') }}</dt><dd><b>{{ sol(m.pendiente) }}</b> <small>{{ m.pendiente_ov }} OV</small></dd>
+<dt><a href="{{ url_for('v24.commercial_indicators', desde=d.desde.isoformat(), hasta=d.hasta.isoformat(), grupo=g, ver=ver, tipo='atrasado') }}#ovs">Pedidos atrasados</a> <small>(despacho del {{ d.desde.strftime('%d/%m') }} al {{ d.corte.strftime('%d/%m') }})</small></dt><dd><b>{{ sol(m.atrasado) }}</b> <small>{{ m.atrasado_ov }} OV</small></dd>
+<dt class="v320-ant">Atrasados de meses anteriores <small>(no se suman)</small></dt><dd class="v320-ant">{{ sol(m.atrasado_anterior) }} <small>{{ m.atrasado_anterior_ov }} OV</small></dd>
+<dt><a href="{{ url_for('v24.commercial_indicators', desde=d.desde.isoformat(), hasta=d.hasta.isoformat(), grupo=g, ver=ver, tipo='pendiente') }}#ovs">Pendientes del {{ d.hoy.strftime('%d/%m') }} al {{ d.hasta.strftime('%d/%m') }}</a></dt><dd><b>{{ sol(m.pendiente) }}</b> <small>{{ m.pendiente_ov }} OV</small></dd>
 <dt>Total por despachar</dt><dd><b>{{ sol(m.por_despachar) }}</b></dd>
-<dt>Perdido (cerrado sin entregar)</dt><dd><b class="err">{{ sol(m.perdido) }}</b> <small>{{ m.perdido_ov }} OV</small></dd>
+<dt><a href="{{ url_for('v24.commercial_indicators', desde=d.desde.isoformat(), hasta=d.hasta.isoformat(), grupo=g, ver=ver, tipo='perdido') }}#ovs">Perdido (cerrado sin entregar)</a></dt><dd><b class="err">{{ sol(m.perdido) }}</b> <small>{{ m.perdido_ov }} OV</small></dd>
 <dt>Fill rate <small>(OV subidas en el periodo entregadas completas)</small></dt><dd><b>{{ pct(m.fill_rate) }}</b> <small>{{ m.fill_n[0] }} de {{ m.fill_n[1] }}</small></dd>
 <dt>OTIF <small>(con despacho hasta el {{ d.corte.strftime('%d/%m') }}: completas y a tiempo)</small></dt><dd><b>{{ pct(m.otif) }}</b> <small>{{ m.otif_n[0] }} de {{ m.otif_n[1] }}</small></dd></dl>
 <p class="v307-ver noprint">Ver por: {% for k, t in [('canal', 'canal'), ('cliente', 'cliente'), ('ejecutivo', 'ejecutivo')] %}<a class="btn small {{ '' if grupo == g and ver == k else 'sec' }}" href="{{ url_for('v24.commercial_indicators', desde=d.desde.isoformat(), hasta=d.hasta.isoformat(), grupo=g, ver=k) }}">{{ t }}</a> {% endfor %}</p></section>{% endfor %}</div>
@@ -26,7 +27,7 @@
 <td class="r">{{ pct(m.fill_rate) }} <small class="muted">{{ m.fill_n[0] }}/{{ m.fill_n[1] }}</small></td><td class="r">{{ pct(m.otif) }} <small class="muted">{{ m.otif_n[0] }}/{{ m.otif_n[1] }}</small></td></tr>
 {% else %}<tr><td colspan="7" class="muted">Sin OV en el periodo.</td></tr>{% endfor %}</tbody></table></div></div>
 
-{% if nombre %}<div class="card" id="ovs"><h2>OV de {{ nombre }}</h2><div class="tw"><table class="tbl small"><thead><tr><th>OV</th><th>Grupo</th><th>Cliente</th><th>Emisión</th><th>Despacho</th><th>Estado</th><th class="r">Atrasado</th><th class="r">Pendiente</th><th class="r">Perdido</th><th>Completa</th><th>OTIF</th></tr></thead><tbody>
+{% if nombre or tipo %}<div class="card" id="ovs"><h2>{% if tipo %}{{ {'atrasado': 'Pedidos atrasados', 'pendiente': 'Pendientes', 'perdido': 'Perdido'}[tipo] }} · {{ d.nombres.get(grupo, 'Total empresa') }}{% else %}OV de {{ nombre }}{% endif %} <small class="muted">({{ ovs|length }} OV · {{ sol(ovs|sum(attribute=tipo)) if tipo else '' }})</small></h2><div class="tw"><table class="tbl small"><thead><tr><th>OV</th><th>Grupo</th><th>Cliente</th><th>Emisión</th><th>Despacho</th><th>Estado</th><th class="r">Atrasado</th><th class="r">Pendiente</th><th class="r">Perdido</th><th>Completa</th><th>OTIF</th></tr></thead><tbody>
 {% for x in ovs %}<tr><td><b>{{ x.ov }}</b></td><td>{{ 'Mayorista' if x.grupo == 'MAYORISTAS' else 'Demás' }}</td><td>{{ x.cliente }}</td><td>{{ x.emision|d if x.emision else '—' }}</td><td>{{ x.despacho|d if x.despacho else '—' }}</td><td>{{ x.estado }}</td>
 <td class="r">{{ sol(x.atrasado) if x.atrasado else '—' }}</td><td class="r">{{ sol(x.pendiente) if x.pendiente else '—' }}</td><td class="r">{{ sol(x.perdido) if x.perdido else '—' }}</td>
 <td>{{ '✔' if x.completa else '✖' }}</td><td>{{ ('✔' if x.otif else '✖') if x.en_otif else '—' }}</td></tr>{% else %}<tr><td colspan="11" class="muted">Sin OV.</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}

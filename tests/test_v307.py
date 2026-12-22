@@ -56,3 +56,20 @@ def test_pantalla(app, s, U):
     h = c.get("/gestion/indicadores-comerciales?ver=cliente&nombre=CLIENTE FICTICIO A").get_data(as_text=True)
     assert "Mayoristas (granel y MP)" in h and "Demás canales (MQ y PT)" in h and "Fill rate" in h and "OTIF" in h
     assert "OV de CLIENTE FICTICIO A" in h and "9101" in h
+
+
+def test_v320_atrasados_anteriores_aparte_y_sin_facturar(app, s, U):
+    from datetime import date as _d
+    from app.services import indicadores_comerciales as ic
+    from .test_web import login
+    hoy = _d(2026, 12, 22)
+    _linea(s, "9201", "PT-905", 10, 0, 100, _d(2026, 11, 1), _d(2026, 11, 20))   # atrasado de noviembre
+    _linea(s, "9202", "PT-905", 10, 0, 50, _d(2026, 12, 1), _d(2026, 12, 10))    # atrasado de diciembre
+    s.commit()
+    d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=hoy)
+    t = d["grupos"]["TOTAL"]
+    assert t["atrasado"] == 50 and t["atrasado_anterior"] == 100 and t["atrasado_anterior_ov"] == 1
+    c = app.test_client(); login(c, "jefe.operaciones")
+    h = c.get("/gestion/indicadores-comerciales?desde=2026-12-01&hasta=2026-12-31&tipo=atrasado").get_data(as_text=True)
+    assert "Atrasados de meses anteriores" in h
+    assert c.get("/gestion/despachado-sin-facturar").status_code == 200

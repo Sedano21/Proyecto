@@ -596,3 +596,15 @@ Prueba: `tests/test_v289.py`.
   explica la diferencia entre despachado y facturado.
 - Tarjetas: solo título, número y una línea corta; el texto completo, al pasar el mouse, y todo en «Ver detalle».
 - Pruebas actualizadas (el usuario cambió la regla): test_v52, test_v55, test_v58, test_v69.
+
+## V320 · Indicadores comerciales: atrasados solo del periodo (los anteriores aparte) y lo despachado sin facturar
+
+- Pregunta: «¿estás considerando pedidos atrasados de otros meses o solo diciembre? Debes separar; si vemos diciembre,
+  los indicadores solo de eso. Si mis despachos son mayores que mis facturas, necesito visualizar lo que falta».
+- Los atrasados del indicador son solo de OV con despacho en el periodo (ya lo eran). Ahora se ve aparte «Atrasados de
+  meses anteriores (no se suman)». «Pedidos atrasados», «Pendientes» y «Perdido» son enlaces: muestran la lista de esas OV
+  (`?tipo=`), para compararla con la de Comercial.
+- Nueva lista «Despachado aún sin facturar» (`/gestion/despachado-sin-facturar`, `facturacion_sap.sin_facturar`): cada
+  guía del mes sin factura (ni por la guía ni por su OV) con fecha, cliente, OV y valor sin y con IGV. La tarjeta
+  «Despachado en el mes» abre esta lista.
+- Pruebas: `tests/test_v307.py::test_v320_atrasados_anteriores_aparte_y_sin_facturar`.

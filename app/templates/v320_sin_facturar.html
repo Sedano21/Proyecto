@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}{# V320 #}
+<div class="page-head"><div><h1>Despachado aún sin facturar</h1>
+<p class="sub">Guías de SAP del {{ desde|d }} al {{ hasta|d }} que todavía no tienen factura (ni por la guía ni por su OV). Por eso lo despachado es mayor que lo facturado.</p></div></div>
+<form method="get" class="card row noprint"><div><label for="v320-d">Desde</label><input id="v320-d" type="date" name="desde" value="{{ desde.isoformat() }}"></div>
+<div><label for="v320-h">Hasta</label><input id="v320-h" type="date" name="hasta" value="{{ hasta.isoformat() }}"></div><div><button class="btn">Ver</button></div></form>
+<div class="kpis"><div class="kpi warn"><span>Sin facturar (sin IGV)</span><b>S/ {{ '{:,.2f}'.format(total) }}</b><small>{{ filas|length }} guía(s)</small></div></div>
+<div class="card"><div class="tw"><table class="tbl small"><thead><tr><th>Guía</th><th>Fecha</th><th>Cliente</th><th>OV</th><th class="r">Valor sin IGV</th><th class="r">Con IGV</th></tr></thead><tbody>
+{% for g in filas %}<tr><td><a href="{{ url_for('com.sap_guide', doc=g.guia) }}" target="_blank" rel="noopener"><b>{{ g.guia }}</b></a></td><td>{{ g.fecha|d if g.fecha else '—' }}</td><td>{{ g.cliente }}</td><td>{{ g.ov or '—' }}</td><td class="r"><b>S/ {{ '{:,.2f}'.format(g.sin_igv) }}</b></td><td class="r">S/ {{ '{:,.2f}'.format(g.con_igv) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Todo lo despachado ya tiene factura.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

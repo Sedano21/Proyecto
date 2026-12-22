@@ -462,3 +462,25 @@ def facturas_de_ov(docnum, guias_docentry=(), oc="", cliente=""):
     if oc:
         out |= idx["oc"].get((_cli(cliente), oc), set())
     return out
+
+
+def sin_facturar(desde, hasta, canal=""):
+    """V320: «si mis despachos son mayores que mis facturas, necesito visualizar lo que falta»: las guías del periodo
+    que aún no tienen factura en SAP (ni por la guía ni por su OV), una fila por guía, con su valor sin IGV."""
+    from ..models import SapMovement
+    if db().execute(select(SapMovement.id).where(SapMovement.tipo == "GUIA").limit(1)).first() is None:
+        return []
+    filas, _tipo, _n = _guias_del_periodo(desde, hasta, canal)
+    idx = indice_facturas()
+    guias = {}
+    for m, v in filas:
+        if int(m.docentry) in idx["guia"] or str(m.ov_numero or "") in idx["ov"]:
+            continue
+        g = guias.setdefault(m.docentry, {"guia": m.documento, "fecha": m.fecha, "cliente": m.cliente, "ov": m.ov_numero or "",
+                                          "sin_igv": 0.0, "con_igv": 0.0})
+        g["sin_igv"] += m._sin_igv
+        g["con_igv"] += v
+    out = sorted(guias.values(), key=lambda g: (g["fecha"] or date.min, g["guia"]))
+    for g in out:
+        g["sin_igv"], g["con_igv"] = round(g["sin_igv"], 2), round(g["con_igv"], 2)
+    return out

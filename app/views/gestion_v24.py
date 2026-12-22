@@ -552,6 +552,22 @@ def commercial_indicators():
     grupo = request.args.get("grupo") if request.args.get("grupo") in ("MAYORISTAS", "DEMAS", "TOTAL") else "TOTAL"
     ver = request.args.get("ver") if request.args.get("ver") in ("canal", "cliente", "ejecutivo") else "canal"
     nombre = request.args.get("nombre") or ""
+    tipo = request.args.get("tipo") if request.args.get("tipo") in ("atrasado", "pendiente", "perdido") else ""
     ovs = [x for x in d["ovs"] if (grupo == "TOTAL" or x["grupo"] == grupo) and (not nombre or x[ver] == nombre)
-           and (x["atrasado"] or x["pendiente"] or x["perdido"] or x["en_fill"] or x["en_otif"])] if nombre else []
-    return render_template("v307_indicadores_comerciales.html", d=d, grupo=grupo, ver=ver, nombre=nombre, ovs=ovs)
+           and (x[tipo] if tipo else (x["atrasado"] or x["pendiente"] or x["perdido"] or x["en_fill"] or x["en_otif"]))] \
+        if (nombre or tipo) else []
+    if tipo:  # V320: al tocar «Pedidos atrasados» (o pendientes / perdido), la lista de esas OV
+        ovs.sort(key=lambda x: -x[tipo])
+    return render_template("v307_indicadores_comerciales.html", d=d, grupo=grupo, ver=ver, nombre=nombre, ovs=ovs, tipo=tipo)
+
+
+@bp.route("/despachado-sin-facturar")
+@perm_required("tablero.empresa", "objetivos.ver")
+def dispatched_not_invoiced():
+    """V320: guías del mes aún sin factura en SAP (explica por qué lo despachado es mayor que lo facturado)."""
+    from ..services import facturacion_sap as fs
+    hoy = date.today()
+    desde, hasta = f_date("desde") or hoy.replace(day=1), f_date("hasta") or hoy
+    filas = fs.sin_facturar(desde, hasta)
+    return render_template("v320_sin_facturar.html", filas=filas, desde=desde, hasta=hasta,
+                           total=round(sum(x["sin_igv"] for x in filas), 2))

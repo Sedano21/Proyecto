@@ -126,6 +126,20 @@ def calcular(desde=None, hasta=None, hoy=None):
                         "atrasado": round(atrasado, 2), "pendiente": round(pendiente, 2), "perdido": round(perdido, 2),
                         "completa": completo, "en_fill": en_fill, "en_otif": en_otif, "otif": otif})
 
+    # V320: «¿estás considerando pedidos atrasados de otros meses o solo diciembre? debes separar»: los atrasados de
+    # meses anteriores (OV abiertas con despacho antes del periodo) se muestran aparte y NO se suman
+    anteriores = {g: {"soles": 0.0, "ovs": set()} for g in list(GRUPOS) + ["TOTAL"]}
+    for ln in db().execute(select(SapOrderLine).where(SapOrderLine.estado == "ABIERTA", SapOrderLine.clase != "SERVICIO",
+                                                      SapOrderLine.fecha_entrega < desde,
+                                                      SapOrderLine.linea_cerrada.is_(False))).scalars():
+        falta = max((ln.cantidad or 0) - (ln.entregado or 0), 0.0)
+        if falta <= 1e-9 or not ln.cantidad:
+            continue
+        v = falta * (ln.total or 0) / ln.cantidad
+        for g in (grupo_de(ln.product_code), "TOTAL"):
+            anteriores[g]["soles"] += v
+            anteriores[g]["ovs"].add(ln.docnum)
+
     def cerrar(a):
         return {"atrasado": round(a["atrasado"], 2), "pendiente": round(a["pendiente"], 2),
                 "por_despachar": round(a["atrasado"] + a["pendiente"], 2), "perdido": round(a["perdido"], 2),
@@ -133,7 +147,8 @@ def calcular(desde=None, hasta=None, hoy=None):
                 "perdido_ov": len(a["perdido_ov"]),
                 "fill_rate": _pct(a["fill_ok"], a["fill_n"]), "fill_n": (a["fill_ok"], a["fill_n"]),
                 "otif": _pct(a["otif_ok"], a["otif_n"]), "otif_n": (a["otif_ok"], a["otif_n"])}
-    grupos = {g: cerrar(a) for g, a in tot.items()}
+    grupos = {g: dict(cerrar(a), atrasado_anterior=round(anteriores[g]["soles"], 2),
+                      atrasado_anterior_ov=len(anteriores[g]["ovs"])) for g, a in tot.items()}
     por_out = {k: {g: sorted(((n, cerrar(v[g])) for n, v in d.items() if v[g]["fill_n"] or v[g]["otif_n"]
                               or v[g]["atrasado"] or v[g]["pendiente"] or v[g]["perdido"]),
                              key=lambda x: -(x[1]["por_despachar"] + x[1]["perdido"]))
