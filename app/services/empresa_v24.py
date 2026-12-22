@@ -164,7 +164,7 @@ def tablero(hoy=None, ver_costos=False, canal=""):
         pos = next((i + 1 for i, c in enumerate(cards) if c["titulo"].startswith("OV con despacho")), min(2, len(cards)))
         from .facturacion_sap import conciliacion as _conc
         cc = _conc(ini, hoy)
-        cards.insert(pos, _card("Comercial", f"Guías de {_MESES[ini.month - 1]} (todo lo despachado, sin IGV)", f"S/ {cc['despachado']:,.2f}",
+        cards.insert(pos, _card("Comercial", f"Despachado en {_MESES[ini.month - 1]} (guías de OV, sin IGV)", f"S/ {cc['despachado']:,.2f}",
                                 f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.2f} ({en['sin_factura_guias']} guía(s)) · "
                                 f"{en['guias']} guía(s) de {en['ovs']} OV · " + " · ".join(partes)
                                 + f" · con IGV S/ {en['total']:,.0f}"

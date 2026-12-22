@@ -475,8 +475,8 @@ def sin_facturar(desde, hasta, canal=""):
     guias = {}
     for m, v in filas:
         # V322: solo por la guía (o la factura de reserva de la que salió): que la OV tenga OTRA factura no significa
-        # que esta guía esté facturada
-        if int(m.docentry) in idx["guia"] or (m.factura or "").strip():
+        # que esta guía esté facturada. V323: solo las guías de una OV
+        if int(m.docentry) in idx["guia"] or (m.factura or "").strip() or not m.ov_numero:
             continue
         g = guias.setdefault(m.docentry, {"guia": m.documento, "fecha": m.fecha, "cliente": m.cliente, "ov": m.ov_numero or "",
                                           "sin_igv": 0.0, "con_igv": 0.0,
@@ -528,6 +528,9 @@ def conciliacion(desde, hasta):
     n_por_fact = defaultdict(int)
     for e, val in guia_val.items():
         m = guia_info[e]
+        if not m.ov_numero:  # V323: «las guías no son todas, solo las relacionadas con OV»: las sin OV no cuentan
+            por_ov["sin_ov"] += val
+            continue
         fe = f_ov.get(m.ov_numero) if m.ov_numero else None
         k = "sin_ov" if not m.ov_numero else ("del_periodo" if fe and desde <= fe <= hasta else "otros_meses")
         por_ov[k] += val
@@ -564,7 +567,9 @@ def conciliacion(desde, hasta):
             fac["de_guias_periodo"] += val
     res = resumen(desde, hasta) or {}
     r2 = lambda d: {k: round(v, 2) for k, v in d.items()}  # noqa: E731
-    return {"desde": desde, "hasta": hasta, "despachado": round(sum(guia_val.values()), 2), "guias": len(guia_val),
+    con_ov = [e for e in guia_val if guia_info[e].ov_numero]
+    return {"desde": desde, "hasta": hasta, "despachado": round(sum(guia_val[e] for e in con_ov), 2), "guias": len(con_ov),
+            "sin_ov_excluidas": round(por_ov["sin_ov"], 2), "guias_sin_ov": len(guia_val) - len(con_ov),
             "por_ov": r2(por_ov), "por_factura": r2(por_fact), "n_por_factura": dict(n_por_fact), "facturas": r2(fac),
             "facturado": round(res.get("facturas_sin_igv", 0.0), 2), "notas": round(res.get("notas_sin_igv", 0.0), 2),
             "neto": round(res.get("neto_sin_igv", 0.0), 2)}

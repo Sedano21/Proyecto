@@ -632,3 +632,10 @@ Prueba: `tests/test_v289.py`.
   de otros meses, sin OV) y por factura (facturadas en el periodo, antes, solo por la OV, sin factura); facturas del
   periodo por su guía (del periodo, de meses anteriores, sin guía) y − NC = neta. Todo sin IGV.
 - Pruebas: `tests/test_v307.py::test_v322_conciliacion_despacho_vs_facturacion`, `tests/test_v58.py`.
+
+## V323 · Despachado = solo guías de OV
+
+- «Las guías no son todas, recuerda solo las que están relacionadas con OV»: la tarjeta «Despachado en el mes (guías de
+  OV)», la conciliación y «sin factura» cuentan solo las guías con OV; las guías sin OV (internas, traslados) se muestran
+  aparte como «no cuentan».
+- Pruebas: `tests/test_v58.py` (actualizada: la guía sin OV ya no suma).

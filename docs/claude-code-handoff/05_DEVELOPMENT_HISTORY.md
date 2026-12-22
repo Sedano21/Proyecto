@@ -256,6 +256,7 @@ documentos y se marcan como tales.
 | V320 | Indicadores: atrasados del periodo y anteriores aparte, listas de OV por tipo; lista de lo despachado sin facturar | — | 217 |
 | V321 | Indicadores comerciales: canal/ejecutivo con nombres normalizados y gráficos de barras | — | 217 |
 | V322 | Conciliación despacho vs facturación; guías del mes vs OV del mes explicadas; «sin facturar» por guía | — | 217 |
+| V323 | Despachado = solo guías relacionadas con OV (las sin OV aparte) | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

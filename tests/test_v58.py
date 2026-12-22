@@ -32,12 +32,13 @@ def test_entregado_del_mes_completas_parciales_y_sin_ov(app, s, U):
     assert r["sin_igv"] == 100 + 100 + 50
     # V314: «Despachado en …» sin IGV (lo que aún no se factura, aparte)
     # V322: «Guías del mes (todo lo despachado)», con la conciliación contra lo facturado
-    c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Guías de"))
-    assert c["valor"] == "S/ 250.00" and "parciales S/ 118 (1 OV)" in c["frase"] and c["url"]
+    # V323: solo las guías de una OV (la guía sin OV, 50, no cuenta)
+    c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Despachado en"))
+    assert c["valor"] == "S/ 200.00" and "parciales S/ 118 (1 OV)" in c["frase"] and c["url"]
     assert "sin factura" in c["corto"] and r["sin_factura_guias"] == 3
     cc = facturacion_sap.conciliacion(hoy.replace(day=1), hoy)
-    assert cc["despachado"] == 250 and abs(sum(cc["por_ov"].values()) - 250) < 1e-6
-    assert abs(sum(cc["por_factura"].values()) - 250) < 1e-6
+    assert cc["despachado"] == 200 and cc["sin_ov_excluidas"] == 50
+    assert abs(sum(cc["por_factura"].values()) - 200) < 1e-6
     cl = _cliente(app, "jefe.operaciones")
     html = cl.get("/gestion/entregado-sap").get_data(as_text=True)
     assert "EG07-501" in html and "EG07-503" in html and "SIN OV" in html

@@ -7,13 +7,13 @@
 {% macro sol(v) %}S/ {{ '{:,.2f}'.format(v or 0) }}{% endmacro %}
 {# V322: conciliación despacho vs facturación (todo sin IGV) #}
 <div class="v322-conc">
-<section class="card"><h2>1. Lo despachado en el periodo (guías)</h2>
+<section class="card"><h2>1. Lo despachado en el periodo (guías de OV)</h2>
 <table class="tbl small v322-t"><tbody>
-<tr class="tot"><th>Guías del {{ desde.strftime('%d/%m') }} al {{ hasta.strftime('%d/%m') }} ({{ c.guias }})</th><td>{{ sol(c.despachado) }}</td></tr>
+<tr class="tot"><th>Guías de OV del {{ desde.strftime('%d/%m') }} al {{ hasta.strftime('%d/%m') }} ({{ c.guias }})</th><td>{{ sol(c.despachado) }}</td></tr>
 <tr><th colspan="2" class="v322-sub">¿De qué OV son?</th></tr>
 <tr><td>De OV con despacho en este periodo</td><td>{{ sol(c.por_ov.del_periodo) }}</td></tr>
 <tr><td>De OV de otros meses (atrasadas que salieron ahora, o adelantadas)</td><td>{{ sol(c.por_ov.otros_meses) }}</td></tr>
-<tr><td>Sin OV</td><td>{{ sol(c.por_ov.sin_ov) }}</td></tr>
+<tr class="muted"><td>Guías sin OV (internas, traslados): no cuentan · {{ c.guias_sin_ov }}</td><td>({{ sol(c.sin_ov_excluidas) }})</td></tr>
 <tr><th colspan="2" class="v322-sub">¿Ya se facturaron?</th></tr>
 <tr><td>Facturadas en este periodo</td><td>{{ sol(c.por_factura.facturada_periodo) }}</td></tr>
 <tr><td>Facturadas antes (factura de reserva o anticipada)</td><td>{{ sol(c.por_factura.facturada_antes) }}</td></tr>
