@@ -261,6 +261,7 @@ documentos y se marcan como tales.
 | V325 | Demanda proyectada: avance contra la demanda, sobre/debajo por grupo y producto | — | 217 |
 | V326 | Indicadores comerciales: canal leído de cada OV de SAP; por despachar y perdido en gráficos separados | — | 217 |
 | V327 | Guías anuladas y documentos de cancelación de SAP ya no cuentan; OV del mes vs sus guías | — | 217 |
+| V328 | Órdenes de venta: vista consolidada por fecha comprometida y SKU con sus OV | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

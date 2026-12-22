@@ -49,6 +49,41 @@ def _lines_from_form():
     return lines
 
 
+def _consolidado(rows):
+    """V328: «cuando se busca, se debería poder ver consolidado: p. ej. 30/12, qué SKU y cada SKU con qué orden, completo,
+    sin abrir orden por orden». Con los mismos filtros de la lista (buscador, fechas, almacén, estado), sin las anuladas:
+    por fecha comprometida, cada SKU con su total y las OV que lo piden."""
+    from collections import defaultdict
+    from .common import _campo_fecha, _en_rango, _rango_lista, _valor_fecha, coincide
+    from ..services.orders import kg_unidad
+    buscar = (request.args.get("buscar") or "").strip()
+    if buscar:
+        rows = [o for o in rows if coincide(o, buscar)]
+    f_desde, f_hasta, _o = _rango_lista()
+    campo = _campo_fecha(rows) if (f_desde or f_hasta) else None
+    if campo:
+        rows = [o for o in rows if _en_rango(_valor_fecha(o, campo), f_desde, f_hasta)]
+    dias = defaultdict(lambda: defaultdict(lambda: {"cantidad": 0.0, "kg": 0.0, "ovs": [], "producto": None, "um": ""}))
+    for o in rows:
+        if o.estado in ("CANCELADA", "BORRADOR"):
+            continue
+        for ln in o.lines:
+            if not ln.activa:
+                continue
+            x = dias[o.fecha_compromiso][ln.product_code]
+            x["producto"] = ln.product
+            x["um"] = x["um"] or (ln.product.um if ln.product is not None and hasattr(ln.product, "um") else "")
+            x["cantidad"] += ln.cantidad or 0
+            x["kg"] += (ln.cantidad or 0) * (kg_unidad(ln.product) or 0)
+            x["ovs"].append({"o": o, "cantidad": ln.cantidad or 0, "preparado": ln.preparado or 0})
+    out = []
+    for f in sorted(dias, key=lambda d: d or date.max):
+        skus = sorted(({"code": c, **v} for c, v in dias[f].items()), key=lambda r: r["code"])
+        out.append({"fecha": f, "skus": skus, "kg": round(sum(r["kg"] for r in skus), 1),
+                    "n_ov": len({ov["o"].id for r in skus for ov in r["ovs"]})})
+    return out
+
+
 @bp.route("/")
 @perm_required("ov.ver")
 def orders():
@@ -103,8 +138,11 @@ def orders():
                                                and o.estado not in ("DESPACHADA", "ENTREGADA", "CANCELADA")),
                                "proxima": min([o.fecha_compromiso for o in ovs if o.fecha_compromiso] or [None])}
                               for c, ovs in gr.items()), key=lambda x: (x["proxima"] or date.max, x["cliente"].nombre if x["cliente"] else ""))
+    consolidado = []
+    if vista == "consolidado":
+        consolidado = _consolidado(rows)
     return render_template("ov_list.html", rows=paginate(rows), estado=estado or "", estado_stock=stock or "", pend=pend,
-                           reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden,
+                           reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden, consolidado=consolidado,
                            alm=alm, conteo_alm=conteo_alm, almacen=almacen,
                            faltan_sap=__import__("app.services.ov_sap", fromlist=["x"]).faltan_en_modulo()
                            if g.user.role_code != "EJECUTIVO_VENTAS" else None)

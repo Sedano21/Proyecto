@@ -223,3 +223,14 @@ def test_v327_guias_anuladas_y_cancelacion_no_cuentan(app, s, U):
     s.commit()
     om = fs.conciliacion(_d(2026, 12, 1), _d(2026, 12, 31))["ov_mes"]
     assert om["salio"] == 50 and om["guias"] == 100 and om["diferencias"][0]["ov"] == "9702"
+
+
+def test_v328_ov_consolidado_por_fecha_y_sku(app, s, U, new_order):
+    from .test_web import login
+    o1 = new_order([("PT-905", 10)], dias=3)
+    o2 = new_order([("PT-905", 5)], dias=3)
+    s.commit()
+    c = app.test_client(); login(c, "jefe.operaciones")
+    h = c.get("/ov/?vista=consolidado").get_data(as_text=True)
+    assert "Ver consolidado (SKU por fecha)" in h and "PT-905" in h
+    assert f"{o1.numero}: 10.00" in h and f"{o2.numero}: 5.00" in h and "15.00" in h

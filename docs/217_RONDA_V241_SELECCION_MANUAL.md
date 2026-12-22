@@ -680,3 +680,12 @@ Prueba: `tests/test_v289.py`.
 - Conciliación, sección 3: OV con despacho en el periodo, «ya salió» vs todas sus guías, y las OV donde no cuadra.
 - Pruebas: `tests/test_v307.py::test_v327_*`; `tests/test_v31.py` actualizada (la consulta de anuladas es completa a
   propósito).
+
+## V328 · Órdenes de venta: consolidado por fecha y SKU
+
+- Pedido: «cuando se busca, se debería poder ver consolidado, ejemplo 30.12 ver qué SKU y cada SKU con qué orden, pero
+  ver completo, no estar abriendo orden por orden».
+- En la lista de OV, botón «Ver consolidado (SKU por fecha)»: con lo buscado (y almacén, estado, fechas), sin
+  anuladas, agrupa por fecha comprometida; por cada SKU el total, los kg y las OV que lo piden con su cantidad (clic →
+  la OV).
+- Pruebas: `tests/test_v307.py::test_v328_ov_consolidado_por_fecha_y_sku`.
