@@ -245,8 +245,10 @@ def test_v291_lote_escrito_a_mano_por_liquidar_y_preguia_espera(app, s, U, new_o
     assert r.cantidad == 50 and r.bultos == 1 and r.fecha_venc == fv
     assert pp.productos([t])[0]["falta"] == 50
     assert "20727DO" in lpl.bloquea_guia(o)  # la pre-guía espera que SAP lo tenga
-    # un lote escrito que sí está en SAP en el almacén se toma de SAP (no queda «por liquidar»)
-    pp.registrar(aux, [t], "GR-901", "otro", 50, 1, fp, fv, "g901a")
+    # un lote escrito que sí está en SAP en el almacén, con SUS fechas, se toma de SAP (no queda «por liquidar»);
+    # V316: con otras fechas sería otra parte del lote
+    g = s.query(StockLot).filter_by(product_code="GR-901", warehouse_code="EXT-002", lote="G901A").one()
+    pp.registrar(aux, [t], "GR-901", "otro", 50, 1, g.fecha_fab, g.fecha_venc, "g901a")
     s.flush()
     assert s.query(StockLot).filter_by(lote="G901A", estado="POR_LIQUIDAR").count() == 0
     assert pp.productos([t])[0]["falta"] == 0
@@ -287,3 +289,37 @@ def test_v315_mas_que_lo_recomendado_del_mismo_lote(s, U, new_order):
     s.flush()
     assert abs(q - 100) < 1e-6 and pp.productos([t])[0]["falta"] == 0
     assert sum(r.cantidad for r in s.query(PickingRecord).filter_by(task_id=t.id)) == 100
+
+
+def test_v316_pesado_por_encima_del_stock_sap_queda_anotado(s, U, new_order):
+    """El lote está en SAP con poco stock (no liquidaron lo de ayer): lo libre se toma del lote y el resto queda anotado
+    «falta regularizar en SAP» (sin error)."""
+    from app.services import lote_por_liquidar as lpl
+    from app.services import picking_peso as pp
+    o, t = _picking_gr(s, U, new_order, 100)
+    p = pp.productos([t])[0]
+    rec = next(x["lot"] for x in p["lotes"] if x["recomendado"])
+    res = next(r for r in o.lines[0].reservations if r.estado == "ACTIVA" and r.lot_id == rec.id)
+    otras = sum(r.cantidad or 0 for r in rec.reservations if r.estado == "ACTIVA" and r.id != res.id)
+    res.cantidad = 30
+    rec.cantidad = 50 + otras  # SAP solo tiene 50 libres para esta OV
+    s.commit()
+    q = pp.registrar(U("aux.almacen.mp"), [t], "GR-901", rec.id, 100, 2)
+    s.flush()
+    assert abs(q - 100) < 1e-6 and pp.productos([t])[0]["falta"] == 0
+    assert lpl.bloquea_guia(o)  # lo pesado por encima espera la regularización en SAP
+
+
+def test_v316_otro_lote_que_esta_en_sap_con_otras_fechas(s, U, new_order):
+    from datetime import timedelta
+    from app.services import lote_por_liquidar as lpl
+    from app.services import picking_peso as pp
+    o, t = _picking_gr(s, U, new_order, 100)
+    rec = next(x["lot"] for x in pp.productos([t])[0]["lotes"] if x["recomendado"])
+    fp = (rec.fecha_fab or rec.fecha_venc - timedelta(days=300)) + timedelta(days=1)
+    fv = rec.fecha_venc + timedelta(days=1)
+    pp.registrar(U("aux.almacen.mp"), [t], "GR-901", "otro", 40, 1, fp, fv, rec.lote)
+    s.flush()
+    from app.models import StockLot
+    anot = s.query(StockLot).filter_by(lote=rec.lote, estado="POR_LIQUIDAR").one()
+    assert lpl.otra_fecha(anot) and anot.fecha_venc == fv

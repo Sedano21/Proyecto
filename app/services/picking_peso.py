@@ -123,7 +123,9 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
         if not escrito:
             raise BusinessError("Escribe el número de lote como dice el sticker.")
         lot = lpl.en_sistema(producto, ts[0].warehouse_code, escrito)
-        if lot is not None:  # sí está en este almacén: se usa ese lote de SAP
+        # sí está en este almacén: se usa ese lote de SAP, SALVO que el sticker diga otras fechas (V316: «el lote está
+        # en SAP pero con otra fecha: no liquidaron ayer»): se anota como otra parte del lote con esas fechas
+        if lot is not None and not (fp and fv and (fp != lot.fecha_fab or fv != lot.fecha_venc)):
             escrito = None
     else:
         lot = db().get(StockLot, int(lot_id)) if str(lot_id or "").isdigit() else None
@@ -155,14 +157,28 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
     # otro lote de SAP (no el recomendado): lo que falta del producto, por OV y línea
     pares, q = _pares(user, ts, producto, prod, q, lot.lote)
     resto, total = q, q
+    from . import lote_por_liquidar as lpl
+    from .stock import free_qty
     for t, lid, x in pares:
         if resto <= 1e-9:
             break
         y = min(resto, x)
         line = next(l for l in t.order.lines if l.id == lid)
-        pk.tomar_lote(t, user, line, lot.lote, y)
-        pk.record(t, user, lid, y, lot.lote, fecha_produccion=fp, fecha_venc=fv,
-                  bultos=round(b * y / total, 2) if b else None, comentario="Por peso (calculadora)")
+        # V316: lo que el lote tiene libre en SAP se toma del lote; lo que se pesó por encima (SAP aún no lo tiene:
+        # liquidación pendiente) queda anotado «falta regularizar en SAP» (la pre-guía espera), sin error
+        db().refresh(lot)
+        libre = free_qty(lot) + sum((r.cantidad or 0) - pk._picado_en(line, lot) for r in line.reservations
+                                    if r.estado == "ACTIVA" and r.lot_id == lot.id)
+        y_sap = max(min(y, libre), 0.0)
+        if y_sap > 1e-9:
+            pk.tomar_lote(t, user, line, lot.lote, y_sap)
+            pk.record(t, user, lid, y_sap, lot.lote, fecha_produccion=fp, fecha_venc=fv,
+                      bultos=round(b * y_sap / total, 2) if b else None, comentario="Por peso (calculadora)")
+        if y - y_sap > 1e-9:
+            db().flush()
+            lpl.anotar(t, user, line, lot.lote, fp or lot.fecha_fab, fv or lot.fecha_venc, round(y - y_sap, 6),
+                       "Picking por peso: pesado por encima del stock de SAP del lote",
+                       bultos=round(b * (y - y_sap) / total, 2) if b else None)
         resto -= y
     return hecho + q
 

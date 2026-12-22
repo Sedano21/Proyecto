@@ -533,3 +533,13 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - Ahora `picking_peso.registrar`: lo recomendado de ese lote se registra y el resto se toma del MISMO lote (si tiene stock
   libre en SAP), igual que al elegir otro lote; solo si se pesa más de lo que falta a la OV sale el aviso de sobrante.
 - Pruebas: `tests/test_v264.py::test_v315_mas_que_lo_recomendado_del_mismo_lote`.
+
+## V316 · Picking por peso: lote en SAP con otra fecha o con poco stock (no liquidaron)
+
+- Reporte urgente (1524): el lote 260343MU está en SAP con otra fecha (no liquidaron lo de ayer). El primer picking se
+  registró en «Otro lote» con su FP/FV, y al terminar de picar salía el error de «solo faltan 1378.2».
+- «Otro lote: escribirlo» con un lote que SÍ está en SAP pero con OTRAS fechas: se anota como otra parte del lote con esas
+  fechas (por registrar en SAP). Con las mismas fechas de SAP, se usa el lote de SAP.
+- Al pesar más de lo que el lote tiene libre en SAP: lo libre se toma del lote y lo de más queda anotado «falta
+  regularizar en SAP» (la pre-guía espera), sin error.
+- Pruebas: `tests/test_v264.py` (2 nuevas; la de V291 usa ahora las fechas de SAP).
