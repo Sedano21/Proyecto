@@ -9,7 +9,7 @@
 <a class="btn sec v289-big" href="{{ url_for('v22.build_schedule', fecha=fecha.isoformat(), excel=1) }}" data-solo data-descarga>Descargar Excel</a>
 <form method="post" class="v289-crear" data-sin-carga-no>{{ csrf() }}<input type="hidden" name="accion" value="crear"><input type="hidden" name="datos" data-datos><input type="hidden" name="fecha" value="{{ fecha.isoformat() }}"><button class="btn v289-big v289-ok">Crear las rutas</button></form>
 <span class="v289-estado" data-estado>{% if actual.guardado %}Guardado {{ actual.guardado.ts.strftime('%d/%m %H:%M') }}{{ ' por ' ~ actual.guardado.usuario if actual.guardado.usuario }}{% else %}Aún no se guarda{% endif %}</span></div>
-<div class="v290-cols v294-cols-ancho"><div class="v289-hoja v294-wrap">{# V294: una sola hoja como su Excel #}
+<div class="v290-cols v294-cols-ancho"><div class="v289-hoja v294-wrap v297-scroll">{# V294: una sola hoja como su Excel #}
 <div class="v291-elegir noprint" data-elegir hidden><div class="v291-elegir-cab"><b>Elige el vehículo</b><button type="button" class="btn sec small" data-cerrar-elegir>Cerrar</button></div><div data-elegir-lista></div></div>
 <table class="v294-hoja"><colgroup><col style="width:118px"><col style="width:22%"><col style="width:60px"><col><col style="width:108px"><col style="width:110px"><col style="width:110px"><col class="noprint" style="width:34px"></colgroup><thead><tr><th colspan="8" class="v294-dia">{{ ['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'][fecha.weekday()] }} · {{ fecha.strftime('%d/%m/%Y') }}</th></tr>
 <tr><th style="width:120px">PLACA</th><th>CLIENTE</th><th class="r" style="width:70px">PESO</th><th>DIRECCIÓN</th><th style="width:105px">N° VIAJE</th><th style="width:140px">CHOFER</th><th style="width:140px">AUXILIAR(ES)</th><th class="noprint" style="width:34px"></th></tr></thead>
@@ -93,7 +93,7 @@
     if (actual && !hay) o += '<option selected>' + esc(actual) + '</option>'; return o; }
   function elegir() { var usados = {}; V.forEach(function (v) { if (v.placa) usados[v.placa] = 1; });
     var h = (D.cat || []).map(function (c, i) { if (usados[c.placa]) return '';
-      return '<button type="button" class="v291-veh-op' + (c.disponible ? '' : ' no') + '" data-elegir-v="' + i + '"><b>' + esc(c.placa) + '</b><span>' + esc(c.nombre || '') + '</span><span>' + (c.capacidad || 0).toLocaleString('es-PE') + ' kg' + (c.chofer ? ' · ' + esc(c.chofer) : '') + (c.disponible ? '' : ' · no disponible') + '</span></button>'; }).join('');
+      return '<button type="button" class="v291-veh-op' + (c.disponible ? '' : ' no') + '" data-elegir-v="' + i + '"><b>' + esc(c.placa) + '</b><span>' + esc(c.nombre || '') + '</span><span>' + (c.capacidad || 0).toLocaleString('es-PE') + ' kg' + (c.chofer ? ' · ' + esc(c.chofer) : '') + '</span>' + (c.disponible ? '' : '<span class="v297-motivo">No disponible: ' + esc(c.motivo || '') + '</span>') + '</button>'; }).join('');
     document.querySelector('[data-elegir-lista]').innerHTML = h || '<p class="small muted">Ya agregaste todos los vehículos registrados.</p>';
     var box = document.querySelector('[data-elegir]'); box.hidden = false; box.scrollIntoView({block: 'nearest'}); }
   function lista(z) { return z === 'pool' ? P : V[+z].filas; }

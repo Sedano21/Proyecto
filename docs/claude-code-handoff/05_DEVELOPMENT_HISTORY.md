@@ -230,6 +230,7 @@ documentos y se marcan como tales.
 | V294 | Armar programación: una sola hoja como su Excel y lista «CLIENTES» con sus OV en casillas | — | 217 |
 | V295 | Vista previa de la guía para SAP desde la pre-guía (sin enviar): datos, lotes, errores y guía imprimible | — | 217 |
 | V296 | Páginas lentas: «¿Desde dónde?» (línea de código de las consultas repetidas); Guías con detalle sin una consulta por fila | — | 217 |
+| V297 | Armar programación: motivo de «no disponible» y columna DIRECCIÓN visible en pantallas angostas | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

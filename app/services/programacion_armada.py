@@ -146,13 +146,29 @@ def buscar(q, limite=30):
     return out
 
 
+def _motivo_no_disponible(v):
+    """V297: «¿por qué sale no disponible?»: una avería grave sin cerrar la saca de servicio; si no, la marcaron así
+    en Distribución → Flota (o se cargó sin capacidad)."""
+    if v.disponible:
+        return ""
+    from ..models import Breakdown
+    b = db().execute(select(Breakdown).where(Breakdown.vehicle_id == v.id, Breakdown.severidad == "ALTA",
+                                             Breakdown.estado != "CERRADA").order_by(Breakdown.id.desc())).scalars().first()
+    if b is not None:
+        return f"avería grave sin cerrar ({b.ts:%d/%m}): {(b.descripcion or '')[:60]}" if getattr(b, "ts", None) else \
+            f"avería grave sin cerrar: {(b.descripcion or '')[:60]}"
+    if not (v.capacidad_kg or 0) > 0:
+        return "sin capacidad registrada en Flota"
+    return "marcada «Disponible: No» en Distribución → Flota"
+
+
 def catalogos():
     from .rutas_excel import _auxiliares, _choferes, _vehiculos
     from ..models import Driver
     choferes = {d.id: d.nombre for d in db().execute(select(Driver)).scalars()}
     return {"vehiculos": [{"placa": v.placa, "nombre": " ".join(x for x in ((v.marca or "").upper(), v.modelo or "", v.descripcion or "") if x).strip(),
                            "capacidad": v.capacidad_kg, "chofer": choferes.get(v.conductor_habitual_id, ""),
-                           "disponible": bool(v.disponible)} for v in _vehiculos()],
+                           "disponible": bool(v.disponible), "motivo": _motivo_no_disponible(v)} for v in _vehiculos()],
             "choferes": [c.nombre for c in _choferes()], "auxiliares": [u.nombre for u in _auxiliares()]}
 
 

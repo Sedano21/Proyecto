@@ -133,3 +133,19 @@ def test_v291_orden_vehiculos_registrados_y_enlace_al_dia_siguiente(app, s, U, n
     c = app.test_client(); login(c, "coord.distribucion")
     h = c.get("/operacion/despacho/armar").get_data(as_text=True)
     assert "Elige el vehículo" in h and "data-armar" in h and "🧩" not in h
+
+
+def test_v297_motivo_de_vehiculo_no_disponible(app, s, U):
+    """«¿por qué sale CBB no disponible?»: se dice el motivo (avería grave sin cerrar o marcado en Flota)."""
+    from app.models import Vehicle
+    from app.services import maintenance, programacion_armada as pa
+    v = s.query(Vehicle).filter(Vehicle.baja.is_(False), Vehicle.capacidad_kg > 0).first()
+    v.disponible = False
+    s.flush()
+    m = {c["placa"]: c for c in pa.catalogos()["vehiculos"]}[v.placa]
+    assert not m["disponible"] and "Flota" in m["motivo"]
+    v.disponible = True
+    maintenance.report_breakdown(U("coord.distribucion"), v, "Frenos sin fuerza", "ALTA")
+    s.flush()
+    m = {c["placa"]: c for c in pa.catalogos()["vehiculos"]}[v.placa]
+    assert not m["disponible"] and "avería grave" in m["motivo"] and "Frenos" in m["motivo"]

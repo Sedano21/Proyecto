@@ -427,3 +427,12 @@ Prueba: `tests/test_v289.py`.
   código** se repiten (muestra de la pila al llegar a 30 consultas de la misma tabla). En «Páginas lentas» se ve en
   «¿Desde dónde?».
 - Pruebas: `tests/test_v296.py`.
+
+## V297 · Armar programación: por qué un vehículo sale «no disponible» y columna DIRECCIÓN en pantallas angostas
+
+- Pregunta: «¿por qué sale la CBB no disponible?». Un vehículo sale «no disponible» si en **Distribución → Flota** tiene
+  «Disponible: No» (lo marcó alguien o se cargó sin capacidad) o si tiene una **avería grave sin cerrar** (al reportarla
+  se saca de servicio). Ahora «Elige el vehículo» dice el motivo (`programacion_armada._motivo_no_disponible`).
+- En pantallas angostas la columna DIRECCIÓN quedaba sin espacio y desaparecía: la hoja tiene ancho mínimo y se desliza
+  de lado.
+- Pruebas: `tests/test_v289.py::test_v297_motivo_de_vehiculo_no_disponible`.

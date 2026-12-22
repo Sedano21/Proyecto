@@ -1820,3 +1820,6 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v295-marca{text-align:center;font-weight:800;color:#c0392b;border:2px dashed #c0392b;border-radius:8px;padding:6px;margin-bottom:8px;letter-spacing:.06em}
 @media print{.v295-cols{display:block}}
 .v296-donde{font-family:monospace;font-size:.72rem;word-break:break-all;margin:3px 0}
+/* V297: la columna DIRECCIÓN no desaparece en pantallas angostas (la hoja se desplaza a lo ancho) */
+.v297-scroll{overflow-x:auto}.v297-scroll .v294-hoja{min-width:900px}
+.v297-motivo{display:block;color:#b03a2e!important;font-size:.8rem;margin-top:2px}.v291-veh-op.no{opacity:.85}
