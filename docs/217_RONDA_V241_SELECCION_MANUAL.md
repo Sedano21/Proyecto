@@ -608,3 +608,13 @@ Prueba: `tests/test_v289.py`.
   guía del mes sin factura (ni por la guía ni por su OV) con fecha, cliente, OV y valor sin y con IGV. La tarjeta
   «Despachado en el mes» abre esta lista.
 - Pruebas: `tests/test_v307.py::test_v320_atrasados_anteriores_aparte_y_sin_facturar`.
+
+## V321 · Indicadores comerciales: canal y ejecutivo bien identificados y gráficos
+
+- «Le doy clic a por canal y no se muestra (todo «sin canal»); debería verse en gráficos y al final la lista».
+- El canal y el ejecutivo se buscan con el nombre del cliente normalizado (sin puntos, tildes ni espacios: «S.A.C.» =
+  «SAC»). Canal: el de precios; si no, sus canales comerciales; si no, su grupo de SAP. Si el cliente no está en el
+  maestro, «(cliente no está en el maestro)».
+- Gráficos de barras: por despachar y perdido (atrasado / pendiente / perdido) por Mayoristas y Demás; OTIF y fill rate;
+  y los 12 mayores por canal, cliente o ejecutivo (clic → sus OV). La lista queda al final.
+- Pruebas: `tests/test_v307.py::test_v321_canal_con_nombre_distinto_en_sap`.

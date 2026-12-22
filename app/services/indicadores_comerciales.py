@@ -59,16 +59,35 @@ def calcular(desde=None, hasta=None, hoy=None):
         for m in db().execute(select(SapMovement).where(SapMovement.tipo == "GUIA",
                                                         SapMovement.ov_numero.in_(docs[i:i + 500]))).scalars():
             guias[m.ov_numero].append(m)
-    clientes = {ls[0].cliente for ls in ovs.values()}
-    cli = {c.nombre: c for c in db().execute(select(Customer).where(Customer.nombre.in_(list(clientes) or [""]))).scalars()}
+    # V321: «le doy clic a por canal y no se muestra»: los nombres de SAP no coinciden letra por letra con los del maestro
+    # («S.A.C.» / «SAC», tildes, espacios): se comparan normalizados
+    import re
+    import unicodedata
+
+    def _norm(t):
+        t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().upper()
+        return re.sub(r"[^A-Z0-9]", "", t)
+    cli = {}
+    for c in db().execute(select(Customer)).scalars():
+        cli.setdefault(_norm(c.nombre), c)
     usuarios = {u.id: u.nombre for u in db().execute(select(User)).scalars()}
+    _canal_cache = {}
 
     def canal_de(nombre):
-        c = cli.get(nombre)
-        return channel(c) if c is not None else "(sin canal)"
+        k = _norm(nombre)
+        if k not in _canal_cache:
+            c = cli.get(k)
+            if c is None:
+                ch = "(cliente no está en el maestro)"
+            else:  # canal de precios; si no, sus canales comerciales (V148); si no, su grupo de SAP
+                ch = channel(c)
+                if ch in ("", "(sin canal)"):
+                    ch = ((c.canales or [None])[0] or (c.grupo or "").strip() or "(sin canal)")
+            _canal_cache[k] = ch
+        return _canal_cache[k]
 
     def ejecutivo_de(nombre):
-        c = cli.get(nombre)
+        c = cli.get(_norm(nombre))
         return usuarios.get(c.vendedor_id) if c is not None and c.vendedor_id else "(sin ejecutivo)"
 
     tot = {g: _vacio() for g in list(GRUPOS) + ["TOTAL"]}

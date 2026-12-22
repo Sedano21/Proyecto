@@ -73,3 +73,15 @@ def test_v320_atrasados_anteriores_aparte_y_sin_facturar(app, s, U):
     h = c.get("/gestion/indicadores-comerciales?desde=2026-12-01&hasta=2026-12-31&tipo=atrasado").get_data(as_text=True)
     assert "Atrasados de meses anteriores" in h
     assert c.get("/gestion/despachado-sin-facturar").status_code == 200
+
+
+def test_v321_canal_con_nombre_distinto_en_sap(app, s, U, cust):
+    from datetime import date as _d
+    from app.services import indicadores_comerciales as ic
+    c = cust if not callable(cust) else cust()
+    c.canal_precio = "MAYORISTA FICTICIO"
+    nombre_sap = c.nombre.replace(".", "").lower()  # «S.A.C.» en el maestro, «sac» en SAP
+    _linea(s, "9301", "PT-905", 10, 0, 100, _d(2026, 12, 1), _d(2026, 12, 10), cliente=nombre_sap)
+    s.commit()
+    d = ic.calcular(_d(2026, 12, 1), _d(2026, 12, 31), hoy=_d(2026, 12, 22))
+    assert [n for n, _ in d["por"]["canal"]["TOTAL"]] == ["MAYORISTA FICTICIO"]

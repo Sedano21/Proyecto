@@ -254,6 +254,7 @@ documentos y se marcan como tales.
 | V318 | Picking por peso (1524): completar una OV ya guiada con saldo | — | 216 |
 | V319 | Sin el aviso de notificaciones; «ya están guiadas» dice estado, pedido, despachado y picado | — | 216 |
 | V320 | Indicadores: atrasados del periodo y anteriores aparte, listas de OV por tipo; lista de lo despachado sin facturar | — | 217 |
+| V321 | Indicadores comerciales: canal/ejecutivo con nombres normalizados y gráficos de barras | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
