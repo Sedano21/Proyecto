@@ -507,6 +507,8 @@ def campos_guia_remision(g, metas):
         elif "motivo" in d and "traslado" in d:
             cod = tr.get("motivo_codigo")
             val = cod or (valor_lista(m, _n(g.motivo)) if g.motivo and m["valores"] else None)
+        elif "fecha" in d and "entrega" in d and getattr(g, "fecha_entrega", None):
+            val = g.fecha_entrega.isoformat()  # V333: la fecha de entrega propia (si no, la del traslado)
         elif "fecha" in d and ("traslado" in d or "entrega" in d):
             val = f_tr
         elif "peso" in d and ("um" in d.split() or "unidad" in d):

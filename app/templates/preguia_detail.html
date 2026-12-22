@@ -28,6 +28,7 @@
 <div class="row"><div><label>Motivo de traslado</label><select name="motivo_codigo">{% for k, t in gd_motivos.items() %}<option value="{{ k }}" {{ 'selected' if gd.motivo_codigo == k }}>{{ k }} · {{ t }}</option>{% endfor %}</select></div>
 <div class="grow"><label>Motivo de traslado / otros (escribe)</label><input name="motivo_otros" value="{{ gd.motivo_otros }}" maxlength="160"></div>
 <div><label>Finanzas · Tipo de documento</label><select name="tipo_documento">{% for k, t in gd_docs.items() %}<option value="{{ k }}" {{ 'selected' if gd.tipo_documento == k }}>{{ k }} · {{ t }}</option>{% endfor %}</select></div>
+<div><label>Fecha de entrega</label><input type="date" name="fecha_entrega" value="{{ gd.fecha_entrega }}"></div>
 <div><label>UM del peso bruto</label><input value="KGM" disabled size="5"></div></div>
 <div class="row"><div><label>OC del cliente</label><input name="oc" value="{{ gd.oc }}" placeholder="si falta, escríbala"></div>
 <div class="grow"><label>Cliente</label><input name="cliente" value="{{ gd.cliente }}"></div></div>

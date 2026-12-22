@@ -82,13 +82,16 @@ def propuesta(order, pg=None):
     base["tipo_documento"] = ya.get("tipo_documento") or "09"
     base["motivo_otros"] = ya.get("motivo_otros") or ""
     base["peso_um"] = "KGM"
+    # V333: «FEX GR fecha entrega: también falta como campo»: por defecto la fecha de despacho de la OV
+    base["fecha_entrega"] = ya.get("fecha_entrega") or (order.fecha_compromiso.isoformat() if order.fecha_compromiso
+                                                        else base.get("fecha_traslado") or "")
     base["indicador"] = base.get("transporte") == "publico"  # «esto cuando es público es un indicador; si no, no»
     return base
 
 
 CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
           "conductor_nombre", "licencia", "transportista_nombre", "comentario",  # V329: comentario editable
-          "motivo_codigo", "tipo_documento", "motivo_otros")  # V332
+          "motivo_codigo", "tipo_documento", "motivo_otros", "fecha_entrega")  # V332, V333
 
 
 def guardar(pg, form):
@@ -133,6 +136,10 @@ class _G:
                            "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
                            "peso_um": "KGM"}  # V332: la UM del peso bruto siempre es KGM
         self.motivo_otros = d.get("motivo_otros") or ""
+        try:
+            self.fecha_entrega = date.fromisoformat(d.get("fecha_entrega")) if d.get("fecha_entrega") else None
+        except ValueError:
+            self.fecha_entrega = None
 
 
 def campos_sap(sl, order, pg):

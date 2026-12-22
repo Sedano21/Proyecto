@@ -292,3 +292,13 @@ def test_v332_campos_de_la_preguia(app, s, U):
     assert out["U_FEX_MOT_OT"] == "Reposición a tienda" and out["U_FEX_MOT"] == "04"
     g2 = gd._G({"transporte": "privado"})
     assert guias_sunat.campos_guia_remision(g2, metas[:1])["U_FEX_GR_IND_VH"] == "N"
+
+
+def test_v333_fecha_de_entrega_propia(app, s, U):
+    from app.services import guia_datos as gd, guias_sunat
+    g = gd._G({"fecha_traslado": "2026-12-23", "fecha_entrega": "2026-12-24"})
+    metas = [{"nombre": "FEX_GR_FEC_ENT", "descripcion": "FEX GR Fecha entrega", "valores": []},
+             {"nombre": "FEX_GR_FEC_TR", "descripcion": "Fecha de inicio del traslado", "valores": []}]
+    out = guias_sunat.campos_guia_remision(g, metas)
+    assert out["U_FEX_GR_FEC_ENT"] == "2026-12-24" and out["U_FEX_GR_FEC_TR"] == "2026-12-23"
+    assert gd.guardar({}, {"fecha_entrega": "2026-12-24"})["guia"]["fecha_entrega"] == "2026-12-24"

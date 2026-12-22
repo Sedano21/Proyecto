@@ -610,3 +610,9 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   13→13), `tipo_documento` (09; va a `Indicator`), `motivo_otros`, `peso_um` KGM. `guias_sunat.campos_guia_remision`:
   indicador de vehículo y «otros» = el texto escrito. Formularios de la pre-guía y de «Completar y enviar a SAP».
 - Pruebas: `tests/test_v307.py::test_v332_campos_de_la_preguia`.
+
+## V333 · Pre-guía: fecha de entrega propia (FEX GR fecha entrega)
+
+- «FEX GR fecha entrega: también falta agregar como campo». Antes se llenaba con la fecha de inicio del traslado. Ahora
+  campo `fecha_entrega` editable (por defecto la fecha de despacho de la OV), que va al campo de SAP de fecha de entrega.
+- Pruebas: `tests/test_v307.py::test_v333_fecha_de_entrega_propia`.
