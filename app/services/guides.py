@@ -176,14 +176,33 @@ def enviar_sap(user, order, form=None):
     return r
 
 
+def corregir_sap(user, order, form=None):
+    """V341: corrige en SAP los campos de la guía ya creada (p. ej. la que SUNAT devolvió porque llegó sin motivo,
+    fechas o transportista). Después se reenvía a SUNAT desde SAP con el MISMO número."""
+    from . import guia_datos as gd, sap_sl
+    _guarda(user)
+    pg = dict(order.preguia or {})
+    sap = dict(pg.get("sap") or {})
+    if not sap.get("docentry"):
+        raise BusinessError("La guía aún no está en SAP: use «Enviar a SAP».")
+    g0 = dict(pg.get("guia") or {})
+    if form is not None:
+        pg = gd.guardar(pg, form)
+    cambio = sap_sl.patch_delivery_fields(order, pg, sap["docentry"])
+    sap.update({"corregido_ts": now().isoformat(timespec="minutes"), "corregido_por": user.nombre,
+                "campos": {k: v for k, v in cambio.items() if str(k).startswith("U_")}})
+    pg["sap"] = sap
+    order.preguia = pg
+    audit(user, "GUIA_CORREGIDA_SAP", "SalesOrder", order.numero, {"antes": g0, "despues": pg.get("guia"), "sap": cambio})
+    return cambio
+
+
 def guardar_datos_guia(user, order, form):
     """V329: guarda lo completado de la guía sin enviarla."""
     from . import guia_datos as gd
     _guarda(user)
     pg = dict(order.preguia or {})
-    if ((pg.get("sap") or {}).get("docentry")):
-        raise BusinessError("La guía ya está en SAP: los cambios se hacen con el lápiz (con motivo).")
-    order.preguia = gd.guardar(pg, form)
+    order.preguia = gd.guardar(pg, form)  # V341: también si ya está en SAP (para corregirla después)
     return order.preguia
 
 

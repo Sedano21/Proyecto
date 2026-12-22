@@ -1360,6 +1360,36 @@ def push_delivery(o, preguia, sl=None):
     return r
 
 
+def patch_delivery_fields(o, preguia, docentry, sl=None):
+    """V341 (autorizado por el usuario el 22-dic-2026: «sí, agrega el botón para corregir en SAP»): completa en una guía
+    YA creada en SAP los campos de la guía de remisión (U_…), la OC (Referencia) y el comentario. No cambia número,
+    serie, fechas del documento, cantidades ni lotes."""
+    motivo = write_enabled(sl.cfg if sl is not None else None)
+    if motivo:
+        raise BusinessError(motivo)
+    own = sl is None
+    sl = sl or ServiceLayer()
+    if own:
+        sl.login()
+    try:
+        from .guia_datos import campos_sap
+        cab, _lin, datos = campos_sap(sl, o, preguia)
+        body0, _l = delivery_body(o, preguia)
+        cambio = {k: v for k, v in cab.items() if str(k).startswith("U_") and v not in (None, "")}
+        if datos.get("oc"):
+            cambio["NumAtCard"] = datos["oc"][:100]
+        if body0.get("Comments"):
+            cambio["Comments"] = body0["Comments"]
+        if not cambio:
+            raise BusinessError("No hay campos para corregir.")
+        sl._req("PATCH", f"DeliveryNotes({int(docentry)})", cambio)
+    finally:
+        if own:
+            sl.logout()
+    audit(None, "SAP_GUIA_CORREGIDA", "SalesOrder", o.numero, {"docentry": docentry, "campos": cambio})
+    return cambio
+
+
 def docnum_de(o):
     n = (o.sap_docnum or "").strip() or (o.numero or "").strip()
     return n if n.isdigit() else ""

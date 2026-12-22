@@ -8,7 +8,7 @@
 {% if v.errores %}<ul>{% for e in v.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 {% if v.avisos %}<p class="small"><b>Para revisar:</b></p><ul class="small">{% for a in v.avisos %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}</div>
 
-{% if completar %}{# V329: completar lo que falta y recién enviar #}{% set gd = v.gd %}
+{% if completar or corregir %}{# V329: completar lo que falta y recién enviar; V341: o corregir la ya creada #}{% set gd = v.gd %}
 <form method="post" class="card noprint v329-form">{{ csrf() }}
 <h2>Datos de la guía <span class="small muted">(revisa y completa)</span></h2>
 {% if sap_pg.error %}<p class="note err small"><b>SAP la rechazó la última vez:</b> {{ sap_pg.error }}</p>{% endif %}
@@ -34,7 +34,8 @@
 <div class="row"><div><label>OC del cliente</label><input name="oc" value="{{ gd.oc }}"></div>
 <div class="grow"><label>Comentario (va a SAP)</label><input name="comentario" value="{{ gd.comentario or v.body.Comments or '' }}" maxlength="250"></div></div>
 <div class="row"><button class="btn sec" name="accion" value="guardar">Guardar y ver cómo queda</button>
-<button class="btn" name="accion" value="enviar" data-confirm="¿Enviar la guía a SAP con estos datos?">Enviar a SAP</button></div>
+{% if corregir %}<button class="btn" name="accion" value="corregir" data-confirm="¿Corregir en SAP los campos de la guía N.° {{ sap_pg.docnum }}? No cambia número, cantidades ni lotes.">Corregir los campos en SAP</button>{% else %}<button class="btn" name="accion" value="enviar" data-confirm="¿Enviar la guía a SAP con estos datos?">Enviar a SAP</button>{% endif %}</div>
+{% if corregir %}<p class="small"><b>Guía ya creada en SAP (N.° {{ sap_pg.docnum }}).</b> «Corregir los campos en SAP» completa motivo, fechas de traslado y entrega, transportista, conductor, placa, indicador, OC y comentario. Luego reenvíela a SUNAT desde SAP: queda con el mismo número.{% if sap_pg.corregido_ts %} Última corrección: {{ sap_pg.corregido_ts|replace('T', ' ') }} ({{ sap_pg.corregido_por }}).{% endif %}</p>{% endif %}
 <p class="small muted">«Guardar y ver cómo queda» no envía nada: actualiza la vista de abajo. «Enviar a SAP» crea la guía en SAP.</p></form>{% endif %}
 <div class="v295-cols">
 <section class="card noprint"><h2>1. Datos que irían a SAP</h2>

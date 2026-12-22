@@ -274,6 +274,7 @@ documentos y se marcan como tales.
 | V338 | Guía a SAP: diagnóstico y respaldo de los campos de guía de remisión; indicador M1/L 0/1 | — | 216 |
 | V339 | Guía: transportista propio fijo con transporte privado; nada con público | — | 216 |
 | V340 | Guía: motivos de traslado iguales a SAP (13 = Otros) | — | 216 |
+| V341 | Guía: botón «Corregir los campos en SAP» para una guía ya creada (autorizado) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

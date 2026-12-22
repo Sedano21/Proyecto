@@ -670,3 +670,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 
 - «13 es Otros, como SAP»: la lista de motivos es la de SAP (EXX_MOTTRA): 01 Venta, 02 Compra, 04 Traslado entre
   establecimientos de la misma empresa, 08 Importación, 09 Exportación, 13 Otros, 14, 18 y 19. A SAP va solo el número.
+
+## V341 · Corregir en SAP los campos de una guía ya creada
+
+- Guía 1836389 con «Estado de Documento: Devuelto» (SUNAT la devolvió: llegó sin motivo, fechas ni transportista).
+  Autorizado: «sí, agrega el botón para corregir en SAP».
+- En «Completar y enviar a SAP», si la guía ya está en SAP: «Corregir los campos en SAP» (PATCH de DeliveryNotes) con
+  los campos U_ de la guía de remisión, la OC (NumAtCard) y el comentario. No cambia número, serie, fechas del
+  documento, cantidades ni lotes. Luego se reenvía a SUNAT desde SAP con el mismo número. Queda auditado.
+- Pruebas: `tests/test_v307.py::test_v341_corregir_campos_en_sap`.

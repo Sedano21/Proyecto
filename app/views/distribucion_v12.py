@@ -269,6 +269,10 @@ def preguia_sap_preview(oid):
         if "distribucion.guia_modificar" not in g.perms:
             abort(403)
         f = request.form
+        if f.get("accion") == "corregir":
+            return act(lambda: gsvc.corregir_sap(g.user, o, f),
+                       lambda c: f"Campos corregidos en SAP ({len(c)}). Ahora reenvíe la guía a SUNAT desde SAP (mismo número).",
+                       aqui, lambda c: aqui)
         if f.get("accion") == "enviar":
             def _msg(r):
                 if r.get("estado") == "ENVIADA":
@@ -307,8 +311,9 @@ def preguia_sap_preview(oid):
     sap_pg = pg.get("sap") or {}
     completar = (pg.get("estado") == "VALIDADA" and not sap_pg.get("docentry")
                  and "distribucion.guia_modificar" in g.perms)
+    corregir = bool(sap_pg.get("docentry")) and "distribucion.guia_modificar" in g.perms
     return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
-                           completar=completar, sap_pg=sap_pg, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           completar=completar, corregir=corregir, sap_pg=sap_pg, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
 

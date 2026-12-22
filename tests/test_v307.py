@@ -374,3 +374,36 @@ def test_v339_transportista_privado_fijo_publico_nada(app, s, U):
     assert out == {"U_EXX_CODTRA": "P20517540341", "U_EXX_NOMTRA": "CORPORACION PRODUCTIVA SOCIEDAD ANONIMA CERRADA",
                    "U_EXX_RUCTRA": "20517540341", "U_EXX_DIRTRA": "AV. AVIACION NRO. 1560"}
     assert guias_sunat.campos_guia_remision(gd._G({"transporte": "publico", "transportista_nombre": "X"}), metas) == {}
+
+
+def test_v341_corregir_campos_en_sap(app, s, U, new_order, monkeypatch):
+    from app.services import guides, sap_sl
+    o = new_order([("PT-905", 10)], dias=3)
+    o.sap_docentry = 5501
+    o.preguia = {"estado": "VALIDADA", "fecha_guia": "2026-12-23", "items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}],
+                 "sap": {"estado": "ENVIADA", "docentry": 900, "docnum": "1836389"}, "sap_oc": "OC-1"}
+    enviado = {}
+
+    class SL:
+        cfg = {}
+
+        def login(self): pass
+
+        def logout(self): pass
+
+        def get_all(self, path, params=None):
+            if path == "UserFieldsMD":
+                return [{"Name": "EXX_MOTTRA", "Description": "Motivo de Traslado"},
+                        {"Name": "EXX_OTROS", "Description": "Motivo Traslado / Otros"}]
+            return []
+
+        def _req(self, m, url, body=None, **k):
+            enviado.update(metodo=m, url=url, body=body)
+            return {}
+    monkeypatch.setattr(sap_sl, "ServiceLayer", SL)
+    monkeypatch.setattr(sap_sl, "write_enabled", lambda cfg=None: None)
+    c = guides.corregir_sap(U("asist.distribucion"), o, {"motivo_codigo": "01", "motivo_otros": "VENTA"})
+    assert enviado["metodo"] == "PATCH" and enviado["url"] == "DeliveryNotes(900)"
+    assert enviado["body"]["U_EXX_MOTTRA"] == "01" and enviado["body"]["U_EXX_OTROS"] == "VENTA"
+    assert enviado["body"]["NumAtCard"] == "OC-1" and "Quantity" not in str(enviado["body"])
+    assert o.preguia["sap"]["corregido_por"] and c
