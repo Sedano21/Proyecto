@@ -236,6 +236,7 @@ documentos y se marcan como tales.
 | V300 | Armar programación: varios auxiliares por vehículo (lista y etiquetas con ✕) | — | 217 |
 | V301 | Armar programación: fecha de despacho en cada OV, ojito con el detalle, dirección editable y buscador con guiadas | — | 217 |
 | V302 | Pre-guías: calendario por fecha de despacho y quién picó y validó el picking | — | 217 |
+| V303 | Facturación y NC: no se suma el documento de cancelación que crea SAP al anular | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

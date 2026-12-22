@@ -41,9 +41,13 @@ def sync(user, sl=None, desde=None):
         for tipo, ent in (("FACTURA", "Invoices"), ("NOTA_CREDITO", "CreditNotes")):
             extra = ",DocType,Comments" + "".join("," + c for c in (param("sap_campos_comentario", []) or []) if c)
             extra += "".join(",U_" + n for n in mts[tipo] if ("U_" + n) not in extra)
-            for d in sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'",
-                                      "$select": "DocEntry,DocNum,FolioPrefixString,FolioNumber,CardCode,CardName,DocDate,"
-                                                 "DocCurrency,DocTotal,VatSum,Cancelled,NumAtCard,DocumentLines" + extra}):
+            base = ("DocEntry,DocNum,FolioPrefixString,FolioNumber,CardCode,CardName,DocDate,DocCurrency,DocTotal,VatSum,"
+                    "Cancelled,NumAtCard,DocumentLines")
+            try:  # V303: también CancelStatus (el documento de cancelación que crea SAP al anular)
+                filas = sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'", "$select": base + ",CancelStatus" + extra})
+            except Exception:  # noqa: BLE001 — versión de SAP sin ese campo: como antes
+                filas = sl.get_all(ent, {"$filter": f"DocDate ge '{desde.isoformat()}'", "$select": base + extra})
+            for d in filas:
                 docs.append((tipo, d))
         # V70: OV de origen (líneas basadas en una OV, BaseType 17) para ver la factura en la OV
         from .sap_v29 import _por_entry
@@ -54,7 +58,7 @@ def sync(user, sl=None, desde=None):
             sl.logout()
     for tipo, d in docs:  # V88
         try:
-            if d.get("DocEntry") and d.get("Cancelled") not in ("tYES", "csYes", "Y"):
+            if d.get("DocEntry") and not anulado(d):
                 _dx.guardar(tipo, d["DocEntry"], d, mts.get(tipo))
         except Exception:  # noqa: BLE001 — los datos internos no impiden la facturación
             pass
@@ -64,7 +68,7 @@ def sync(user, sl=None, desde=None):
     for tipo, d in docs:
         clave = f"{tipo}:{d.get('DocEntry')}"
         vistos.add(clave)
-        if d.get("Cancelled") in ("tYES", "csYes", "Y"):
+        if anulado(d):
             if clave in existentes:
                 db().delete(existentes.pop(clave))
                 anuladas += 1
@@ -89,6 +93,13 @@ def sync(user, sl=None, desde=None):
             act += 1
     db().flush()
     return {"desde": desde.isoformat(), "leidas": len(docs), "nuevas": nuevas, "actualizadas": act, "anuladas": anuladas}
+
+
+def anulado(d):
+    """V303: «no estás agarrando bien la facturación y notas de crédito»: al anular una factura o NC, SAP marca la original
+    como anulada (Cancelled = tYES) y crea un DOCUMENTO DE CANCELACIÓN del mismo tipo (CancelStatus = csCancellation,
+    Cancelled = tNO). Antes solo se descartaba la original y el de cancelación se sumaba como una factura (o NC) más."""
+    return d.get("Cancelled") in ("tYES", "csYes", "Y") or d.get("CancelStatus") in ("csYes", "csCancellation", "C", "Y")
 
 
 def origenes(d, ovs=None):

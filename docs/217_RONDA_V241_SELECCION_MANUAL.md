@@ -485,3 +485,16 @@ Prueba: `tests/test_v289.py`.
   el picking con fecha y hora (en verde), o «Por validar» / «Devuelto para corregir» (en rojo).
   `guides.registro_picking(o)`.
 - Pruebas: `tests/test_v302.py`.
+
+## V303 · Facturación y notas de crédito: no se suma el documento de cancelación de SAP
+
+- Reporte: «en SAP sale así y en nuestro módulo es diferente porque no estás agarrando bien la facturación y notas de
+  crédito» (status al 22/12 10:00: facturación al 21/12 S/ 3,572,146.89; NC −S/ 372,788.02; total S/ 3,199,358.87).
+- La fórmula del módulo es la misma (facturas − NC, con IGV, DocTotal en soles). Causa encontrada: al **anular** una
+  factura o NC, SAP marca la original (Cancelled = tYES) y crea un **documento de cancelación** del mismo tipo
+  (CancelStatus = csCancellation, Cancelled = tNO). El módulo descartaba la original pero **sumaba el de cancelación**
+  como una factura (o NC) más.
+- Ahora se lee también CancelStatus y se descartan ambos (`facturacion_sap.anulado`). Si la versión de SAP no tuviera ese
+  campo, se lee como antes. La próxima sincronización (mes en curso y anterior) borra los ya guardados.
+- Además: el inicio cuenta hasta HOY (incluye lo facturado el 22/12 en la mañana); el reporte de Comercial es al 21/12.
+- Pruebas: `tests/test_v303.py`.
