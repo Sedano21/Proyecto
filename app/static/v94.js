@@ -7,7 +7,13 @@
   if (!window.DataTransfer || !window.FileReader) return;
   var LADO = 1600, CALIDAD = 0.8, UMBRAL = 600 * 1024;  // V264: fotos más livianas (suben rápido con datos móviles)
   function reducir(file) {
-    return new Promise(function (ok) {
+    /* V312: «se quedó en el loading al subir su foto de término»: si el celular no termina de reducir la foto en 6 s
+       (o falla), se usa la foto original; nunca se queda esperando */
+    var hecho = false;
+    return new Promise(function (ok0) {
+      function ok(x) { if (!hecho) { hecho = true; ok0(x); } }
+      setTimeout(function () { ok(file); }, 6000);
+      try {
       if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size < UMBRAL) return ok(file);
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
@@ -23,6 +29,7 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); ok(file); };
       img.src = url;
+      } catch (e) { ok(file); }
     });
   }
   var acumulado = new WeakMap();
@@ -82,6 +89,8 @@
     var nuevos = Array.prototype.slice.call(inp.files || []);
     if (!nuevos.length) return;
     inp.dataset.v94ocupado = '1';
+    inp.dataset.v94desde = String(Date.now());
+    function libre() { delete inp.dataset.v94ocupado; delete inp.dataset.v94desde; }
     Promise.all(nuevos.map(reducir)).then(function (listos) {
       var dt = new DataTransfer();
       if (inp.multiple) (acumulado.get(inp) || []).forEach(function (f) { dt.items.add(f); });
@@ -95,14 +104,16 @@
         if (!aviso) { aviso = document.createElement('span'); aviso.className = 'v94-n small muted'; inp.insertAdjacentElement('afterend', aviso); }
         aviso.textContent = ' ' + dt.files.length + ' archivo(s) listo(s). Toque de nuevo para agregar más.';
       }
-    }).finally(function () { delete inp.dataset.v94ocupado; });
+    }).then(libre, libre);  /* V312: sin «finally» (algunos Android antiguos no lo tienen y la foto quedaba «en proceso») */
   }, true);
   /* V264: si se pulsa «Guardar» mientras el celular aún reduce la foto, se espera a que termine (antes se subía la foto
      original, muy pesada, y el guardado demoraba mucho) */
   document.addEventListener('submit', function (e) {
     var f = e.target;
     if (!(f instanceof HTMLFormElement)) return;
-    var ocupado = [].some.call(f.querySelectorAll('input[type=file]'), function (i) { return i.dataset.v94ocupado; });
+    /* V312: como máximo 8 s de espera; luego se envía igual (la foto que haya) */
+    var ocupado = [].some.call(f.querySelectorAll('input[type=file]'), function (i) {
+      return i.dataset.v94ocupado && (Date.now() - (+i.dataset.v94desde || 0)) < 8000; });
     if (!ocupado) { olvidarFotos(f); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     var quien = e.submitter || null;

@@ -244,6 +244,7 @@ documentos y se marcan como tales.
 | V308 | Sticker con el mismo lote y otras fechas: la pantalla deja cambiar las fechas (otra parte del lote) | — | 216 |
 | V309 | Lo anotado del sticker se resta con cada liquidación (sin contar dos veces lo guiado); alertas visibles 15 días salvo programadas | — | 216 |
 | V310 | Facturas de la OV: también las relacionadas solo por la guía o por la OC | — | 217 |
+| V312 | «Todo listo» del picking: la espera por la foto tiene tope (6–8 s) y no se queda cargando | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

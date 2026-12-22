@@ -505,3 +505,14 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   guardadas y se ven filtrando por fechas. Las programadas (código con PROGRAM) y los tipos de
   `alertas_tipos_siempre_visibles` se ven siempre (`alerts.ventana_visible`).
 - Pruebas: `tests/test_v309.py`.
+
+## V312 · «Todo listo» del picking no se queda cargando por la foto
+
+- Reporte urgente: un auxiliar subió la foto de término, tocó el botón y la pantalla se quedó en «cargando».
+- `v94.js` (reducción de fotos en el celular, V264): al enviar se esperaba a que terminara de reducir la foto, sin
+  límite. Si el celular no terminaba (o el navegador no tenía `Promise.finally`, Android antiguo), la foto quedaba
+  «en proceso» y el envío se reintentaba para siempre.
+- Ahora: la reducción tiene un tope de 6 s (luego se usa la foto original), los errores usan la original, se quitó
+  `finally`, y el envío espera como máximo 8 s y sale igual.
+- Probado en el navegador: foto grande reducida y enviada en 0,3 s; con la reducción colgada, enviada a los 6 s con la
+  foto original.
