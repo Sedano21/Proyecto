@@ -21,7 +21,7 @@ from ..db import db
 from ..models import SalesOrder, SapMovement, SunatGuide, now
 from .core import BusinessError, audit, has_perm, param
 
-FORMATO_DEFECTO = "{oc} {producto} Basado en Pedidos de cliente {ov}."
+FORMATO_DEFECTO = "Basado en Pedidos de cliente {ov}."  # V334: igual que SAP (la OC va en Referencia)
 
 
 def comentario_guia(order=None, ov="", producto="", oc="", extra=""):

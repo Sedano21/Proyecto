@@ -616,3 +616,10 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - «FEX GR fecha entrega: también falta agregar como campo». Antes se llenaba con la fecha de inicio del traslado. Ahora
   campo `fecha_entrega` editable (por defecto igual al inicio del traslado: «son iguales, pero en campos distintos por si acaso»), que va al campo de SAP de fecha de entrega.
 - Pruebas: `tests/test_v307.py::test_v333_fecha_de_entrega_propia`.
+
+## V334 · Guía: OC desde la OV de SAP y comentario igual que SAP
+
+- «Referencia Serie / N.° — allí sale la OC, debes buscarlo siempre del SAP; mira, no trae el mismo comentario».
+- `ubicar_ov` lee también `NumAtCard` de la OV en SAP → `preguia.sap_oc`, que es la OC propuesta (va a NumAtCard).
+- Comentario por defecto igual al de SAP: «Basado en Pedidos de cliente N.» (`guia_comentario_formato`, con
+  PARAMS_CAMBIO desde el formato anterior). Prueba `tests/test_v86.py` actualizada (regla nueva).

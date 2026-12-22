@@ -247,11 +247,14 @@ def test_v329_ubicar_ov_de_sap_y_linea_base(app, s, U, new_order):
         def _req(self, m, url, *a, **k):
             assert "DocNum+eq+1637607" in url or "DocNum eq 1637607" in url
             return {"value": [{"DocEntry": 5501, "DocNum": 1637607, "CardCode": "C20000000001", "Cancelled": "tNO",
+                               "NumAtCard": "OC-0001-000001172",
                                "DocumentLines": [{"ItemCode": "PT-999", "LineNum": 0}, {"ItemCode": "PT-905", "LineNum": 3}]},
                               {"DocEntry": 77, "DocNum": 1637607, "CardCode": "COTRO", "Cancelled": "tNO", "DocumentLines": []}]}
     pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2026-12-23"}
     sap_sl.ubicar_ov(o, pg, SL())
     assert o.sap_docentry == 5501 and pg["sap_lineas"] == {"PT-999": 0, "PT-905": 3}
+    from app.services import guia_datos as gd
+    assert pg["sap_oc"] == "OC-0001-000001172" and gd.propuesta(o, pg)["oc"] == "OC-0001-000001172"  # V334
     body, lines = sap_sl.delivery_body(o, pg)
     assert lines[0]["BaseEntry"] == 5501 and lines[0]["BaseLine"] == 3
     pg["guia"] = {"comentario": "Mi comentario"}

@@ -1315,7 +1315,7 @@ def push_delivery(o, preguia, sl=None):
     if motivo:
         raise BusinessError(motivo)
     own0 = sl is None
-    if not o.sap_docentry or not (preguia or {}).get("sap_lineas"):
+    if not o.sap_docentry or not (preguia or {}).get("sap_lineas") or "sap_oc" not in (preguia or {}):
         # V329: la OV nació en SAP (o se cargó de SAP): se busca su DocEntry y sus líneas por número y cliente (lectura)
         sl0 = sl or ServiceLayer()
         if own0:
@@ -1369,7 +1369,8 @@ def ubicar_ov(o, preguia, sl):
     if not n:
         return None
     r = sl._req("GET", "Orders?" + urllib.parse.urlencode(
-        {"$filter": f"DocNum eq {int(n)}", "$select": "DocEntry,DocNum,CardCode,DocumentStatus,Cancelled,DocumentLines"},
+        {"$filter": f"DocNum eq {int(n)}",
+         "$select": "DocEntry,DocNum,CardCode,DocumentStatus,Cancelled,NumAtCard,DocumentLines"},
         safe="$,'() "))
     docs = [d for d in (r.get("value", []) if isinstance(r, dict) else []) if d.get("Cancelled") != "tYES"]
     cod = (o.customer.codigo_sap if o.customer else "") or ""
@@ -1388,6 +1389,8 @@ def ubicar_ov(o, preguia, sl):
             lineas.setdefault(ln["ItemCode"], ln.get("LineNum", 0))
     if preguia is not None:
         preguia["sap_lineas"] = lineas
+        # V334: «Referencia Serie / N.° — allí sale la OC: búscalo siempre del SAP»
+        preguia["sap_oc"] = str(d.get("NumAtCard") or "").strip()
         o.preguia = dict(preguia)
     return d
 

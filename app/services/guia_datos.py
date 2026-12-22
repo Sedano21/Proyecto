@@ -67,7 +67,7 @@ def propuesta(order, pg=None):
         "motivo": pg.get("motivo") or ("Muestra" if muestra else "Venta"),
         "transporte": tr.get("modalidad") or ("privado" if (order.modalidad_entrega or "").upper() != "RECOJO" else ""),
         "fecha_traslado": pg.get("fecha_guia") or (order.fecha_compromiso.isoformat() if order.fecha_compromiso else ""),
-        "oc": order.oc_numero or "",
+        "oc": pg.get("sap_oc") or order.oc_numero or "",  # V334: la OC de la OV en SAP (Referencia Serie / N.°)
         "cliente": order.customer.nombre if order.customer else "",
         "placa": tr.get("placa", ""), "marca": tr.get("marca", ""), "conductor_nombre": tr.get("conductor_nombre", ""),
         "licencia": tr.get("licencia", ""), "transportista_nombre": tr.get("transportista_nombre", ""),

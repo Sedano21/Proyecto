@@ -18,7 +18,7 @@ def armar(o, leer_sap=True):
     from .sap_sl import configured, delivery_body, write_enabled
     pg = o.preguia or {}
     buscada = ""
-    if not o.sap_docentry and configured():  # V329: «en SAP sí está la OV»: se busca por su número y cliente (lectura)
+    if (not o.sap_docentry or "sap_oc" not in pg) and configured():  # V329: «en SAP sí está la OV»: se busca por su número y cliente (lectura)
         from .sap_sl import ServiceLayer, docnum_de, ubicar_ov
         try:
             sl = ServiceLayer()

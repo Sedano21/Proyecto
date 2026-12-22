@@ -4003,7 +4003,7 @@ ALERT_TYPES += [
 
 # 7. Asistente de distribución: guías (comentario OC → OV, anular, corregir lote, detalle), solicitudes de traslado
 PARAMS += [
-    ("guia_comentario_formato", "{oc} {producto} Basado en Pedidos de cliente {ov}.", "str", "Distribución",
+    ("guia_comentario_formato", "Basado en Pedidos de cliente {ov}.", "str", "Distribución",
      "Comentario de la guía (entrega) que el módulo registra en SAP: {oc} número de la OC del cliente, {producto} el "
      "producto y {ov} el número de la OV. Primero va la OC y al final la OV.", "DEFINIDO",
      f"{V86}: «en comentario ella coloca el número primero de la OC y luego al final la OV»"),
@@ -5207,3 +5207,7 @@ PARAMS += [
      "placa, conductor, OC y comentario, y se envía con «Enviar a SAP». Falso = como antes (se envía al validar).",
      "DEFINIDO", "Usuario 22-dic-2026: «al validar debería salir para completar lo que falta y recién enviar a SAP»"),
 ]
+# V334: «mira, no trae el mismo comentario»: el de SAP es solo «Basado en Pedidos de cliente N.»; la OC va en «Referencia
+# Serie / N.°». Si el formato sigue siendo el anterior, pasa al de SAP (una sola vez)
+PARAMS_CAMBIO.append(("guia_comentario_formato", "{oc} {producto} Basado en Pedidos de cliente {ov}.",
+                      "Basado en Pedidos de cliente {ov}.", "V334: comentario igual que SAP (22-dic-2026)"))

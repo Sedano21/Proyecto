@@ -348,7 +348,8 @@ def test_comentario_de_la_guia_oc_primero_y_ov_al_final(s, new_order):
     o = new_order([("PT-901", 4)])
     o.oc_numero, o.sap_docnum = "OC-100", "1636999"
     txt = guias_v86.comentario_guia(o)
-    assert txt.startswith("OC-100 ") and txt.endswith("Basado en Pedidos de cliente 1636999.")
+    # V334: igual que SAP: solo «Basado en Pedidos de cliente N.» (la OC va en Referencia Serie / N.°)
+    assert txt == "Basado en Pedidos de cliente 1636999."
 
 
 def test_guia_sunat_anular_y_corregir_lote_despues_de_sap(app, s, U, new_order):
