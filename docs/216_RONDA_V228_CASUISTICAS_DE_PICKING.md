@@ -543,3 +543,8 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - Al pesar más de lo que el lote tiene libre en SAP: lo libre se toma del lote y lo de más queda anotado «falta
   regularizar en SAP» (la pre-guía espera), sin error.
 - Pruebas: `tests/test_v264.py` (2 nuevas; la de V291 usa ahora las fechas de SAP).
+
+## V317 · Picking por peso: fechas de los lotes en negrita
+
+- Pedido: «poner en negritas las fechas de los lotes, porque como son señores de 1524 tal vez no lo vayan a ver bien».
+  F.P. y F.V. de cada lote en negrita y más grandes, en su propia línea.
