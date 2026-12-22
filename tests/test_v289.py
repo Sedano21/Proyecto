@@ -66,7 +66,8 @@ def test_v290_traslados_y_ov_en_la_ruta_y_dia_siguiente(app, s, U, new_order):
     from app.services import programacion_armada as pa
     from app.services import rutas_excel as rx
     o = new_order([("PT-905", 5)], dias=1)
-    lot = s.query(StockLot).filter(StockLot.cantidad > 10).first()
+    # un lote de un producto con peso conocido (en la suite completa el primer lote puede ser un insumo sin peso: 0 kg)
+    lot = s.query(StockLot).filter(StockLot.cantidad > 10, StockLot.product_code == "PT-905").first()
     destino = next(w.code for w in s.query(Warehouse) if w.code != lot.warehouse_code)
     t = Transfer(origen_lot_id=lot.id, destino_code=destino, cantidad=2, estado="AUTORIZADO")
     s.add(t); s.commit()
