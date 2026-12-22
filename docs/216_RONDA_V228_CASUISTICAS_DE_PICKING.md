@@ -665,3 +665,8 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - Parámetro `guia_transportista_propio`; `_G` lo pone con transporte privado y deja vacío el transportista con público.
   Se reconoce también «Código de transportista». Se quitó la casilla «Transportista (si es público)» y su aviso.
 - Pruebas: `tests/test_v307.py::test_v339_*`.
+
+## V340 · Motivos de traslado iguales a SAP
+
+- «13 es Otros, como SAP»: la lista de motivos es la de SAP (EXX_MOTTRA): 01 Venta, 02 Compra, 04 Traslado entre
+  establecimientos de la misma empresa, 08 Importación, 09 Exportación, 13 Otros, 14, 18 y 19. A SAP va solo el número.

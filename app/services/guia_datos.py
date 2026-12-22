@@ -30,7 +30,10 @@ MOTIVO_CODIGO_POR_TIPO = {"01": "01", "11": "04", "13": "13"}
 # V332: «faltan estos campos para la pre-guía»: motivo de traslado (01 venta —también el recojo—, 13 muestra, 04 entre
 # almacenes), tipo de documento de Finanzas (09 guía de remisión remitente, 07 nota de crédito), motivo «otros» (texto),
 # UM del peso bruto siempre KGM e indicador de vehículo M1/L (con indicador = público; sin indicador = nuestras unidades)
-MOTIVOS_TRASLADO = {"01": "Venta", "13": "Muestra", "04": "Traslado entre almacenes (misma empresa)"}
+# V340: la misma lista de SAP (EXX_MOTTRA); «13 es Otros, como SAP»
+MOTIVOS_TRASLADO = {"01": "Venta", "02": "Compra", "04": "Traslado entre establecimientos de la misma empresa",
+                    "08": "Importación", "09": "Exportación", "13": "Otros", "14": "Venta sujeta a confirmación del comprador",
+                    "18": "Traslado emisor itinerante CP", "19": "Traslado a zona primaria"}
 TIPOS_DOCUMENTO = {"09": "Guía de remisión – remitente", "07": "Nota de crédito"}
 MOTIVO_POR_TIPO = {"11": "Traslado entre establecimientos de la misma empresa"}
 MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empresa", "Devolución")
