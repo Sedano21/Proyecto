@@ -623,3 +623,10 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - `ubicar_ov` lee también `NumAtCard` de la OV en SAP → `preguia.sap_oc`, que es la OC propuesta (va a NumAtCard).
 - Comentario por defecto igual al de SAP: «Basado en Pedidos de cliente N.» (`guia_comentario_formato`, con
   PARAMS_CAMBIO desde el formato anterior). Prueba `tests/test_v86.py` actualizada (regla nueva).
+
+## V335 · Guía: vacío queda vacío y un solo motivo de traslado
+
+- «Placa, chofer, conductor: si no se escribe, envía vacío; le dimos Guardar y ver cómo queda y retornó lo escrito»;
+  «solo debe haber una casilla de motivo de traslado (select) y otra motivo de traslado / otros donde se escribe».
+- `guia_datos.propuesta`: lo guardado manda también si está vacío. Se quitó la casilla de texto «Motivo»: el texto del
+  motivo sale del código elegido. Pruebas: `tests/test_v307.py::test_v335_*`.

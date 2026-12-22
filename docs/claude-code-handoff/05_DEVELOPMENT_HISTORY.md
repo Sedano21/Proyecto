@@ -268,6 +268,7 @@ documentos y se marcan como tales.
 | V332 | Pre-guía: motivo de traslado, tipo de documento 09/07, motivo otros, UM KGM, indicador M1/L | — | 216 |
 | V333 | Pre-guía: fecha de entrega propia (FEX GR fecha entrega) | — | 216 |
 | V334 | Guía: OC tomada de la OV en SAP (Referencia) y comentario igual que SAP | — | 216 |
+| V335 | Guía: campos vaciados quedan vacíos; un solo motivo (lista) + motivo otros | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

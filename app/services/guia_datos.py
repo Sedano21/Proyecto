@@ -73,12 +73,18 @@ def propuesta(order, pg=None):
         "licencia": tr.get("licencia", ""), "transportista_nombre": tr.get("transportista_nombre", ""),
         "numero": "",
     }
-    base.update({k: v for k, v in ya.items() if v not in (None, "")})
+    # V335: «si no se escribe, envía vacío»: lo que Distribución ya guardó manda, también si lo dejó vacío (placa,
+    # conductor…); antes un campo vacío volvía a tomar el dato de la ruta
+    base.update({k: v for k, v in ya.items() if v is not None})
     if base["tipo_operacion"] in SERIES_POR_TIPO and base["serie"] not in SERIES_POR_TIPO[base["tipo_operacion"]]:
         base["serie"] = SERIES_POR_TIPO[base["tipo_operacion"]][0]
     if base["tipo_operacion"] in MOTIVO_POR_TIPO and not ya.get("motivo"):
         base["motivo"] = MOTIVO_POR_TIPO[base["tipo_operacion"]]
     base["motivo_codigo"] = ya.get("motivo_codigo") or MOTIVO_CODIGO_POR_TIPO.get(base["tipo_operacion"], "")
+    # V335: «solo debe haber una casilla de motivo de traslado (select)»: el texto del motivo sale del código elegido
+    if base["motivo_codigo"] in MOTIVOS_TRASLADO:
+        base["motivo"] = {"04": "Traslado entre establecimientos de la misma empresa"}.get(
+            base["motivo_codigo"], MOTIVOS_TRASLADO[base["motivo_codigo"]])
     base["tipo_documento"] = ya.get("tipo_documento") or "09"
     base["motivo_otros"] = ya.get("motivo_otros") or ""
     base["peso_um"] = "KGM"

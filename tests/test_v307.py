@@ -305,3 +305,13 @@ def test_v333_fecha_de_entrega_propia(app, s, U):
     out = guias_sunat.campos_guia_remision(g, metas)
     assert out["U_FEX_GR_FEC_ENT"] == "2026-12-24" and out["U_FEX_GR_FEC_TR"] == "2026-12-23"
     assert gd.guardar({}, {"fecha_entrega": "2026-12-24"})["guia"]["fecha_entrega"] == "2026-12-24"
+
+
+def test_v335_vacio_queda_vacio_y_un_solo_motivo(app, s, U, new_order):
+    from app.services import guia_datos as gd
+    o = new_order([("PT-905", 10)], dias=3)
+    pg = gd.guardar({}, {"placa": "", "conductor_nombre": "", "licencia": "", "motivo_codigo": "01", "motivo_otros": "VENTAS"})
+    d = gd.propuesta(o, pg)
+    assert d["placa"] == "" and d["conductor_nombre"] == "" and d["licencia"] == ""
+    assert d["motivo"] == "Venta" and d["motivo_otros"] == "VENTAS"
+    assert gd.propuesta(o, gd.guardar({}, {"motivo_codigo": "04"}))["motivo"].startswith("Traslado entre")

@@ -18,7 +18,7 @@
 <div class="card-head"><h3>Revisión (todos los campos se pueden corregir antes de aprobar)</h3></div>
 <div class="row"><div><label>Fecha de la guía</label><input type="date" name="fecha_guia" value="{{ pg.fecha_guia }}"></div>
 <div class="grow"><label>Punto de llegada</label><input name="llegada" value="{{ pg.llegada or ((o.direccion or '') ~ (' ' ~ o.distrito if o.distrito else '') ~ (' ' ~ o.provincia if o.provincia else '')) }}"></div>
-<div><label>Motivo de traslado</label><input name="motivo" value="{{ pg.motivo or 'Venta' }}" list="dl-motivo"><datalist id="dl-motivo"><option>Venta</option><option>Traslado entre establecimientos</option><option>Devolución</option><option>Consignación</option></datalist></div></div>
+</div>
 {# V219: lo que la asistente escribe a mano en SAP; se envía con la guía al validar #}
 <fieldset class="v219-guia"><legend><b>Datos de la guía en SAP</b> <span class="small muted">(propuestos; revíselos)</span></legend>
 <div class="row"><div><label>Tipo de operación</label><select name="tipo_operacion">{% for k, v in gd_tipos.items() %}<option value="{{ k }}" {{ 'selected' if gd.tipo_operacion == k }}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
