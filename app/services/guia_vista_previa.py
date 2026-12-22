@@ -91,6 +91,14 @@ def armar(o, leer_sap=True):
             finally:
                 sl.logout()
             udf = {k: v for k, v in cab.items() if v not in (None, "")}
+            from .guias_sunat import ULTIMA_LECTURA_METAS as _um
+            if _um.get("error"):
+                udf_nota = f"No se pudo leer de SAP la lista de campos de la guía (UserFieldsMD de ODLN): {_um['error']}"
+            elif not _um.get("n"):
+                udf_nota = "SAP no devolvió ningún campo de usuario de la guía (UserFieldsMD de ODLN)."
+            else:
+                udf_nota = (f"SAP tiene {_um['n']} campos de usuario en la guía: " + "; ".join(_um.get("campos") or [])
+                            )[:2000]
         except BusinessError as e:
             udf_nota = f"No se pudieron leer de SAP los campos de la localización: {e}"
         except Exception as e:  # noqa: BLE001 - la vista previa no debe caerse si SAP no responde

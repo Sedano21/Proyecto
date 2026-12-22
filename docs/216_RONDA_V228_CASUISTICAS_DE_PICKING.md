@@ -646,3 +646,14 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   de la guía (Completar y enviar a SAP y revisión de la pre-guía): fecha del documento y contabilización = hoy (la pone
   SAP; tipo de cambio de hoy), inicio del traslado (sale de planta) y fecha de entrega (llega al cliente). La vista
   previa muestra las tres por separado.
+
+## V338 · Guía a SAP: campos de guía de remisión que llegaban vacíos
+
+- SAP creó la guía 1836389 (OV 1637607), pero llegaron vacíos motivo de traslado, «otros», fechas y transportista; el
+  tipo de operación sí llegó (sale de las últimas guías de SAP). Esos campos salen de la lista de campos de usuario de
+  SAP (UserFieldsMD de ODLN); si SAP no la entregaba, se enviaban vacíos sin avisar.
+- `_metas_entrega` deja dicho cuántos campos leyó o por qué falló; si no hay lista, respaldo con los campos U_ de las
+  últimas guías y nombres conocidos de la localización (EXX_MOTTRA, EXX_MODTRA, EXX_FECINI, EXX_PLACA, EXX_MARCA,
+  EXX_LICCON, EXX_NOMCON, EXX_OTROS, EXX_PESO). La guía guarda y muestra qué campos se mandaron.
+- Indicador de vehículo M1/L: SAP usa 0 Sin / 1 Con; antes «si» coincidía dentro de «Sin» y elegía 0 siendo público.
+- Pruebas: `tests/test_v307.py::test_v338_*`.

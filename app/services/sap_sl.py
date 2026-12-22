@@ -1348,10 +1348,15 @@ def push_delivery(o, preguia, sl=None):
         r = sl._req("POST", "DeliveryNotes", body)
         r = dict(r or {})
         r["_serie"], r["_folio"] = datos.get("serie"), body.get("FolioNumber")
+        # V338: qué campos de usuario se mandaron (para revisar si SAP los recibió)
+        from .guias_sunat import ULTIMA_LECTURA_METAS as _um
+        r["_campos"] = {k: v for k, v in cab.items() if str(k).startswith("U_")}
+        r["_metas"] = {"n": _um.get("n"), "error": _um.get("error")}
     finally:
         if own:
             sl.logout()
-    audit(None, "SAP_GUIA_CREADA", "SalesOrder", o.numero, {"docnum": r.get("DocNum")})
+    audit(None, "SAP_GUIA_CREADA", "SalesOrder", o.numero, {"docnum": r.get("DocNum"), "campos": r.get("_campos"),
+                                                            "metas": r.get("_metas")})
     return r
 
 

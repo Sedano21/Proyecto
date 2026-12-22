@@ -40,7 +40,8 @@
 <table class="tbl v295-datos"><tbody>{% for k, val in v.datos %}<tr><th>{{ k }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>
 {% if v.udf %}<h3 class="small">Campos de la localización (leídos de SAP)</h3><table class="tbl v295-datos"><tbody>{% for k, val in v.udf.items() %}<tr><th>{{ v.udf_nombres.get(k, k) }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>{% endif %}
 {% if v.udf_nota %}<p class="small muted">{{ v.udf_nota }}</p>{% endif %}
-{% if o.sap_docentry and not v.udf %}<p class="small"><a href="{{ url_for('dist.preguia_sap_preview', oid=o.id, leer_sap=1) }}">Leer de SAP los campos de la localización (solo lectura)</a></p>{% endif %}
+{% if sap_pg.docentry %}<p class="small"><b>Campos de guía de remisión enviados a SAP:</b> {% if sap_pg.campos %}{% for k, val in sap_pg.campos.items() %}{{ k }} = {{ val }}{{ '; ' if not loop.last }}{% endfor %}{% else %}<span class="err">ninguno</span>{% if (sap_pg.metas or {}).error %} — SAP no dejó leer la lista de campos: {{ sap_pg.metas.error }}{% elif sap_pg.metas %} — SAP devolvió {{ sap_pg.metas.n }} campos de la guía{% endif %}{% endif %}</p>{% endif %}
+{% if o.sap_docentry and not v.udf %}<p class="small"><a class="btn small" href="{{ url_for('dist.preguia_sap_preview', oid=o.id, leer_sap=1) }}">Leer de SAP los campos de la localización (solo lectura)</a></p>{% endif %}
 
 <h2>2. Productos y lotes</h2>
 <table class="tbl"><thead><tr><th>Línea OV</th><th>Producto</th><th class="r">Cantidad</th><th>Lotes</th></tr></thead><tbody>

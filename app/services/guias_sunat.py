@@ -481,7 +481,10 @@ def campos_guia_remision(g, metas):
             # V332: «FEX GR IND VH M1 L»: con indicador = transporte público; sin indicador = nuestras unidades
             pub = (tr.get("modalidad") or "").lower().startswith("pub")
             if m["valores"]:
-                val = valor_lista(m, "si", "y", "con") if pub else valor_lista(m, "no", "n", "sin")
+                # V338: SAP tiene «0 - Sin IndicadorTrasladoVehiculo» / «1 - Con IndicadorTrasladoVehiculo»: se prueba
+                # cada clave en orden (antes «si» coincidía dentro de «Sin» y elegía 0 aunque fuera público)
+                claves = ("con indicador", "1", "con", "y", "si") if pub else ("sin indicador", "0", "sin", "n", "no")
+                val = next((v for c in claves for v in [valor_lista(m, c)] if v is not None), None)
             else:
                 val = "Y" if pub else "N"
         elif "placa" in d:
@@ -522,13 +525,48 @@ def campos_guia_remision(g, metas):
     return out
 
 
+ULTIMA_LECTURA_METAS = {}
+
+
 def _metas_entrega(sl):
+    """V338: también deja dicho cuántos campos leyó o por qué no pudo (antes fallaba en silencio y la guía iba sin sus
+    campos de guía de remisión)."""
     try:
-        return [{"nombre": f.get("Name", ""), "descripcion": f.get("Description") or "",
-                 "valores": [(v.get("Value"), v.get("Description") or v.get("Value")) for v in (f.get("ValidValuesMD") or [])]}
-                for f in sl.get_all("UserFieldsMD", {"$filter": "TableName eq 'ODLN'"}) if isinstance(f, dict)]
-    except Exception:  # noqa: BLE001  (sin permiso de lectura de metadatos: se envía sin estos campos)
+        out = [{"nombre": f.get("Name", ""), "descripcion": f.get("Description") or "",
+                "valores": [(v.get("Value"), v.get("Description") or v.get("Value")) for v in (f.get("ValidValuesMD") or [])]}
+               for f in sl.get_all("UserFieldsMD", {"$filter": "TableName eq 'ODLN'"}) if isinstance(f, dict)]
+        err = ""
+    except Exception as e:  # noqa: BLE001  (sin permiso de lectura de metadatos)
+        out, err = [], str(e)[:200]
+    origen = "UserFieldsMD"
+    if not out:  # V338: respaldo: los campos U_ de las últimas guías de SAP, con el nombre conocido de la localización
+        out, origen = _metas_de_entregas(sl), "últimas guías de SAP"
+    ULTIMA_LECTURA_METAS.clear()
+    ULTIMA_LECTURA_METAS.update({"n": len(out), "error": err, "origen": origen,
+                                 "campos": [f"{m['nombre']} · {m['descripcion']}" for m in out][:80]})
+    return out
+
+
+# V338: nombre técnico → descripción, para reconocer los campos de la localización (EXX_…) cuando SAP no deja leer
+# UserFieldsMD (el de motivo de traslado, EXX_MOTTRA, confirmado en SAP por el usuario)
+NOMBRES_LOCALIZACION = {"MOTTRA": "Motivo de Traslado", "MODTRA": "Modalidad de Traslado", "FECINI": "Fecha Inicio Traslado",
+                        "PLACA": "Placa del vehiculo", "MARCA": "Marca del vehiculo", "LICCON": "Licencia del conductor",
+                        "NOMCON": "Nombre del conductor", "OTROS": "Motivo Traslado / Otros", "PESO": "Peso Neto"}
+
+
+def _metas_de_entregas(sl):
+    try:
+        docs = sl.get_all("DeliveryNotes", {"$orderby": "DocEntry desc", "$top": "5"})[:5]
+    except Exception:  # noqa: BLE001
         return []
+    nombres = sorted({k[2:] for d in docs if isinstance(d, dict) for k in d if str(k).startswith("U_")})
+    out = []
+    for n in nombres:
+        clave = n.upper().split("_", 1)[-1]
+        desc = NOMBRES_LOCALIZACION.get(clave)
+        if desc:
+            out.append({"nombre": n, "descripcion": desc, "valores": []})
+    return out
 
 
 def enviar_sap(user, g, sl=None):

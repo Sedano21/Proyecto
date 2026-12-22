@@ -338,3 +338,27 @@ def test_v336_fecha_del_documento_es_hoy(app, s, U, new_order):
     pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2099-12-31"}
     body, _l = sap_sl.delivery_body(o, pg)
     assert body["DocDate"] == _d.today().isoformat() == body["TaxDate"]
+
+
+def test_v338_indicador_vehiculo_con_valores_de_sap(app, s, U):
+    from app.services import guia_datos as gd, guias_sunat
+    metas = [{"nombre": "FEX_IND", "descripcion": "FEX GR Ind.VH M1-L",
+              "valores": [("0", "Sin IndicadorTrasladoVehiculo"), ("1", "Con IndicadorTrasladoVehiculo")]}]
+    assert guias_sunat.campos_guia_remision(gd._G({"transporte": "publico"}), metas)["U_FEX_IND"] == "1"
+    assert guias_sunat.campos_guia_remision(gd._G({"transporte": "privado"}), metas)["U_FEX_IND"] == "0"
+
+
+def test_v338_respaldo_sin_userfieldsmd(app, s, U):
+    from app.services import guia_datos as gd, guias_sunat
+
+    class SL:
+        def get_all(self, path, params=None):
+            if path == "UserFieldsMD":
+                raise RuntimeError("403 sin permiso")
+            return [{"DocEntry": 1, "U_EXX_MOTTRA": "01", "U_EXX_FECINI": None, "U_EXX_OTROS": "", "U_EXX_PLACA": "X",
+                     "U_OTRO_RARO": "1"}]
+    metas = guias_sunat._metas_entrega(SL())
+    assert {m["nombre"] for m in metas} == {"EXX_MOTTRA", "EXX_FECINI", "EXX_OTROS", "EXX_PLACA"}
+    g = gd._G({"motivo_codigo": "01", "fecha_traslado": "2026-12-23", "motivo_otros": "VENTA", "placa": "ABC"})
+    out = guias_sunat.campos_guia_remision(g, metas)
+    assert out == {"U_EXX_MOTTRA": "01", "U_EXX_FECINI": "2026-12-23", "U_EXX_OTROS": "VENTA", "U_EXX_PLACA": "ABC"}
