@@ -42,9 +42,11 @@
         resto.disabled = false;
         if (d.falta_stock) {  // V226: el lote está en SAP aquí, pero ya no le queda stock de SAP para esta OV
           var y = d.falta_stock;
-          if (y.fp) { fp.value = y.fp; fp.readOnly = true; } if (y.fv) { fv.value = y.fv; fv.readOnly = true; }
+          /* V308: «el mismo lote pero con fecha diferente, no le deja editar la fecha»: las de SAP se proponen, pero se
+             pueden cambiar a las del sticker (se anota como otra parte del lote que falta registrar en SAP) */
+          if (y.fp) fp.value = y.fp; if (y.fv) fv.value = y.fv;
           msg.className = 'v177-msg small warn v214-otro';
-          msg.innerHTML = '⚠ El lote <b>' + esc(y.lote) + '</b> está en SAP en ' + esc(y.almacen) + ' con solo <b>' + esc(y.sap) + '</b> y ya se usó para esta OV. Anote aquí <b>lo que picó por encima</b> de lo que dice SAP: se avisa para <b>regularizar el stock en SAP</b> y la guía espera esa regularización.';
+          msg.innerHTML = '⚠ El lote <b>' + esc(y.lote) + '</b> está en SAP en ' + esc(y.almacen) + ' con solo <b>' + esc(y.sap) + '</b>' + (y.fp || y.fv ? ' (FP ' + esc(y.fp ? y.fp.split('-').reverse().join('/') : '—') + ' · FV ' + esc(y.fv ? y.fv.split('-').reverse().join('/') : '—') + ')' : '') + ' y ya se usó para esta OV.<br>• Si el sticker dice <b>esas mismas fechas</b>: anote aquí <b>lo que picó por encima</b> de lo que dice SAP (se avisa para <b>regularizar el stock en SAP</b>).<br>• Si el sticker dice <b>otras fechas</b>: <b>cámbielas abajo</b> como dice el sticker. Se anota como <b>otra parte del lote</b> que falta registrar en SAP.';
           return;
         }
         if (d.en_otro_almacen) {  // V218: está en SAP, pero en otro almacén: falta el traslado
@@ -54,8 +56,8 @@
           msg.innerHTML = '⚠ El lote <b>' + esc(x.lote) + '</b> está en SAP en <b>' + esc(x.almacen) + (x.nombre ? ' · ' + esc(x.nombre) : '') + '</b> (' + esc(x.cantidad) + '), no en ' + esc(x.destino) + '. Puede anotarlo como picado con sus fechas de SAP: se avisa para hacer el <b>traslado en SAP de ' + esc(x.almacen) + ' a ' + esc(x.destino) + '</b> y la guía espera ese traslado.';
           return;
         }
-        if (d.anotado) { fp.value = d.anotado.fp; fv.value = d.anotado.fv; fp.readOnly = fv.readOnly = true;
-          msg.className = 'v177-msg small warn'; msg.innerHTML = 'Este lote ya fue anotado en el picking (falta liquidarlo o trasladarlo en SAP): se suma a lo anotado con sus mismas fechas.'; }
+        if (d.anotado) { fp.value = d.anotado.fp; fv.value = d.anotado.fv;  /* V308: si el sticker dice otras fechas, se cambian */
+          msg.className = 'v177-msg small warn'; msg.innerHTML = 'Este lote ya fue anotado en el picking (falta liquidarlo o trasladarlo en SAP). Con <b>las mismas fechas</b> se suma a lo anotado; si el sticker dice <b>otras fechas</b>, cámbielas abajo y queda como otra fecha del mismo lote.'; }
         else { msg.className = 'v177-msg small warn'; msg.innerHTML = '⚠ El lote <b>' + esc(v) + '</b> no está en SAP ni en el módulo: anote las fechas del sticker.'; }
       }).catch(function () { bloquear('✗ No se pudo revisar el lote: revise la conexión e intente de nuevo.', 'err'); });
   }

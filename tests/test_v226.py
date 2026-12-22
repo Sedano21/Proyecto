@@ -61,3 +61,32 @@ def test_busqueda_avisa_falta_stock(app, s, U, new_order):
         assert j["en_sistema"] is None and j["falta_stock"]["lote"] == real.lote
     else:
         assert j["en_sistema"]["disponible"] > 0
+
+
+def test_v308_mismo_lote_sin_stock_sap_y_otras_fechas_del_sticker(app, s, U, new_order):
+    """«No está registrado ese PT: el mismo lote pero con fecha diferente, y no le deja editar la fecha» (lote 291011AS:
+    SAP FP 25/11 · FV 25/11/2027 con todo usado; el sticker dice FP 19/11 · FV 19/11/2027)."""
+    from datetime import timedelta
+    o, t, line, res = _iniciada(s, U, new_order, q=10)
+    aux = U("aux.almacen2")
+    real = res.lot
+    # SAP solo tiene 6 de ese lote para esta OV (todo usado); faltan 4 que en físico tienen otras fechas
+    real.cantidad = 6 + sum(r.cantidad or 0 for r in real.reservations if r.estado == "ACTIVA" and r.id != res.id)
+    res.cantidad = 6
+    s.commit()
+    pk.record(t, aux, line.id, 6, real.lote)
+    s.commit()
+    assert lpl.disponible_en(t, line, real) <= 1e-9
+    fp = (real.fecha_fab or real.fecha_venc - timedelta(days=365)) - timedelta(days=6)
+    fv = real.fecha_venc - timedelta(days=6)
+    falta = 4
+    lot = lpl.anotar(t, aux, line, real.lote, fp, fv, falta)
+    s.commit()
+    assert lot.estado == "POR_LIQUIDAR" and lpl.otra_fecha(lot)  # otra parte del lote: falta registrarla en SAP
+    assert lot.fecha_fab == fp and lot.fecha_venc == fv
+    assert real.fecha_venc != fv  # la parte que SAP ya tiene no se toca
+    # la pantalla ya no bloquea las fechas en este caso
+    c, _ = _web(app, "aux.almacen2")
+    h = c.get(f"/almacen/picking/{t.id}").get_data(as_text=True)
+    if "v177-form" in h:
+        assert "cámbielas abajo" in h

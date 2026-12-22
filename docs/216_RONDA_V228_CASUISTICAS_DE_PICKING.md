@@ -479,3 +479,14 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - En el detalle de cada grupo o marca, las tablas «Por fecha de entrega» y «A qué clientes y cuánto» muestran en la
   columna OV el número de cada OV (el de SAP si lo tiene), como enlace a su ficha, en vez de solo cuántas son.
 - `pendiente_producto._links` (número → id de la OV). Pruebas: `tests/test_v298.py`.
+
+## V308 · Sticker con el mismo lote y otras fechas: se pueden cambiar las fechas
+
+- Reporte (con fotos): PT-008 CEBADA TOSTADA, lote 291011AS. SAP lo tiene en ALM-001 con FP 25/11/2026 · FV 25/11/2027
+  (7, todo usado por la OV); el sticker dice FP 19/11/2026 · FV 19/11/2027. En «¿No encuentra el lote…?» la pantalla
+  ponía las fechas de SAP y no dejaba cambiarlas.
+- El servicio ya lo soportaba (V247: se anota como OTRA parte del lote con sus fechas, «falta registrarla en SAP», sin
+  tocar la parte que SAP tiene). Era la pantalla (`_v177_sticker.html`): en el caso «SAP tiene menos» (y en «ya anotado»)
+  bloqueaba las fechas. Ahora propone las de SAP pero se pueden cambiar a las del sticker, con la explicación de qué pasa
+  en cada caso. En «está en otro almacén» (traslado) siguen siendo las de SAP.
+- Pruebas: `tests/test_v226.py::test_v308_mismo_lote_sin_stock_sap_y_otras_fechas_del_sticker`.

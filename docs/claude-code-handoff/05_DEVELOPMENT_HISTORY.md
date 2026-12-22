@@ -241,6 +241,7 @@ documentos y se marcan como tales.
 | V305 | Programación en Excel: se crea para la fecha que dice el archivo; la pantalla abre en el siguiente día hábil | — | 217 |
 | V306 | Programación: chofer escrito (externo) y apodos del personal reconocidos al subir el Excel | — | 217 |
 | V307 | Indicadores comerciales (atrasado, pendiente, perdido, fill rate, OTIF) por Mayoristas y Demás canales, con detalle | — | 217 |
+| V308 | Sticker con el mismo lote y otras fechas: la pantalla deja cambiar las fechas (otra parte del lote) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
