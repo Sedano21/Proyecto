@@ -75,7 +75,7 @@ def test_guia_interna_001_correlativo_unico(s, U, cust):
 def test_muestra_queda_pendiente_y_series_validas(s, U, cust):
     r, o, guides = _lista(s, U, cust)
     o.tipo_venta = "Muestra comercial"
-    assert gd.propuesta(o)["tipo_operacion"] == "13" and gd.propuesta(o)["motivo"] in ("Muestra", "Venta")
+    assert gd.propuesta(o)["tipo_operacion"] == "13" and gd.propuesta(o)["motivo"] == "Otros"  # V340: 13 = Otros, como SAP
     with pytest.raises(BusinessError, match="Serie"):
         gd.guardar({}, {"serie": "X99"})
     guides.validate(U("coord.distribucion"), o, True, "ok")
