@@ -248,6 +248,7 @@ def preguia_detail(oid):
     editable = pg.get("estado") in ("POR_VALIDAR", "OBSERVADA") and "distribucion.guia_modificar" in g.perms
     from ..services import guia_datos as _gd  # V219
     return render_template("preguia_detail.html", gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
                            doc_r=doc_r, peso_de=peso_de, ruc=param("empresa_ruc", ""),
                            print_mode=request.args.get("imprimir") == "1",
@@ -304,6 +305,7 @@ def preguia_sap_preview(oid):
                  and "distribucion.guia_modificar" in g.perms)
     return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
                            completar=completar, sap_pg=sap_pg, gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
 
 

@@ -26,7 +26,12 @@ TIPOS_OPERACION = {"01": "Venta", "11": "Salida por transferencia entre almacene
 # V330: «para tipo de operación 01 solo va T001, 001 y la de devolución (07)»; «11 es salida por transferencia entre
 # almacenes, su motivo de traslado 04 y serie 003 (T003)». El 13 (muestra) sin restricción por ahora.
 SERIES_POR_TIPO = {"01": ("T001", "001", "07"), "11": ("T003",)}
-MOTIVO_CODIGO_POR_TIPO = {"11": "04"}
+MOTIVO_CODIGO_POR_TIPO = {"01": "01", "11": "04", "13": "13"}
+# V332: «faltan estos campos para la pre-guía»: motivo de traslado (01 venta —también el recojo—, 13 muestra, 04 entre
+# almacenes), tipo de documento de Finanzas (09 guía de remisión remitente, 07 nota de crédito), motivo «otros» (texto),
+# UM del peso bruto siempre KGM e indicador de vehículo M1/L (con indicador = público; sin indicador = nuestras unidades)
+MOTIVOS_TRASLADO = {"01": "Venta", "13": "Muestra", "04": "Traslado entre almacenes (misma empresa)"}
+TIPOS_DOCUMENTO = {"09": "Guía de remisión – remitente", "07": "Nota de crédito"}
 MOTIVO_POR_TIPO = {"11": "Traslado entre establecimientos de la misma empresa"}
 MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empresa", "Devolución")
 SERIE_INTERNA = "001"
@@ -73,13 +78,17 @@ def propuesta(order, pg=None):
         base["serie"] = SERIES_POR_TIPO[base["tipo_operacion"]][0]
     if base["tipo_operacion"] in MOTIVO_POR_TIPO and not ya.get("motivo"):
         base["motivo"] = MOTIVO_POR_TIPO[base["tipo_operacion"]]
-    base["motivo_codigo"] = MOTIVO_CODIGO_POR_TIPO.get(base["tipo_operacion"], "")
+    base["motivo_codigo"] = ya.get("motivo_codigo") or MOTIVO_CODIGO_POR_TIPO.get(base["tipo_operacion"], "")
+    base["tipo_documento"] = ya.get("tipo_documento") or "09"
+    base["motivo_otros"] = ya.get("motivo_otros") or ""
+    base["peso_um"] = "KGM"
     base["indicador"] = base.get("transporte") == "publico"  # «esto cuando es público es un indicador; si no, no»
     return base
 
 
 CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
-          "conductor_nombre", "licencia", "transportista_nombre", "comentario")  # V329: comentario editable
+          "conductor_nombre", "licencia", "transportista_nombre", "comentario",  # V329: comentario editable
+          "motivo_codigo", "tipo_documento", "motivo_otros")  # V332
 
 
 def guardar(pg, form):
@@ -92,7 +101,13 @@ def guardar(pg, form):
         raise BusinessError("Serie de guía no válida.")
     if g.get("tipo_operacion") and g["tipo_operacion"] not in TIPOS_OPERACION:
         raise BusinessError("Tipo de operación no válido (01 venta, 11 transferencia entre almacenes, 13 muestra).")
+    if g.get("motivo_codigo") and g["motivo_codigo"] not in MOTIVOS_TRASLADO:
+        raise BusinessError("Motivo de traslado no válido (01 venta, 13 muestra, 04 entre almacenes).")
+    if g.get("tipo_documento") and g["tipo_documento"] not in TIPOS_DOCUMENTO:
+        raise BusinessError("Tipo de documento no válido (09 guía de remisión remitente, 07 nota de crédito).")
     tipo, serie = g.get("tipo_operacion") or "", g.get("serie") or ""
+    if tipo in MOTIVO_CODIGO_POR_TIPO and "motivo_codigo" not in form:
+        g["motivo_codigo"] = MOTIVO_CODIGO_POR_TIPO[tipo]
     if tipo in SERIES_POR_TIPO and serie and serie not in SERIES_POR_TIPO[tipo]:
         raise BusinessError(f"El tipo de operación {tipo} ({TIPOS_OPERACION[tipo]}) solo va con la serie "
                             + " o ".join(SERIES_POR_TIPO[tipo]) + f", no con {serie}.")
@@ -115,7 +130,9 @@ class _G:
         self.transporte = {"modalidad": d.get("transporte") or "", "conductor_nombre": d.get("conductor_nombre") or "",
                            "licencia": d.get("licencia") or "", "marca": d.get("marca") or "",
                            "transportista_nombre": d.get("transportista_nombre") or "",
-                           "motivo_codigo": d.get("motivo_codigo") or ""}  # V330: 04 para la transferencia
+                           "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
+                           "peso_um": "KGM"}  # V332: la UM del peso bruto siempre es KGM
+        self.motivo_otros = d.get("motivo_otros") or ""
 
 
 def campos_sap(sl, order, pg):
@@ -133,6 +150,8 @@ def campos_sap(sl, order, pg):
     if udf.get("series"):
         cab["Series"] = udf["series"]
     cab.update(campos_guia_remision(_G(d), _metas_entrega(sl)))
+    if d.get("tipo_documento"):  # V332: «Finanzas → tipo de documento»: 09 guía de remisión remitente / 07 nota de crédito
+        cab["Indicator"] = d["tipo_documento"]
     # V330: el tipo de operación elegido manda sobre el que se copió de las últimas entregas (mismo formato que en SAP)
     for k in list(cab):
         if re.search(r"TIPOOPER", k, re.I) and d.get("tipo_operacion"):

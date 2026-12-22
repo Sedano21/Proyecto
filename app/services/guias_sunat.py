@@ -477,7 +477,14 @@ def campos_guia_remision(g, metas):
     for m in metas:
         d, nombre = _n(m["descripcion"]), "U_" + m["nombre"]
         val = None
-        if "placa" in d:
+        if re.search(r"\bind\b|indicador", d) and re.search(r"\bvh\b|vehic|\bm1\b", d):
+            # V332: «FEX GR IND VH M1 L»: con indicador = transporte público; sin indicador = nuestras unidades
+            pub = (tr.get("modalidad") or "").lower().startswith("pub")
+            if m["valores"]:
+                val = valor_lista(m, "si", "y", "con") if pub else valor_lista(m, "no", "n", "sin")
+            else:
+                val = "Y" if pub else "N"
+        elif "placa" in d:
             val = g.placa
         elif "licencia" in d:
             val = tr.get("licencia")
@@ -496,7 +503,7 @@ def campos_guia_remision(g, metas):
             val = (valor_lista(m, "privad", "02") if mod.startswith("priv") else valor_lista(m, "public", "01")) \
                 if mod and m["valores"] else ({"privado": "02", "publico": "01"}.get(mod) if mod else None)
         elif "motivo" in d and "traslado" in d and "otros" in d:
-            val = g.motivo
+            val = getattr(g, "motivo_otros", "") or None  # V332: «motivo de traslado / otros: se escribe»
         elif "motivo" in d and "traslado" in d:
             cod = tr.get("motivo_codigo")
             val = cod or (valor_lista(m, _n(g.motivo)) if g.motivo and m["valores"] else None)

@@ -265,6 +265,7 @@ documentos y se marcan como tales.
 | V329 | Validar la pre-guía abre «Completar y enviar a SAP» (ya no se envía sola); OV de SAP ubicada por número | — | 216 |
 | V330 | Guía: tipo de operación 11 (transferencia entre almacenes, T003, motivo 04); 01 solo con T001, 001 y 07 | — | 216 |
 | V331 | Validación del líder: resumen de lo que picaron (producto, cantidad, lotes) en color | — | 216 |
+| V332 | Pre-guía: motivo de traslado, tipo de documento 09/07, motivo otros, UM KGM, indicador M1/L | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

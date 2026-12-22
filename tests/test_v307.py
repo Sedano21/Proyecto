@@ -271,3 +271,24 @@ def test_v330_tipo_11_y_series_por_tipo(app, s, U):
     assert pg["guia"]["motivo"].startswith("Traslado entre establecimientos")
     assert gd.guardar({}, {"tipo_operacion": "01", "serie": "07"})["guia"]["serie"] == "07"
     assert gd._G({"motivo_codigo": "04"}).transporte["motivo_codigo"] == "04"
+
+
+def test_v332_campos_de_la_preguia(app, s, U):
+    import pytest
+    from app.services import guia_datos as gd, guias_sunat
+    from app.services.core import BusinessError
+    pg = gd.guardar({}, {"tipo_operacion": "11", "serie": "T003", "motivo_otros": "Reposición a tienda"})
+    assert pg["guia"]["motivo_codigo"] == "04"
+    assert gd.guardar({}, {"tipo_operacion": "13"})["guia"]["motivo_codigo"] == "13"
+    with pytest.raises(BusinessError):
+        gd.guardar({}, {"tipo_documento": "99"})
+    g = gd._G(dict(pg["guia"], transporte="publico"))
+    metas = [{"nombre": "FEX_GR_IND_VH", "descripcion": "FEX GR IND VH M1 L", "valores": [("Y", "Sí"), ("N", "No")]},
+             {"nombre": "FEX_GR_UM", "descripcion": "FEX GR UM PESO BRUTO", "valores": [("KGM", "KGM - kilogramo"), ("TNE", "Tonelada")]},
+             {"nombre": "FEX_MOT_OT", "descripcion": "Motivo de traslado otros", "valores": []},
+             {"nombre": "FEX_MOT", "descripcion": "Motivo de traslado", "valores": [("01", "Venta"), ("04", "Traslado entre establecimientos")]}]
+    out = guias_sunat.campos_guia_remision(g, metas)
+    assert out["U_FEX_GR_IND_VH"] == "Y" and out["U_FEX_GR_UM"] == "KGM"
+    assert out["U_FEX_MOT_OT"] == "Reposición a tienda" and out["U_FEX_MOT"] == "04"
+    g2 = gd._G({"transporte": "privado"})
+    assert guias_sunat.campos_guia_remision(g2, metas[:1])["U_FEX_GR_IND_VH"] == "N"

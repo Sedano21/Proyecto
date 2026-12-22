@@ -600,3 +600,13 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   (cantidad y FV); fila verde = completo, ámbar = parcial, roja = nada. Los cambios de lote siguen en «Ver cambios de
   lote y correcciones».
 - Pruebas: `tests/test_v196.py::test_v331_resumen_de_lo_picado_al_validar`.
+
+## V332 · Pre-guía: motivo de traslado, tipo de documento, motivo «otros», UM KGM e indicador M1/L
+
+- «Faltan estos campos para la pre-guía»: motivo 01 venta (también recojo, confirmado), 13 muestra, 04 entre
+  almacenes; Finanzas · tipo de documento 07 nota de crédito / 09 guía de remisión remitente; motivo de traslado / otros
+  (se escribe); FEX GR UM peso bruto siempre KGM; FEX GR IND VH M1 L: con indicador = público, sin = nuestras unidades.
+- `guia_datos`: `MOTIVOS_TRASLADO`, `TIPOS_DOCUMENTO`, campos `motivo_codigo` (por defecto según el tipo: 01→01, 11→04,
+  13→13), `tipo_documento` (09; va a `Indicator`), `motivo_otros`, `peso_um` KGM. `guias_sunat.campos_guia_remision`:
+  indicador de vehículo y «otros» = el texto escrito. Formularios de la pre-guía y de «Completar y enviar a SAP».
+- Pruebas: `tests/test_v307.py::test_v332_campos_de_la_preguia`.
