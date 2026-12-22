@@ -1823,3 +1823,4 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 /* V297: la columna DIRECCIÓN no desaparece en pantallas angostas (la hoja se desplaza a lo ancho) */
 .v297-scroll{overflow-x:auto}.v297-scroll .v294-hoja{min-width:900px}
 .v297-motivo{display:block;color:#b03a2e!important;font-size:.8rem;margin-top:2px}.v291-veh-op.no{opacity:.85}
+.v298-ov{max-width:220px}.v298-ov a{white-space:nowrap}

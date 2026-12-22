@@ -68,7 +68,7 @@ def calcular(hasta=None, grupo="", q="", cliente=""):
             mon = moneda(o.moneda)  # V200: valorizado de lo pendiente con el precio de la OV (V213: moneda única)
             f["valor"][mon] = round(f["valor"].get(mon, 0.0) + pend * (l.precio_unitario or 0), 2)
             f["detalle"].append({"valor": round(pend * (l.precio_unitario or 0), 2), "moneda": mon,
-                                 "cliente": nom_cli, "ov": o.numero, "oid": o.id,
+                                 "cliente": nom_cli, "ov": o.numero, "oid": o.id, "ov_sap": o.sap_docnum or "",
                                  "fecha": o.fecha_compromiso, "estado": o.estado, "pedido": l.cantidad or 0,
                                  "despachado": l.despachado or 0, "picado": picado, "pendiente": pend,
                                  "por_picar": pend - picado})
@@ -159,6 +159,7 @@ def _sumar(a, f, ku, sub=None):
         c = a["_cli"].setdefault(d["cliente"], {"cliente": d["cliente"], "ovs": set(), "productos": set(),
                                                 "kg_por_picar": 0.0, "kg_picado": 0.0, "valor": {}})
         c["ovs"].add(d["ov"])
+        c.setdefault("_links", {})[d.get("ov_sap") or d["ov"]] = d.get("oid")  # V298: «hacer clic y ver la orden»
         c["productos"].add(f["codigo"])
         c["kg_por_picar"] = round(c["kg_por_picar"] + d["por_picar"] * ku, 3)
         c["kg_picado"] = round(c["kg_picado"] + d["picado"] * ku, 3)
@@ -168,6 +169,7 @@ def _sumar(a, f, ku, sub=None):
         fe = a["_fec"].setdefault(d["fecha"], {"fecha": d["fecha"], "ovs": set(), "clientes": set(), "kg_por_picar": 0.0,
                                               "kg_picado": 0.0, "valor": {}})
         fe["ovs"].add(d["ov"])
+        fe.setdefault("_links", {})[d.get("ov_sap") or d["ov"]] = d.get("oid")
         fe["clientes"].add(d["cliente"])
         fe["kg_por_picar"] = round(fe["kg_por_picar"] + d["por_picar"] * ku, 3)
         fe["kg_picado"] = round(fe["kg_picado"] + d["picado"] * ku, 3)
@@ -182,12 +184,18 @@ def _sumar(a, f, ku, sub=None):
             s["valor"][mon] = round(s["valor"].get(mon, 0.0) + v, 2)
 
 
+def _links(x):
+    return sorted(((n, oid) for n, oid in (x.pop("_links", None) or {}).items()), key=lambda t: str(t[0]))
+
+
 def _cerrar(a):
-    a["clientes"] = sorted(({**c, "ovs": len(c["ovs"]), "productos": len(c["productos"])} for c in a.pop("_cli").values()),
+    a["clientes"] = sorted(({**c, "ovs": len(c["ovs"]), "productos": len(c["productos"]), "ov_links": _links(c)}
+                            for c in a.pop("_cli").values()),
                            key=lambda c: (-c["kg_por_picar"], c["cliente"]))
     a["subtotales"] = sorted(a.pop("_sub").values(), key=lambda s: (-s["kg_por_picar"], s["nombre"]))
     from datetime import date as _dd
-    a["fechas"] = sorted(({**f, "ovs": len(f["ovs"]), "clientes": sorted(f["clientes"])} for f in a.pop("_fec").values()),
+    a["fechas"] = sorted(({**f, "ovs": len(f["ovs"]), "clientes": sorted(f["clientes"]), "ov_links": _links(f)}
+                          for f in a.pop("_fec").values()),
                          key=lambda f: f["fecha"] or _dd.max)
     for c in a["clientes"]:
         fs = sorted(x for x in (c.pop("fechas", None) or set()) if x)

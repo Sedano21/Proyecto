@@ -472,3 +472,10 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   «Tu foto sigue guardada». Se borra al enviar el formulario o a las 12 horas.
 - Probado en el navegador: la foto sigue tras la recarga automática y tras recargar la página; se borra al enviar; sin foto
   la lista se sigue actualizando.
+
+## V298 · Pendiente por producto: las OV se pueden abrir
+
+- Pedido: «acá también deberíamos poder hacer clic y visualizar la orden a la que hace referencia».
+- En el detalle de cada grupo o marca, las tablas «Por fecha de entrega» y «A qué clientes y cuánto» muestran en la
+  columna OV el número de cada OV (el de SAP si lo tiene), como enlace a su ficha, en vez de solo cuántas son.
+- `pendiente_producto._links` (número → id de la OV). Pruebas: `tests/test_v298.py`.
