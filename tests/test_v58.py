@@ -30,8 +30,10 @@ def test_entregado_del_mes_completas_parciales_y_sin_ov(app, s, U):
     assert r["total"] == 118 + 118 + 59 and r["guias"] == 3 and r["ovs"] == 2 and r["estimadas"] == 1
     assert r["por_tipo"] == {"COMPLETA": 118.0, "PARCIAL": 118.0, "CERRADA_PARCIAL": 0.0, "SIN_OV": 59.0}
     assert r["sin_igv"] == 100 + 100 + 50
-    c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Entregado en"))
-    assert c["valor"] == "S/ 295" and "parciales S/ 118 (1 OV)" in c["frase"] and c["url"]
+    # V314: «Despachado en …» sin IGV (lo que aún no se factura, aparte)
+    c = next(x for x in empresa_v24.tablero()["cards"] if x["titulo"].startswith("Despachado en"))
+    assert c["valor"] == "S/ 250.00" and "parciales S/ 118 (1 OV)" in c["frase"] and c["url"]
+    assert "aún sin facturar" in c["frase"] and r["sin_factura_guias"] == 3
     cl = _cliente(app, "jefe.operaciones")
     html = cl.get("/gestion/entregado-sap").get_data(as_text=True)
     assert "EG07-501" in html and "EG07-503" in html and "SIN OV" in html

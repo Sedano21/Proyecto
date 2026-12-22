@@ -208,7 +208,12 @@ def ov_del_periodo(desde, hasta, canal=""):
     frac = lambda x: min((x.entregado or 0) / x.cantidad, 1.0) if x.cantidad else 0.0  # noqa: E731
     total = sum(con(x) for x in lineas)
     desp = sum(con(x) * frac(x) for x in lineas)
+    # V314: sin IGV y separando lo cerrado sin entregar (perdido) de lo que aún falta despachar (OV abiertas)
+    desp_sin = sum((x.total or 0) * frac(x) for x in lineas)
+    pend_sin = sum((x.total or 0) * (1 - frac(x)) for x in lineas if x.estado == "ABIERTA" and not x.linea_cerrada)
+    perd_sin = sum((x.total or 0) * (1 - frac(x)) for x in lineas if x.estado != "ABIERTA" or x.linea_cerrada)
     return {"total": round(total, 2), "sin_igv": round(sum(x.total or 0 for x in lineas), 2),
+            "despachado_sin": round(desp_sin, 2), "por_despachar_sin": round(pend_sin, 2), "perdido_sin": round(perd_sin, 2),
             "despachado": round(desp, 2), "por_despachar": round(total - desp, 2), "n": len({x.docnum for x in lineas}),
             "ingresadas": round(sum(con(x) for x in ingresadas), 2), "n_ingresadas": len({x.docnum for x in ingresadas}),
             "desde": desde, "hasta": hasta}
@@ -314,7 +319,13 @@ def entregado(desde, hasta, canal=""):
     for m, v in filas:
         t = ovs_tipo.setdefault(m.ov_numero or f"_{m.docentry}", tipo_ov(m.ov_numero))
         por_tipo[t] += v
+    # V314: «¿por qué tanta diferencia entre lo despachado y lo facturado?»: las guías del periodo que aún no tienen
+    # factura en SAP (ni por la guía ni por su OV)
+    idx = indice_facturas()
+    sin_fact = [m for m, _ in filas if int(m.docentry) not in idx["guia"] and str(m.ov_numero or "") not in idx["ov"]]
     return {"total": round(total, 2), "sin_igv": round(sin_igv, 2), "guias": len({m.docentry for m, _ in filas}),
+            "sin_factura_sin_igv": round(sum(m._sin_igv for m in sin_fact), 2),
+            "sin_factura_guias": len({m.docentry for m in sin_fact}),
             "ovs": len({m.ov_numero for m, _ in filas if m.ov_numero}), "por_tipo": {k: round(v, 2) for k, v in por_tipo.items()},
             "n_tipo": {k: sum(1 for x in ovs_tipo.values() if x == k) for k in por_tipo},
             "estimadas": por_precio_ov, "desde": desde, "hasta": hasta}

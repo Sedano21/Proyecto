@@ -43,5 +43,5 @@ def test_facturacion_del_mes_desde_sap(app, s, U):
         s.commit()
     d = empresa_v24.tablero()
     tarjetas = d.get("tarjetas") or d.get("cards") or []
-    c = next(x for x in tarjetas if x["titulo"].startswith("Facturación al "))
+    c = next(x for x in tarjetas if x["titulo"].startswith("Facturación del mes al "))
     assert c["valor"] == "S/ 3,900.00" and "notas de crédito" in c["frase"] and "con IGV S/ 4,602" in c["frase"]

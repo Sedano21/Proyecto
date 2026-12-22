@@ -51,10 +51,10 @@ def test_ov_del_mes_y_notas_de_credito_aparte(app, s, U):
     tit = [c["titulo"] for c in cards]
     assert "OV ingresadas del mes" not in tit and any(t.startswith("OV con despacho en") for t in tit)
     # V304: sin IGV y al día anterior (como el reporte de Comercial); con IGV en la frase
-    f = next(c for c in cards if c["titulo"].startswith("Facturación al ") and "sin IGV" in c["titulo"])
+    f = next(c for c in cards if c["titulo"].startswith("Facturación del mes al ") and "sin IGV" in c["titulo"])
     assert f["valor"] == "S/ 3,900.00" and "facturado S/ 4,000.00 − notas de crédito S/ 100.00 = S/ 3,900.00" in f["frase"]
     assert "con IGV S/ 4,602" in f["frase"]
-    nc = next(c for c in cards if c["titulo"].startswith("Notas de crédito al "))
+    nc = next(c for c in cards if c["titulo"].startswith("Notas de crédito del mes al "))
     assert nc["valor"] == "S/ 100.00"
     assert all(c["url"] for c in cards), [c["titulo"] for c in cards if not c["url"]]  # toda tarjeta abre su detalle
     c = _cliente(app, "jefe.operaciones")

@@ -37,7 +37,7 @@ def test_por_despachar_vencido_y_en_plazo(app, s):
     assert d["VENCIDO"]["n"] == 1 and d["EN_PLAZO"]["n"] == 1
     assert abs(d["VENCIDO"]["soles"] - 1180 * 0.6) < 0.01 and abs(d["EN_PLAZO"]["soles"] - 1180) < 0.01
     c = _cliente(app, "gerente.general")
-    assert "Por despachar (OV abiertas SAP)" in c.get("/gestion/empresa").get_data(as_text=True)
+    assert "Por despachar en" in c.get("/gestion/empresa").get_data(as_text=True)  # V314: como Comercial
     html = c.get("/gestion/por-despachar?tipo=VENCIDO").get_data(as_text=True)
     assert "FICT-1" in html and "FICT-2" not in html
     assert "FICT-2" in c.get("/gestion/por-despachar?tipo=EN_PLAZO").get_data(as_text=True)

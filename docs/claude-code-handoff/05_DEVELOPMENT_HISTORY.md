@@ -247,6 +247,7 @@ documentos y se marcan como tales.
 | V311 | Páginas lentas: Despachos de SAP en bloque (35 401 → 30 consultas) y lo retenido por lote en una sola lectura | — | 217 |
 | V312 | «Todo listo» del picking: la espera por la foto tiene tope (6–8 s) y no se queda cargando | — | 216 |
 | V313 | Picking por peso: cantidad de paletas iguales en la calculadora | — | 216 |
+| V314 | Cómo va la empresa: al día y sin IGV, Mayoristas/Demás canales, despachado sin facturar, tarjetas limpias | — | 217 |
 | V315 | Picking por peso: se puede registrar más que lo recomendado del mismo lote (el resto se toma del lote) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**

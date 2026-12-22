@@ -579,3 +579,20 @@ Prueba: `tests/test_v289.py`.
 - El patrón stock_lots ×≈2365 / products ×≈525 en el estado de alertas, inicio, movimientos y picking no se reproduce
   aquí: falta abrir «¿Desde dónde?» en Páginas lentas para ver la línea exacta.
 - Pruebas: 282 de stock, reempaque, desembalaje y picking; 47 de despachos de SAP.
+
+## V314 · Cómo va la empresa: al día, sin IGV, Mayoristas/Demás canales y tarjetas limpias
+
+- Pedido (con captura): «debe estar actualizado, ya han facturado más cosas; saca todo del SAP; el OTIF no coincide y no
+  está lo que pedí diferenciar (mayorista y otros canales); OV por despachar en diciembre 6 MM, ¿seguro? tengo un número
+  menor; ¿cuánto ya hemos despachado?; ¿por qué tanta diferencia entre lo despachado y lo facturado?; no se ve estético,
+  quita las letras de abajo, al ingresar al indicador debe ver todo».
+- Facturación y NC: cifra HASTA AHORA (lo último leído de SAP), sin IGV; el corte al día anterior (reporte de Comercial)
+  y lo de hoy quedan en el detalle.
+- OV con despacho en el mes: sin IGV, separando ya despachado, por despachar (OV abiertas) y perdido (cerradas sin
+  entregar). Antes lo cerrado sin entregar se sumaba como «por despachar» y el valor era con IGV.
+- «Por despachar en el mes» y «OTIF del mes» con las fórmulas de Comercial (V307), separados en Mayoristas y Demás canales
+  (con fill rate), y enlace a Indicadores comerciales.
+- «Despachado en el mes (guías SAP, sin IGV)» con lo **aún sin facturar** (guías sin factura por la guía ni por su OV):
+  explica la diferencia entre despachado y facturado.
+- Tarjetas: solo título, número y una línea corta; el texto completo, al pasar el mouse, y todo en «Ver detalle».
+- Pruebas actualizadas (el usuario cambió la regla): test_v52, test_v55, test_v58, test_v69.

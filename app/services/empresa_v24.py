@@ -38,8 +38,10 @@ def _url(endpoint, por_defecto):
         return por_defecto
 
 
-def _card(area, titulo, valor, frase, nivel="", url=None):
-    return {"area": area, "titulo": titulo, "valor": valor, "frase": frase, "nivel": nivel, "url": url}
+def _card(area, titulo, valor, frase, nivel="", url=None, corto=""):
+    """V314: «no se ve estético, quita las letras de abajo; cuando se ingresa al indicador debe ver todo»: la tarjeta
+    muestra el número y, como mucho, una línea corta (corto); el texto completo (frase) queda al pasar el mouse."""
+    return {"area": area, "titulo": titulo, "valor": valor, "frase": frase, "nivel": nivel, "url": url, "corto": corto}
 
 
 def tablero(hoy=None, ver_costos=False, canal=""):
@@ -98,10 +100,14 @@ def tablero(hoy=None, ver_costos=False, canal=""):
     if ovm is not None:
         meta = (f"; {gen['avance_soles']} % de la meta" if gen and gen["avance_soles"] is not None else "")
         cards = [c for c in cards if c["titulo"] != "OV ingresadas del mes"]
-        cards.insert(0, _card("Comercial", f"OV con despacho en {_MESES[ini.month - 1]} (SAP)", f"S/ {ovm['total']:,.0f}",
-                              f"{ovm['n']} OV · despachado S/ {ovm['despachado']:,.0f} · por despachar S/ {ovm['por_despachar']:,.0f}"
-                              f" · sin IGV S/ {ovm['sin_igv']:,.0f} · ingresadas en el mes: {ovm['n_ingresadas']} OV por "
-                              f"S/ {ovm['ingresadas']:,.0f}{meta}", "", _url("v24.ov_mes_sap", "/gestion/ov-mes-sap")))
+        # V314: «¿seguro 6 MM? tengo un número menor; además, ¿cuánto ya hemos despachado?»: sin IGV, y lo cerrado sin
+        # entregar (perdido) ya no se cuenta como «por despachar»
+        cards.insert(0, _card("Comercial", f"OV con despacho en {_MESES[ini.month - 1]} (SAP, sin IGV)", f"S/ {ovm['sin_igv']:,.2f}",
+                              f"{ovm['n']} OV · ya despachado S/ {ovm['despachado_sin']:,.2f} · por despachar (abiertas) "
+                              f"S/ {ovm['por_despachar_sin']:,.2f} · perdido (cerradas sin entregar) S/ {ovm['perdido_sin']:,.2f}"
+                              f" · con IGV S/ {ovm['total']:,.0f} · ingresadas en el mes: {ovm['n_ingresadas']} OV{meta}", "",
+                              _url("v24.ov_mes_sap", "/gestion/ov-mes-sap"),
+                              corto=f"despachado S/ {ovm['despachado_sin']:,.0f} · falta S/ {ovm['por_despachar_sin']:,.0f}"))
     if fx is not None:
         # V304: «en SAP sale así y en nuestro módulo es diferente»: Comercial reporta SIN IGV y AL DÍA ANTERIOR
         # (status al 22/12 10:00 → facturación al 21/12). La tarjeta muestra lo mismo; lo de hoy y con IGV, aparte.
@@ -115,19 +121,23 @@ def tablero(hoy=None, ver_costos=False, canal=""):
         if ovm is not None and fx["neto"] > ovm["despachado"] + 1:
             extra = (" · incluye lo facturado en el mes de OV de meses anteriores y documentos sin OV (servicios, "
                      "ajustes)")
-        cards.insert(0, _card("Comercial", f"Facturación al {corte:%d/%m} (SAP, sin IGV)", f"S/ {fc['neto_sin_igv']:,.2f}",
-                              f"facturado S/ {fc['facturas_sin_igv']:,.2f} − notas de crédito S/ {fc['notas_sin_igv']:,.2f}"
-                              f" = S/ {fc['neto_sin_igv']:,.2f} (como el reporte de Comercial)"
-                              f" · con IGV S/ {fc['neto']:,.0f}"
-                              + (f" · hoy {hoy:%d/%m}: {hoy_extra:+,.0f} sin IGV" if corte != hoy and hoy_extra else "")
+        # V314: «debe estar actualizado, ya han facturado algunas más cosas»: la cifra es HASTA AHORA (lo último leído de
+        # SAP); al día anterior (como el reporte de Comercial) queda en la frase
+        cards.insert(0, _card("Comercial", f"Facturación del mes al {hoy:%d/%m} (SAP, sin IGV)", f"S/ {fx['neto_sin_igv']:,.2f}",
+                              f"facturado S/ {fx['facturas_sin_igv']:,.2f} − notas de crédito S/ {fx['notas_sin_igv']:,.2f}"
+                              f" = S/ {fx['neto_sin_igv']:,.2f}"
+                              + (f" · hoy {hoy:%d/%m}: {hoy_extra:+,.2f}" if corte != hoy and hoy_extra else "")
+                              + (f" · al {corte:%d/%m} (reporte de Comercial): S/ {fc['neto_sin_igv']:,.2f}" if corte != hoy else "")
+                              + (f" · último documento {fx['ultima']:%d/%m}" if fx.get("ultima") else "")
+                              + f" · con IGV S/ {fx['neto']:,.0f}"
                               + (f" · {var_f:+.0f} % vs el mismo corte del mes anterior" if var_f is not None else "")
                               + extra, "",
-                              _url("v24.facturacion_sap", "/gestion/facturacion-sap")))
+                              _url("v24.facturacion_sap", "/gestion/facturacion-sap"),
+                              corto=(f"hoy {hoy_extra:+,.2f}" if corte != hoy and hoy_extra else "facturas − notas de crédito")))
         var_nc = _pct(fc["notas_sin_igv"] - fac_ant["notas_sin_igv"], fac_ant["notas_sin_igv"]) \
             if fac_ant and fac_ant["notas_sin_igv"] else None
-        pct_nc = _pct(fc["notas_sin_igv"], fc["facturas_sin_igv"])
-        fx = fc
-        cards.insert(1, _card("Comercial", f"Notas de crédito al {corte:%d/%m} (SAP, sin IGV)", f"S/ {fx['notas_sin_igv']:,.2f}",
+        pct_nc = _pct(fx["notas_sin_igv"], fx["facturas_sin_igv"])
+        cards.insert(1, _card("Comercial", f"Notas de crédito del mes al {hoy:%d/%m} (SAP, sin IGV)", f"S/ {fx['notas_sin_igv']:,.2f}",
                               f"{fx['n_notas']} nota(s) · con IGV S/ {fx['notas_credito']:,.0f}"
                               + (f" · por devolución S/ {fx['nc_devolucion']:,.0f} · por diferencia de precio "
                                  f"S/ {fx['nc_precio']:,.0f}" if fx.get("nc_devolucion") or fx.get("nc_precio") else "")
@@ -136,7 +146,8 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                               + (f" · {pct_nc:.1f} % de lo facturado" if pct_nc is not None else "")
                               + (f" · {var_nc:+.0f} % vs el mismo corte del mes anterior" if var_nc is not None else ""),
                               "warn" if pct_nc is not None and pct_nc > 10 else "",
-                              _url("v24.facturacion_sap", "/gestion/facturacion-sap") + "?ver=notas"))
+                              _url("v24.facturacion_sap", "/gestion/facturacion-sap") + "?ver=notas",
+                              corto=f"{fx['n_notas']} nota(s)"))
     # V58: lo entregado del mes (todas las guías de SAP: despachos completos, parciales y sin OV), valorizado con SAP
     from .facturacion_sap import entregado as _entregado
     en = _entregado(ini, hoy, canal)
@@ -151,16 +162,36 @@ def tablero(hoy=None, ver_costos=False, canal=""):
         if pt["SIN_OV"]:
             partes.append(f"sin OV S/ {pt['SIN_OV']:,.0f}")
         pos = next((i + 1 for i, c in enumerate(cards) if c["titulo"].startswith("OV con despacho")), min(2, len(cards)))
-        cards.insert(pos, _card("Comercial", f"Entregado en {_MESES[ini.month - 1]} (SAP)", f"S/ {en['total']:,.0f}",
+        cards.insert(pos, _card("Comercial", f"Despachado en {_MESES[ini.month - 1]} (guías SAP, sin IGV)", f"S/ {en['sin_igv']:,.2f}",
+                                f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.2f} ({en['sin_factura_guias']} guía(s)) · "
                                 f"{en['guias']} guía(s) de {en['ovs']} OV · " + " · ".join(partes)
-                                + f" · sin IGV S/ {en['sin_igv']:,.0f}"
+                                + f" · con IGV S/ {en['total']:,.0f}"
                                 + (f" · {var_e:+.0f} % vs el mismo corte del mes anterior" if var_e is not None else "")
                                 + (f" · {en['estimadas']} línea(s) valorizadas con el precio de su OV hasta releer SAP"
-                                   if en["estimadas"] else ""), "", _url("v24.entregado_sap", "/gestion/entregado-sap")))
+                                   if en["estimadas"] else ""), "", _url("v24.entregado_sap", "/gestion/entregado-sap"),
+                                corto=f"aún sin facturar S/ {en['sin_factura_sin_igv']:,.0f}"))
     # V69: diferencia por despachar de las OV abiertas de SAP: cuánto está vencido y cuánto en plazo
     from .por_despachar import calcular as _por_desp
     pd = _por_desp(hoy, canal)
-    if pd is not None and (pd["VENCIDO"]["n"] or pd["EN_PLAZO"]["n"]):
+    ic_mes = None
+    if not canal:  # V314: «no está lo que te pedí diferenciar, canal mayorista y otros canales»: fórmulas de Comercial
+        try:
+            from . import indicadores_comerciales as _ic
+            from .comercial_v23 import fin_de_mes as _fm2
+            ic_mes = _ic.calcular(ini, _fm2(ini), hoy)
+        except Exception:  # noqa: BLE001 — sin historial de SAP: como antes
+            ic_mes = None
+    if ic_mes is not None:
+        G = ic_mes["grupos"]
+        t, m_, d_ = G["TOTAL"], G["MAYORISTAS"], G["DEMAS"]
+        pos = next((i + 1 for i, c in enumerate(cards) if c["titulo"].startswith("OV con despacho")), min(3, len(cards)))
+        cards.insert(pos, _card("Comercial", f"Por despachar en {_MESES[ini.month - 1]} (SAP, sin IGV)", f"S/ {t['por_despachar']:,.2f}",
+                                f"atrasado S/ {t['atrasado']:,.2f} ({t['atrasado_ov']} OV) · pendiente del {hoy:%d/%m} a fin de mes "
+                                f"S/ {t['pendiente']:,.2f} · Mayoristas S/ {m_['por_despachar']:,.2f} · Demás canales "
+                                f"S/ {d_['por_despachar']:,.2f} · perdido (cerrado sin entregar) S/ {t['perdido']:,.2f}",
+                                "err" if t["atrasado"] else "", _url("v24.commercial_indicators", "/gestion/indicadores-comerciales"),
+                                corto=f"Mayoristas S/ {m_['por_despachar']:,.0f} · Demás S/ {d_['por_despachar']:,.0f}"))
+    elif pd is not None and (pd["VENCIDO"]["n"] or pd["EN_PLAZO"]["n"]):
         v, e = pd["VENCIDO"], pd["EN_PLAZO"]
         pos = next((i + 1 for i, c in enumerate(cards) if c["titulo"].startswith("OV con despacho")), min(3, len(cards)))
         cards.insert(pos, _card("Comercial", "Por despachar (OV abiertas SAP)", f"S/ {pd['total_soles']:,.0f}",
@@ -177,10 +208,24 @@ def tablero(hoy=None, ver_costos=False, canal=""):
     from .seguimiento import nivel_comercial_sap
     n = nivel_comercial_sap(ini, _fdm(ini), canal) or n
     otif = n["otif"]
-    cards.append(_card("Logística", "OTIF del mes", f"{otif} %" if otif is not None else "—",
-                       f"{n['conteos'][2]} de {n['n']} OV a tiempo y completas; {n['en_plazo']} aún en plazo",
-                       "" if otif is None else ("ok" if otif >= 95 else "warn" if otif >= 85 else "err"),
-                       _url("seg.service", "/seguimiento/servicio")))
+    if ic_mes is not None:  # V314: OTIF y fill rate como Comercial, por Mayoristas y Demás canales
+        G = ic_mes["grupos"]
+        t, m_, d_ = G["TOTAL"], G["MAYORISTAS"], G["DEMAS"]
+        otif = t["otif"]
+        f2 = lambda v: f"{v:.2f} %" if v is not None else "—"  # noqa: E731
+        cards.append(_card("Logística", "OTIF del mes (como Comercial)", f2(otif),
+                           f"{t['otif_n'][0]} de {t['otif_n'][1]} OV completas y a tiempo (despacho hasta el "
+                           f"{ic_mes['corte']:%d/%m}) · Mayoristas {f2(m_['otif'])} ({m_['otif_n'][0]}/{m_['otif_n'][1]}) · "
+                           f"Demás canales {f2(d_['otif'])} ({d_['otif_n'][0]}/{d_['otif_n'][1]}) · Fill rate {f2(t['fill_rate'])}: "
+                           f"Mayoristas {f2(m_['fill_rate'])} · Demás {f2(d_['fill_rate'])}",
+                           "" if otif is None else ("ok" if otif >= 95 else "warn" if otif >= 85 else "err"),
+                           _url("v24.commercial_indicators", "/gestion/indicadores-comerciales"),
+                           corto=f"Mayoristas {f2(m_['otif'])} · Demás {f2(d_['otif'])}"))
+    else:
+        cards.append(_card("Logística", "OTIF del mes", f"{otif} %" if otif is not None else "—",
+                           f"{n['conteos'][2]} de {n['n']} OV a tiempo y completas; {n['en_plazo']} aún en plazo",
+                           "" if otif is None else ("ok" if otif >= 95 else "warn" if otif >= 85 else "err"),
+                           _url("seg.service", "/seguimiento/servicio")))
     vencidas_fuera = [f for f in n["fallas"] if f["fecha"] and f["fecha"] < hoy and not f["salida"]]
     if vencidas_fuera:
         atencion.append(("ALTA", "Logística", f"{len(vencidas_fuera)} OV con fecha vencida que aún no salen "
