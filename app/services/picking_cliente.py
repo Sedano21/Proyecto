@@ -30,11 +30,43 @@ def tareas(customer_id, fecha, almacen):
     # V187: una OV con faltante tiene otra tarea (la del faltante): se pica con la más reciente
     por_ov = OrderedDict()
     from .stock import ORDEN_ESTADOS_CERRADOS
+    from .picking_peso import es_almacen_peso
+    peso = es_almacen_peso(almacen)
     for t in db().execute(q).scalars():
         if t.order.estado in ORDEN_ESTADOS_CERRADOS or t.order.estado == "BORRADOR":
-            continue  # V235: las OV anuladas, cerradas o que ya salieron no aparecen en el picking
+            # V318: en el almacén por peso (1524), la OV ya guiada a la que aún le falta se puede completar
+            if not (peso and saldo_guiada(t.order) > 1e-9):
+                continue  # V235: las OV anuladas, cerradas o que ya salieron no aparecen en el picking
         por_ov[t.order_id] = t
     return list(por_ov.values())
+
+
+def saldo_guiada(o):
+    """V318: lo que le falta a una OV que ya salió con guía (parcial): pedido − lo ya despachado (o preparado)."""
+    if o is None or o.estado not in ("DESPACHADA", "ENTREGA_PARCIAL"):
+        return 0.0
+    return sum(max((l.cantidad or 0) - max(l.despachado or 0, l.preparado or 0), 0) for l in o.lines if l.activa)
+
+
+def completar_guiada(user, t):
+    """V318: «a pesar de estar guiada me deje completar»: abre otro picking (como un faltante) por el saldo de la OV ya
+    guiada. Lo preparado que ya salió con la guía deja de contarse como «preparado» (solo queda en «despachado»)."""
+    from . import picking as pk
+    from .picking_validacion import _crear_faltante
+    o = t.order
+    if saldo_guiada(o) <= 1e-9:
+        raise BusinessError("Esta OV ya no tiene saldo por completar.")
+    abiertas = [x for x in pk.tasks_of(o) if x.estado != "LISTO"]
+    if abiertas:
+        return abiertas[-1]
+    for l in o.lines:
+        if l.activa:
+            l.preparado = max((l.preparado or 0) - (l.despachado or 0), 0.0)
+    from datetime import date as _d
+    nueva = _crear_faltante(t, user, _d.today())
+    from .core import audit as _audit
+    _audit(user, "PICKING_COMPLETAR_GUIADA", "SalesOrder", o.numero, {"tarea": nueva.id, "saldo": saldo_guiada(o)})
+    return nueva
 
 
 def guiada(o):
@@ -71,6 +103,8 @@ def consolidado(ts):
     for t in ts:
         # V187: lo picado de la OV en todas sus tareas (con faltante, lo de la primera ya está picado)
         recs = list(db().execute(select(PickingRecord).where(PickingRecord.order_id == t.order_id)).scalars())
+        if t.order.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):  # V318: lo que ya salió con la guía no cuenta
+            recs = [x for x in recs if x.task_id == t.id]
         for l in t.order.lines:
             if not l.activa:
                 continue

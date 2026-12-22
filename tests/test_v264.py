@@ -323,3 +323,33 @@ def test_v316_otro_lote_que_esta_en_sap_con_otras_fechas(s, U, new_order):
     from app.models import StockLot
     anot = s.query(StockLot).filter_by(lote=rec.lote, estado="POR_LIQUIDAR").one()
     assert lpl.otra_fecha(anot) and anot.fecha_venc == fv
+
+
+def test_v318_completar_ov_guiada_1524(app, s, U, new_order):
+    """«a pesar de estar guiada me deje completar» (1524, picking por peso)."""
+    from app.services import picking as pk, picking_peso as pp, picking_cliente as pc
+    from app.services.stock import consume_order
+    from .test_web import csrf, login
+    o, t = _picking_gr(s, U, new_order, 100)
+    rec = next(x["lot"] for x in pp.productos([t])[0]["lotes"] if x["recomendado"])
+    pp.registrar(U("aux.almacen.mp"), [t], "GR-901", rec.id, 40, 1)
+    s.flush()
+    t.estado = "LISTO"
+    consume_order(o, U("lider.almacen"))
+    o.estado = "ENTREGA_PARCIAL"
+    s.commit()
+    assert abs(pc.saldo_guiada(o) - 60) < 1e-9
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002/peso"
+    c = app.test_client(); login(c, "aux.almacen.mp")
+    h = c.get(url).get_data(as_text=True)
+    assert "Completar lo que falta" in h, h[:300]
+    r = c.post(url, data={"_csrf": csrf(c, url), "accion": "completar", "tid": str(t.id)}, follow_redirects=True)
+    assert "ya puedes picar" in r.get_data(as_text=True)
+    s.expire_all()
+    ts = pc.tareas(o.customer_id, o.fecha_compromiso, "EXT-002")
+    p = pp.productos(ts)[0]
+    assert abs(p["falta"] - 60) < 1e-9
+    rec = p["lotes"][0]["lot"]
+    pp.registrar(U("aux.almacen.mp"), ts, "GR-901", rec.id, 60, 1.2)
+    s.flush()
+    assert pp.productos(ts)[0]["falta"] == 0

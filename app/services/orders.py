@@ -1050,6 +1050,11 @@ def puede_picar(order):
     if order.estado in ("EVALUADA", "EN_PREPARACION"):
         return True
     from .stock import ORDEN_ESTADOS_CERRADOS
+    if order.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):  # V318: completar la OV ya guiada (1524, picking por peso)
+        from .picking import tasks_of
+        from .picking_peso import es_almacen_peso
+        if any(t.estado != "LISTO" and es_almacen_peso(t.warehouse_code) for t in tasks_of(order)):
+            return True
     if order.estado in ORDEN_ESTADOS_CERRADOS or order.estado in ("BORRADOR", "REGULARIZADA", "REGULARIZACION_OBSERVADA"):
         return False
     # V187: faltante de la misma OV que se vuelve a picar (PREPARADA). V235: también si la OV volvió a «registrada»,

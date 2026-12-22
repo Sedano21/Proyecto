@@ -2038,6 +2038,10 @@ def picking_weight(cid, fecha, almacen):
         if _solo_ver_picking():
             abort(403)
         f = request.form
+        if f.get("accion") == "completar":  # V318: completar la OV ya guiada que aún tiene saldo
+            tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
+            return act(lambda: pc.completar_guiada(g.user, tc),
+                       "Listo: ya puedes picar lo que falta de esa OV.", back + f"?ov={tc.id}")
         if f.get("accion") != "peso":
             abort(400)
         return act(lambda: ppeso.registrar(g.user, vts, f.get("producto", ""), f.get("lot_id"), f_float("kg"),
@@ -2048,7 +2052,7 @@ def picking_weight(cid, fecha, almacen):
                              .order_by(PickingRecord.id)).scalars())
     from ..services.picking_cliente import guiada as _guiada
     return render_template("v264_picking_peso.html", cli=cli, dia=dia, almacen=almacen, ts=ts, res=pc.resumen(ts),
-                           prods=ppeso.productos(vts), recs=recs, back=back, sel=sel, back_v=back_v, guiada=_guiada,
+                           prods=ppeso.productos(vts), recs=recs, back=back, sel=sel, back_v=back_v, guiada=_guiada, saldo_guiada=pc.saldo_guiada,
                            avance={t.id: __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) for t in ts},
                            url_cliente=url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen),
                            solo_ver=_solo_ver_picking(), asignado=any(g.user.id in (t.asignados or []) for t in ts))

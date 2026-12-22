@@ -548,3 +548,11 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 
 - Pedido: «poner en negritas las fechas de los lotes, porque como son señores de 1524 tal vez no lo vayan a ver bien».
   F.P. y F.V. de cada lote en negrita y más grandes, en su propia línea.
+
+## V318 · Picking por peso (1524): completar una OV ya guiada
+
+- Pedido urgente: «a pesar de estar guiada me deje completar» (OV 1637544).
+- En el almacén por peso, la OV que ya salió con guía (despachada o entrega parcial) y aún tiene saldo sigue en el
+  picking con el botón «Completar lo que falta» (`picking_cliente.completar_guiada`): abre otro picking como un faltante
+  por el saldo; lo que ya salió con la guía deja de contarse como preparado y como picado de este nuevo picking.
+- Pruebas: `tests/test_v264.py::test_v318_completar_ov_guiada_1524`.

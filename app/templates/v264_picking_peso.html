@@ -5,6 +5,7 @@
 Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el <b>lote</b>, cuenta los sacos con la <b>calculadora</b> y toca <b>Guardar</b> · <b>3</b> cuando ya no falte nada, toca <b>Todo listo</b>.</p>
 <div class="v288-ovs noprint" role="group" aria-label="Picar todas las OV o una sola"><span class="small"><b>¿Qué vas a picar?</b></span>
 <a class="v256-tab {{ 'on' if not sel }}" href="{{ back }}">Todas las OV juntas</a>{% for t in ts %}<a class="v256-tab {{ 'on' if sel and sel.id == t.id }}" href="{{ back }}?ov={{ t.id }}">OV {{ t.order.numero }} · {{ avance[t.id]|round|int }} %{% if guiada(t.order) %} · ✅ GUIADO{% endif %}</a>{% endfor %}</div>
+{% for t in ts if guiada(t.order) and t.estado == 'LISTO' and saldo_guiada(t.order) > 0 and not solo_ver %}<form method="post" class="v318-completar">{{ csrf() }}<input type="hidden" name="accion" value="completar"><input type="hidden" name="tid" value="{{ t.id }}"><span>OV {{ t.order.numero }} ya salió con guía y <b>aún le faltan {{ saldo_guiada(t.order)|n }}</b>.</span> <button class="btn">Completar lo que falta</button></form>{% endfor %}
 {% if can('picking.asignar') %}<p class="small"><a href="{{ url_cliente }}?modo=clasico">Ver la pantalla de picking normal (asignar, validar)</a></p>{% endif %}
 
 {% if res.estado == 'PROGRAMADO' and not solo_ver %}<form class="card v264-paso" method="post" action="{{ url_cliente }}" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="accion" value="iniciar"><input type="hidden" name="volver" value="{{ back }}">

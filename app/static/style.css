@@ -1855,3 +1855,4 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v313-paletas{background:#eef4fb;border-radius:8px;padding:6px}.v313-paletas small{display:block;color:var(--muted,#667);font-size:.78rem}
 .ec-corto{color:var(--muted,#667);margin:2px 0 6px;font-weight:600}
 .v317-fechas{display:block;font-size:1.08rem;margin:3px 0;color:#1d2b22}.v317-fechas b{font-weight:800}
+.v318-completar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff3d6;border:1px solid #e6b54a;border-radius:10px;padding:8px 12px;margin:8px 0}

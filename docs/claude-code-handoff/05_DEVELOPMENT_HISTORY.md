@@ -251,6 +251,7 @@ documentos y se marcan como tales.
 | V315 | Picking por peso: se puede registrar más que lo recomendado del mismo lote (el resto se toma del lote) | — | 216 |
 | V316 | Picking por peso: lote de SAP con otra fecha o poco stock: se anota el resto (sin error) | — | 216 |
 | V317 | Picking por peso: fechas de los lotes en negrita y más grandes | — | 216 |
+| V318 | Picking por peso (1524): completar una OV ya guiada con saldo | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
