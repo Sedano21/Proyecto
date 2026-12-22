@@ -1852,3 +1852,4 @@ tr.v250-repicar>td,.v163-linea.v250-repicar{animation:v250-parpadeo 1.2s ease-in
 .v307-g.sel{outline:2px solid var(--brand,#0a6b3a)}.v307-dl{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin:0}
 .v307-dl dt{font-size:.88rem;color:var(--muted,#667)}.v307-dl dd{margin:0;text-align:right}.v307-dl dd b{font-size:1.05rem}
 .v307-ver{margin:10px 0 0}.v307-act td{background:#eef7f0}
+.v313-paletas{background:#eef4fb;border-radius:8px;padding:6px}.v313-paletas small{display:block;color:var(--muted,#667);font-size:.78rem}

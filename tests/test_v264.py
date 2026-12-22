@@ -263,3 +263,10 @@ def test_v291_pantalla_ofrece_otro_lote(app, s, U, new_order):
                           "lote_txt": "x777", "kg": "50", "sacos": "1", "fp": "2026-12-01", "fv": "2027-12-01"},
                follow_redirects=True)
     assert "Guardado" in r.get_data(as_text=True)
+
+
+def test_v313_calculadora_con_paletas():
+    """«agregar un campo para cantidad de paletas porque sino va a estar picando uno por uno (25 toneladas)»."""
+    from app.services import picking_peso as pp
+    assert pp.calcular(50, 5, 10, 0, 25) == {"sacos": 1250, "kg": 62500}
+    assert pp.calcular(50, 5, 10, 2) == {"sacos": 52, "kg": 2600}  # sin paletas: como antes

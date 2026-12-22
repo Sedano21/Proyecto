@@ -31,8 +31,9 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 <div class="v264-calc"><div><label class="req">Peso de 1 saco (kg)</label><input type="number" step="any" min="0" inputmode="decimal" data-c="peso" value="{{ '%g'|format(p.peso_saco) if p.peso_saco }}" placeholder="ej. 25 o 50" required><small class="muted">Revísalo: no siempre son de 50 kg.</small></div>
 <div><label>Sacos en una cama (capa)</label><input type="number" step="1" min="0" inputmode="numeric" data-c="cama" placeholder="ej. 5"></div>
 <div><label>¿Cuántas camas de alto?</label><input type="number" step="1" min="0" inputmode="numeric" data-c="alto" placeholder="ej. 10"></div>
+<div class="v313-paletas"><label>🟫 ¿Cuántas paletas iguales?</label><input type="number" step="1" min="1" inputmode="numeric" data-c="paletas" value="1"><small>Paletas con las mismas camas (ej. 25 t = 25 paletas).</small></div>
 <div class="v288-sueltos"><label>➕ Sacos sueltos (aparte)</label><input type="number" step="1" min="0" inputmode="numeric" data-c="sueltos" value="0"><small>Solo los que no están en las camas.</small></div></div>
-<p class="v264-res" aria-live="polite">= <b data-r="sacos">0</b> sacos × <b data-r="peso">{{ p.peso_saco|n }}</b> kg = <b data-r="kg" class="v264-kg">0 kg</b></p></fieldset>
+<p class="v264-res" aria-live="polite"><span data-r="detalle"></span>= <b data-r="sacos">0</b> sacos × <b data-r="peso">{{ p.peso_saco|n }}</b> kg = <b data-r="kg" class="v264-kg">0 kg</b></p></fieldset>
 <fieldset class="v288-guardar"><legend>C. Lo que vas a guardar 🔒</legend><div class="row"><div><label>Kilos picados</label><input type="number" step="any" name="kg" data-out="kg" readonly tabindex="-1"></div>
 <div><label>Sacos</label><input type="number" step="any" name="sacos" data-out="sacos" readonly tabindex="-1"></div></div>
 <p class="small muted">🔒 No se escribe aquí: lo llena solo la calculadora (arriba).</p></fieldset>
@@ -45,12 +46,14 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto elige el 
 <form class="card v264-paso" method="post" action="{{ url_cliente }}" enctype="multipart/form-data" data-confirm="{{ '¿Ya está todo picado?' if not falta else '¿Terminar aunque falta? El Líder lo revisa.' }}">{{ csrf() }}<input type="hidden" name="accion" value="listo"><input type="hidden" name="volver" value="{{ back }}">{% if falta %}<input type="hidden" name="falta" value="1">{% endif %}
 <h2>3. ✅ {{ 'Todo listo' if not falta else 'Terminar con lo que falta' }}</h2>{% if falta %}<p class="small">Aún falta en {{ falta|length }} producto(s). Si no hay más, termina y el Líder lo revisa.</p>{% endif %}
 <label class="req" for="pp-fin">Foto de lo picado</label><input id="pp-fin" type="file" name="foto" accept="image/*" capture="environment" required><label>Observación (opcional)</label><input name="observacion" style="width:100%"><p><button class="btn {{ 'sec' if falta }}">{{ 'Todo listo' if not falta else 'Terminar y avisar al Líder' }}</button></p></form>{% endif %}
-<script>/* V264: calculadora: sacos = sacos por cama × camas + sueltos; kg = sacos × peso de 1 saco */
+<script>/* V264: calculadora: sacos = sacos por cama × camas × paletas (V313) + sueltos; kg = sacos × peso de 1 saco */
 document.querySelectorAll('[data-calc]').forEach(function (f) {
   function n(k) { var v = parseFloat((f.querySelector('[data-c=' + k + ']') || {}).value); return isNaN(v) ? 0 : v; }
   function fmt(x) { return (Math.round(x * 100) / 100).toLocaleString('es-PE'); }
   var sec = f.closest('section'), fs = sec && sec.querySelector('[data-falta-sacos]');
-  function calc() { var sacos = n('cama') * n('alto') + n('sueltos'), kg = sacos * n('peso');
+  function calc() { var pal = Math.max(n('paletas'), 1), sacos = n('cama') * n('alto') * pal + n('sueltos'), kg = sacos * n('peso');
+    var det = f.querySelector('[data-r=detalle]');  /* V313: cantidad de paletas iguales */
+    if (det) det.textContent = (n('cama') && n('alto')) ? '(' + fmt(n('cama')) + ' × ' + fmt(n('alto')) + (pal > 1 ? ' × ' + fmt(pal) + ' paletas' : '') + (n('sueltos') ? ' + ' + fmt(n('sueltos')) + ' sueltos' : '') + ') ' : '';
     f.querySelector('[data-r=sacos]').textContent = fmt(sacos); f.querySelector('[data-r=peso]').textContent = fmt(n('peso'));
     f.querySelector('[data-r=kg]').textContent = fmt(kg) + ' kg';
     /* V288: lo que se guarda lo pone SOLO la calculadora (las casillas están bloqueadas) */

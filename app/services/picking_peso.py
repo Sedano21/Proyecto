@@ -87,15 +87,16 @@ def lotes_sap(producto, almacen, ts, recomendados=()):
                                       x["lot"].lote))
 
 
-def calcular(peso, por_cama, camas, sueltos=0):
-    """sacos = sacos por cama × camas + sueltos; kg = sacos × peso de un saco."""
+def calcular(peso, por_cama, camas, sueltos=0, paletas=1):
+    """sacos = sacos por cama × camas × paletas iguales (V313) + sueltos; kg = sacos × peso de un saco."""
     try:
         peso, por_cama, camas, sueltos = (float(peso or 0), float(por_cama or 0), float(camas or 0), float(sueltos or 0))
+        paletas = max(float(paletas or 1), 1.0)
     except (TypeError, ValueError):
         raise BusinessError("Escriba solo números en la calculadora.")
     if min(peso, por_cama, camas, sueltos) < 0:
         raise BusinessError("Los números de la calculadora no pueden ser negativos.")
-    sacos = por_cama * camas + sueltos
+    sacos = por_cama * camas * paletas + sueltos
     return {"sacos": sacos, "kg": round(sacos * peso, 3)}
 
 

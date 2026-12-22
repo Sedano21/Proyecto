@@ -516,3 +516,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   `finally`, y el envío espera como máximo 8 s y sale igual.
 - Probado en el navegador: foto grande reducida y enviada en 0,3 s; con la reducción colgada, enviada a los 6 s con la
   foto original.
+
+## V313 · Picking por peso (1524, GR y MP): cantidad de paletas en la calculadora
+
+- Pedido urgente: «agregar un campo para cantidad de paletas porque si no va a estar picando uno por uno si, por ejemplo,
+  son 25 toneladas».
+- La calculadora tiene «¿Cuántas paletas iguales?» (por defecto 1): sacos = sacos por cama × camas de alto × paletas +
+  sueltos. El resultado muestra el detalle, p. ej. «(5 × 10 × 25 paletas) = 1,250 sacos × 50 kg = 62,500 kg».
+  `picking_peso.calcular(..., paletas=1)`.
+- Pruebas: `tests/test_v264.py::test_v313_calculadora_con_paletas`.
