@@ -45,7 +45,7 @@ def saldo_guiada(o):
     """V318: lo que le falta a una OV que ya salió con guía (parcial): pedido − lo ya despachado (o preparado)."""
     if o is None:
         return 0.0
-    if o.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):
+    if o.estado in ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA"):
         return sum(max((l.cantidad or 0) - max(l.despachado or 0, l.preparado or 0), 0) for l in o.lines if l.activa)
     # V318: guiada en SAP (su pre-guía ya tiene guía) pero en el módulo aún «preparada»: lo que falta preparar
     if guiada(o) and o.estado not in ("CANCELADA", "BORRADOR", "ENTREGADA", "CERRADA"):
@@ -108,7 +108,7 @@ def consolidado(ts):
     for t in ts:
         # V187: lo picado de la OV en todas sus tareas (con faltante, lo de la primera ya está picado)
         recs = list(db().execute(select(PickingRecord).where(PickingRecord.order_id == t.order_id)).scalars())
-        if t.order.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):  # V318: lo que ya salió con la guía no cuenta
+        if t.order.estado in ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA"):  # V318: lo que ya salió con la guía no cuenta
             recs = [x for x in recs if x.task_id == t.id]
         for l in t.order.lines:
             if not l.activa:

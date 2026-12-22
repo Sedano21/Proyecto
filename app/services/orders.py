@@ -1050,7 +1050,7 @@ def puede_picar(order):
     if order.estado in ("EVALUADA", "EN_PREPARACION"):
         return True
     from .stock import ORDEN_ESTADOS_CERRADOS
-    if order.estado in ("DESPACHADA", "ENTREGA_PARCIAL"):  # V318: completar la OV ya guiada (1524, picking por peso)
+    if order.estado in ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA"):  # V318: completar la OV ya guiada (1524, picking por peso)
         from .picking import tasks_of
         from .picking_peso import es_almacen_peso
         if any(t.estado != "LISTO" and es_almacen_peso(t.warehouse_code) for t in tasks_of(order)):

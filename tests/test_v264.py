@@ -376,3 +376,17 @@ def test_v318_guiada_en_sap_aun_preparada(app, s, U, new_order):
     pp.registrar(U("aux.almacen.mp"), ts, "GR-901", rec.id, 60, 1.2)
     s.flush()
     assert pp.productos(ts)[0]["falta"] == 0
+
+
+def test_v318_guiada_marcada_entregada_con_saldo(app, s, U, new_order):
+    from app.services import picking_cliente as pc, picking_peso as pp
+    from app.services.stock import consume_order
+    o, t = _picking_gr(s, U, new_order, 100)
+    rec = next(x["lot"] for x in pp.productos([t])[0]["lotes"] if x["recomendado"])
+    pp.registrar(U("aux.almacen.mp"), [t], "GR-901", rec.id, 40, 1)
+    s.flush()
+    t.estado = "LISTO"
+    consume_order(o, U("lider.almacen"))
+    o.estado = "ENTREGADA"
+    s.commit()
+    assert pc.tareas(o.customer_id, o.fecha_compromiso, "EXT-002") and abs(pc.saldo_guiada(o) - 60) < 1e-9
