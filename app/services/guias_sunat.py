@@ -503,7 +503,8 @@ def campos_guia_remision(g, metas):
             val = (valor_lista(m, "privad", "02") if mod.startswith("priv") else valor_lista(m, "public", "01")) \
                 if mod and m["valores"] else ({"privado": "02", "publico": "01"}.get(mod) if mod else None)
         elif "motivo" in d and "traslado" in d and "otros" in d:
-            val = getattr(g, "motivo_otros", "") or None  # V332: «motivo de traslado / otros: se escribe»
+            # V332: en la pre-guía es lo que se escribe; la guía SUNAT cargada del XML sigue con su motivo
+            val = (g.motivo_otros or None) if hasattr(g, "motivo_otros") else g.motivo
         elif "motivo" in d and "traslado" in d:
             cod = tr.get("motivo_codigo")
             val = cod or (valor_lista(m, _n(g.motivo)) if g.motivo and m["valores"] else None)
