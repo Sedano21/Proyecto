@@ -52,7 +52,13 @@ def routes_excel():
     from io import BytesIO
     from flask import send_file
     from ..services import rutas_excel as rx
-    fecha = f_date("fecha") or date.today()
+    fecha = f_date("fecha")
+    if fecha is None:  # V305: se programa con un día de adelanto: por defecto, el siguiente día hábil
+        try:
+            from ..services.dias_no_laborables import siguiente_habil
+            fecha = siguiente_habil("Distribución", date.today())
+        except Exception:  # noqa: BLE001
+            fecha = date.today()
     if request.args.get("descargar"):
         return send_file(BytesIO(rx.plantilla(fecha)), as_attachment=True,
                          download_name=f"programacion_rutas_{fecha:%Y%m%d}.xlsx",
@@ -86,6 +92,13 @@ def routes_excel():
                                                             else ".xlsx")
                 archivo, nombre = f"rutas_excel_{os.urandom(4).hex()}{ext}", fs.filename[:120]
                 fs.save(os.path.join(up, archivo))
+                # V305: la fecha que trae el Excel manda (antes se usaba la de la pantalla: el 22/12 quedó del 21/12)
+                f_arch = rx.fecha_del_archivo(os.path.join(up, archivo))
+                if f_arch and f_arch != fecha:
+                    from flask import flash as _fl
+                    _fl(f"El Excel es de la programación del {f_arch:%d/%m/%Y}: las rutas se crearán para ese día "
+                        f"(la pantalla decía {fecha:%d/%m/%Y}).", "info")
+                    fecha = f_arch
                 res = rx.procesar(g.user, os.path.join(up, archivo), fecha, aplicar=False)
                 db().rollback()
         except BusinessError as e:

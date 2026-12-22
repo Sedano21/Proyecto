@@ -514,3 +514,18 @@ Prueba: `tests/test_v289.py`.
 - Pruebas actualizadas (el usuario cambió la regla): `tests/test_v52.py`, `tests/test_v55.py`.
 - Pendiente de definir con el usuario: pedidos atrasados de diciembre, pendientes del 22 al 26/12, perdido, fill rate y
   OTIF (el módulo usa otras bases; ver la respuesta del 22/12).
+
+## V305 · Programación en Excel: la fecha del archivo manda
+
+- Reporte: «¿por qué es desigual la carga de unidades con las rutas de despacho? Debe ser igual» (con el cuadro de
+  despacho del 22/12).
+- Causa: la programación del MARTES 22/12 se subió el 21/12 en Distribución → Programación en Excel, que usaba por
+  defecto la fecha de HOY: las rutas (p. ej. #323 de la AWT-415) se crearon para el 21/12. Carga de unidades (de ayer a
+  mañana) la mostraba; el Cuadro de despacho del 22/12 no, y en su lugar salían las propuestas automáticas (#299, #304).
+- Ahora: la fecha que trae el Excel en sus primeras filas (p. ej. «22/12/2026») manda, con un aviso
+  (`rutas_excel.fecha_del_archivo`). La pantalla abre por defecto en el siguiente día hábil.
+- Lo ya creado con la fecha equivocada no se toca solo (son datos reales): se vuelve a subir el Excel (queda para el
+  22/12) y se anulan las rutas del 21/12.
+- Además, en ese Excel el chofer «ERNIQUE» y el auxiliar «TERRY» no coinciden con nadie registrado: la ruta queda sin
+  chofer ni auxiliar (aviso en la revisión).
+- Pruebas: `tests/test_v305.py`.

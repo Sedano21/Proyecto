@@ -261,6 +261,38 @@ def _txt(v):
     return str(v).strip()
 
 
+def fecha_del_archivo(path):
+    """V305: «la carga de unidades no coincide con el cuadro de despacho»: la programación del 22/12 (lo dice el Excel en
+    sus primeras filas: «MARTES · 22/12/2026») se subió el 21/12 y la pantalla usaba la fecha de hoy: las rutas quedaron
+    del 21/12. La fecha que trae el archivo (en sus primeras 4 filas, antes del encabezado) manda. None si no trae."""
+    import re
+    from datetime import datetime as _dt
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in (".xlsx", ".xlsm"):
+        return None
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(path, data_only=True, read_only=True)
+        ws = wb["Programacion"] if "Programacion" in wb.sheetnames else wb.worksheets[0]
+        filas = [r for _, r in zip(range(4), ws.iter_rows(values_only=True))]
+        wb.close()
+    except Exception:  # noqa: BLE001
+        return None
+    for r in filas:
+        for v in r or ():
+            if isinstance(v, _dt):
+                return v.date()
+            if isinstance(v, date):
+                return v
+            m = re.search(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", str(v or ""))
+            if m:
+                try:
+                    return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+                except ValueError:
+                    continue
+    return None
+
+
 def leer(path):
     ext = os.path.splitext(path)[1].lower()
     if ext == ".csv":

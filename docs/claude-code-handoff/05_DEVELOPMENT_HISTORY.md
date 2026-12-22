@@ -238,6 +238,7 @@ documentos y se marcan como tales.
 | V302 | Pre-guías: calendario por fecha de despacho y quién picó y validó el picking | — | 217 |
 | V303 | Facturación y NC: no se suma el documento de cancelación que crea SAP al anular | — | 217 |
 | V304 | Cómo va la empresa: facturación y NC sin IGV y al día anterior (como el reporte de Comercial) | — | 217 |
+| V305 | Programación en Excel: se crea para la fecha que dice el archivo; la pantalla abre en el siguiente día hábil | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |
