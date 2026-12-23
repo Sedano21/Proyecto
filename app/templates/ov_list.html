@@ -24,8 +24,8 @@
 {% if vista == 'consolidado' %}{# V328: consolidado por fecha y SKU #}
 <form class="row filters noprint" method="get"><input type="hidden" name="vista" value="consolidado">{% for k in ['almacen', 'estado', 'estado_stock'] %}{% if request.args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ request.args.get(k) }}">{% endif %}{% endfor %}
 <div><label for="c_b">Buscar (cliente, OV, producto)</label><input id="c_b" name="buscar" value="{{ request.args.get('buscar', '') }}"></div>
-<div><label for="c_d">Comprometida desde</label><input id="c_d" type="date" name="desde" value="{{ request.args.get('desde', '') }}"></div>
-<div><label for="c_h">Hasta</label><input id="c_h" type="date" name="hasta" value="{{ request.args.get('hasta', '') }}"></div>
+<div><label for="c_d">Comprometida desde</label><input id="c_d" type="date" name="f_desde" value="{{ request.args.get('f_desde', '') }}"></div>
+<div><label for="c_h">Hasta</label><input id="c_h" type="date" name="f_hasta" value="{{ request.args.get('f_hasta', '') }}"></div>
 <div><button class="btn">Ver</button></div></form>
 {% for dia in consolidado %}<section class="card v328-dia"><h2>{{ dia.fecha.strftime('%d/%m/%Y') if dia.fecha else 'Sin fecha' }} <small class="muted">· {{ dia.skus|length }} SKU · {{ dia.n_ov }} OV · {{ '{:,.1f}'.format(dia.kg) }} kg</small></h2>
 <div class="tw"><table class="list small"><thead><tr><th>SKU</th><th>Producto</th><th class="r">Total</th><th class="r">kg</th><th>OV (cantidad)</th></tr></thead><tbody>

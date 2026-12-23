@@ -120,7 +120,7 @@ def campo_canal(sl):
 
 
 def rellenar_canales(sl, desde):
-    if param("sap_canal_ov", {}):
+    if param("sap_canal_ov_relleno", False):  # V346 (QA): bandera propia (antes, con un canal ya guardado no rellenaba)
         return 0
     campo = campo_canal(sl)
     if not campo:
@@ -130,12 +130,18 @@ def rellenar_canales(sl, desde):
                for o in sl.get_all("Orders", {"$filter": filtro, "$select": "DocNum," + campo}) if str(o.get(campo) or "").strip()}
     if canales:
         guardar_canales(canales)
+    try:
+        set_param("sap_canal_ov_relleno", True)
+    except Exception:  # noqa: BLE001
+        pass
     return len(canales)
 
 
 def guardar_canales(canales):
     from .core import set_param
     d = dict(param("sap_canal_ov", {}) or {})
+    if all(d.get(k) == v for k, v in canales.items()):
+        return  # V346 (QA): sin cambios no se vuelve a guardar todo el mapa
     d.update(canales)
     try:
         set_param("sap_canal_ov", d)

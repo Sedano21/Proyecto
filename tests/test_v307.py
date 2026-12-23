@@ -252,7 +252,7 @@ def test_v329_ubicar_ov_de_sap_y_linea_base(app, s, U, new_order):
                               {"DocEntry": 77, "DocNum": 1637607, "CardCode": "COTRO", "Cancelled": "tNO", "DocumentLines": []}]}
     pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2026-12-23"}
     sap_sl.ubicar_ov(o, pg, SL())
-    assert o.sap_docentry == 5501 and pg["sap_lineas"] == {"PT-999": 0, "PT-905": 3}
+    assert o.sap_docentry == 5501 and pg["sap_lineas"] == {"PT-999": [0], "PT-905": [3]}
     from app.services import guia_datos as gd
     assert pg["sap_oc"] == "OC-0001-000001172" and gd.propuesta(o, pg)["oc"] == "OC-0001-000001172"  # V334
     body, lines = sap_sl.delivery_body(o, pg)
@@ -407,3 +407,35 @@ def test_v341_corregir_campos_en_sap(app, s, U, new_order, monkeypatch):
     assert enviado["body"]["U_EXX_MOTTRA"] == "01" and enviado["body"]["U_EXX_OTROS"] == "VENTA"
     assert enviado["body"]["NumAtCard"] == "OC-1" and "Quantity" not in str(enviado["body"])
     assert o.preguia["sap"]["corregido_por"] and c
+
+
+def test_v346_qa_guias(app, s, U, new_order, monkeypatch):
+    import pytest
+    from app.services import guides, sap_sl, guia_datos as gd
+    from app.services.core import BusinessError
+    o = new_order([("PT-905", 10)], dias=3)
+    o.sap_docentry = 1
+    # línea cerrada en SAP: error, nunca la posición de otro producto
+    pg = {"items": [{"codigo": "PT-905", "preparado": 10, "lotes": []}], "fecha_guia": "2026-12-23", "sap_lineas": {"PT-999": [0]}}
+    with pytest.raises(BusinessError, match="no está abierto"):
+        sap_sl.delivery_body(o, pg)
+    # OV de otro cliente con el mismo número: no se toma
+    o.customer.codigo_sap = "CMIO"
+
+    class SL:
+        def _req(self, *a, **k):
+            return {"value": [{"DocEntry": 77, "DocNum": 5, "CardCode": "COTRO", "Cancelled": "tNO", "DocumentLines": []}]}
+    o.sap_docentry, o.sap_docnum = None, "5"
+    assert sap_sl.ubicar_ov(o, {}, SL()) is None and o.sap_docentry is None
+    # tipo 11 siempre con motivo 04
+    assert gd.guardar({}, {"tipo_operacion": "11", "serie": "T003", "motivo_codigo": "01"})["guia"]["motivo_codigo"] == "04"
+    # cambio de fecha: también las fechas de traslado y entrega guardadas
+    pg2 = {"guia": {"fecha_traslado": "2026-12-23", "fecha_entrega": "2026-12-23"}}
+    guides._fechas_guia(pg2, "2026-12-26")
+    assert pg2["guia"]["fecha_traslado"] == pg2["guia"]["fecha_entrega"] == "2026-12-26"
+    # doble envío: una guía «enviando» no se vuelve a enviar
+    from app.models import now
+    o.preguia = {"estado": "VALIDADA", "fecha_guia": "2026-12-23", "items": [],
+                 "sap": {"estado": "ENVIANDO", "enviando_ts": now().isoformat(timespec="seconds")}}
+    with pytest.raises(BusinessError, match="se está enviando"):
+        guides.enviar_sap(U("asist.distribucion"), o, {})

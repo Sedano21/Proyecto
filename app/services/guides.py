@@ -128,6 +128,7 @@ def validate(user, order, aprobar, observacion="", fecha_guia=None):
             raise BusinessError(bloquea_guia(order))
     if fecha_guia:
         pg["fecha_guia"] = (fecha_guia if isinstance(fecha_guia, date) else date.fromisoformat(str(fecha_guia)[:10])).isoformat()
+        _fechas_guia(pg, pg["fecha_guia"])
     if not pg.get("revision_inicio_ts"):
         pg.update({"revision_inicio_ts": now().isoformat(timespec="minutes"), "revision_inicio_por": user.nombre})
     pg.update({"estado": "VALIDADA" if aprobar else "OBSERVADA", "validado_por": user.nombre,
@@ -148,6 +149,14 @@ def validate(user, order, aprobar, observacion="", fecha_guia=None):
     return pg
 
 
+def _fechas_guia(pg, fecha):
+    """V346 (QA): al cambiar la fecha de la guía, también la Fecha Inicio Traslado y la FEX GR Fecha Entrega guardadas."""
+    g = dict(pg.get("guia") or {})
+    if g:
+        g["fecha_traslado"] = g["fecha_entrega"] = fecha
+        pg["guia"] = g
+
+
 def enviar_sap(user, order, form=None):
     """V329: Distribución completa los datos de la guía (serie, transporte, placa, conductor, OC, comentario…) y recién
     entonces la envía a SAP. Se puede reintentar si SAP la rechazó."""
@@ -159,12 +168,24 @@ def enviar_sap(user, order, form=None):
         raise BusinessError("Primero valide la pre-guía.")
     if sap.get("docentry"):
         raise BusinessError(f"La guía ya está en SAP (N.° {sap.get('docnum') or sap.get('docentry')}).")
+    # V346 (QA): nunca dos guías en SAP por un doble clic o un reintento: se marca ENVIANDO y se guarda ANTES de llamar
+    # a SAP; otro envío mientras tanto se rechaza. Y lo que SAP responde se guarda enseguida (no se pierde el número)
+    from datetime import datetime as _dt, timedelta as _td
+    if sap.get("estado") == "ENVIANDO":
+        try:
+            reciente = now() - _dt.fromisoformat(sap.get("enviando_ts") or "") < _td(minutes=5)
+        except ValueError:
+            reciente = False
+        if reciente:
+            raise BusinessError("Esta guía se está enviando a SAP en este momento: espere un minuto y recargue la página.")
     if form is not None:
         pg = gd.guardar(pg, form)
-    sap.update({"estado": "PENDIENTE", "enviado_por": user.nombre, "enviado_ts": now().isoformat(timespec="minutes")})
+    sap.update({"estado": "ENVIANDO", "enviando_ts": now().isoformat(timespec="seconds"), "enviado_por": user.nombre,
+                "enviado_ts": now().isoformat(timespec="minutes")})
     pg["sap"] = sap
     order.preguia = pg
     audit(user, "GUIA_ENVIAR_SAP", "SalesOrder", order.numero, {"guia": pg.get("guia") or {}})
+    db().commit()
     r = try_push(order, user)
     if r.get("estado") != "ENVIADA":  # lo completado queda guardado (sin rollback) para corregir y reenviar
         r = dict(r)
@@ -173,6 +194,7 @@ def enviar_sap(user, order, form=None):
         sap2["estado"] = "POR_ENVIAR"  # no se reintenta sola: la reenvía Distribución tras corregir
         pg["sap"] = sap2
         order.preguia = pg
+    db().commit()  # V346: el número de SAP (o el rechazo) queda guardado de inmediato
     return r
 
 
@@ -220,7 +242,9 @@ def try_push(order, user=None, sl=None):
     try:
         if sap.get("docentry"):
             if sap.get("fecha_pendiente"):
-                sap_sl.patch_delivery_date(sap["docentry"], pg["fecha_guia"], sl)
+                # V346 (QA): la fecha del documento se queda (hoy de su creación: tipo de cambio); el cambio de fecha va a
+                # «Fecha Inicio Traslado» y «FEX GR Fecha Entrega»
+                sap_sl.patch_delivery_fields(order, pg, sap["docentry"], sl)
                 sap.pop("fecha_pendiente", None)
                 sap["estado"] = "ENVIADA"
         else:
@@ -271,6 +295,7 @@ def change_date(user, order, nueva, motivo):
     if antes == nueva.isoformat():
         raise BusinessError("Es la misma fecha.")
     pg["fecha_guia"] = nueva.isoformat()
+    _fechas_guia(pg, nueva.isoformat())  # V346: también Fecha Inicio Traslado y FEX GR Fecha Entrega
     pg["cambios"] = list(pg.get("cambios") or []) + [{"campo": "fecha", "de": antes, "a": nueva.isoformat(),
                                                       "motivo": motivo.strip(), "user": user.nombre, "origen": "MODULO",
                                                       "ts": now().isoformat(timespec="minutes")}]

@@ -480,6 +480,8 @@ def campos_guia_remision(g, metas):
         if re.search(r"\bind\b|indicador", d) and re.search(r"\bvh\b|vehic|\bm1\b", d):
             # V332: «FEX GR IND VH M1 L»: con indicador = transporte público; sin indicador = nuestras unidades
             pub = (tr.get("modalidad") or "").lower().startswith("pub")
+            if not tr.get("modalidad"):
+                continue  # V346 (QA): sin transporte (p. ej. el cliente recoge) no se envía el indicador
             if m["valores"]:
                 # V338: SAP tiene «0 - Sin IndicadorTrasladoVehiculo» / «1 - Con IndicadorTrasladoVehiculo»: se prueba
                 # cada clave en orden (antes «si» coincidía dentro de «Sin» y elegía 0 aunque fuera público)

@@ -121,6 +121,8 @@ def guardar(pg, form):
     tipo, serie = g.get("tipo_operacion") or "", g.get("serie") or ""
     if tipo in MOTIVO_CODIGO_POR_TIPO and "motivo_codigo" not in form:
         g["motivo_codigo"] = MOTIVO_CODIGO_POR_TIPO[tipo]
+    if tipo == "11":  # V346 (QA): «11 … su motivo de traslado 04»
+        g["motivo_codigo"] = "04"
     if tipo in SERIES_POR_TIPO and serie and serie not in SERIES_POR_TIPO[tipo]:
         raise BusinessError(f"El tipo de operación {tipo} ({TIPOS_OPERACION[tipo]}) solo va con la serie "
                             + " o ".join(SERIES_POR_TIPO[tipo]) + f", no con {serie}.")

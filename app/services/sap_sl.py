@@ -1412,8 +1412,8 @@ def ubicar_ov(o, preguia, sl):
         safe="$,'() "))
     docs = [d for d in (r.get("value", []) if isinstance(r, dict) else []) if d.get("Cancelled") != "tYES"]
     cod = (o.customer.codigo_sap if o.customer else "") or ""
-    if cod:
-        docs = [d for d in docs if (d.get("CardCode") or "") == cod] or docs
+    if cod:  # V346 (QA): con el cliente conocido, nunca la OV de otro cliente con el mismo número
+        docs = [d for d in docs if (d.get("CardCode") or "") == cod]
     if len(docs) != 1:
         if len(docs) > 1:
             raise BusinessError(f"Hay {len(docs)} OV {n} en SAP para este cliente: no se puede saber en cuál basar la guía.")
@@ -1422,9 +1422,9 @@ def ubicar_ov(o, preguia, sl):
     o.sap_docentry = int(d["DocEntry"])
     o.sap_docnum = o.sap_docnum or str(d.get("DocNum") or n)
     lineas = {}
-    for ln in d.get("DocumentLines") or []:
+    for ln in d.get("DocumentLines") or []:  # V346 (QA): todas las líneas abiertas de cada artículo (puede repetirse)
         if ln.get("ItemCode") and ln.get("LineStatus", "bost_Open") != "bost_Close":
-            lineas.setdefault(ln["ItemCode"], ln.get("LineNum", 0))
+            lineas.setdefault(ln["ItemCode"], []).append(ln.get("LineNum", 0))
     if preguia is not None:
         preguia["sap_lineas"] = lineas
         # V334: «Referencia Serie / N.° — allí sale la OC: búscalo siempre del SAP»
@@ -1439,13 +1439,30 @@ def delivery_body(o, preguia):
     prep = {x["codigo"]: x for x in (preguia or {}).get("items") or []}
     lines = []
     pos = 0
+    usadas = {}
     for l in o.lines:
         if not l.activa or l.cantidad <= 0:
             continue
         x = prep.get(l.product_code)
         if x and x["preparado"] > 0:
             # V329: la línea de la OV en SAP (si se leyó de SAP); si no, su posición (OV enviada por el módulo)
-            base_line = ((preguia or {}).get("sap_lineas") or {}).get(l.product_code, pos)
+            sl_map = (preguia or {}).get("sap_lineas")
+            if sl_map is None:
+                base_line = pos
+            else:  # V346 (QA): con las líneas de SAP leídas, nunca la posición (podría ser OTRO producto)
+                v = sl_map.get(l.product_code)
+                usadas.setdefault(l.product_code, 0)
+                if isinstance(v, list):
+                    if usadas[l.product_code] >= len(v):
+                        raise BusinessError(f"{l.product_code}: su línea en la OV de SAP está cerrada o no existe; "
+                                            "revise la OV en SAP antes de enviar la guía.")
+                    base_line = v[usadas[l.product_code]]
+                    usadas[l.product_code] += 1
+                elif v is not None:
+                    base_line = v
+                else:
+                    raise BusinessError(f"{l.product_code}: no está abierto en la OV de SAP; revise la OV en SAP antes "
+                                        "de enviar la guía.")
             d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": base_line, "Quantity": x["preparado"]}
             lotes = [{"BatchNumber": b["lote"], "Quantity": b["cantidad"]} for b in x.get("lotes") or [] if b.get("lote")]
             if lotes:

@@ -5218,3 +5218,7 @@ PARAMS += [
      "transporte público no se envía nada del transportista.", "DEFINIDO",
      "Usuario 22-dic-2026: «cuando es transporte privado va todo (imagen de SAP); cuando es público no rellena nada»"),
 ]
+PARAMS += [
+    ("sap_canal_ov_relleno", False, "bool", "Sistemas",
+     "V346: ya se leyó de SAP el canal de todas las OV del periodo (lectura liviana inicial).", "DEFINIDO", "QA 22-dic-2026"),
+]

@@ -31,9 +31,13 @@ def armar(o, leer_sap=True):
             buscada = "encontrada" if o.sap_docentry else f"no se encontró la OV {docnum_de(o) or o.numero} en SAP"
         except Exception as e:  # noqa: BLE001  (SAP no responde: solo se avisa)
             buscada = f"no se pudo consultar SAP ({str(e)[:120]})"
-    body, lines = delivery_body(o, pg)
-    d = gd.propuesta(o, pg)
     errores, avisos = [], []
+    try:
+        body, lines = delivery_body(o, pg)
+    except BusinessError as e:  # V346: una línea que en SAP está cerrada se avisa, sin romper la vista
+        errores.append(str(e))
+        body, lines = {"CardCode": (o.customer.codigo_sap if o.customer else "") or "", "Comments": "", "DocumentLines": []}, []
+    d = gd.propuesta(o, pg)
     if not o.sap_docentry:
         errores.append("La OV aún no está registrada en SAP: SAP no puede crear la guía (se basa en la OV de SAP)."
                        + (f" Búsqueda por su número: {buscada}." if buscada else ""))

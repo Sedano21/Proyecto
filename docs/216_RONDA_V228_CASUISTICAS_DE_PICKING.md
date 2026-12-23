@@ -708,3 +708,21 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - «También debe aparecer el FEX GR IND VH M1-L, no oculto, y cambia según la lógica»: casilla de solo lectura con
   «1 - Con IndicadorTrasladoVehiculo» (público) o «0 - Sin IndicadorTrasladoVehiculo» (privado), que cambia al instante con
   «Transporte», igual que las casillas del transportista. «FEX GR UM Peso Bruto» con su nombre de SAP.
+
+## V346 · Revisión de calidad (QA) de las guías a SAP
+
+Revisión pedida por el usuario («revisa todo lo avanzado viendo si hay algún problema de QA»): prueba completa (1465/1465),
+recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código del día. Corregido:
+- Doble guía en SAP: «Enviar a SAP» marca ENVIANDO y lo guarda antes de llamar a SAP (otro envío en 5 min se
+  rechaza) y guarda enseguida lo que SAP responde; un reintento automático por bloqueo ya no vuelve a enviar.
+- BaseLine: con las líneas de SAP leídas, nunca la posición (si el artículo está cerrado en SAP, error claro); artículo
+  repetido en dos líneas → cada una con su línea.
+- `ubicar_ov`: con el código del cliente, nunca la OV de otro cliente con el mismo número.
+- Cambiar la fecha (o validar el despacho con otra fecha) también cambia Fecha Inicio Traslado y FEX GR Fecha Entrega; en
+  una guía ya en SAP se corrigen esos campos (antes se cambiaba la fecha del documento y SAP pedía tipo de cambio).
+- Tipo 11 siempre con motivo 04. Transporte vacío («el cliente recoge»): sin transportista ni indicador.
+- Canal de OV: bandera propia para el relleno inicial; no se reescribe el mapa si no cambió.
+- Consolidado de OV: el filtro de fechas ahora sí filtra.
+- Pendiente (sin cambio): el botón «Corregir en SAP» no vacía campos en SAP; los nombres FEX del respaldo sin UserFieldsMD
+  no se conocen.
+- Pruebas: `tests/test_v307.py::test_v346_qa_guias`.
