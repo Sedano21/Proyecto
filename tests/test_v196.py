@@ -183,3 +183,54 @@ def test_v356_avance_con_guia_parcial_en_sap(app, s, U, new_order):
     b.preparado, b.despachado = 0, 0
     s.commit()
     assert pv.avance(o) == 50.0
+
+
+def test_v363_guia_parcial_deja_picar_lo_que_falta(app, s, U, new_order):
+    o = new_order([("PT-905", 4)])
+    from app.services import picking as pk
+    t = pk.tasks_of(o)[0]
+    pc.asignar(U("lider.almacen"), [t], [U("aux.almacen2").id])
+    pc.iniciar(U("aux.almacen2"), [t], "ini.jpg")
+    s.commit()
+    lote = pc.consolidado([t])[0]["lote"]
+    pc.registrar(U("aux.almacen2"), [t], "PT-905", lote, 2)
+    l = o.lines[0]
+    l.despachado = 2  # SAP guió lo picado (2 de 4)
+    o.estado = "DESPACHO_PARCIAL"
+    s.commit()
+    assert pc.pendiente_linea(l) == 2  # antes 4 - 2 - 2 = 0: no dejaba picar
+    r = pc.escaneo_sumar(U("aux.almacen2"), [t], "PT-905", lote, 2)
+    assert l.preparado == 4 and pc.pendiente_linea(l) == 0
+    l.despachado = 4
+    s.commit()
+    import pytest as _pt
+    from app.services.core import BusinessError
+    with _pt.raises(BusinessError):  # guiado completo: ya no deja picar
+        pc.escaneo_sumar(U("aux.almacen2"), [t], "PT-905", lote, 1)
+
+
+def test_v364_lunes_muestra_los_despachos_de_hoy(app, s, U, new_order):
+    from datetime import timedelta
+    from app.services import picking as pk
+    o = new_order([("PT-905", 3)])
+    t = pk.tasks_of(o)[0]
+    o.fecha_compromiso = date.today()
+    t.fecha = date.today() - timedelta(days=3)  # se programó el viernes
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get("/almacen/picking").get_data(as_text=True)
+    hoy = html.split("Mañana")[0]
+    assert o.customer.nombre in hoy
+
+
+def test_v365_reasignar_a_mitad_sigue_sin_foto(app, s, U, new_order):
+    o1, o2, ts = _dos_ov(s, U, new_order)  # asignado a aux.almacen2 e iniciado con foto
+    lote = pc.consolidado(ts)[0]["lote"]
+    pc.registrar(U("aux.almacen2"), ts, "PT-905", lote, 2)
+    s.commit()
+    pc.asignar(U("lider.almacen"), ts, [U("aux.almacen").id])  # se lo quitan y lo pasan a otro
+    s.commit()
+    assert all(t.estado == "EN_PROCESO" and t.foto_inicio == "ini.jpg" for t in ts)  # no pide otra foto
+    pc.registrar(U("aux.almacen"), ts, "PT-905", lote, 3)  # el nuevo sigue picando
+    s.commit()
+    assert o1.lines[0].preparado + o2.lines[0].preparado == 5  # lo picado antes no se borra

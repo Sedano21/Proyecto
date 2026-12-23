@@ -794,3 +794,16 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   dos (OV ya despachada), sin pasar de lo pedido; con despacho parcial aprobado sigue la meta reservada. Lo usan el % de
   cada OV, la programación de picking (barra) y «Lo que picaron» (que ahora muestra lo pedido completo).
 - Prueba: `tests/test_v196.py::test_v356_avance_con_guia_parcial_en_sap`.
+
+## V363–V365 · Picking cuando la guía se hace antes en SAP; lunes; reasignar
+
+- V363 «se hace la guía antes de completar el picking: si salió completo ya no deja picar; si se guió incompleto debe dejar
+  terminar lo que falta»: lo picado ya incluye lo que salió con la guía (el módulo no lo descuenta) y se contaba dos veces
+  (4 − 2 guiado − 2 picado = 0). `picking_cliente.pendiente_linea`: lo hecho es el mayor entre despachado y picado (en
+  OV ya despachadas que se completan, V318, la suma). Lo usan el escaneo, «sin lote recomendado», «Por validar» y el
+  consolidado (de lo registrado solo cuenta lo que pasa de lo despachado). Botón «Completar lo que falta» también en
+  ALM-001 para la OV con guía incompleta ya dada por picada. Guía completa → ya no deja picar.
+- V364 «el lunes no salen los despachos de ese día (solo salían para picarlo el viernes)»: en «Hoy» también lo que se
+  despacha hoy aunque su picking se programó antes (picado o no).
+- V365 reasignar a mitad del picking: el nuevo auxiliar sigue sin otra foto y lo picado no se borra (ya era así; prueba).
+- Pruebas: `tests/test_v196.py::test_v363_*`, `::test_v364_*`, `::test_v365_*`.

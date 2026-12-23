@@ -522,6 +522,14 @@ def picking_schedule():
         corte = _habil_atras(ref, int(param("picking_arrastre_dias", 1) or 0))
         atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
                                         solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos and _con_pendiente(t)]
+        # V364: «el lunes no salen los despachos de ese día, solo salían para picarlo el viernes; igual deberían salir por
+        # si se olvidan»: lo que se despacha HOY (aunque su picking se programó antes, picado o no) va en «Hoy»
+        despacho_hoy = [t for t in pk.schedule(g.user, ref - timedelta(days=14), ref - timedelta(days=1), wh or None,
+                                               solo_mios=solo_mios)
+                        if t.order.fecha_compromiso == ref and t.id not in vistos and _con_pendiente(t)]
+        ids_hoy = {t.id for t in despacho_hoy}
+        rows = rows + despacho_hoy
+        atras = [t for t in atras if t.id not in ids_hoy]
         anteriores = [t for t in atras if t.fecha >= corte]
         antiguos = sorted([t for t in atras if t.fecha < corte], key=lambda t: (t.fecha, t.id))
         secciones = [(f"Hoy {ref:%d/%m/%Y}", "hoy", rows), (f"Mañana {manana:%d/%m/%Y}", "manana", de_manana),
@@ -1110,6 +1118,10 @@ def picking_customer(cid, fecha, almacen):
         f = request.form
         up = current_app.config["UPLOAD_DIR"]
         acc = f.get("accion")
+        if acc == "completar":  # V363: OV con guía parcial en SAP ya dada por picada: abrir lo que falta
+            tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
+            return act(lambda: pc.completar_guiada(g.user, tc),
+                       "Listo: ya puedes picar lo que falta de esa OV.", back + f"?ov={tc.id}")
         fn = {
             "validar_plan": lambda: pc.validar_plan(g.user, ts),
             # V202: solo las OV marcadas (cada grupo de OV a su auxiliar)
@@ -1195,7 +1207,7 @@ def picking_customer(cid, fecha, almacen):
         _d["completo"] = bool(_ls) and all((l.preparado or 0) >= max((l.cantidad or 0) - (l.despachado or 0), 0) - 1e-6
                                             for l in _ls)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+    return render_template("picking_cliente.html", pendiente_linea=pc.pendiente_linea, picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),

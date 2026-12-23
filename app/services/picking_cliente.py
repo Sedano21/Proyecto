@@ -41,6 +41,22 @@ def tareas(customer_id, fecha, almacen):
     return list(por_ov.values())
 
 
+DESPACHADAS = ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA")
+
+
+def pendiente_linea(l):
+    """V363: «se hace la guía antes de completar el picking en el módulo: si se guió incompleto debe dejar terminar de
+    picar lo que falta». Lo picado ya incluye lo que salió con la guía de SAP (el módulo no lo descuenta): lo hecho es
+    el MAYOR entre lo despachado y lo picado, no la suma (antes se contaba dos veces y no dejaba picar el resto). En una OV
+    ya despachada que se completa (V318, lo picado se reinició), sigue la suma."""
+    if not l.activa:
+        return 0.0
+    q, desp, prep = l.cantidad or 0, l.despachado or 0, l.preparado or 0
+    if l.order is not None and l.order.estado in DESPACHADAS:
+        return max(q - desp - prep, 0.0)
+    return max(q - max(desp, prep), 0.0)
+
+
 def saldo_guiada(o):
     """V318: lo que le falta a una OV que ya salió con guía (parcial): pedido − lo ya despachado (o preparado)."""
     if o is None:
@@ -59,14 +75,16 @@ def completar_guiada(user, t):
     from . import picking as pk
     from .picking_validacion import _crear_faltante
     o = t.order
-    if saldo_guiada(o) <= 1e-9:
+    saldo = saldo_guiada(o) if o.estado in DESPACHADAS else sum(pendiente_linea(l) for l in o.lines)
+    if saldo <= 1e-9:
         raise BusinessError("Esta OV ya no tiene saldo por completar.")
     abiertas = [x for x in pk.tasks_of(o) if x.estado != "LISTO"]
     if abiertas:
         return abiertas[-1]
-    for l in o.lines:
-        if l.activa:
-            l.preparado = max((l.preparado or 0) - (l.despachado or 0), 0.0)
+    if o.estado in DESPACHADAS:  # V318: lo preparado que ya salió deja de contarse (en la OV abierta no hace falta, V363)
+        for l in o.lines:
+            if l.activa:
+                l.preparado = max((l.preparado or 0) - (l.despachado or 0), 0.0)
     from datetime import date as _d
     nueva = _crear_faltante(t, user, _d.today())
     from .core import audit as _audit
@@ -137,10 +155,18 @@ def consolidado(ts):
             # V253: la clave es el lote (por su id): el mismo número de lote en SAP y su otra parte con otras fechas
             # (por registrar, V247) son filas distintas y lo picado de cada una no se cuenta en la otra
             restante = {}
+            # V363: con guía parcial en SAP, lo picado que ya salió no cuenta otra vez: de lo registrado de la línea
+            # solo cuenta lo que pasa de lo despachado (la reserva ya quedó en el saldo)
+            cupo = None
+            if t.order.estado not in DESPACHADAS and (l.despachado or 0) > 1e-9:
+                cupo = max(sum(x.cantidad or 0 for x in recs if x.line_id == l.id) - (l.despachado or 0), 0.0)
             for r in res:
                 k_l = r.lot.id
                 if k_l not in restante:
                     restante[k_l] = sum(x.cantidad or 0 for x in recs if x.line_id == l.id and pk.rec_de_lote(x, r.lot))
+                    if cupo is not None:
+                        restante[k_l] = min(restante[k_l], cupo)
+                        cupo -= restante[k_l]
             ultimo = {}
             for r in res:
                 ultimo[r.lot.id] = r.id
@@ -193,7 +219,7 @@ def sin_lote(ts):
                 continue
             q = (l.cantidad or 0) - (l.despachado or 0) - sum(r.cantidad or 0 for r in l.reservations if r.estado == "ACTIVA")
             if partida(t, l):  # V351: lo reservado está repartido en varios lotes: se elige el lote al picar
-                q = (l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0)
+                q = pendiente_linea(l)
             if q <= 1e-9:
                 continue
             f = out.setdefault(l.product_code, {"producto": l.product_code, "descripcion": l.product.descripcion
@@ -407,14 +433,14 @@ def anotar_sticker(user, ts, producto, lote, fp, fv, cantidad, observacion=""):
     pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO" and not por_validar(t)]
     if not pares:
         raise BusinessError(f"{producto} no está en las OV en proceso de este picking.")
-    falta = sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for _, l in pares)
+    falta = sum(pendiente_linea(l) for _, l in pares)  # V363
     if falta <= 1e-9:
         raise BusinessError(f"Ya se picó todo lo pedido de {producto}: ya completó.")
     if q > falta + 1e-9:
         raise BusinessError(f"De {producto} solo faltan {falta:g} para las OV de este cliente.")
     resto = q
     for t, l in pares:
-        rem = max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0)
+        rem = pendiente_linea(l)  # V363
         if resto <= 1e-9 or rem <= 1e-9:
             continue
         x = min(resto, rem)
@@ -464,14 +490,14 @@ def escaneo_sumar(user, ts, producto, lote, unidades, fp=None, fv=None):
     pares = [(t, l) for t, l in _lineas_producto(ts, producto) if t.estado == "EN_PROCESO" and not por_validar(t)]
     if not pares:
         raise BusinessError(f"{producto} no está en estas OV.")
-    falta = sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for _, l in pares)
+    falta = sum(pendiente_linea(l) for _, l in pares)  # V363
     if falta <= 1e-9:
         raise BusinessError(f"Ya se picó todo lo pedido de {producto}: ya completó.")
     if q > falta + 1e-9:
         raise BusinessError(f"De {producto} solo faltan {falta:g} y este código suma {q:g}: abra el paquete y escanee las unidades.")
     resto = q
     for t, l in pares:
-        rem = max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0)
+        rem = pendiente_linea(l)  # V363
         if resto <= 1e-9 or rem <= 1e-9:
             continue
         x = min(resto, rem)
