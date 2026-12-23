@@ -5222,3 +5222,13 @@ PARAMS += [
     ("sap_canal_ov_relleno", False, "bool", "Sistemas",
      "V346: ya se leyó de SAP el canal de todas las OV del periodo (lectura liviana inicial).", "DEFINIDO", "QA 22-dic-2026"),
 ]
+PARAMS += [
+    ("reserva_un_solo_lote", True, "bool", "Almacén",
+     "V351: al reservar una OV, si un lote alcanza para todo lo pedido del producto se reserva solo ese (el que vence "
+     "primero entre los que alcanzan), en vez de repartir en varios lotes.", "DEFINIDO",
+     "Usuario 23-dic-2026: «solo recomienda al que sí alcance el 100 %»"),
+    ("picking_partido_sin_lote", True, "bool", "Almacén",
+     "V351: si lo reservado de un producto está repartido en 2 o más lotes y aún no se picó, el picking no muestra esos "
+     "lotes: sale «sin lote recomendado» y el auxiliar elige el lote que tiene en la mano.", "DEFINIDO",
+     "Usuario 23-dic-2026: «si ningún lote alcanza, mejor no muestres lote recomendado porque se confunden»"),
+]

@@ -447,6 +447,13 @@ def evaluate_order(order, user=None, motivo="CREACION", hoy=None):
                           if lot_usable(lot, order.fecha_compromiso, customer)[0] and free_qty(lot) > 1e-9]
             if maxl:
                 candidatos = _best_lots(candidatos, usados, maxl, necesario - reservado)
+            elif reservado <= 1e-9 and param("reserva_un_solo_lote", True):
+                # V351: «solo recomienda el lote que alcanza el 100 %»: si un lote (el que vence primero entre los que
+                # alcanzan) cubre todo, se reserva solo ese; si ninguno alcanza, se reparte como antes (y en el picking
+                # sale sin lote recomendado)
+                uno = next((lot for lot in candidatos if free_qty(lot) >= necesario - 1e-9), None)
+                if uno is not None:
+                    candidatos = [uno]
             for lot in candidatos:
                 libre = free_qty(lot)
                 tomar = min(libre, necesario - reservado)

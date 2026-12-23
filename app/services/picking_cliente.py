@@ -101,6 +101,24 @@ def tareas_guiadas(customer_id, fecha, almacen):
     return list(por_ov.values())
 
 
+def partida(t, l):
+    """V351: «si ningún lote alcanza para todo el producto, mejor no muestres lote recomendado (se confunden); solo
+    recomienda el que alcanza el 100 %». La línea tiene lo reservado repartido en 2 o más lotes y aún no se picó nada:
+    no se muestran esos lotes, sale en «sin lote recomendado» y el auxiliar elige el que tiene en la mano. En cuanto se
+    pica, se ve el lote realmente picado. (No aplica al almacén de picking por peso.)"""
+    from .core import param
+    if not param("picking_partido_sin_lote", True):
+        return False
+    from .picking_peso import es_almacen_peso
+    if es_almacen_peso(t.warehouse_code):
+        return False
+    lotes_res = {r.lot_id for r in l.reservations if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code}
+    if len(lotes_res) < 2:
+        return False
+    hay = db().execute(select(PickingRecord.id).where(PickingRecord.line_id == l.id).limit(1)).first()
+    return hay is None
+
+
 def consolidado(ts):
     """Filas por producto y lote: total a pickear (lo reservado), lo ya registrado y el detalle por OV."""
     db().flush()  # lo registrado en esta misma operación también cuenta
@@ -111,7 +129,7 @@ def consolidado(ts):
         if t.order.estado in ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA"):  # V318: lo que ya salió con la guía no cuenta
             recs = [x for x in recs if x.task_id == t.id]
         for l in t.order.lines:
-            if not l.activa:
+            if not l.activa or partida(t, l):  # V351: repartida en varios lotes: va a «sin lote recomendado»
                 continue
             res = [r for r in l.reservations if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code]
             # V232: si la línea tiene dos reservas del mismo lote (p. ej. tras un aumento de la OV), lo picado de ese lote
@@ -174,6 +192,8 @@ def sin_lote(ts):
             if not l.activa:
                 continue
             q = (l.cantidad or 0) - (l.despachado or 0) - sum(r.cantidad or 0 for r in l.reservations if r.estado == "ACTIVA")
+            if partida(t, l):  # V351: lo reservado está repartido en varios lotes: se elige el lote al picar
+                q = (l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0)
             if q <= 1e-9:
                 continue
             f = out.setdefault(l.product_code, {"producto": l.product_code, "descripcion": l.product.descripcion

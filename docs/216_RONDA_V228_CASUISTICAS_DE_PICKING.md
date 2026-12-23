@@ -750,3 +750,14 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   lotes reservados, así que 344047NH no salía. Ahora agrega una fila (solo para ver) por cada lote realmente picado que no
   tenga fila, con lo picado, quién y por OV (`almacen._lotes_picados_fuera`).
 - Prueba: `tests/test_v196.py::test_v350_manual_muestra_el_lote_realmente_picado`.
+
+## V351 · Lote recomendado solo si alcanza el 100 %; si se parte, sin lote recomendado
+
+- «Si el lote recomendado no alcanza y lo parte en 2, mejor que no salga el lote recomendado; solo recomienda el que sí
+  alcance el 100 %, pero eso luego se debe cambiar por lo que realmente se picó».
+- `stock.evaluate_order`: si un lote alcanza para todo lo pedido (el que vence primero entre los que alcanzan) se reserva
+  solo ese (`reserva_un_solo_lote`); si ninguno alcanza, se reparte como antes. No aplica con máximo de lotes del cliente.
+- `picking_cliente.partida`: línea reservada en 2+ lotes y sin nada picado (fuera del almacén por peso) → no sale en las
+  filas por lote; sale en «sin lote recomendado» con lo que falta y el auxiliar elige el lote (`picking_partido_sin_lote`).
+  Al picar, la reserva sigue al lote picado y se ve lo realmente picado (V349, V350).
+- Prueba: `tests/test_v196.py::test_v351_un_solo_lote_si_alcanza_y_sin_lote_si_se_parte`.

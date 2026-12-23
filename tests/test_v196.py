@@ -111,3 +111,28 @@ def test_v350_manual_muestra_el_lote_realmente_picado(app, s, U, new_order):
     url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
     html = c.get(url).get_data(as_text=True)
     assert "LOTEFICT99" in html
+
+
+def test_v351_un_solo_lote_si_alcanza_y_sin_lote_si_se_parte(app, s, U, new_order):
+    from datetime import date as _d, timedelta as _td
+    from app.models import StockLot
+    from app.services import picking as pk
+    for x in s.query(StockLot).filter_by(product_code="PT-905").all():
+        x.cantidad = 0
+    def lote(n, q, dias):
+        s.add(StockLot(product_code="PT-905", lote=n, warehouse_code="ALM-001", cantidad=q, estado="DISPONIBLE",
+                       verificado=True, fecha_fab=_d.today() - _td(days=10), fecha_venc=_d.today() + _td(days=dias)))
+    lote("V351A", 5, 300)    # vence primero pero no alcanza
+    lote("V351B", 20, 400)
+    s.commit()
+    o = new_order([("PT-905", 10)])
+    lotes_res = {r.lot.lote for r in o.lines[0].reservations if r.estado == "ACTIVA"}
+    assert lotes_res == {"V351B"}  # un solo lote que alcanza el 100 %
+    o2 = new_order([("PT-905", 14)])  # quedan 5 (A) + 10 (B): ninguno alcanza → se reparte
+    t2 = pk.tasks_of(o2)[0]
+    l2 = o2.lines[0]
+    assert len({r.lot_id for r in l2.reservations if r.estado == "ACTIVA"}) == 2
+    assert pc.partida(t2, l2)
+    ts2 = [t2]
+    assert not [f for f in pc.consolidado(ts2) if f["producto"] == "PT-905"]  # sin lote recomendado
+    assert [f for f in pc.sin_lote(ts2) if f["producto"] == "PT-905"][0]["falta"] == 14
