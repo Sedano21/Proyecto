@@ -506,7 +506,7 @@ def reports():
     products, entradas = ptsvc.productos_parte()  # V76: todos los disponibles; lo que se genera y lo que ingresa
     from ..models import ProductGTIN
     gtins = list(db().execute(select(ProductGTIN).order_by(ProductGTIN.product_code)).scalars())  # V18: EAN en lista o escrito
-    return render_template("prod_reports.html", rows=paginate(rows), lineas=[x for x in PRODUCTION_LINES if x[0] in visibles], hoy=date.today(), gtins=gtins,
+    return render_template("prod_reports.html", datos_imposibles=__import__("app.services.parte", fromlist=["x"]).datos_imposibles, rows=paginate(rows), lineas=[x for x in PRODUCTION_LINES if x[0] in visibles], hoy=date.today(), gtins=gtins,
                            products=products, entradas=entradas, programados=programados, turnos=param("turnos_produccion", []) or [],
                            estados=ptsvc.ESTADOS_PARTE, no_editables=ptsvc.NO_EDITABLES, f=a, desde=desde,
                            formato_hora=(param("formato_hora", "24H") or "24H").upper(), fmt_hora=ptsvc.fmt_hora,

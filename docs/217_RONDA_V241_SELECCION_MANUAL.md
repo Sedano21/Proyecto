@@ -713,3 +713,13 @@ Prueba: `tests/test_v289.py`.
 - «Que se muestre el consolidado si son OV para la misma fecha, para mejor experiencia»: en la lista de OV, al buscar, las
   fechas comprometidas con 2 o más OV salen consolidadas (SKU, total y de qué OV) arriba de la lista, desplegadas.
 - Prueba: `tests/test_v307.py::test_v358_consolidado_automatico_al_buscar`.
+
+## V359 · Partes: rendimiento u OEE mayores que 100 % (datos mal escritos)
+
+- «¿Por qué sale 104 %, 339 %, 1797 %?»: rendimiento = producido ÷ MP que entró; OEE = producido ÷ lo que la máquina
+  puede hacer a su velocidad. Más de 100 % es imposible: granel/unidades/peso de entrada mal escritos o velocidad de la
+  máquina en otra unidad (und/min frente a kg/h).
+- `parte.datos_imposibles`: al finalizar el parte no se guarda con rendimiento u OEE > 100 % + margen
+  (`parte_tolerancia_rendimiento_pct` 2, `parte_bloquear_imposibles`) y dice qué revisar; las tarjetas de partes ya
+  guardados muestran «⚠ Dato imposible»; el tablero OEE no los promedia.
+- Pruebas: `tests/test_v359.py`.

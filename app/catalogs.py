@@ -5238,3 +5238,11 @@ PARAMS += [
      "lotes tipo 10, recibo con lote PT tipo 19 y cierre), como en el video de la asistente. Requiere además la escritura "
      "en SAP habilitada.", "DEFINIDO", "Autorizado por el usuario el 23-dic-2026: «te autorizo que en SAP se haga la liquidación»"),
 ]
+PARAMS += [
+    ("parte_tolerancia_rendimiento_pct", 2, "float", "Producción",
+     "V359: margen sobre 100 % para el rendimiento y el OEE del parte antes de considerarlos imposibles (dato mal escrito).",
+     "DEFINIDO", "Usuario 23-dic-2026: «revisa ese porcentaje, por qué sale 104, 1797, 339»"),
+    ("parte_bloquear_imposibles", True, "bool", "Producción",
+     "V359: al finalizar un parte con rendimiento u OEE mayor que 100 % (+ margen), no se guarda hasta corregir el dato.",
+     "DEFINIDO", "Usuario 23-dic-2026"),
+]

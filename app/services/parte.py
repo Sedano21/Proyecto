@@ -471,6 +471,7 @@ def finish(user, r, datos):
     if vel is not None:
         r.velocidad_maquina = vel
     compute(r)
+    _validar_porcentajes(r)  # V359: rendimiento u OEE imposibles (> 100 %) = dato mal escrito
     r.estado = "PENDIENTE"
     r.motivo_estado = "liquidación de la OF en SAP"
     db().flush()
@@ -632,6 +633,33 @@ def rating(oee_pct):
         if oee_pct >= _num(x["min"]):
             return x
     return None
+
+
+def datos_imposibles(r):
+    """V359: «¿por qué sale 104 %, 339 %, 1797 %?»: un rendimiento mayor que 100 % (lo producido más que la MP que
+    entró) o un OEE mayor que 100 % (más que lo que la máquina puede hacer a su velocidad) son imposibles: algún dato del
+    parte quedó mal escrito. Devuelve los mensajes (vacío si está bien)."""
+    from .core import param as _p
+    tol = float(_p("parte_tolerancia_rendimiento_pct", 2) or 0)
+    out = []
+    if r.rendimiento_pct is not None and r.rendimiento_pct > 100 + tol:
+        prod = (f"{r.unidades:g} unid. × {r.presentacion_kg:g} kg = {r.granel_kg:,.1f} kg" if r.tipo == "ENVASADO"
+                and r.unidades and r.presentacion_kg else f"{(r.granel_kg or 0):,.1f} kg de granel")
+        out.append(f"Rendimiento {r.rendimiento_pct:g} %: lo producido ({prod}) es más que la MP que entró "
+                   f"({(r.peso_entrada_kg or 0):,.1f} kg). Revise el peso de entrada, las unidades o los kg de salida.")
+    oee = (r.indicadores or {}).get("oee")
+    if oee is not None and oee > 100 + tol:
+        um = "und/min" if r.tipo == "ENVASADO" else "kg/h"
+        out.append(f"OEE {oee:g} %: es más de lo que la máquina puede hacer a la velocidad registrada "
+                   f"({velocity(r) or 0:g} {um}). Revise la velocidad de la máquina (en {um}).")
+    return out
+
+
+def _validar_porcentajes(r):
+    from .core import param as _p
+    msgs = datos_imposibles(r)
+    if msgs and _p("parte_bloquear_imposibles", True):
+        raise BusinessError(" ".join(msgs))
 
 
 def compute(r):
@@ -1180,7 +1208,9 @@ def dashboard(user, desde=None, hasta=None, linea="", turno="", maquina=""):
 
     def ind(r, k):
         return _num((r.indicadores or {}).get(k)) if isinstance(r.indicadores, dict) else None
-    con_oee = [r for r in rows if ind(r, "oee") is not None]
+    _tol = float(param("parte_tolerancia_rendimiento_pct", 2) or 0)
+    # V359: un OEE mayor que 100 % es un dato mal escrito: no entra en los promedios (se ve marcado en el parte)
+    con_oee = [r for r in rows if ind(r, "oee") is not None and ind(r, "oee") <= 100 + _tol]
 
     def prom(lst, k):
         vals = [ind(r, k) for r in lst if ind(r, k) is not None]
