@@ -1145,6 +1145,10 @@ def picking_customer(cid, fecha, almacen):
     mis_recs = _registros_para_corregir(vts)  # V195
     prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
+    for _code, _d in prod_tot.items():  # V349: completo en CADA OV (no solo la suma)
+        _ls = [l for t in vts for l in t.order.lines if l.activa and l.product_code == _code]
+        _d["completo"] = bool(_ls) and all((l.preparado or 0) >= max((l.cantidad or 0) - (l.despachado or 0), 0) - 1e-6
+                                            for l in _ls)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
     return render_template("picking_cliente.html", picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,

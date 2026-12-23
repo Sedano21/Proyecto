@@ -735,3 +735,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   con esa foto (`picking_cliente.iniciar`, `unir_nuevas`, `picking.reanudar`). Prueba `tests/test_v178.py` actualizada.
 - «Avanzados como parciales deben mostrar el porcentaje, no 0»: el % se redondeaba a entero (0.4 → 0). Ahora con
   decimales bajo 10 %, barra visible y «x/y prod.» con algo picado.
+
+## V349 · Picking manual: lotes reservados no usados no se muestran si el producto ya está completo
+
+- PT-144 (160 de 160 con el lote 211226RI) y PT-192 (316 de 316 con 166047NH y 344047NH) seguían mostrando en la
+  vista manual las filas de los lotes que el sistema había reservado, con «pickeado 0» y «Registrar». Cada fila cuenta
+  solo lo picado de su lote. Ahora, si el producto está completo en CADA OV, las filas de lotes reservados sin nada
+  picado no se muestran ni piden picar (las reservas no se tocan).
+- Prueba: `tests/test_v196.py::test_v349_lote_reservado_no_usado_no_se_muestra`.

@@ -85,3 +85,15 @@ def test_v348_avance_poco_no_es_cero(app, s, U, new_order):
     c = _cliente(app, "lider.almacen")
     html = c.get("/almacen/picking").get_data(as_text=True)
     assert "0.3 %" in html and "prod.</small>" not in html  # sin «x/y prod.» (pedido del usuario)
+
+
+def test_v349_lote_reservado_no_usado_no_se_muestra(app, s, U, new_order):
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    for t in ts:
+        for l in t.order.lines:
+            l.preparado = l.cantidad  # completo (como si se picara con otro lote)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
+    html = c.get(url).get_data(as_text=True)
+    assert 'name="producto" value="PT-905"><input type="hidden" name="lote"' not in html
