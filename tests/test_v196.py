@@ -97,3 +97,17 @@ def test_v349_lote_reservado_no_usado_no_se_muestra(app, s, U, new_order):
     url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
     html = c.get(url).get_data(as_text=True)
     assert 'name="producto" value="PT-905"><input type="hidden" name="lote"' not in html
+
+
+def test_v350_manual_muestra_el_lote_realmente_picado(app, s, U, new_order):
+    from app.models import PickingRecord
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    l = o1.lines[0]
+    s.add(PickingRecord(order_id=o1.id, line_id=l.id, task_id=ts[0].id, lote="LOTEFICT99", cantidad=4,
+                        user_id=U("aux.almacen2").id))
+    l.preparado = 4
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
+    html = c.get(url).get_data(as_text=True)
+    assert "LOTEFICT99" in html

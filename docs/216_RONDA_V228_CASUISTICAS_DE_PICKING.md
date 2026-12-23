@@ -743,3 +743,10 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   solo lo picado de su lote. Ahora, si el producto está completo en CADA OV, las filas de lotes reservados sin nada
   picado no se muestran ni piden picar (las reservas no se tocan).
 - Prueba: `tests/test_v196.py::test_v349_lote_reservado_no_usado_no_se_muestra`.
+
+## V350 · Picking manual: también los lotes realmente picados
+
+- «Lo que es verdad es lo del escaneo (166047NH × 28 · 344047NH × 288)»: la vista manual solo armaba filas con los
+  lotes reservados, así que 344047NH no salía. Ahora agrega una fila (solo para ver) por cada lote realmente picado que no
+  tenga fila, con lo picado, quién y por OV (`almacen._lotes_picados_fuera`).
+- Prueba: `tests/test_v196.py::test_v350_manual_muestra_el_lote_realmente_picado`.

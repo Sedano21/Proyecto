@@ -282,6 +282,7 @@ documentos y se marcan como tales.
 | V346 | QA de guías a SAP: sin doble envío, BaseLine seguro, OV del cliente correcto, fechas, tipo 11, recojo | — | 216 |
 | V347 | Picking entre 2+: una sola foto inicia todo el despacho · V348: avance con decimales | — | 216 |
 | V349 | Picking manual: no se muestran lotes reservados sin picar cuando el producto ya está completo | — | 216 |
+| V350 | Picking manual: muestra los lotes realmente picados (como el escaneo) | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -980,6 +980,39 @@ def _sticker(ts, accion, volver, consolidado=False):
             "check": url_for("alm.picking_find_lot", tid=abiertas[0].id)}
 
 
+def _lotes_picados_fuera(vts, filas):
+    """V350: «lo que es verdad es lo del escaneo (166047NH × 28 · 344047NH × 288)»: la vista manual arma sus filas con los
+    lotes reservados; un lote picado que no estaba reservado no salía. Se agrega una fila (solo para ver) por cada lote
+    realmente picado que no tenga fila, con lo picado y quién lo picó."""
+    from ..models import PickingRecord
+    from ..services import lotes as _lotes
+    ya = {(f["producto"], (f["lote"] or "").strip().upper()) for f in filas}
+    lineas = {l.id: (t, l) for t in vts for l in t.order.lines if l.activa}
+    if not lineas:
+        return []
+    extra = {}
+    for r in db().execute(select(PickingRecord).where(PickingRecord.line_id.in_(list(lineas)))).scalars():
+        t, l = lineas[r.line_id]
+        clave = (l.product_code, (r.lote or "").strip().upper())
+        if clave in ya or any(p == clave[0] and _lotes.misma(x, clave[1]) for p, x in ya):
+            continue
+        f = extra.setdefault(clave, {"producto": l.product_code, "descripcion": (l.product.descripcion if l.product else ""),
+                                     "lote": r.lote, "fp": r.fecha_produccion, "fv": r.fecha_venc, "ubicacion": "",
+                                     "total": 0.0, "bultos": None, "hecho": 0.0, "pendiente": 0.0, "quien": {},
+                                     "detalle": [], "variantes": [], "fechas_sticker": {}, "picado_fuera": True})
+        f["total"] += r.cantidad or 0
+        f["hecho"] += r.cantidad or 0
+        if r.user is not None:
+            f["quien"][r.user.nombre] = f["quien"].get(r.user.nombre, 0) + (r.cantidad or 0)
+        d = next((x for x in f["detalle"] if x["ov"] == t.order.numero), None)
+        if d is None:
+            f["detalle"].append({"ov": t.order.numero, "cantidad": 0.0, "hecho": 0.0})
+            d = f["detalle"][-1]
+        d["cantidad"] += r.cantidad or 0
+        d["hecho"] += r.cantidad or 0
+    return sorted(extra.values(), key=lambda f: (f["producto"], f["lote"] or ""))
+
+
 def _picado_de(t):
     """V331: «el líder quiere el resumen de lo que realmente picaron, al costado y en color, para agilizar; los cambios en
     otra parte». Por producto: pedido, picado (de este picking) y sus lotes con cantidad y fechas."""
@@ -1123,6 +1156,7 @@ def picking_customer(cid, fecha, almacen):
     filas = pc.consolidado(vts)
     from ..services.orders import prep_progress
     lineas_esc, foto_ok, formatos = _datos_escaneo_cliente(vts, filas, back_v)  # V164: escaneo de todas las OV juntas
+    filas = filas + _lotes_picados_fuera(vts, filas)  # V350: también los lotes realmente picados que no estaban reservados
 
     def otro_lote(f):
         """V165: para completar una fila con otro lote del mismo producto: la OV y la reserva donde se cambia, lo que falta
