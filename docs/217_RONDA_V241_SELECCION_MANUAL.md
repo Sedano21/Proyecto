@@ -723,3 +723,11 @@ Prueba: `tests/test_v289.py`.
   (`parte_tolerancia_rendimiento_pct` 2, `parte_bloquear_imposibles`) y dice qué revisar; las tarjetas de partes ya
   guardados muestran «⚠ Dato imposible»; el tablero OEE no los promedia.
 - Pruebas: `tests/test_v359.py`.
+
+## V360 · Al finalizar el parte se abre la liquidación para validar
+
+- «Al finalizar la línea en proceso debe salir la liquidación con todos los campos que se van a enviar a SAP para que el
+  que está con ese rol valide; no enviar al final»: tras «Finalizar y revisar la liquidación» se abre la vista previa de
+  V357 (orden, componentes, lotes, campos, emisión y recibo). Nada se envía a SAP hasta tocar «Crear la liquidación en
+  SAP». Si al finalizar se escribió la OF, se queda en el parte.
+- Prueba: `tests/test_v357.py::test_v360_al_finalizar_se_abre_la_liquidacion`.

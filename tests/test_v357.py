@@ -132,3 +132,17 @@ def test_pantallas(app, s, U):
     assert "Liquidar en SAP" in c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
     h = c.get(f"/produccion/parte/{r.id}/liquidacion-sap").get_data(as_text=True)
     assert "Liquidación en SAP · parte" in h and "LOTEPT1" in h
+
+
+def test_v360_al_finalizar_se_abre_la_liquidacion(app, s, U, monkeypatch):
+    from app.views import produccion_mb2
+    from app.services import parte as ptsvc
+    from .test_web import csrf, login
+    r = _parte(s)
+    r.fin_ts = None
+    s.commit()
+    monkeypatch.setattr(ptsvc, "finish", lambda user, x, datos: x)
+    c = app.test_client(); login(c, "jefe.produccion")
+    url = f"/produccion/parte/{r.id}"
+    resp = c.post(url, data={"_csrf": csrf(c, url), "accion": "finalizar"})
+    assert resp.status_code == 302 and resp.headers["Location"].endswith(f"/produccion/parte/{r.id}/liquidacion-sap")

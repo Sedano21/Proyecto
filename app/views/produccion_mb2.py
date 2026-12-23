@@ -139,10 +139,14 @@ def part_detail(pid):
                     from ..services import parte_of
                     parte_of.asignar(g.user, x, of_num)
                 return x
+            # V360: «al finalizar debe salir la liquidación con todos los campos que se enviarán a SAP para que quien
+            # tiene el rol valide»: se abre la vista previa (no se envía nada hasta tocar «Crear la liquidación en SAP»)
+            ir_liq = (not of_num and "produccion.liquidar" in g.perms and param("liquidacion_sap_automatica", True))
             return act(_fin,
                        lambda x: f"Parte finalizado: rendimiento {x.rendimiento_pct}%"
                        + (f", OEE {x.indicadores['oee']}% ({x.indicadores['calificacion']})" if (x.indicadores or {}).get("oee") is not None else "")
-                       + ".", back)
+                       + "." + (" Revise la liquidación y, si está bien, envíela a SAP." if ir_liq else ""), back,
+                       (lambda x: url_for("prod.part_sap_liquidation", pid=pid)) if ir_liq else None)
         if acc == "registrar_of":  # V256: OF de SAP → parte liquidado
             from ..services import parte_of
 
