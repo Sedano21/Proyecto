@@ -1051,6 +1051,8 @@ def _picado_de(t):
         if x is None:
             continue
         x["picado"] += r.cantidad or 0
+        if r.user is not None:  # V366: quién picó (dos auxiliares en la misma OV: cada uno con lo suyo)
+            x.setdefault("quien", {})[r.user.nombre] = x.setdefault("quien", {}).get(r.user.nombre, 0) + (r.cantidad or 0)
         lt = x["lotes"].setdefault(r.lote, {"lote": r.lote, "cantidad": 0.0, "fv": r.fecha_venc})
         lt["cantidad"] += r.cantidad or 0
     for x in out.values():

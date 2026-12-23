@@ -234,3 +234,23 @@ def test_v365_reasignar_a_mitad_sigue_sin_foto(app, s, U, new_order):
     pc.registrar(U("aux.almacen"), ts, "PT-905", lote, 3)  # el nuevo sigue picando
     s.commit()
     assert o1.lines[0].preparado + o2.lines[0].preparado == 5  # lo picado antes no se borra
+
+
+def test_v366_dos_auxiliares_en_una_ov_cada_uno_con_su_nombre(app, s, U, new_order):
+    from app.services import picking as pk
+    o = new_order([("PT-905", 6)])
+    t = pk.tasks_of(o)[0]
+    a, b = U("aux.almacen2"), U("aux.almacen")
+    pc.asignar(U("lider.almacen"), [t], [a.id, b.id])
+    pc.iniciar(a, [t], "ini.jpg")
+    s.commit()
+    lote = pc.consolidado([t])[0]["lote"]
+    pc.registrar(a, [t], "PT-905", lote, 2)
+    pc.escaneo_sumar(b, [t], "PT-905", lote, 3)
+    s.commit()
+    quien = pk.quien_pico(o.lines)
+    assert quien == {a.nombre: 2, b.nombre: 3}
+    fila = pc.consolidado([t])[0]
+    assert fila["quien"] == {a.nombre: 2, b.nombre: 3}
+    from app.views.almacen import _picado_de
+    assert _picado_de(t)[0]["quien"] == {a.nombre: 2, b.nombre: 3}  # también en «Lo que picaron» del líder

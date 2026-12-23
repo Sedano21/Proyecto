@@ -807,3 +807,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   despacha hoy aunque su picking se programó antes (picado o no).
 - V365 reasignar a mitad del picking: el nuevo auxiliar sigue sin otra foto y lo picado no se borra (ya era así; prueba).
 - Pruebas: `tests/test_v196.py::test_v363_*`, `::test_v364_*`, `::test_v365_*`.
+
+## V366 · Dos auxiliares en una OV: cada uno con su nombre
+
+- «Si a dos auxiliares se les asigna 1 OV, al picar debe salir el nombre del que picó»: cada registro ya guarda quién picó
+  (escaneo «Picó: …», vista manual por lote). Se agrega la columna «Picó» en «Lo que picaron» (validación del líder).
+- Prueba: `tests/test_v196.py::test_v366_*`.
