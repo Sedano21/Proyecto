@@ -9,10 +9,15 @@
 {% if v %}
 <div class="v295-estado {{ 'ok' if not v.errores else 'mal' }}">{% if not v.errores %}<b>Se ve bien.</b> Con estos datos se puede crear la liquidación.{% else %}<b>Falta corregir:</b><ul>{% for e in v.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 {% if v.avisos %}<ul class="small">{% for a in v.avisos %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}</div>
-<form method="get" class="card"><h2>1. Orden de fabricación</h2>
+<form method="get" class="card"><h2>Datos del parte <span class="small muted">(si algo está mal, corríjalo aquí: se guarda en el parte al enviar)</span></h2>
+<div class="row"><div><label>{{ 'Unidades producidas' if r.unidades else 'Kg producidos' }}</label><input name="unidades" type="number" step="any" min="0" value="{{ v.cantidad }}" size="9"></div>
+<div><label>Lote PT</label><input name="lote_pt" value="{{ v.lote_pt }}" size="12"></div>
+<div><label>Vencimiento del PT</label><input type="date" name="fv_pt" value="{{ v.fv_pt.isoformat() if v.fv_pt else '' }}"></div>
+<div><label>Lote MP</label><input name="lote_mp" value="{{ v.lote_mp }}" size="12"></div></div>
+<h2>1. Orden de fabricación</h2>
 <p class="small">Producto <b>{{ r.product_code }}</b> · cantidad planificada <b>{{ v.cantidad|n }}</b> · almacén <input name="almacen_pt" value="{{ v.almacen_pt }}" size="9"> · tipo Estándar · se crea y se <b>libera</b>.</p>
 <div class="tw"><table class="tbl small"><thead><tr><th>#</th><th>Tipo</th><th>Código</th><th>Descripción</th><th class="r">Teórica</th><th class="r">A enviar</th><th>UM</th><th>Almacén</th><th class="r">Disponible</th><th>Lotes (emisión)</th></tr></thead><tbody>
-{% for f in v.lineas %}<tr><td>{{ loop.index }}</td><td>{{ 'Recurso' if f.recurso else 'Artículo' }}</td><td><b>{{ f.code }}</b></td><td>{{ f.nombre }}</td><td class="r">{{ f.teorica|n }}</td><td class="r"><b>{{ f.cantidad|n }}</b></td><td>{{ f.um }}</td>
+{% for f in v.lineas %}<tr><td>{{ loop.index }}</td><td>{{ 'Recurso' if f.recurso else 'Artículo' }}</td><td><b>{{ f.code }}</b></td><td>{{ f.nombre }}</td><td class="r">{{ f.teorica|n }}</td><td class="r"><input name="cant_{{ f.i }}" type="number" step="any" min="0" value="{{ f.cantidad }}" style="width:90px" title="Corríjala si hace falta"></td><td>{{ f.um }}</td>
 <td>{% if f.recurso %}{{ f.almacen }}{% else %}<input name="alm_{{ f.i }}" value="{{ f.almacen }}" size="8">{% if f.almacen != f.almacen_bom %}<div class="small muted">lista: {{ f.almacen_bom }}</div>{% endif %}{% endif %}</td>
 <td class="r">{{ f.disponible|n if f.disponible is not none else '—' }}</td>
 <td>{% if f.con_lote %}<select name="lote_{{ f.i }}" data-sin-buscar><option value="">{{ 'El que vence primero' }}</option>{% for o in f.opciones %}<option value="{{ o.lote }}" {{ 'selected' if f.lotes|length == 1 and f.lotes[0].lote == o.lote }}>{{ o.lote }} · {{ o.cantidad|n }}{% if o.fv %} · FV {{ o.fv|d }}{% endif %}</option>{% endfor %}{% if f.lotes|length == 1 and f.lotes[0].lote not in f.opciones|map(attribute='lote')|list %}<option value="{{ f.lotes[0].lote }}" selected>{{ f.lotes[0].lote }} (del parte)</option>{% endif %}</select>
@@ -20,7 +25,7 @@
 <h3>Datos de la orden (panel derecho de SAP)</h3><div class="row">
 {% for c in v.campos_orden if c.descripcion|lower is not none %}{% set dl = c.descripcion|lower %}{% if 'registrado' in dl or 'turno' in dl or 'operarios' in dl or 'horas' in dl or 'recurso' in dl or 'proceso' in dl %}
 <div><label>{{ c.descripcion }}</label>{% if c.valores %}<select name="{{ c.nombre }}" data-sin-buscar><option value="">—</option>{% for val, d in c.valores %}<option value="{{ val }}" {{ 'selected' if v.udf.get(c.nombre)|string == val|string }}>{{ d }}</option>{% endfor %}</select>{% else %}<input name="{{ c.nombre }}" value="{{ v.udf.get(c.nombre, '') }}">{% endif %}</div>{% endif %}{% endfor %}</div>
-<p><button class="btn sec">Recalcular con estos cambios</button></p></form>
+<p><button class="btn sec">Recalcular con estos cambios</button> <span class="small muted">Revise cómo queda; al tocar «Crear la liquidación en SAP» se envía esto y los cambios del parte quedan guardados.</span></p></form>
 <section class="card"><h2>2. Emisión para producción</h2><p class="small">Basada en la orden, con los lotes de arriba · tipo de operación <b>10</b>{% if not v.campo_tipo_salida %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %}.</p></section>
 <section class="card"><h2>3. Recibo de producción</h2><p class="small">{{ r.product_code }} × <b>{{ v.cantidad|n }}</b> en {{ v.almacen_pt }} · lote <b>{{ v.lote_pt or '—' }}</b>{% if v.fv_pt %} · vence {{ v.fv_pt|d }}{% endif %} · tipo de operación <b>19</b>{% if not v.campo_tipo_entrada %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %} · luego la orden se <b>cierra</b>.</p></section>
 {% if escritura %}<div class="note warn">Hoy la escritura en SAP está desactivada: {{ escritura }}</div>{% endif %}

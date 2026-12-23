@@ -731,3 +731,17 @@ Prueba: `tests/test_v289.py`.
   V357 (orden, componentes, lotes, campos, emisión y recibo). Nada se envía a SAP hasta tocar «Crear la liquidación en
   SAP». Si al finalizar se escribió la OF, se queda en el parte.
 - Prueba: `tests/test_v357.py::test_v360_al_finalizar_se_abre_la_liquidacion`.
+
+## V361 · Envasado: lote PT, vencimiento, lote MP y turno obligatorios al finalizar
+
+- «Sí, obligatorios»: `parte.finish` (envasado) no cierra sin lote PT, vencimiento del PT, lote MP y turno; se completan
+  en el mismo formulario de finalizar (ya rellenado). Parámetro `parte_envasado_datos_liquidacion`. Cuatro pruebas
+  antiguas que finalizan partes sin esos datos apagan este parámetro (su objetivo es otro).
+
+## V362 · Liquidación: corregir en la pantalla lo que se va a enviar
+
+- «Debe traerme la info que se va a enviar, validar si hay algo mal, cambiar y subir la modificación»: en la pantalla de
+  liquidación se editan las unidades, el lote PT, su vencimiento, el lote MP y la cantidad de cada componente
+  (además de almacén, lote y datos de la orden). «Recalcular» muestra cómo queda; al crear en SAP lo corregido del parte
+  queda guardado en el parte (auditoría PARTE_CORREGIDO_EN_LIQUIDACION).
+- Pruebas: `tests/test_v357.py::test_v361_*`, `::test_v362_*`.

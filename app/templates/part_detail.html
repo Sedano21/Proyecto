@@ -77,7 +77,12 @@
 <div class="live-check" aria-live="polite"></div>
 <div class="wz-nav"><span></span><button class="btn" data-next>Siguiente</button></div></section>
 <section class="wz-step" hidden><p class="small muted">Unidades defectuosas por causa (deje vacío si no hubo).</p>
-<div class="row">{% for c in defectos %}<div><label>{{ c|capitalize }}</label><input type="hidden" name="defecto_causa" value="{{ c }}"><input name="defecto_und" type="number" step="1" min="0" style="width:90px"></div>{% endfor %}</div>
+<div class="row">{% for c in defectos %}{% if r.tipo == 'ENVASADO' %}{# V361: obligatorios para liquidar en SAP #}<div class="row v361-liq"><div><label class="req">Lote PT</label><input name="lote_pt" value="{{ r.lote_pt or '' }}" required size="12"></div>
+<div><label class="req">Vencimiento del PT</label><input type="date" name="fv_pt" value="{{ r.fv_pt.isoformat() if r.fv_pt else '' }}" required></div>
+<div><label class="req">Lote MP</label><input name="lote" value="{{ r.lote or '' }}" required size="12"></div>
+<div><label class="req">Turno</label>{% if turnos %}<select name="turno" required><option value="">—</option>{% for x in turnos %}<option {{ 'selected' if r.turno == x }}>{{ x }}</option>{% endfor %}</select>{% else %}<input name="turno" value="{{ r.turno or '' }}" required size="10">{% endif %}</div></div>
+<p class="small muted">Estos datos van a la liquidación en SAP (lote y vencimiento del recibo, lote de la emisión y turno de la orden).</p>{% endif %}
+<div><label>{{ c|capitalize }}</label><input type="hidden" name="defecto_causa" value="{{ c }}"><input name="defecto_und" type="number" step="1" min="0" style="width:90px"></div>{% endfor %}</div>
 <label>Observación</label><input name="observacion" style="width:100%">
 <div class="wz-nav"><button class="btn sec" data-prev>Atrás</button><button class="btn" data-next>Siguiente</button></div></section>
 <section class="wz-step" hidden>

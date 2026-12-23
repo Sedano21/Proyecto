@@ -129,7 +129,8 @@ def part_detail(pid):
             if len([c for c in colab if c["worker_id"]]) < len(colab):
                 return act(lambda: _err("Elija el colaborador de cada tarjeta."), "", back)
             datos = {k: f.get(k) for k in ("hora_fin", "fin_modo", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
-                                           "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina")}
+                                           "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina",
+                                           "lote_pt", "fv_pt", "lote", "turno")}  # V361
             datos.update(pallets=pallets, defectos=defectos, colaboradores=colab)
             of_num = (f.get("of") or "").strip()  # V256: OF de SAP (si ya se liquidó)
 
@@ -231,7 +232,7 @@ def part_detail(pid):
         abort(400)
     ideal = ptsvc.ideal_output(r.linea, r.peso_entrada_kg, r.presentacion_kg)
     from ..services import produccion_obs as _pobs  # V152
-    return render_template("part_detail.html", r=r, causas=ptsvc.causes(r.tipo), defectos=param("causas_defecto", []) or [],
+    return render_template("part_detail.html", turnos=param("turnos_produccion", []) or [], r=r, causas=ptsvc.causes(r.tipo), defectos=param("causas_defecto", []) or [],
                            pend=_pobs.pendientes_del_parte(r), puede_levantar=_pobs.puede_levantar(g.user, r),
                            estados=ptsvc.ESTADOS_PARTE, ideal=ideal,
                            destinos=["DESPACHO", "ENVASADO", "PRODUCCION", "ALMACÉN PT", "ALMACÉN MP", "SERV. EXTERNO",

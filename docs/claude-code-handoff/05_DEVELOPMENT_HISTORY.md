@@ -293,6 +293,8 @@ documentos y se marcan como tales.
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |
 | V360 | Al finalizar el parte se abre la liquidación para validar antes de enviar a SAP | — | 217 |
+| V361 | Envasado: lote PT, vencimiento, lote MP y turno obligatorios al finalizar | — | 217 |
+| V362 | Liquidación: se corrigen en pantalla unidades, lotes, vencimiento y cantidades; se guardan en el parte | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

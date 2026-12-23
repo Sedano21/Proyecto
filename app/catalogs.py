@@ -5246,3 +5246,9 @@ PARAMS += [
      "V359: al finalizar un parte con rendimiento u OEE mayor que 100 % (+ margen), no se guarda hasta corregir el dato.",
      "DEFINIDO", "Usuario 23-dic-2026"),
 ]
+PARAMS += [
+    ("parte_envasado_datos_liquidacion", True, "bool", "Producción",
+     "V361: al finalizar un parte de envasado son obligatorios el lote PT, su vencimiento, el lote MP y el turno (los usa "
+     "la liquidación en SAP). Se pueden completar en el mismo formulario de finalizar.", "DEFINIDO",
+     "Usuario 23-dic-2026: «sí, obligatorios»"),
+]

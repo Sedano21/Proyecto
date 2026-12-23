@@ -31,6 +31,8 @@ def test_la_velocidad_de_la_maquina_se_registra_y_la_usa_el_oee(app, s, U):
 
 
 def test_raumak_1_y_2_registra_un_parte_por_linea_sin_merma(app, s, U):
+    from app.services.core import set_param as _sp361
+    _sp361("parte_envasado_datos_liquidacion", False)  # V361: esta prueba no trata de los datos para liquidar
     from app.models import Alert, MermaValidation
     set_param("velocidad_nominal", {"R1": 45, "R2": 45})
     with pytest.raises(BusinessError, match="RAUMAK 2"):
@@ -50,6 +52,8 @@ def test_raumak_1_y_2_registra_un_parte_por_linea_sin_merma(app, s, U):
 
 
 def test_lo_liquidado_en_sap_cierra_el_parte_pendiente(app, s, U):
+    from app.services.core import set_param as _sp361
+    _sp361("parte_envasado_datos_liquidacion", False)  # V361: esta prueba no trata de los datos para liquidar
     from app.services import production as prod
     set_param("velocidad_nominal", {"R1": 45})
     r = parte.start(U("asist.produccion"), _env(of="OF-V113L", peso_entrada_kg=10))

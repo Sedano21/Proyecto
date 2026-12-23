@@ -257,6 +257,8 @@ def test_oee_con_el_ejemplo_del_modelo(s, U):
 
 
 def test_parte_en_linea_ean_pausas_y_desviacion(s, U):
+    from app.services.core import set_param as _sp361
+    _sp361("parte_envasado_datos_liquidacion", False)  # V361: esta prueba no trata de los datos para liquidar
     from app.models import ProductGTIN
     from app.services import parte
     s.add(ProductGTIN(gtin="7750000000017", product_code="PT-901", tipo="EAN13", descripcion="DEMO 500 G"))

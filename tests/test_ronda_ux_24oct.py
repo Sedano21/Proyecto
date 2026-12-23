@@ -93,6 +93,8 @@ def test_formato_unico_registrar_y_programar_web(app, s):
 
 
 def test_finalizar_con_colaboradores_registrados_y_paquetes(s, U):
+    from app.services.core import set_param as _sp361
+    _sp361("parte_envasado_datos_liquidacion", False)  # V361: esta prueba no trata de los datos para liquidar
     from app.services import attendance, parte
     u = U("asist.produccion")
     w1 = attendance.save_worker(u, {"nombre": "Colaborador Uno"})

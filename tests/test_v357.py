@@ -146,3 +146,28 @@ def test_v360_al_finalizar_se_abre_la_liquidacion(app, s, U, monkeypatch):
     url = f"/produccion/parte/{r.id}"
     resp = c.post(url, data={"_csrf": csrf(c, url), "accion": "finalizar"})
     assert resp.status_code == 302 and resp.headers["Location"].endswith(f"/produccion/parte/{r.id}/liquidacion-sap")
+
+
+def test_v362_corregir_en_la_pantalla_y_se_guarda(app, s, U, monkeypatch):
+    r = _parte(s)
+    sl = SLFicticio()
+    monkeypatch.setattr(sap_sl, "write_enabled", lambda cfg=None: None)
+    v = lsap.armar(r, sl, {"unidades": "120", "cant_1": "30", "lote_pt": "LOTEPT2"}, U("jefe.produccion"))
+    lin = {f["code"]: f for f in v["lineas"]}
+    assert v["cantidad"] == 120 and lin["EN-905"]["cantidad"] == 30 and lin["MP-905"]["cantidad"] == 600
+    lsap.crear(U("jefe.produccion"), r, {"unidades": "120", "lote_pt": "LOTEPT2"}, sl=sl)
+    assert r.unidades == 120 and r.lote_pt == "LOTEPT2"
+    entrada = next(b for m, u, b in sl.llamadas if u == "InventoryGenEntries")
+    assert entrada["DocumentLines"][0]["Quantity"] == 120 and entrada["DocumentLines"][0]["BatchNumbers"][0]["BatchNumber"] == "LOTEPT2"
+
+
+def test_v361_envasado_exige_datos_para_liquidar(app, s, U):
+    from datetime import datetime as _dt
+    from app.services import parte as ptsvc
+    from app.services.core import BusinessError as _BE
+    r = ProductionReport(linea="R1", tipo="ENVASADO", fecha=date.today(), product_code="PT-905", peso_entrada_kg=100,
+                         estado="EN PROCESO", hora_inicio="08:00", inicio_ts=_dt.now() - timedelta(hours=1))
+    s.add(r)
+    s.commit()
+    with pytest.raises(_BE, match="falta: lote PT, vencimiento del PT, lote MP, turno"):
+        ptsvc.finish(U("jefe.produccion"), r, {"operarios": "3", "unidades": "10"})

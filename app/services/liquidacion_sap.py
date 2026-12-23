@@ -148,6 +148,19 @@ def armar(parte, sl, form=None, usuario=None):
     form = form or {}
     errores, avisos = [], []
     qty = cantidad_parte(parte)
+    try:  # V362: lo que la asistente corrige en la misma pantalla (se guarda en el parte al enviar)
+        if (form.get("unidades") or "").strip():
+            qty = float(form["unidades"])
+    except ValueError:
+        errores.append("Unidades no válidas.")
+    lote_pt = (form.get("lote_pt") or parte.lote_pt or "").strip()
+    lote_mp = (form.get("lote_mp") or parte.lote or "").strip()
+    fv_pt = parte.fv_pt
+    if (form.get("fv_pt") or "").strip():
+        try:
+            fv_pt = date.fromisoformat(form["fv_pt"].strip()[:10])
+        except ValueError:
+            errores.append("Vencimiento del PT no válido.")
     if qty <= 0:
         errores.append("El parte no tiene unidades producidas.")
     prod = db().get(Product, parte.product_code)
@@ -176,6 +189,11 @@ def armar(parte, sl, form=None, usuario=None):
         um = (item.get("InventoryUOM") or (p.um if p else "") or "").upper()
         if not recurso and um.startswith("UNID") and abs(cant - round(cant)) > 1e-9:
             cant = math.ceil(cant - 1e-9)  # empaques por unidad: hacia arriba (31,5 → 32)
+        if (form.get(f"cant_{i}") or "").strip():  # V362: cantidad corregida por la asistente
+            try:
+                cant = float(form[f"cant_{i}"])
+            except ValueError:
+                errores.append(f"{code}: cantidad no válida.")
         alm_bom = ln.get("Warehouse") or ""
         alm = form.get(f"alm_{i}") or (alm_bom if recurso else _mejor_almacen(item, alm_bom, cant))
         if not recurso and alm != alm_bom:
@@ -186,8 +204,8 @@ def armar(parte, sl, form=None, usuario=None):
              "con_lote": (item.get("ManageBatchNumbers") == "tYES"), "lotes": [], "opciones": []}
         if f["con_lote"]:
             elegido = (form.get(f"lote_{i}") or "").strip()
-            if code == (parte.mp_codigo or "") and (parte.lote or "").strip() and not elegido:
-                elegido = parte.lote.strip()  # el lote de MP del parte (video: 001537BA)
+            if code == (parte.mp_codigo or "") and lote_mp and not elegido:
+                elegido = lote_mp  # el lote de MP del parte (video: 001537BA)
             fefo, opciones = _lotes_fefo(code, alm, cant)
             f["opciones"] = opciones
             if elegido:
@@ -202,7 +220,7 @@ def armar(parte, sl, form=None, usuario=None):
         lineas.append(f)
     if arbol and not lineas:
         errores.append(f"{parte.product_code} no tiene componentes en su lista de materiales de SAP.")
-    if not (parte.lote_pt or "").strip():
+    if not lote_pt:
         errores.append("Falta el lote PT del parte (el recibo de producción lo necesita).")
     # campos de usuario de la orden (video: registrado por, turno, operarios, horas, recurso, proceso)
     cw = campos_usuario(sl, "OWOR")
@@ -229,7 +247,7 @@ def armar(parte, sl, form=None, usuario=None):
     hoy = date.today().isoformat()
     orden = {"ItemNo": parte.product_code, "PlannedQuantity": qty, "Warehouse": almacen_pt,
              "ProductionOrderType": "bopotStandard", "PostingDate": hoy, "StartDate": hoy, "DueDate": hoy,
-             "Remarks": f"Liquidación desde el módulo · parte #{parte.id} · lote PT {parte.lote_pt or '-'}"[:254],
+             "Remarks": f"Liquidación desde el módulo · parte #{parte.id} · lote PT {lote_pt or '-'}"[:254],
              "ProductionOrderLines": [{"ItemNo": f["code"], "PlannedQuantity": f["cantidad"], "Warehouse": f["almacen"],
                                        "ProductionOrderIssueType": "im_Manual",
                                        "ItemType": "pit_Resource" if f["recurso"] else "pit_Item"} for f in lineas]}
@@ -237,7 +255,7 @@ def armar(parte, sl, form=None, usuario=None):
     return {"parte": parte, "cantidad": qty, "producto": prod, "almacen_pt": almacen_pt, "lineas": lineas, "udf": udf,
             "campos_orden": cw, "orden": orden, "errores": errores, "avisos": avisos,
             "campo_tipo_salida": c_sal["nombre"] if c_sal else "", "campo_tipo_entrada": c_ent["nombre"] if c_ent else "",
-            "lote_pt": (parte.lote_pt or "").strip(), "fv_pt": parte.fv_pt, "fecha": hoy}
+            "lote_pt": lote_pt, "fv_pt": fv_pt, "lote_mp": lote_mp, "fecha": hoy}
 
 
 def _guardar_paso(parte, paso, datos):
@@ -248,6 +266,39 @@ def _guardar_paso(parte, paso, datos):
     ind["liq_auto"] = liq
     parte.indicadores = ind
     db().flush()
+
+
+def _aplicar_cambios(user, parte, form):
+    """V362: «poder validar si hay algo mal que se vaya a enviar, cambiar y subir la modificación»: lo corregido del
+    parte en la pantalla de liquidación (unidades, lote PT, vencimiento, lote MP) queda guardado en el parte."""
+    antes, despues = {}, {}
+    for campo, clave in (("lote_pt", "lote_pt"), ("lote", "lote_mp")):
+        nuevo = (form.get(clave) or "").strip()
+        if nuevo and nuevo != (getattr(parte, campo) or ""):
+            antes[campo], despues[campo] = getattr(parte, campo), nuevo
+            setattr(parte, campo, nuevo[:60])
+    if (form.get("fv_pt") or "").strip():
+        try:
+            f = date.fromisoformat(form["fv_pt"].strip()[:10])
+        except ValueError:
+            raise BusinessError("Vencimiento del PT no válido.")
+        if f != parte.fv_pt:
+            antes["fv_pt"], despues["fv_pt"] = parte.fv_pt.isoformat() if parte.fv_pt else None, f.isoformat()
+            parte.fv_pt = f
+    if (form.get("unidades") or "").strip():
+        try:
+            u = float(form["unidades"])
+        except ValueError:
+            raise BusinessError("Unidades no válidas.")
+        campo = "unidades" if parte.unidades else "granel_kg"
+        if abs(u - float(getattr(parte, campo) or 0)) > 1e-9:
+            antes[campo], despues[campo] = getattr(parte, campo), u
+            setattr(parte, campo, u)
+            from .parte import compute
+            compute(parte)
+    if despues:
+        audit(user, "PARTE_CORREGIDO_EN_LIQUIDACION", "ProductionReport", parte.id, {"antes": antes, "despues": despues})
+        db().flush()
 
 
 def crear(user, parte, form=None, sl=None):
@@ -269,6 +320,7 @@ def crear(user, parte, form=None, sl=None):
     if propio:
         sl.login()
     try:
+        _aplicar_cambios(user, parte, form or {})
         v = armar(parte, sl, form, user)
         if v["errores"] and not (hecho.get("orden") or {}).get("entry"):
             raise BusinessError("No se puede liquidar: " + "; ".join(v["errores"]))

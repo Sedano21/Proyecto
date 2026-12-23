@@ -434,6 +434,20 @@ def finish(user, r, datos):
     r.hora_fin = f"{r.fin_ts:%H:%M}"
     if r.inicio_ts and r.fin_ts < r.inicio_ts:
         raise BusinessError("La hora de fin no puede ser menor que la de inicio.")
+    # V361: «sí, obligatorios»: en envasado, la liquidación en SAP necesita lote PT, su vencimiento, lote MP y turno
+    for k in ("lote_pt", "lote", "turno"):
+        if (datos.get(k) or "").strip():
+            setattr(r, k, datos[k].strip()[:60])
+    if (datos.get("fv_pt") or "").strip():
+        try:
+            r.fv_pt = date.fromisoformat(datos["fv_pt"].strip()[:10])
+        except ValueError:
+            raise BusinessError("Fecha de vencimiento del PT no válida.")
+    if r.tipo == "ENVASADO" and param("parte_envasado_datos_liquidacion", True):
+        falta = [n for n, v in (("lote PT", r.lote_pt), ("vencimiento del PT", r.fv_pt), ("lote MP", r.lote),
+                                ("turno", r.turno)) if not (str(v).strip() if v else "")]
+        if falta:
+            raise BusinessError("Para liquidar en SAP falta: " + ", ".join(falta) + ".")
     if datos.get("refrigerio_min") not in (None, ""):
         r.refrigerio_min = int(float(datos["refrigerio_min"]))
     if datos.get("operarios") not in (None, ""):
