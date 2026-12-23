@@ -84,4 +84,4 @@ def test_v348_avance_poco_no_es_cero(app, s, U, new_order):
     s.commit()
     c = _cliente(app, "lider.almacen")
     html = c.get("/almacen/picking").get_data(as_text=True)
-    assert "0.3 %" in html and "1/2 prod." in html
+    assert "0.3 %" in html and "prod.</small>" not in html  # sin «x/y prod.» (pedido del usuario)
