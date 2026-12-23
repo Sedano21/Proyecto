@@ -24,7 +24,7 @@
 <td data-label="Lote">{% if l.lote %}<b>{{ l.lote }}</b> ({{ l.cantidad|n }}){% if l.por_liquidar %} <span class="b MEDIA">por liquidar en SAP</span>{% endif %}{% else %}—{% endif %}</td>
 <td data-label="F. producción">{{ (l.fp[8:10] ~ '/' ~ l.fp[5:7] ~ '/' ~ l.fp[:4]) if l.fp else '—' }}</td>
 <td data-label="F. vencimiento">{{ (l.fv[8:10] ~ '/' ~ l.fv[5:7] ~ '/' ~ l.fv[:4]) if l.fv else '—' }}</td></tr>{% endfor %}{% endfor %}{% endfor %}</tbody></table></div>
-{% if can('distribucion.guia_modificar') %}<form method="post" class="row" data-confirm="¿Confirmar la guía del despacho con sus {{ gr.ordenes|length }} OV?">{{ csrf() }}<input type="hidden" name="grupo" value="{{ gr.clave }}">
+{% if can('distribucion.guia_modificar') %}<form method="post" class="row" data-confirm="¿Validar la pre-guía del despacho ({{ gr.ordenes|length }} OV)? Todavía NO se envía a SAP: luego se abre la pantalla para completar los datos de la guía y recién ahí se envía.">{{ csrf() }}<input type="hidden" name="grupo" value="{{ gr.clave }}">
 <div><label>Fecha de la guía</label><input type="date" name="fecha" value="{{ gr.ordenes[0].preguia.fecha_guia }}"></div><div class="grow"><label>Observación{{ ' (obligatoria: hay diferencias u OV aún en picking)' if gr.diferencias or gr.en_picking }}</label><input name="observacion"></div>
 <div><button name="aprobar" value="1" {{ 'disabled title="Espera la liquidación en SAP del lote del sticker"' if ns_liq.l }}>Validar la guía del despacho</button> <button class="sec" name="aprobar" value="0">Observar</button></div></form>{% endif %}</div>
 {% else %}{{ empty('No hay pre-guías por validar.', 'file') }}{% endfor %}
