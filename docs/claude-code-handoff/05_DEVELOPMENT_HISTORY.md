@@ -289,6 +289,7 @@ documentos y se marcan como tales.
 | V354 | Picking: «28 de 28 · ya tiene guía en SAP» en vez de «28 de 0» | — | 216 |
 | V355 | Programación de picking: OV ya guiadas cuentan como hechas en el avance | — | 216 |
 | V356 | Avance del picking: lo picado y lo ya guiado en SAP frente a todo lo pedido (sin 0 %% por guía parcial) | — | 216 |
+| V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

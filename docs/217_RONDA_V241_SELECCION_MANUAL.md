@@ -689,3 +689,21 @@ Prueba: `tests/test_v289.py`.
   anuladas, agrupa por fecha comprometida; por cada SKU el total, los kg y las OV que lo piden con su cantidad (clic →
   la OV).
 - Pruebas: `tests/test_v307.py::test_v328_ov_consolidado_por_fecha_y_sku`.
+
+## V357 · Liquidación automática en SAP desde el parte (según el video de la asistente)
+
+- Pedido con video del procedimiento: «con las partes que se registren de producción, al terminar, debería poder generar
+  las liquidaciones… hazlo según el video». Autorizado: «te autorizo que en SAP se haga la liquidación». Decisiones del
+  usuario: cantidad TEÓRICA de la lista de materiales; lotes: el que vence primero o el que decida la asistente;
+  almacén, recurso y proceso «según el video».
+- `app/services/liquidacion_sap.py`: `armar` (solo lectura) lee la lista de materiales (ProductTrees), multiplica por las
+  unidades del parte, redondea empaques por unidad hacia arriba, mano de obra = horas del parte, almacén de la lista o el
+  que tiene stock, lote MP del parte y FEFO para otros artículos con lote, campos de la orden (turno, operarios, horas,
+  recurso, proceso por la línea/tipo/máquina). `crear`: ProductionOrders (POST) → liberar (PATCH) → InventoryGenExits
+  basada en la orden con lotes y tipo de operación 10 → InventoryGenEntries con lote PT y vencimiento, tipo 19 → cerrar.
+  Guarda cada paso en el parte (reintento sin duplicar) y deja el parte LIQUIDADO con su OF. Parámetro
+  `liquidacion_sap_automatica` + escritura en SAP habilitada.
+- Pantalla «Liquidación en SAP · parte #N» (botón «Liquidar en SAP» en el parte terminado): vista previa editable
+  (almacén, lote, campos de la orden) y «Crear la liquidación en SAP».
+- Pre-guía con «lote por liquidar»: el aviso dice desde qué parte liquidarlo.
+- Pruebas: `tests/test_v357.py` (SAP simulado).

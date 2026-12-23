@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_m.html" import ic, csrf %}
+{% block content %}{# V357: liquidación en SAP desde el parte, como en el video de la asistente #}
+<div class="page-head"><div><h1>Liquidación en SAP · parte #{{ r.id }}</h1>
+<p class="sub">{{ r.product_code }} · {{ (r.unidades or r.granel_kg)|n }} {{ 'unid.' if r.unidades else 'kg' }} · lote PT <b>{{ r.lote_pt or '—' }}</b>{% if r.fv_pt %} · FV {{ r.fv_pt|d }}{% endif %} · lote MP <b>{{ r.lote or '—' }}</b> · {{ r.fecha|d }} {{ r.hora_inicio }}–{{ r.hora_fin }}</p></div>
+<div><a class="btn sec" href="{{ url_for('prod.part_detail', pid=r.id) }}">{{ ic('back') }} Volver al parte</a></div></div>
+{% if hecho.error %}<div class="note err"><b>La última vez SAP respondió:</b> {{ hecho.error }} — lo ya creado queda guardado; al volver a intentar se sigue desde ahí.</div>{% endif %}
+{% if hecho.orden %}<div class="note small">Ya creado en SAP: orden {{ hecho.orden.docnum }}{% if hecho.liberada %} · liberada{% endif %}{% if hecho.emision %} · emisión {{ hecho.emision.docnum }}{% endif %}{% if hecho.recibo %} · recibo {{ hecho.recibo.docnum }}{% endif %}{% if hecho.cerrada %} · cerrada ✅{% endif %}</div>{% endif %}
+{% if error_sap %}<div class="note err">No se pudo leer SAP: {{ error_sap }}</div>{% endif %}
+{% if v %}
+<div class="v295-estado {{ 'ok' if not v.errores else 'mal' }}">{% if not v.errores %}<b>Se ve bien.</b> Con estos datos se puede crear la liquidación.{% else %}<b>Falta corregir:</b><ul>{% for e in v.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if v.avisos %}<ul class="small">{% for a in v.avisos %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}</div>
+<form method="get" class="card"><h2>1. Orden de fabricación</h2>
+<p class="small">Producto <b>{{ r.product_code }}</b> · cantidad planificada <b>{{ v.cantidad|n }}</b> · almacén <input name="almacen_pt" value="{{ v.almacen_pt }}" size="9"> · tipo Estándar · se crea y se <b>libera</b>.</p>
+<div class="tw"><table class="tbl small"><thead><tr><th>#</th><th>Tipo</th><th>Código</th><th>Descripción</th><th class="r">Teórica</th><th class="r">A enviar</th><th>UM</th><th>Almacén</th><th class="r">Disponible</th><th>Lotes (emisión)</th></tr></thead><tbody>
+{% for f in v.lineas %}<tr><td>{{ loop.index }}</td><td>{{ 'Recurso' if f.recurso else 'Artículo' }}</td><td><b>{{ f.code }}</b></td><td>{{ f.nombre }}</td><td class="r">{{ f.teorica|n }}</td><td class="r"><b>{{ f.cantidad|n }}</b></td><td>{{ f.um }}</td>
+<td>{% if f.recurso %}{{ f.almacen }}{% else %}<input name="alm_{{ f.i }}" value="{{ f.almacen }}" size="8">{% if f.almacen != f.almacen_bom %}<div class="small muted">lista: {{ f.almacen_bom }}</div>{% endif %}{% endif %}</td>
+<td class="r">{{ f.disponible|n if f.disponible is not none else '—' }}</td>
+<td>{% if f.con_lote %}<select name="lote_{{ f.i }}" data-sin-buscar><option value="">{{ 'El que vence primero' }}</option>{% for o in f.opciones %}<option value="{{ o.lote }}" {{ 'selected' if f.lotes|length == 1 and f.lotes[0].lote == o.lote }}>{{ o.lote }} · {{ o.cantidad|n }}{% if o.fv %} · FV {{ o.fv|d }}{% endif %}</option>{% endfor %}{% if f.lotes|length == 1 and f.lotes[0].lote not in f.opciones|map(attribute='lote')|list %}<option value="{{ f.lotes[0].lote }}" selected>{{ f.lotes[0].lote }} (del parte)</option>{% endif %}</select>
+<div class="small">{% for b in f.lotes %}{{ b.lote }} × {{ b.cantidad|n }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<h3>Datos de la orden (panel derecho de SAP)</h3><div class="row">
+{% for c in v.campos_orden if c.descripcion|lower is not none %}{% set dl = c.descripcion|lower %}{% if 'registrado' in dl or 'turno' in dl or 'operarios' in dl or 'horas' in dl or 'recurso' in dl or 'proceso' in dl %}
+<div><label>{{ c.descripcion }}</label>{% if c.valores %}<select name="{{ c.nombre }}" data-sin-buscar><option value="">—</option>{% for val, d in c.valores %}<option value="{{ val }}" {{ 'selected' if v.udf.get(c.nombre)|string == val|string }}>{{ d }}</option>{% endfor %}</select>{% else %}<input name="{{ c.nombre }}" value="{{ v.udf.get(c.nombre, '') }}">{% endif %}</div>{% endif %}{% endfor %}</div>
+<p><button class="btn sec">Recalcular con estos cambios</button></p></form>
+<section class="card"><h2>2. Emisión para producción</h2><p class="small">Basada en la orden, con los lotes de arriba · tipo de operación <b>10</b>{% if not v.campo_tipo_salida %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %}.</p></section>
+<section class="card"><h2>3. Recibo de producción</h2><p class="small">{{ r.product_code }} × <b>{{ v.cantidad|n }}</b> en {{ v.almacen_pt }} · lote <b>{{ v.lote_pt or '—' }}</b>{% if v.fv_pt %} · vence {{ v.fv_pt|d }}{% endif %} · tipo de operación <b>19</b>{% if not v.campo_tipo_entrada %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %} · luego la orden se <b>cierra</b>.</p></section>
+{% if escritura %}<div class="note warn">Hoy la escritura en SAP está desactivada: {{ escritura }}</div>{% endif %}
+{% if not hecho.cerrada %}<form method="post">{{ csrf() }}{% for k, val in request.args.items() %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+<button class="btn" data-confirm="¿Crear en SAP la orden, liberarla, emitir, recibir y cerrar? (parte #{{ r.id }})" {{ 'disabled' if v.errores and not hecho.orden }}>Crear la liquidación en SAP</button></form>{% endif %}
+{% endif %}
+{% endblock %}

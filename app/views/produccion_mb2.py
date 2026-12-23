@@ -497,3 +497,35 @@ def attendance_analysis():
     d = aa.analisis(g.user, request.args.get("area"), f_date("desde"), f_date("hasta"), f_date("dia"))
     return render_template("v259_asistencia.html", d=d, ranking=aa.ranking(d["area"], d["desde"], d["hasta"]),
                            CORTO=aa.CORTO, ORDEN=aa.ORDEN)
+
+
+@bp.route("/parte/<int:pid>/liquidacion-sap", methods=["GET", "POST"])
+@perm_required("produccion.liquidar")
+def part_sap_liquidation(pid):
+    """V357: la liquidación en SAP del parte (orden de fabricación, emisión y recibo), como la hace la asistente en el
+    video: primero se ve cómo quedaría (no se envía nada) y con «Crear la liquidación en SAP» se crea."""
+    from ..services import liquidacion_sap as lsap
+    from ..services import sap_sl
+    r = db().get(ProductionReport, pid) or abort(404)
+    aqui = url_for("prod.part_sap_liquidation", pid=pid)
+    if request.method == "POST":
+        f = request.form.to_dict()
+        return act(lambda: lsap.crear(g.user, r, f),
+                   lambda h: f"Liquidado en SAP: orden {h['orden'].get('docnum')}, emisión {h['emision'].get('docnum')}, "
+                             f"recibo {h['recibo'].get('docnum')}. El parte queda LIQUIDADO.",
+                   aqui, lambda h: url_for("prod.part_detail", pid=pid))
+    v, error_sap = None, ""
+    if sap_sl.configured():
+        try:
+            sl = sap_sl.ServiceLayer()
+            sl.login()
+            try:
+                v = lsap.armar(r, sl, request.args.to_dict(), g.user)
+            finally:
+                sl.logout()
+        except Exception as e:  # noqa: BLE001  (la vista previa no debe caerse si SAP no responde)
+            error_sap = str(e)[:200]
+    else:
+        error_sap = "La conexión con SAP no está configurada en el servidor."
+    return render_template("v357_liquidacion_sap.html", r=r, v=v, error_sap=error_sap,
+                           hecho=(r.indicadores or {}).get("liq_auto") or {}, escritura=sap_sl.write_enabled())

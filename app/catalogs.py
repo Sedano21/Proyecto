@@ -5232,3 +5232,9 @@ PARAMS += [
      "lotes: sale «sin lote recomendado» y el auxiliar elige el lote que tiene en la mano.", "DEFINIDO",
      "Usuario 23-dic-2026: «si ningún lote alcanza, mejor no muestres lote recomendado porque se confunden»"),
 ]
+PARAMS += [
+    ("liquidacion_sap_automatica", True, "bool", "Producción",
+     "V357: desde el parte terminado se crea en SAP la liquidación completa (orden de fabricación liberada, emisión con "
+     "lotes tipo 10, recibo con lote PT tipo 19 y cierre), como en el video de la asistente. Requiere además la escritura "
+     "en SAP habilitada.", "DEFINIDO", "Autorizado por el usuario el 23-dic-2026: «te autorizo que en SAP se haga la liquidación»"),
+]

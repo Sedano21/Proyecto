@@ -1,0 +1,134 @@
+"""V357 (23-dic-2026): liquidación automática en SAP desde el parte, como en el video de la asistente (orden de
+fabricación con la lista de materiales, mano de obra = horas, empaques redondeados, almacén con stock, liberar,
+emisión con lotes tipo 10, recibo con lote PT tipo 19, cerrar). Datos ficticios; SAP simulado."""
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from app.models import ProductionReport, StockLot
+from app.services import liquidacion_sap as lsap
+from app.services import sap_sl
+from app.services.core import BusinessError, set_param
+
+
+class SLFicticio:
+    cfg = {"company": "DEMO"}
+
+    def __init__(self):
+        self.llamadas = []
+
+    def login(self):
+        pass
+
+    def logout(self):
+        pass
+
+    def get_all(self, path, params=None):
+        tabla = (params or {}).get("$filter", "")
+        if path == "UserFieldsMD" and "OWOR" in tabla:
+            return [{"Name": "TURNO", "Description": "Turno de Producción",
+                     "ValidValuesMD": [{"Value": "1", "Description": "TURNO 01"}, {"Value": "2", "Description": "TURNO 02"}]},
+                    {"Name": "OPER", "Description": "Cantidad de operarios",
+                     "ValidValuesMD": [{"Value": "03", "Description": "03"}, {"Value": "04", "Description": "04"}]},
+                    {"Name": "HORAS", "Description": "Cantidad de horas"},
+                    {"Name": "RECURSO", "Description": "Recurso de Producción",
+                     "ValidValuesMD": [{"Value": "0", "Description": "SELECCIONAR CAMPO"},
+                                       {"Value": "10", "Description": "ENVASADO MANUAL"}]},
+                    {"Name": "PROC", "Description": "Proceso",
+                     "ValidValuesMD": [{"Value": "5", "Description": "ENVASADO MANUAL"},
+                                       {"Value": "1", "Description": "SELECCION AUTOMATICA"}]}]
+        if path == "UserFieldsMD":
+            return [{"Name": "EXX_TIPOOPER", "Description": "Tipo Operación"}]
+        return []
+
+    def _req(self, metodo, url, body=None, **k):
+        self.llamadas.append((metodo, url, body))
+        if url.startswith("ProductTrees("):
+            return {"TreeCode": "PT-905", "Quantity": 1, "Warehouse": "ALM-001", "ProductTreeLines": [
+                {"ItemCode": "MP-905", "Quantity": 5, "Warehouse": "ALM-003", "ItemType": "pit_Item", "ItemName": "MP FICTICIA"},
+                {"ItemCode": "EN-905", "Quantity": 0.25, "Warehouse": "ALM-001", "ItemType": "pit_Item", "ItemName": "SOBREEMPAQUE"},
+                {"ItemCode": "RE-004", "Quantity": 0.000833, "Warehouse": "ALM-001", "ItemType": "pit_Resource",
+                 "ItemName": "MANO DE OBRA / PROCESO"},
+                {"ItemCode": "RE-008", "Quantity": 1, "Warehouse": "ALM-001", "ItemType": "pit_Resource", "ItemName": "COSTO CIF"}]}
+        if url.startswith("Items('MP-905')"):
+            return {"ManageBatchNumbers": "tYES", "InventoryUOM": "KILOGRAMO",
+                    "ItemWarehouseInfoCollection": [{"WarehouseCode": "ALM-003", "InStock": 1000, "Committed": 0}]}
+        if url.startswith("Items('EN-905')"):
+            return {"ManageBatchNumbers": "tNO", "InventoryUOM": "UNIDAD",
+                    "ItemWarehouseInfoCollection": [{"WarehouseCode": "ALM-001", "InStock": 5, "Committed": 0},
+                                                    {"WarehouseCode": "EXT-002", "InStock": 900, "Committed": 0}]}
+        if metodo == "POST" and url == "ProductionOrders":
+            return {"AbsoluteEntry": 77, "DocumentNumber": 3120999,
+                    "ProductionOrderLines": [{"LineNumber": i} for i in range(len(body["ProductionOrderLines"]))]}
+        if metodo == "POST":
+            return {"DocEntry": 500 + len(self.llamadas), "DocNum": 2700000 + len(self.llamadas)}
+        return {}
+
+
+def _parte(s):
+    r = ProductionReport(linea="R1", maquina="MANUAL", tipo="ENVASADO", fecha=date.today(), product_code="PT-905",
+                         peso_entrada_kg=630, unidades=126, horas=1.5, operarios=3, turno="TURNO 1", mp_codigo="MP-905",
+                         lote="LOTEMP1", lote_pt="LOTEPT1", fv_pt=date.today() + timedelta(days=365), estado="PENDIENTE",
+                         fin_ts=datetime.now())
+    s.add(r)
+    s.commit()
+    return r
+
+
+def test_vista_previa_segun_el_video(app, s, U):
+    r = _parte(s)
+    v = lsap.armar(r, SLFicticio(), usuario=U("jefe.produccion"))
+    lin = {f["code"]: f for f in v["lineas"]}
+    assert lin["MP-905"]["cantidad"] == 630 and lin["MP-905"]["lotes"] == [{"lote": "LOTEMP1", "cantidad": 630}]
+    assert lin["EN-905"]["cantidad"] == 32 and lin["EN-905"]["almacen"] == "EXT-002"  # 31,5 → 32; ALM-001 no alcanza
+    assert lin["RE-004"]["cantidad"] == 1.5 and lin["RE-008"]["cantidad"] == 126  # horas reales; CIF = unidades
+    assert v["udf"] == {"U_TURNO": "1", "U_OPER": "03", "U_HORAS": 1.5, "U_RECURSO": "10", "U_PROC": "5"}
+    assert not v["errores"] and v["campo_tipo_salida"] == "U_EXX_TIPOOPER"
+
+
+def test_crear_la_liquidacion_completa(app, s, U, monkeypatch):
+    r = _parte(s)
+    sl = SLFicticio()
+    monkeypatch.setattr(sap_sl, "write_enabled", lambda cfg=None: None)
+    h = lsap.crear(U("jefe.produccion"), r, {}, sl=sl)
+    s.commit()
+    pasos = [(m, u.split("(")[0]) for m, u, _b in sl.llamadas if m in ("POST", "PATCH")]
+    assert pasos == [("POST", "ProductionOrders"), ("PATCH", "ProductionOrders"), ("POST", "InventoryGenExits"),
+                     ("POST", "InventoryGenEntries"), ("PATCH", "ProductionOrders")]
+    salida = next(b for m, u, b in sl.llamadas if u == "InventoryGenExits")
+    entrada = next(b for m, u, b in sl.llamadas if u == "InventoryGenEntries")
+    assert salida["U_EXX_TIPOOPER"] == "10" and entrada["U_EXX_TIPOOPER"] == "19"
+    assert salida["DocumentLines"][0]["BatchNumbers"] == [{"BatchNumber": "LOTEMP1", "Quantity": 630}]
+    assert entrada["DocumentLines"][0]["BatchNumbers"][0]["BatchNumber"] == "LOTEPT1"
+    assert r.of == "3120999" and r.estado == "LIQUIDADO" and h["cerrada"]["ok"]
+    with pytest.raises(BusinessError, match="ya se liquidó"):
+        lsap.crear(U("jefe.produccion"), r, {}, sl=sl)
+
+
+def test_reintento_sigue_desde_lo_creado(app, s, U, monkeypatch):
+    r = _parte(s)
+    sl = SLFicticio()
+    monkeypatch.setattr(sap_sl, "write_enabled", lambda cfg=None: None)
+    original = sl._req
+
+    def falla_recibo(m, url, body=None, **k):
+        if m == "POST" and url == "InventoryGenEntries":
+            raise BusinessError("SAP respondió 400: lote ficticio")
+        return original(m, url, body, **k)
+    sl._req = falla_recibo
+    with pytest.raises(BusinessError):
+        lsap.crear(U("jefe.produccion"), r, {}, sl=sl)
+    assert r.indicadores["liq_auto"]["orden"]["docnum"] == 3120999 and "error" in r.indicadores["liq_auto"]
+    sl._req = original
+    lsap.crear(U("jefe.produccion"), r, {}, sl=sl)
+    assert [u for m, u, _b in sl.llamadas if m == "POST"].count("ProductionOrders") == 1  # no se duplica la orden
+    assert r.estado == "LIQUIDADO"
+
+
+def test_pantallas(app, s, U):
+    from .test_web import login
+    r = _parte(s)
+    c = app.test_client(); login(c, "jefe.produccion")
+    assert "Liquidar en SAP" in c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
+    h = c.get(f"/produccion/parte/{r.id}/liquidacion-sap").get_data(as_text=True)
+    assert "Liquidación en SAP · parte" in h and "LOTEPT1" in h

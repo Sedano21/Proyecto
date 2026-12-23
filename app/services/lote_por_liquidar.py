@@ -340,6 +340,20 @@ def bloqueados_calidad(order):
     return out
 
 
+def _desde_parte(lotes):
+    """V357: el parte de producción de ese lote (lote PT): se liquida en SAP en un clic desde el parte."""
+    from sqlalchemy import select as _sel
+    from ..models import ProductionReport
+    txt = []
+    for x in lotes:
+        p = db().execute(_sel(ProductionReport).where(ProductionReport.product_code == x.product_code,
+                                                      ProductionReport.lote_pt == x.lote)
+                         .order_by(ProductionReport.id.desc()).limit(1)).scalars().first()
+        if p is not None:
+            txt.append(f"{x.lote}: parte #{p.id}")
+    return (" Se liquida desde Producción → parte → «Liquidar en SAP» (" + "; ".join(txt) + ").") if txt else ""
+
+
 def bloquea_guia(order):
     cal = bloqueados_calidad(order)  # V228
     if cal:
@@ -356,7 +370,7 @@ def bloquea_guia(order):
         if liq:
             partes.append("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})"
                                                                                     for x in liq)
-                          + ", anotado del sticker en el picking.")
+                          + ", anotado del sticker en el picking." + _desde_parte(liq))
         if otf:
             partes.append("La guía espera que se registre en SAP la parte del lote " + ", ".join(
                 f"{x.lote} ({x.product_code}, FP {x.fecha_fab:%d/%m/%Y} · FV {x.fecha_venc:%d/%m/%Y})" for x in otf)
