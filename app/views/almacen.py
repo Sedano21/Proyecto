@@ -509,7 +509,7 @@ def picking_schedule():
     wh = request.args.get("almacen") or ""
     rows = [t for t in pk.schedule(g.user, desde, hasta, wh or None, solo_mios=solo_mios) if _con_pendiente(t)]
     antiguos, secciones = [], None
-    if vista == "dia" and ref == date.today():
+    if vista == "dia":  # V368: también al elegir otra fecha (antes solo si era hoy): ese día, el siguiente y lo pendiente
         # V128: «lo primero que debe aparecer son los picking para el día de hoy y luego para mañana, al final el que
         # quedó pendiente del día anterior» (parámetro «picking_arrastre_dias»: días hábiles hacia atrás, 1 por defecto).
         # Lo más antiguo sin picar no se mezcla: queda aparte, plegado (V124)
@@ -519,6 +519,17 @@ def picking_schedule():
         vistos = {t.id for t in rows}
         de_manana = [t for t in pk.schedule(g.user, manana, manana, wh or None, solo_mios=solo_mios)
                      if t.id not in vistos and _con_pendiente(t)]
+        # V368: «y los próximos cercanos»: también por FECHA DE DESPACHO (no solo por día de picking): lo que sale mañana
+        # y los próximos días (parámetro «picking_avance_dias», 7), aunque su picking se programe otro día
+        dias_prox = int(param("picking_avance_dias", 7) or 7)
+        cercanos = [t for t in pk.schedule(g.user, ref - timedelta(days=14), ref + timedelta(days=60), wh or None,
+                                           solo_mios=solo_mios)
+                    if t.order.fecha_compromiso and ref < t.order.fecha_compromiso <= ref + timedelta(days=dias_prox)
+                    and t.estado != "LISTO" and _con_pendiente(t)]  # lo ya picado no se arrastra (V121)
+        ya = vistos | {t.id for t in de_manana}
+        de_manana += [t for t in cercanos if t.order.fecha_compromiso <= manana and t.id not in ya]
+        ya |= {t.id for t in de_manana}
+        proximos = [t for t in cercanos if t.order.fecha_compromiso > manana and t.id not in ya]
         corte = _habil_atras(ref, int(param("picking_arrastre_dias", 1) or 0))
         atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
                                         solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos and _con_pendiente(t)]
@@ -532,9 +543,12 @@ def picking_schedule():
         atras = [t for t in atras if t.id not in ids_hoy]
         anteriores = [t for t in atras if t.fecha >= corte]
         antiguos = sorted([t for t in atras if t.fecha < corte], key=lambda t: (t.fecha, t.id))
-        secciones = [(f"Hoy {ref:%d/%m/%Y}", "hoy", rows), (f"Mañana {manana:%d/%m/%Y}", "manana", de_manana),
+        es_hoy = ref == date.today()
+        secciones = [((f"Hoy {ref:%d/%m/%Y}" if es_hoy else f"Despacho del {ref:%d/%m/%Y}"), "hoy", rows),
+                     ((f"Mañana {manana:%d/%m/%Y}" if es_hoy else f"Siguiente día hábil {manana:%d/%m/%Y}"), "manana", de_manana),
                      ("Pendiente del día anterior", "anterior", anteriores)]
-        rows = rows + de_manana + anteriores
+        secciones.insert(2, ("Próximos días (por fecha de despacho)", "proximos", proximos))
+        rows = rows + de_manana + proximos + anteriores
     clientes = sorted({t.order.customer for t in rows if t.order.customer}, key=lambda c: c.nombre)
     cli = request.args.get("cliente", "")
     if secciones is None:

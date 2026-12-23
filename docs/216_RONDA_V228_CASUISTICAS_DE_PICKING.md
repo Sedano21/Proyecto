@@ -820,3 +820,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   la subida de la foto. Si el celular no terminaba de achicar en 6 s se mandaba la original (varios MB) por datos móviles.
   `v94.js`: achica con createImageBitmap (rápido), lado mayor 1280 px, calidad 0.7, desde 300 KB; espera de 8–10 s.
   Prueba en navegador: 1.4 MB → 82 KB en 0,1 s.
+
+## V368 · Programación de picking: cualquier fecha muestra sus despachos y los próximos días
+
+- «Para el sábado 26 sí hay despachos pero no sale; debe salir hoy, mañana y los próximos cercanos»: las secciones
+  «Hoy/Mañana/Pendiente» y los despachos del día solo se armaban si la fecha elegida era hoy. Ahora con cualquier fecha:
+  «Despacho del dd/mm» (programado ese día o que se despacha ese día), «Siguiente día hábil» (también por fecha de
+  despacho), «Próximos días (por fecha de despacho)» (hasta «picking_avance_dias», 7, sin lo ya picado) y lo pendiente.
+- Pruebas: `tests/test_v196.py::test_v368_*`.

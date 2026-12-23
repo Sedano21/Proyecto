@@ -293,6 +293,7 @@ documentos y se marcan como tales.
 | V364 | Programación de picking: en «Hoy» también los despachos de hoy programados antes | — | 216 |
 | V366 | Picking: quién picó también en «Lo que picaron» (dos auxiliares en una OV) | — | 216 |
 | V367 | Fotos: achicado rápido en el celular y más livianas (envío al líder sin demora) | — | 216 |
+| V368 | Programación de picking: cualquier fecha muestra sus despachos, el siguiente día y los próximos días | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

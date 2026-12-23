@@ -254,3 +254,28 @@ def test_v366_dos_auxiliares_en_una_ov_cada_uno_con_su_nombre(app, s, U, new_ord
     assert fila["quien"] == {a.nombre: 2, b.nombre: 3}
     from app.views.almacen import _picado_de
     assert _picado_de(t)[0]["quien"] == {a.nombre: 2, b.nombre: 3}  # también en «Lo que picaron» del líder
+
+
+def test_v368_otra_fecha_muestra_los_despachos_de_ese_dia(app, s, U, new_order):
+    from datetime import timedelta
+    from app.services import picking as pk
+    o = new_order([("PT-905", 3)], dias=5)
+    t = pk.tasks_of(o)[0]
+    dia = o.fecha_compromiso
+    t.fecha = dia - timedelta(days=2)  # se programó dos días antes
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get(f"/almacen/picking?vista=dia&fecha={dia.isoformat()}").get_data(as_text=True)
+    assert f"Despacho del {dia:%d/%m/%Y}" in html and o.customer.nombre in html.split("Siguiente día hábil")[0]
+
+
+def test_v368_proximos_dias_por_fecha_de_despacho(app, s, U, new_order):
+    from datetime import timedelta
+    from app.services import picking as pk
+    o = new_order([("PT-905", 3)], dias=4)
+    t = pk.tasks_of(o)[0]
+    t.fecha = o.fecha_compromiso + timedelta(days=10)  # picking programado lejos: igual debe verse por su despacho
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get("/almacen/picking").get_data(as_text=True)
+    assert "Próximos días (por fecha de despacho)" in html and o.customer.nombre in html
