@@ -141,6 +141,10 @@ def orders():
     consolidado = []
     if vista == "consolidado":
         consolidado = _consolidado(rows)
+    elif vista != "cliente" and (request.args.get("buscar") or "").strip():
+        # V358: «que se muestre el consolidado si son OV para la misma fecha»: al buscar, las fechas con 2 o más OV salen
+        # consolidadas arriba de la lista
+        consolidado = [d for d in _consolidado(rows) if d["n_ov"] >= 2]
     return render_template("ov_list.html", rows=paginate(rows), estado=estado or "", estado_stock=stock or "", pend=pend,
                            reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden, consolidado=consolidado,
                            alm=alm, conteo_alm=conteo_alm, almacen=almacen,

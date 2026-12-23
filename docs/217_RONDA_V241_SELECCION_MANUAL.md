@@ -707,3 +707,9 @@ Prueba: `tests/test_v289.py`.
   (almacén, lote, campos de la orden) y «Crear la liquidación en SAP».
 - Pre-guía con «lote por liquidar»: el aviso dice desde qué parte liquidarlo.
 - Pruebas: `tests/test_v357.py` (SAP simulado).
+
+## V358 · Órdenes de venta: consolidado automático al buscar
+
+- «Que se muestre el consolidado si son OV para la misma fecha, para mejor experiencia»: en la lista de OV, al buscar, las
+  fechas comprometidas con 2 o más OV salen consolidadas (SKU, total y de qué OV) arriba de la lista, desplegadas.
+- Prueba: `tests/test_v307.py::test_v358_consolidado_automatico_al_buscar`.

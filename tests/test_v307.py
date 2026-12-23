@@ -439,3 +439,13 @@ def test_v346_qa_guias(app, s, U, new_order, monkeypatch):
                  "sap": {"estado": "ENVIANDO", "enviando_ts": now().isoformat(timespec="seconds")}}
     with pytest.raises(BusinessError, match="se está enviando"):
         guides.enviar_sap(U("asist.distribucion"), o, {})
+
+
+def test_v358_consolidado_automatico_al_buscar(app, s, U, new_order):
+    from .test_web import login
+    o1 = new_order([("PT-905", 10)], dias=3)
+    o2 = new_order([("PT-905", 5)], dias=3)
+    s.commit()
+    c = app.test_client(); login(c, "jefe.operaciones")
+    h = c.get(f"/ov/?buscar={o1.customer.nombre.split()[0]}").get_data(as_text=True)
+    assert "Consolidado de las OV con la misma fecha" in h and f"{o1.numero}: 10.00" in h
