@@ -576,12 +576,13 @@ def picking_schedule():
         from ..services.picking_validacion import _objetivo
         ords = {t.order_id: t.order for t in tareas}.values()
         obj = hecho = 0.0
+        from ..services.picking_validacion import avance_linea as _al
         for o in ords:
             for l in o.lines:
                 if l.activa:
-                    ob = _objetivo(l)
+                    ob, hh = _al(l)  # V356
                     obj += ob
-                    hecho += min(l.preparado or 0, ob)
+                    hecho += hh
         return round(100.0 * hecho / obj, 2) if obj else 100.0
 
     def avance_txt(v):  # V348: «avanzaron poco pero no debe quedar en 0»: con decimales si es menos de 10 %
@@ -644,9 +645,10 @@ def _tablero_picking(tareas):
                 continue
             for l in t.order.lines:
                 if l.activa:
-                    ob = _objetivo(l)
+                    from ..services.picking_validacion import avance_linea as _al
+                    ob, hh = _al(l)  # V356: lo picado o ya entregado frente a todo lo pedido
                     obj += ob
-                    hecho += min(l.preparado or 0, ob)
+                    hecho += hh
                     if ob > 1e-9:  # V348: cuántos productos ya tienen algo picado
                         n_lin += 1
                         n_con += 1 if (l.preparado or 0) > 1e-9 else 0
@@ -1034,7 +1036,8 @@ def _picado_de(t):
     for l in t.order.lines:
         if l.activa:
             out[l.id] = {"code": l.product_code, "desc": (l.product.descripcion if l.product else "")[:45],
-                         "pedido": (l.cantidad or 0) - (l.despachado or 0), "picado": 0.0, "lotes": OrderedDict()}
+                         "pedido": l.cantidad or 0, "despachado": l.despachado or 0, "_l": l,  # V356: todo lo pedido
+                         "picado": 0.0, "lotes": OrderedDict()}
     for r in recs:
         x = out.get(r.line_id)
         if x is None:
@@ -1044,7 +1047,8 @@ def _picado_de(t):
         lt["cantidad"] += r.cantidad or 0
     for x in out.values():
         x["lotes"] = list(x["lotes"].values())
-        x["estado"] = "ok" if x["picado"] >= x["pedido"] - 1e-6 else ("parcial" if x["picado"] > 0 else "nada")
+        _ob, hecho = __import__("app.services.picking_validacion", fromlist=["x"]).avance_linea(x["_l"])  # V356
+        x["estado"] = "ok" if hecho >= _ob - 1e-6 else ("parcial" if hecho > 0 else "nada")
     return list(out.values())
 
 

@@ -173,3 +173,13 @@ def test_v354_ya_guiado_en_sap_no_dice_de_0(app, s, U, new_order):
     url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
     html = c.get(url).get_data(as_text=True)
     assert " de 0</b>" not in html
+
+
+def test_v356_avance_con_guia_parcial_en_sap(app, s, U, new_order):
+    from app.services import picking_validacion as pv
+    o = new_order([("PT-905", 2), ("PT-901", 2)])
+    a, b = o.lines
+    a.preparado, a.despachado = 2, 2  # picado y ya entregado en SAP (guía parcial)
+    b.preparado, b.despachado = 0, 0
+    s.commit()
+    assert pv.avance(o) == 50.0

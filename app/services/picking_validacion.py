@@ -41,10 +41,25 @@ def _objetivo(line):
     return max((line.cantidad or 0) - (line.despachado or 0), 0)
 
 
+def avance_linea(l):
+    """V356: (meta, hecho) de una línea para el % de avance. «6 de 12 picados y sale 0 %»: con guía parcial en SAP lo
+    entregado se restaba de la meta y lo picado de esos productos ya no contaba. Ahora la meta es todo lo pedido y lo
+    hecho es lo picado o lo ya entregado (lo que sea mayor si la OV ya salió; la suma si sigue en picking), sin pasar de
+    lo pedido. Con despacho parcial aprobado sigue la meta reservada."""
+    if l.order.decision_parcial == "APROBADA":
+        ob = _objetivo(l)
+        return ob, min(l.preparado or 0, ob)
+    pedido = l.cantidad or 0
+    desp, prep = l.despachado or 0, l.preparado or 0
+    hecho = max(desp, prep) if l.order.estado in ("DESPACHADA", "ENTREGA_PARCIAL", "ENTREGADA") else desp + prep
+    return pedido, min(hecho, pedido)
+
+
 def avance(order):
-    """V169: % picado frente a lo pedido (o a lo reservado si hay despacho parcial aprobado)."""
-    obj = sum(_objetivo(l) for l in order.lines if l.activa)
-    hecho = sum(min(l.preparado or 0, _objetivo(l)) for l in order.lines if l.activa)
+    """V169: % picado frente a lo pedido (o a lo reservado si hay despacho parcial aprobado). V356: ver avance_linea."""
+    pares = [avance_linea(l) for l in order.lines if l.activa]
+    obj = sum(a for a, _ in pares)
+    hecho = sum(b for _, b in pares)
     return round(100.0 * hecho / obj, 1) if obj else 100.0
 
 

@@ -785,3 +785,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 
 - SODEXO: «GUIADO 1 de 3» con 0 %: la OV guiada restaba lo entregado y no sumaba al avance. Ahora una OV que ya salió con su
   guía cuenta al 100 % en la barra. El «1 de 3» depende de que el módulo ya haya leído de SAP las otras guías.
+
+## V356 · Avance del picking con guía parcial en SAP (GIAMEN, GISER, 1637608…)
+
+- «6 de 12 picados y sale 0 %; hay varios, no debe ocurrir lo mismo»: la encargada guía en SAP lo ya picado y SAP lo marca
+  entregado; el avance restaba lo entregado de la meta y lo picado de esos productos ya no contaba (pedido 0).
+- `picking_validacion.avance_linea`: meta = todo lo pedido; hecho = picado + entregado (OV en picking) o el mayor de los
+  dos (OV ya despachada), sin pasar de lo pedido; con despacho parcial aprobado sigue la meta reservada. Lo usan el % de
+  cada OV, la programación de picking (barra) y «Lo que picaron» (que ahora muestra lo pedido completo).
+- Prueba: `tests/test_v196.py::test_v356_avance_con_guia_parcial_en_sap`.
