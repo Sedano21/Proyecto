@@ -265,6 +265,13 @@ def reanudar(t, user):
     if t is None or t.estado != "PROGRAMADO" or not _es_asignado(t, user):
         return False
     previas = [x for x in tasks_of(t.order) if x.id != t.id and x.foto_inicio]
+    if not previas:  # V347: el despacho (mismo cliente, fecha y almacén) ya lo inició un compañero con una sola foto
+        from ..models import PickingTask, SalesOrder
+        previas = [x for x in db().execute(
+            select(PickingTask).join(SalesOrder, SalesOrder.id == PickingTask.order_id)
+            .where(SalesOrder.customer_id == t.order.customer_id, SalesOrder.fecha_compromiso == t.order.fecha_compromiso,
+                   PickingTask.warehouse_code == t.warehouse_code, PickingTask.id != t.id,
+                   PickingTask.estado == "EN_PROCESO")).scalars() if x.foto_inicio]
     picado = any((l.preparado or 0) > 1e-9 for l in t.order.lines if l.activa)
     if not previas and not picado:
         return False

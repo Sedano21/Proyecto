@@ -44,7 +44,13 @@ def test_ov_nueva_se_suma_al_picking_iniciado(app, s, U, new_order):
 
 def test_solo_ver_no_une_ni_cambia(app, s, U, new_order):
     o1, o2, wh = _iniciado_y_nueva(s, U, new_order)
-    assert pc.unir_nuevas(U("aux.almacen"), pc.tareas(o1.customer_id, o1.fecha_compromiso, wh)) == []  # no está en el picking
+    # V347 (regla nueva del usuario): su OV del despacho ya iniciado por el compañero sigue al paso 2 sin otra foto,
+    # sin cambiar a quién está asignada
+    unidas = pc.unir_nuevas(U("aux.almacen"), pc.tareas(o1.customer_id, o1.fecha_compromiso, wh))
+    t2 = pk.tasks_of(o2)[0]
+    assert unidas == [t2] and t2.estado == "EN_PROCESO" and t2.foto_inicio == "ini.jpg" and t2.asignados == [U("aux.almacen").id]
+    # alguien que no está en el despacho no une nada
+    assert pc.unir_nuevas(U("aux.almacen2"), [t2]) == []
 
 
 def test_programacion_muestra_todas_las_ov_del_despacho(app, s, U, new_order):

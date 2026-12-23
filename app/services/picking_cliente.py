@@ -276,6 +276,16 @@ def unir_nuevas(user, ts):
     nuevas = [t for t in ts if t.estado == "PROGRAMADO"]
     if not iniciadas or not nuevas or user is None:
         return []
+    # V347: las OV de este auxiliar en un despacho que su compañero ya inició con foto: siguen al paso 2 sin otra foto
+    propias = [t for t in nuevas if user.id in (t.reportantes or t.asignados or [])
+               and (t.order.validacion_almacen or {}).get("estado") != "PENDIENTE"]
+    con_foto = next((t for t in iniciadas if t.foto_inicio), iniciadas[0])
+    for t in propias:
+        _iniciar_con(t, user, con_foto, "el despacho ya lo inició un compañero con foto")
+    if propias:
+        nuevas = [t for t in nuevas if t not in propias]
+        if not nuevas:
+            return propias
     if not has_perm(user, "picking.asignar") and not any(user.id in (t.reportantes or t.asignados or []) for t in iniciadas):
         return []
     base = iniciadas[0]
@@ -297,11 +307,24 @@ def unir_nuevas(user, ts):
 
 
 def iniciar(user, ts, foto):
+    """V347: «cuando se asigna a 2 personas o más, que solo 1 tome la foto y a todos les deje seguir con el paso 2»: la
+    foto de quien inicia inicia el picking de TODO el despacho (también las OV asignadas a sus compañeros)."""
     xs = [t for t in _activas(ts) if t.estado == "PROGRAMADO"]
     if not xs:
         raise BusinessError("El picking ya fue iniciado.")
-    for t in xs:
+    mias = [t for t in xs if pk._es_asignado(t, user)]
+    if not mias:
+        raise BusinessError("Este picking no le fue asignado.")
+    for t in mias:
         pk.start(t, user, foto)
+    for t in xs:
+        if t not in mias and (t.order.validacion_almacen or {}).get("estado") != "PENDIENTE":
+            _iniciar_con(t, user, mias[0], "lo inició su compañero con una sola foto")
+
+
+def _iniciar_con(t, user, base, motivo):
+    t.estado, t.inicio_ts, t.foto_inicio = "EN_PROCESO", now(), base.foto_inicio
+    audit(user, "PICKING_INICIADO", "SalesOrder", t.order.numero, {"tarea": t.id, "con": base.order.numero, "motivo": motivo})
 
 
 def registrar(user, ts, producto, lote, cantidad, bultos=None, fp=None, fv=None):

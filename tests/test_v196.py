@@ -59,3 +59,29 @@ def test_v331_resumen_de_lo_picado_al_validar(app, s, U, new_order):
     url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}"
     html = c.get(url).get_data(as_text=True)
     assert html.count("Lo que picaron") == 2 and "v331-ok" in html and "v331-parcial" in html and lote in html
+
+
+def test_v347_una_sola_foto_para_dos_personas(app, s, U, new_order):
+    from app.services import picking as pk
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    a, b = U("aux.almacen2"), U("aux.almacen")
+    for t in ts:  # OV repartidas: la primera para A, la segunda para B
+        t.estado, t.foto_inicio = "PROGRAMADO", ""
+    ts[0].asignados, ts[1].asignados = [a.id], [b.id]
+    s.flush()
+    pc.iniciar(a, ts, "ini.jpg")
+    assert all(t.estado == "EN_PROCESO" and t.foto_inicio == "ini.jpg" for t in ts)
+    # si B entra a un despacho ya iniciado por A (su OV aún programada), sigue al paso 2 sin foto
+    ts[1].estado, ts[1].foto_inicio = "PROGRAMADO", ""
+    s.flush()
+    assert pc.unir_nuevas(b, ts) and ts[1].estado == "EN_PROCESO" and ts[1].foto_inicio == "ini.jpg"
+
+
+def test_v348_avance_poco_no_es_cero(app, s, U, new_order):
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    o1.lines[0].cantidad = 1000
+    o1.lines[0].preparado = 3  # 3 de 1003 = 0.3 %
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get("/almacen/picking").get_data(as_text=True)
+    assert "0.3 %" in html and "1/2 prod." in html

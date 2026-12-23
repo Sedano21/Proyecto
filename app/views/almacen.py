@@ -582,7 +582,15 @@ def picking_schedule():
                     ob = _objetivo(l)
                     obj += ob
                     hecho += min(l.preparado or 0, ob)
-        return round(100.0 * hecho / obj, 1) if obj else 100.0
+        return round(100.0 * hecho / obj, 2) if obj else 100.0
+
+    def avance_txt(v):  # V348: «avanzaron poco pero no debe quedar en 0»: con decimales si es menos de 10 %
+        v = float(v or 0)
+        if v <= 0:
+            return "0 %"
+        if v < 0.1:
+            return "<0.1 %"
+        return f"{v:.1f} %" if v < 10 and abs(v - round(v)) > 1e-9 else f"{round(v):.0f} %"
     return render_template("picking_schedule.html", avance_cli=avance_cli, historial_ov=historial_ov,
                            estado_grupo=lambda ts: (_pi.ESTADOS[_pi.estado_de(ts)], _pi.CLASES[_pi.estado_de(ts)]),
                            estado_ov=lambda t: (_pi.ESTADOS[_pi.estado_tarea(t)], _pi.CLASES[_pi.estado_tarea(t)]), tablero=tablero, rows=rows, sin_programar=sin_programar, vista=vista, ref=ref, desde=desde, hasta=hasta, asigna=asigna,
@@ -626,12 +634,17 @@ def _tablero_picking(tareas):
     for gr in grupos.values():
         ts = list(gr["tareas"].values())
         obj = hecho = 0.0
+        n_lin = n_con = 0
         for t in ts:
             for l in t.order.lines:
                 if l.activa:
                     ob = _objetivo(l)
                     obj += ob
                     hecho += min(l.preparado or 0, ob)
+                    if ob > 1e-9:  # V348: cuántos productos ya tienen algo picado
+                        n_lin += 1
+                        n_con += 1 if (l.preparado or 0) > 1e-9 else 0
+        gr["lineas"], gr["lineas_con"] = n_lin, n_con
         # V236: el estado sigue al auxiliar y al validador: cerrado (por validar), validado, validado incompleto,
         # devuelto para corregir, reabierto (faltante o cambio de SAP) y cuántas validaciones lleva
         from ..services.picking import tasks_of as _tasks_of
@@ -665,7 +678,7 @@ def _tablero_picking(tareas):
         from ..services.picking_cliente import guiada as _guiada
         gr["guiadas"] = sum(1 for t in ts if _guiada(t.order))  # V280
         gr.update({"validaciones": validaciones, "reabierto": reabierto, "por_picar": por_picar,
-                   "ovs": len(ts), "avance": round(100.0 * hecho / obj, 1) if obj else 100.0, "asignados": asignados,
+                   "ovs": len(ts), "avance": round(100.0 * hecho / obj, 2) if obj else 100.0, "asignados": asignados,
                    "sin_asignar": sum(1 for t in ts if t.estado != "LISTO" and not t.asignados), "estado": estado,
                    "atrasado": bool(f and f < hoy and estado not in ("VALIDADO", "VALIDADO_INCOMPLETO")),
                    "cuando": "Atrasado" if f and f < hoy and estado not in ("VALIDADO", "VALIDADO_INCOMPLETO") else (

@@ -726,3 +726,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - Pendiente (sin cambio): el botón «Corregir en SAP» no vacía campos en SAP; los nombres FEX del respaldo sin UserFieldsMD
   no se conocen.
 - Pruebas: `tests/test_v307.py::test_v346_qa_guias`.
+
+## V347 · Picking entre 2 o más: una sola foto · V348 · avance que no queda en 0
+
+- «Cuando se asigna a 2 personas el picking, que solo 1 tome la foto y a todos les deje seguir con el paso 2»: el
+  segundo veía el paso 2 (parte del despacho iniciada) pero al registrar le pedía el paso 1, porque sus OV seguían sin
+  iniciar. Ahora la foto de quien inicia inicia todo el despacho; al entrar o registrar, las OV del compañero se inician
+  con esa foto (`picking_cliente.iniciar`, `unir_nuevas`, `picking.reanudar`). Prueba `tests/test_v178.py` actualizada.
+- «Avanzados como parciales deben mostrar el porcentaje, no 0»: el % se redondeaba a entero (0.4 → 0). Ahora con
+  decimales bajo 10 %, barra visible y «x/y prod.» con algo picado.
