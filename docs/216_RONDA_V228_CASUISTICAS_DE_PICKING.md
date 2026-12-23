@@ -761,3 +761,8 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   filas por lote; sale en «sin lote recomendado» con lo que falta y el auxiliar elige el lote (`picking_partido_sin_lote`).
   Al picar, la reserva sigue al lote picado y se ve lo realmente picado (V349, V350).
 - Prueba: `tests/test_v196.py::test_v351_un_solo_lote_si_alcanza_y_sin_lote_si_se_parte`.
+
+## V352 · Picking: sin el aviso «Las OV no tienen lotes reservados en este almacén»
+
+- «No hay necesidad que salga esto»: con V351 (sin lote recomendado si se parte) la tabla por lote puede quedar vacía; el
+  aviso ya no se muestra (lo pendiente sale en «sin lote recomendado»).
