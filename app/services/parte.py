@@ -662,6 +662,9 @@ def datos_imposibles(r):
         out.append(f"Rendimiento {r.rendimiento_pct:g} %: lo producido ({prod}) es más que la MP que entró "
                    f"({(r.peso_entrada_kg or 0):,.1f} kg). Revise el peso de entrada, las unidades o los kg de salida.")
     oee = (r.indicadores or {}).get("oee")
+    plan = (r.indicadores or {}).get("planificado_min")
+    if plan is not None and plan < 5:
+        oee = None  # parte de pocos minutos: el OEE no dice nada (no se juzga)
     if oee is not None and oee > 100 + tol:
         um = "und/min" if r.tipo == "ENVASADO" else "kg/h"
         out.append(f"OEE {oee:g} %: es más de lo que la máquina puede hacer a la velocidad registrada "

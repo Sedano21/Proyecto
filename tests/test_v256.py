@@ -71,6 +71,8 @@ def test_alerta_si_pasa_un_dia_sin_of_y_se_cierra_al_registrar(s, U):
 
 
 def test_monitoreo_con_pestanas_del_excel(app, s, U):
+    from app.services.core import set_param as _sp359
+    _sp359("parte_bloquear_imposibles", False)  # V359: el parte de prueba dura segundos (OEE sin sentido); no es lo que se prueba
     _terminado(s, U)
     _terminado(s, U, "CIMBRIA")
     c = _cliente(app, "jefe.produccion")
