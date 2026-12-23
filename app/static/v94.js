@@ -5,16 +5,37 @@
      subir muchas fotos juntas sin pasar el tamaño máximo del envío. Los PDF y videos no se tocan. */
 (function () {
   if (!window.DataTransfer || !window.FileReader) return;
-  var LADO = 1600, CALIDAD = 0.8, UMBRAL = 600 * 1024;  // V264: fotos más livianas (suben rápido con datos móviles)
+  var LADO = 1280, CALIDAD = 0.7, UMBRAL = 300 * 1024;  // V264/V367: fotos livianas (suben rápido con datos móviles)
   function reducir(file) {
     /* V312: «se quedó en el loading al subir su foto de término»: si el celular no termina de reducir la foto en 6 s
        (o falla), se usa la foto original; nunca se queda esperando */
     var hecho = false;
     return new Promise(function (ok0) {
       function ok(x) { if (!hecho) { hecho = true; ok0(x); } }
-      setTimeout(function () { ok(file); }, 6000);
+      setTimeout(function () { ok(file); }, 8000);
       try {
       if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size < UMBRAL) return ok(file);
+      function aBlob(c) {
+        c.toBlob(function (b) {
+          if (!b || b.size >= file.size) return ok(file);
+          ok(new File([b], file.name.replace(/\.(png|webp)$/i, '.jpg'), {type: 'image/jpeg', lastModified: Date.now()}));
+        }, 'image/jpeg', CALIDAD);
+      }
+      /* V367: «demora en cargar al enviar al líder»: el celular achica la foto con su método rápido (createImageBitmap);
+         antes, en celulares lentos, a los 6 s se mandaba la foto original (varios MB) y la subida con datos demoraba */
+      if (window.createImageBitmap) {
+        createImageBitmap(file).then(function (bm) {
+          var esc = Math.min(1, LADO / Math.max(bm.width, bm.height));
+          var c = document.createElement('canvas');
+          c.width = Math.round(bm.width * esc); c.height = Math.round(bm.height * esc);
+          c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+          if (bm.close) bm.close();
+          aBlob(c);
+        }, function () { lento(); });
+        return;
+      }
+      lento();
+      function lento() {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
         var esc = Math.min(1, LADO / Math.max(img.width, img.height));
@@ -29,6 +50,7 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); ok(file); };
       img.src = url;
+      }
       } catch (e) { ok(file); }
     });
   }
@@ -113,7 +135,7 @@
     if (!(f instanceof HTMLFormElement)) return;
     /* V312: como máximo 8 s de espera; luego se envía igual (la foto que haya) */
     var ocupado = [].some.call(f.querySelectorAll('input[type=file]'), function (i) {
-      return i.dataset.v94ocupado && (Date.now() - (+i.dataset.v94desde || 0)) < 8000; });
+      return i.dataset.v94ocupado && (Date.now() - (+i.dataset.v94desde || 0)) < 10000; });
     if (!ocupado) { olvidarFotos(f); return; }
     e.preventDefault(); e.stopImmediatePropagation();
     var quien = e.submitter || null;

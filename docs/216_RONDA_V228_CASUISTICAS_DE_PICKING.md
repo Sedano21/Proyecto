@@ -813,3 +813,10 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «Si a dos auxiliares se les asigna 1 OV, al picar debe salir el nombre del que picó»: cada registro ya guarda quién picó
   (escaneo «Picó: …», vista manual por lote). Se agrega la columna «Picó» en «Lo que picaron» (validación del líder).
 - Prueba: `tests/test_v196.py::test_v366_*`.
+
+## V367 · Fotos más livianas y achicado rápido en el celular
+
+- «Cuando mando para que el líder valide se demora en cargar (auxiliar)»: el servidor responde en centésimas; la demora es
+  la subida de la foto. Si el celular no terminaba de achicar en 6 s se mandaba la original (varios MB) por datos móviles.
+  `v94.js`: achica con createImageBitmap (rápido), lado mayor 1280 px, calidad 0.7, desde 300 KB; espera de 8–10 s.
+  Prueba en navegador: 1.4 MB → 82 KB en 0,1 s.
