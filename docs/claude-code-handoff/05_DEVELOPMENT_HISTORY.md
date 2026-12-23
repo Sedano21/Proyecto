@@ -287,6 +287,7 @@ documentos y se marcan como tales.
 | V352 | Picking: se quita el aviso «Las OV no tienen lotes reservados en este almacén» | — | 216 |
 | V353 | Sin lote recomendado: lista con los lotes de SAP de la OV; registro sin doble conteo | — | 216 |
 | V354 | Picking: «28 de 28 · ya tiene guía en SAP» en vez de «28 de 0» | — | 216 |
+| V355 | Programación de picking: OV ya guiadas cuentan como hechas en el avance | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

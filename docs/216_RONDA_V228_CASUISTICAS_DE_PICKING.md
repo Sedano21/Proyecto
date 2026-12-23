@@ -780,3 +780,8 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - OV 1637443 (PT-250): SAP ya registró la guía por los 28; el módulo resta lo entregado de lo pedido (28 − 28 = 0) y lo
   picado seguía en 28 → «28 de 0». Ahora lo picado que ya salió cuenta en lo pedido → «28 de 28 · ya tiene guía en SAP».
 - Prueba: `tests/test_v196.py::test_v354_ya_guiado_en_sap_no_dice_de_0`.
+
+## V355 · Programación de picking: OV ya guiadas cuentan como hechas en el avance
+
+- SODEXO: «GUIADO 1 de 3» con 0 %: la OV guiada restaba lo entregado y no sumaba al avance. Ahora una OV que ya salió con su
+  guía cuenta al 100 % en la barra. El «1 de 3» depende de que el módulo ya haya leído de SAP las otras guías.

@@ -635,7 +635,13 @@ def _tablero_picking(tareas):
         ts = list(gr["tareas"].values())
         obj = hecho = 0.0
         n_lin = n_con = 0
+        from ..services.picking_cliente import guiada as _g355
         for t in ts:
+            if _g355(t.order):  # V355: la OV ya salió con su guía: cuenta como hecha en el avance (no como 0)
+                q_ov = sum((l.cantidad or 0) for l in t.order.lines if l.activa)
+                obj += q_ov
+                hecho += q_ov
+                continue
             for l in t.order.lines:
                 if l.activa:
                     ob = _objetivo(l)
