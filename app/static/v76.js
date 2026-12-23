@@ -27,7 +27,7 @@
 
   /* 2a. listas largas con buscador (las marca antes de que ux.js agregue el buscador) */
   $all('.content select:not([multiple]):not([data-search]):not([data-no-search])').forEach(function (s) {
-    if (s.options.length > 8 && !s.closest('.hm') && !s.closest('.sel-buscar')) s.setAttribute('data-search', 'Escriba para buscar…');
+    if (s.options.length > 8 && !s.closest('.hm') && !s.closest('.sel-buscar') && !s.hasAttribute('data-sin-buscar')) s.setAttribute('data-search', 'Escriba para buscar…');
   });
 
   /* 2a'. listas que se agregan después (p. ej. cada colaborador del parte con «+»): mismo buscador al escribir */

@@ -247,7 +247,8 @@ def preguia_detail(oid):
         return it["cantidad"] if (p.um or "").upper().startswith("K") else (it["cantidad"] * p.peso_kg if p.peso_kg else None)
     editable = pg.get("estado") in ("POR_VALIDAR", "OBSERVADA") and "distribucion.guia_modificar" in g.perms
     from ..services import guia_datos as _gd  # V219
-    return render_template("preguia_detail.html", hoy_txt=date.today().strftime("%d/%m/%Y"), gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+    return render_template("preguia_detail.html", transportista_propio=param("guia_transportista_propio", {}) or {},
+                           hoy_txt=date.today().strftime("%d/%m/%Y"), gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
                            doc_r=doc_r, peso_de=peso_de, ruc=param("empresa_ruc", ""),
@@ -313,7 +314,8 @@ def preguia_sap_preview(oid):
                  and "distribucion.guia_modificar" in g.perms)
     corregir = bool(sap_pg.get("docentry")) and "distribucion.guia_modificar" in g.perms
     return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
-                           completar=completar, corregir=corregir, sap_pg=sap_pg, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           completar=completar, corregir=corregir, sap_pg=sap_pg,
+                           transportista_propio=param("guia_transportista_propio", {}) or {}, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
 

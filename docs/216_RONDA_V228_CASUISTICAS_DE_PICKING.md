@@ -693,3 +693,12 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   anotan como «Guía de remisión T001-N (SAP N.° interno M)» y la lista de pre-guías muestra ambos.
 - «Sigue sin QR»: la pantalla de la guía de SAP avisa en rojo cuando muestra la versión del módulo (sin QR) porque SAP no
   tiene el PDF como anexo.
+
+## V344 · Guía: transportista fijo visible, motivo sin buscador y nombres como en SAP
+
+- «Faltan las casillas fijas de la imagen (transportista) que siempre arrastran esa misma info»: con transporte privado
+  se ven (solo lectura) Código, Nombre, RUC y Dirección de transportista (`guia_transportista_propio`); con público se
+  indica que no se envía nada.
+- «Motivo de traslado que solo sea un select, no hay necesidad de buscar»: `data-sin-buscar` (v76.js ya no le pone el
+  buscador).
+- Casillas con el nombre de SAP: «Fecha Inicio Traslado» y «FEX GR Fecha Entrega».
