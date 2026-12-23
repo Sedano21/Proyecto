@@ -275,6 +275,7 @@ documentos y se marcan como tales.
 | V339 | Guía: transportista propio fijo con transporte privado; nada con público | — | 216 |
 | V340 | Guía: motivos de traslado iguales a SAP (13 = Otros) | — | 216 |
 | V341 | Guía: botón «Corregir los campos en SAP» para una guía ya creada (autorizado) | — | 216 |
+| V342 | Guía enviada: botón para ver/descargar el PDF con QR que genera SAP | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

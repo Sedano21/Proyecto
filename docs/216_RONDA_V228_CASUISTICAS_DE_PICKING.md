@@ -679,3 +679,9 @@ Prueba: `tests/test_v264.py::test_v288_…`.
   los campos U_ de la guía de remisión, la OC (NumAtCard) y el comentario. No cambia número, serie, fechas del
   documento, cantidades ni lotes. Luego se reenvía a SUNAT desde SAP con el mismo número. Queda auditado.
 - Pruebas: `tests/test_v307.py::test_v341_corregir_campos_en_sap`.
+
+## V342 · Guía enviada: acceso al PDF con QR de SAP
+
+- «Hay clientes que sí o sí necesitan su guía con QR; en SAP la encargada usa Regenerar PDF y Ver PDF». El QR lo genera
+  SAP (complemento FEX). En la guía enviada: botón «Ver la guía de SAP (PDF con QR)» → la pantalla de V282 que muestra
+  y descarga el PDF adjunto en SAP.
