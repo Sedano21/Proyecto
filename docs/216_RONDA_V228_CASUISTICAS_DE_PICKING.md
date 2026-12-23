@@ -685,3 +685,11 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - «Hay clientes que sí o sí necesitan su guía con QR; en SAP la encargada usa Regenerar PDF y Ver PDF». El QR lo genera
   SAP (complemento FEX). En la guía enviada: botón «Ver la guía de SAP (PDF con QR)» → la pantalla de V282 que muestra
   y descarga el PDF adjunto en SAP.
+
+## V343 · Guía: un solo registro en el expediente; aviso cuando no hay PDF con QR
+
+- «¿Cuál es la diferencia de T001-36515 y guía de remisión 1836389?»: es la misma guía (serie-número SUNAT y número
+  interno de SAP). El expediente ya no repite la nota del módulo si la guía de SAP está listada; las nuevas guías se
+  anotan como «Guía de remisión T001-N (SAP N.° interno M)» y la lista de pre-guías muestra ambos.
+- «Sigue sin QR»: la pantalla de la guía de SAP avisa en rojo cuando muestra la versión del módulo (sin QR) porque SAP no
+  tiene el PDF como anexo.

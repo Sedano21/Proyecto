@@ -6,6 +6,7 @@
 <a class="btn {{ 'sec' if gd.pdf_sap }}" href="javascript:window.print()" data-solo>{{ ic("file") }} Imprimir / guardar PDF</a></div>
 {% if gd.pdf_sap %}<iframe class="v282-pdf noprint" src="{{ url_for('com.sap_guide_pdf', docentry=gd.docentry, tipo=gd.tipo) }}" title="PDF de la guía en SAP"></iframe>{% endif %}
 {% if gd.aviso_sap %}<div class="note warn small noprint">{{ gd.aviso_sap }}</div>{% endif %}
+{% if not gd.pdf_sap %}<div class="note warn small noprint"><b>Esta es la versión que arma el módulo, SIN QR.</b> SAP no tiene el PDF de la guía electrónica como adjunto (pestaña «Anexos» de la guía en SAP). Si en SAP se hizo «Regenerar PDF» y aquí no aparece, ese PDF no se guarda como anexo y el módulo no puede leerlo.</div>{% endif %}
 {{ guia_doc(gf, rf, 'guia', ruc, peso_de) }}
 <details class="card noprint v282-datos"><summary class="small"><b>Datos leídos de SAP</b> <span class="muted">(DocEntry {{ gd.docentry }}{{ ' · traslado entre almacenes' if gd.tipo == 'TRASLADO' }})</span></summary>
 {% include "_doc_guia_sap.html" %}

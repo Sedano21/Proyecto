@@ -231,7 +231,8 @@ def try_push(order, user=None, sl=None):
             if r.get("_serie") == "001" and r.get("_folio"):  # V219: correlativo único de la guía interna
                 from .guia_datos import confirmar_interna
                 confirmar_interna(r["_folio"], user)
-            _to_file(order, sap["docnum"], user)
+            sap["folio_txt"] = r.get("_folio_txt") or ""
+            _to_file(order, sap["docnum"], user, sap["folio_txt"])
         sap["error"] = ""
     except BusinessError as e:
         msg = str(e)
@@ -250,9 +251,10 @@ def try_push(order, user=None, sl=None):
     return sap
 
 
-def _to_file(order, numero, user):
+def _to_file(order, numero, user, folio=""):
     """La guía registrada queda en el expediente del cliente (documentos de la OV)."""
-    db().add(OrderAttachment(order_id=order.id, tipo="GUIA", nombre=f"Guía de remisión {numero} (SAP)",
+    nombre = f"Guía de remisión {folio} (SAP N.° interno {numero})" if folio else f"Guía de remisión {numero} (SAP)"
+    db().add(OrderAttachment(order_id=order.id, tipo="GUIA", nombre=nombre,
                              archivo="", observacion="Registrada en SAP desde la pre-guía validada.",
                              user_id=user.id if user else None))
 
