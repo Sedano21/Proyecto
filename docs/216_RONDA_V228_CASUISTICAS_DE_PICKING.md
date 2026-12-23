@@ -774,3 +774,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   «No hay lotes libres». Ahora la lista incluye esos lotes. Al registrar en una línea repartida no se cuenta dos veces lo
   reservado del lote elegido.
 - Pruebas: `tests/test_v196.py::test_v351_*`, `::test_v353_registrar_sin_lote_en_linea_repartida`.
+
+## V354 · Picking: «28 de 0» cuando la OV ya tiene guía en SAP
+
+- OV 1637443 (PT-250): SAP ya registró la guía por los 28; el módulo resta lo entregado de lo pedido (28 − 28 = 0) y lo
+  picado seguía en 28 → «28 de 0». Ahora lo picado que ya salió cuenta en lo pedido → «28 de 28 · ya tiene guía en SAP».
+- Prueba: `tests/test_v196.py::test_v354_ya_guiado_en_sap_no_dice_de_0`.

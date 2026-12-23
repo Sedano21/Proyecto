@@ -161,3 +161,15 @@ def test_v353_registrar_sin_lote_en_linea_repartida(app, s, U, new_order):
     assert o.lines[0].preparado == 10
     fila = [f for f in pc.consolidado([t]) if f["lote"] == "V353B"][0]
     assert fila["hecho"] == 10
+
+
+def test_v354_ya_guiado_en_sap_no_dice_de_0(app, s, U, new_order):
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    l = o1.lines[0]
+    l.preparado = l.cantidad
+    l.despachado = l.cantidad  # SAP ya hizo la guía por lo picado
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}?modo=manual"
+    html = c.get(url).get_data(as_text=True)
+    assert " de 0</b>" not in html

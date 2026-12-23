@@ -1177,7 +1177,8 @@ def picking_customer(cid, fecha, almacen):
         return None
     stk = _sticker(vts, back_v, back_v + sep + "modo=manual#formato", consolidado=True)  # V177
     mis_recs = _registros_para_corregir(vts)  # V195
-    prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6)}
+    prod_tot = {x["sku"]: {"picado": round(x.get("picado") or 0, 6), "pedido": round(x.get("pedido") or 0, 6),
+                           "guiado_sap": bool(x.get("guiado_sap"))}
                 for x in lineas_esc}  # V199: total picado del producto (todos los lotes, escaneo y manual)
     for _code, _d in prod_tot.items():  # V349: completo en CADA OV (no solo la suma)
         _ls = [l for t in vts for l in t.order.lines if l.activa and l.product_code == _code]
@@ -2228,7 +2229,13 @@ def _datos_escaneo_cliente(ts, filas, volver):
     for t in ts:
         for l in t.order.lines:
             if l.activa and l.product_code in por:
-                por[l.product_code]["pedido"] += _objetivo(l)
+                ob = _objetivo(l)
+                if ob <= 1e-9 and (l.preparado or 0) > 1e-9 and (l.despachado or 0) > 1e-9:
+                    # V354: «28 de 0»: la OV ya tiene guía en SAP por lo picado (lo entregado se resta de lo pedido);
+                    # lo picado que ya salió cuenta también en lo pedido → «28 de 28»
+                    ob = min(l.preparado or 0, l.cantidad or 0)
+                    por[l.product_code]["guiado_sap"] = True
+                por[l.product_code]["pedido"] += ob
                 por[l.product_code]["picado"] += l.preparado or 0
                 po = por[l.product_code].setdefault("por_ov", {})  # V178: cuánto se picó de cada OV
                 po[t.order.numero] = round(po.get(t.order.numero, 0) + (l.preparado or 0), 6)
