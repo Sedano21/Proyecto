@@ -202,6 +202,12 @@ def sin_lote(ts):
             f["pares"].append((t, l, q))
             if not f["lotes"]:
                 f["lotes"] = pk.lot_options(t, l)
+            if partida(t, l):  # V353: también los lotes que el sistema le reservó a esta OV (son justo los que hay)
+                ids = {x.id for x in f["lotes"]}
+                propios = [r.lot for r in l.reservations if r.estado == "ACTIVA" and r.lot and
+                           r.lot.warehouse_code == t.warehouse_code and r.lot.id not in ids]
+                f["lotes"] = sorted({x.id: x for x in list(f["lotes"]) + propios}.values(),
+                                    key=lambda x: (x.fecha_venc or __import__("datetime").date.max, x.id))
             if "otros_almacenes" not in f:
                 f["otros_almacenes"] = _en_otros_almacenes(l.product_code, t.warehouse_code)
     return list(out.values())
@@ -250,6 +256,8 @@ def registrar_sin_lote(user, ts, producto, lote, cantidad, bultos=None, fp=None,
         ya = sum(max((r.cantidad or 0) - pk._picado_en(l, r.lot), 0) for r in l.reservations
                  if r.estado == "ACTIVA" and r.lot and r.lot.warehouse_code == t.warehouse_code
                  and lotes.misma(r.lot.lote, lote.strip()))
+        if partida(t, l):
+            ya = 0  # V353: en la línea repartida, lo que falta ya incluye lo reservado: no se cuenta dos veces
         pk.tomar_lote(t, user, l, lote.strip(), x + ya)
         b = round(bultos * x / cantidad, 2) if bultos else None
         r = next(r for r in l.reservations if r.estado == "ACTIVA" and r.lot and lotes.misma(r.lot.lote, lote.strip()))

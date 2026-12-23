@@ -135,4 +135,29 @@ def test_v351_un_solo_lote_si_alcanza_y_sin_lote_si_se_parte(app, s, U, new_orde
     assert pc.partida(t2, l2)
     ts2 = [t2]
     assert not [f for f in pc.consolidado(ts2) if f["producto"] == "PT-905"]  # sin lote recomendado
-    assert [f for f in pc.sin_lote(ts2) if f["producto"] == "PT-905"][0]["falta"] == 14
+    fila = [f for f in pc.sin_lote(ts2) if f["producto"] == "PT-905"][0]
+    assert fila["falta"] == 14
+    assert {"V351A", "V351B"} <= {x.lote for x in fila["lotes"]}  # V353: la lista trae los lotes de SAP de la OV
+
+
+def test_v353_registrar_sin_lote_en_linea_repartida(app, s, U, new_order):
+    from datetime import date as _d, timedelta as _td
+    from app.models import StockLot
+    from app.services import picking as pk
+    for x in s.query(StockLot).filter_by(product_code="PT-905").all():
+        x.cantidad = 0
+    for n, q, dias in (("V353A", 5, 300), ("V353B", 10, 400)):
+        s.add(StockLot(product_code="PT-905", lote=n, warehouse_code="ALM-001", cantidad=q, estado="DISPONIBLE",
+                       verificado=True, fecha_fab=_d.today() - _td(days=10), fecha_venc=_d.today() + _td(days=dias)))
+    s.commit()
+    o = new_order([("PT-905", 14)])
+    t = pk.tasks_of(o)[0]
+    pc.asignar(U("lider.almacen"), [t], [U("aux.almacen2").id])
+    pc.iniciar(U("aux.almacen2"), [t], "ini.jpg")
+    s.commit()
+    assert pc.partida(t, o.lines[0])
+    pc.registrar_sin_lote(U("aux.almacen2"), [t], "PT-905", "V353B", 10)
+    s.commit()
+    assert o.lines[0].preparado == 10
+    fila = [f for f in pc.consolidado([t]) if f["lote"] == "V353B"][0]
+    assert fila["hecho"] == 10

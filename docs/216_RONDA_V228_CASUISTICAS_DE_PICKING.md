@@ -766,3 +766,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 
 - «No hay necesidad que salga esto»: con V351 (sin lote recomendado si se parte) la tabla por lote puede quedar vacía; el
   aviso ya no se muestra (lo pendiente sale en «sin lote recomendado»).
+
+## V353 · «Sin lote recomendado»: la lista trae los lotes de SAP de la OV
+
+- «Donde dice Lote del sticker, ¿no debería ser un select con los lotes que sí están en SAP para ese producto?»: ya era
+  lista, pero dejaba fuera los lotes reservados a esa misma OV (con V351 son justo los que hay) y salía casilla vacía con
+  «No hay lotes libres». Ahora la lista incluye esos lotes. Al registrar en una línea repartida no se cuenta dos veces lo
+  reservado del lote elegido.
+- Pruebas: `tests/test_v196.py::test_v351_*`, `::test_v353_registrar_sin_lote_en_linea_repartida`.
