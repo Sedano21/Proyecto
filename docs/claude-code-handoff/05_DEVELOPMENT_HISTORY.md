@@ -278,6 +278,7 @@ documentos y se marcan como tales.
 | V342 | Guía enviada: botón para ver/descargar el PDF con QR que genera SAP | — | 216 |
 | V343 | Guía: no se repite en el expediente (T001-N = N.° interno SAP); aviso si no hay PDF con QR | — | 216 |
 | V344 | Guía: transportista fijo visible, motivo de traslado sin buscador, nombres de fechas como SAP | — | 216 |
+| V345 | Guía: FEX GR Ind.VH M1-L visible y al instante según transporte | — | 216 |
 
 ## 4. Errores aparecidos y cómo se resolvieron (los que constan) — **no volver a introducirlos**
 | Error | Solución | Fuente |

@@ -702,3 +702,9 @@ Prueba: `tests/test_v264.py::test_v288_…`.
 - «Motivo de traslado que solo sea un select, no hay necesidad de buscar»: `data-sin-buscar` (v76.js ya no le pone el
   buscador).
 - Casillas con el nombre de SAP: «Fecha Inicio Traslado» y «FEX GR Fecha Entrega».
+
+## V345 · Guía: FEX GR Ind.VH M1-L visible
+
+- «También debe aparecer el FEX GR IND VH M1-L, no oculto, y cambia según la lógica»: casilla de solo lectura con
+  «1 - Con IndicadorTrasladoVehiculo» (público) o «0 - Sin IndicadorTrasladoVehiculo» (privado), que cambia al instante con
+  «Transporte», igual que las casillas del transportista. «FEX GR UM Peso Bruto» con su nombre de SAP.
