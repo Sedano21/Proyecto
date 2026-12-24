@@ -5,8 +5,9 @@ Fórmulas del usuario (22-dic-2026):
   entregas parciales).
 - PENDIENTE: OV abiertas con fecha de despacho de hoy al fin del periodo: lo que falta entregar.
 - PERDIDO: lo cerrado y no entregado: de las OV cerradas (o líneas cerradas), solo los ítems no entregados.
-- FILL RATE: de las OV SUBIDAS (emitidas) en el periodo, cuántas se entregaron completas (aunque sea en dos o más
-  fechas distintas a la de despacho).
+- FILL RATE: de las OV que DEBÍAN SALIR en el periodo (despacho en el periodo, ya vencido al corte), cuántas se
+  entregaron completas (aunque sea en dos o más fechas distintas a la de despacho). V379 (regla del usuario 24-dic):
+  antes se contaban las OV subidas en el periodo, también las que aún no tocaba despachar.
 - OTIF: de las OV con despacho en el periodo (ya vencidas al corte), cuántas salieron completas y a tiempo (lo guiado
   hasta su fecha de despacho cubre todo lo pedido).
 - Dos grupos: MAYORISTAS (granel GR y materia prima MP) y DEMÁS CANALES (MQ y PT, lo que se vende como terminado), y
@@ -124,7 +125,7 @@ def calcular(desde=None, hasta=None, hoy=None):
         atrasado = falta_val if (abierta and en_periodo_desp and f_ent < hoy) else 0.0
         pendiente = falta_val if (abierta and en_periodo_desp and f_ent >= hoy) else 0.0
         perdido = perdido_val if en_periodo_desp else 0.0
-        en_fill = f_emi is not None and desde <= f_emi <= hasta
+        en_fill = en_periodo_desp and f_ent <= corte  # V379: solo las OV que debían salir en el periodo
         en_otif = en_periodo_desp and f_ent <= corte
         otif = en_otif and all(a_fecha[p] >= q - 1e-9 for p, q in pedido.items())
         nombre = cab.cliente

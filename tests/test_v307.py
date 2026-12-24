@@ -40,8 +40,9 @@ def test_formulas_de_comercial(app, s, U):
     assert dem["atrasado"] == 60 and dem["atrasado_ov"] == 1
     assert may["pendiente"] == 200 and may["perdido"] == 60 and may["atrasado"] == 0
     assert tot["por_despachar"] == 260 and tot["perdido"] == 60
-    # fill rate: de las 5 subidas en diciembre, completas: 9004 y 9005
-    assert tot["fill_n"] == (2, 5) and tot["fill_rate"] == 40.0
+    # fill rate (V379, regla del usuario 24-dic: solo las OV que debían salir en el periodo): 9001, 9003, 9004 y 9005
+    # (9002 se despacha el 24/12: aún no cuenta); completas: 9004 y 9005
+    assert tot["fill_n"] == (2, 4) and tot["fill_rate"] == 50.0
     assert dem["fill_n"] == (2, 3)
     # OTIF: con despacho hasta el 21/12: 9001, 9003, 9004, 9005 → solo 9005 completa y a tiempo
     assert tot["otif_n"] == (1, 4) and tot["otif"] == 25.0

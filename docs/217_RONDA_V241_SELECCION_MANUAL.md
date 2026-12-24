@@ -760,3 +760,12 @@ Prueba: `tests/test_v289.py`.
   «12 UNIDADES X 180 G», «(MATERIAL PEAD)…», «3\" ESPESOR»). `almacen._marca_limpia`.
 - «Quítale ese buscador de al costado del filtro de marcas»: `data-sin-buscar`.
 - Prueba: `tests/test_v191_192.py::test_v370_*`.
+
+## V379 · Fill rate solo con las OV que debían salir; indicadores más ordenados
+
+- «El fill rate es por el periodo actual: cuenta solo las que debieron salir»: ahora la base son las OV con despacho en
+  el periodo hasta el corte (ayer), igual que el OTIF; antes eran las OV subidas en el periodo (incluía las que aún no
+  tocaba despachar y bajaba el %). Prueba actualizada por cambio de regla: `test_v307::test_formulas_de_comercial`
+  (2 de 4 = 50 %).
+- OTIF sin cambios (ya era solo lo que debía salir, con líneas cerradas).
+- Estética: el aviso «clientes sin canal» va plegado; «(sin canal)», «(sin ejecutivo)», etc. van al final del gráfico.
