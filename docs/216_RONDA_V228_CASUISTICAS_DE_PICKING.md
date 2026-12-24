@@ -866,3 +866,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «No sale aún el supervisor de 1524 que está con ese rol»: el rol es COORD_ALMACEN_MP (no SUPERV_ALMACEN) y su ficha no
   tiene almacén. En 1524 sale también ese rol; sin almacén en su ficha se toma como de 1524.
 - Prueba: `tests/test_v264.py::test_v375_*`.
+
+## V376 · Jefe de Logística asignable al picking en 1524 y 1560
+
+- «También el Jefe de Logística debe salir; está en 1524 y 1560»: en «Asignar picking» de ALM-001 (1560) y EXT-002 (1524)
+  sale el Jefe de Logística (parámetro `picking_almacenes_jefe_logistica`).
+- Prueba: `tests/test_v264.py::test_v376_*`.

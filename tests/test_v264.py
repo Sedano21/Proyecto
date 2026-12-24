@@ -490,3 +490,11 @@ def test_v375_rol_supervisor_1524_sin_almacen_en_ficha(s, U):
     u.almacen = ""
     s.commit()
     assert u.id in {x.id for x in pk.staff("EXT-002")} and u.id not in {x.id for x in pk.staff("ALM-001")}
+
+
+def test_v376_jefe_logistica_en_1524_y_1560(s, U):
+    from app.models import User
+    from app.services import picking as pk
+    j = s.query(User).filter_by(role_code="JEFE_LOGISTICA", activo=True).first()
+    assert j is not None
+    assert j.id in {x.id for x in pk.staff("EXT-002")} and j.id in {x.id for x in pk.staff("ALM-001")}
