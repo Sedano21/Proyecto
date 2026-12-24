@@ -390,3 +390,32 @@ def test_v318_guiada_marcada_entregada_con_saldo(app, s, U, new_order):
     o.estado = "ENTREGADA"
     s.commit()
     assert pc.tareas(o.customer_id, o.fecha_compromiso, "EXT-002") and abs(pc.saldo_guiada(o) - 60) < 1e-9
+
+
+def test_v371_ab_en_1524_solo_cantidad_sin_lote_ni_calculadora(app, s, U, new_order):
+    from datetime import date, timedelta
+    from app.models import PickingRecord, Product, StockLot
+    from app.services import picking as pk
+    from app.services import picking_peso as pp
+    from .test_v64 import _cliente
+    base = s.get(Product, "GR-901")
+    s.add(Product(code="AB-991", descripcion="CONSERVA DE PRUEBA - MARCA X * 820 G", tipo="PT", peso_kg=0.82))
+    s.add(StockLot(product_code="AB-991", warehouse_code="EXT-002", lote="SIN LOTE", cantidad=100,
+                   fecha_venc=date.today() + timedelta(days=300), estado="DISPONIBLE"))
+    s.commit()
+    o = new_order([("AB-991", 12)])
+    t = pk.tasks_of(o)[0]
+    t.warehouse_code = "EXT-002"  # el AB se pica en 1524 (sin reserva de lote)
+    s.commit()
+    pk.assign(t, U("superv.almacen.mp"), [U("aux.almacen.mp").id])
+    pk.start(t, U("aux.almacen.mp"), "ini.jpg")
+    s.commit()
+    assert not pp.con_calculadora("AB-991") and pp.con_calculadora("MP-001") and pp.con_calculadora("GR-901")
+    c = _cliente(app, "aux.almacen.mp")
+    url = f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002"
+    html = c.get(url, follow_redirects=True).get_data(as_text=True)
+    assert 'value="cantidad"' in html and "solo escribe <b>cuánto picaste</b>" in html
+    assert pp.registrar_cantidad(U("aux.almacen.mp"), [t], "AB-991", 12) == 12
+    s.commit()
+    recs = s.query(PickingRecord).filter_by(task_id=t.id).all()
+    assert sum(r.cantidad for r in recs) == 12 and o.lines[0].preparado == 12

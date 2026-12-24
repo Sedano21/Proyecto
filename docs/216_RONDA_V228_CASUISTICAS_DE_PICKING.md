@@ -828,3 +828,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   «Despacho del dd/mm» (programado ese día o que se despacha ese día), «Siguiente día hábil» (también por fecha de
   despacho), «Próximos días (por fecha de despacho)» (hasta «picking_avance_dias», 7, sin lo ya picado) y lo pendiente.
 - Pruebas: `tests/test_v196.py::test_v368_*`.
+
+## V371 · 1524 / EXT-002 manual: AB solo cantidad; calculadora solo MP y GR
+
+- «En 1524 o EXT-002, cuando pican en manual productos AB, solo poner la cantidad porque no tienen lotes; la calculadora
+  solo es para MP, GR»: en la vista por peso, lo que no es MP/GR muestra solo «Cantidad picada». El lote lo pone el
+  sistema (`picking_peso.registrar_cantidad`): primero el reservado; si falta, el de SAP en el almacén (vence primero),
+  sin fechas obligatorias.
+- Prueba: `tests/test_v264.py::test_v371_*`.

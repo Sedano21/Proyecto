@@ -87,6 +87,74 @@ def lotes_sap(producto, almacen, ts, recomendados=()):
                                       x["lot"].lote))
 
 
+CON_CALCULADORA = ("MP", "GR")
+
+
+def con_calculadora(producto):
+    """V371: «en la opción manual la calculadora solo es para MP y GR»: lo demás (p. ej. AB, sin lotes) solo cantidad."""
+    return (producto or "").upper().startswith(CON_CALCULADORA)
+
+
+def registrar_cantidad(user, ts, producto, cantidad):
+    """V371: «cuando pican productos AB solo poner la cantidad de picking porque no tienen lotes»: sin lote ni
+    calculadora. El lote lo pone el sistema: primero el reservado de cada OV; si falta, el de SAP en el almacén que vence
+    primero (o el único, p. ej. «SIN LOTE"); sin fechas obligatorias."""
+    ts = pc._mias(user, ts)
+    if not ts:
+        raise BusinessError("No hay OV en este picking.")
+    if con_calculadora(producto):
+        raise BusinessError("MP y GR se pican con la calculadora y el lote.")
+    try:
+        q = float(cantidad or 0)
+    except (TypeError, ValueError):
+        q = 0
+    if q <= 0:
+        raise BusinessError("Escriba cuánto picó.")
+    hecho = 0.0
+    for f in pc.consolidado(ts):
+        if q - hecho <= 1e-9:
+            break
+        if f["producto"] != producto or f.get("por_liquidar") or f["pendiente"] <= 1e-9:
+            continue
+        y = min(f["pendiente"], q - hecho)
+        pc.registrar(user, ts, producto, f["lote"], y, None, None, None)
+        db().flush()
+        hecho += y
+    resto = q - hecho
+    if resto <= 1e-9:
+        return hecho
+    prod = next((p for p in productos(ts) if p["producto"] == producto), None)
+    if prod is None:
+        raise BusinessError(f"{producto} no está en este picking.")
+    lts = lotes_sap(producto, ts[0].warehouse_code, ts)
+    if not lts:
+        if hecho:
+            return hecho
+        raise BusinessError(f"No hay stock de {producto} en {ts[0].warehouse_code} en SAP.")
+    pares, resto = _pares(user, ts, producto, prod, resto, lts[0]["lot"].lote)
+    from .stock import free_qty
+    for t, lid, x in pares:
+        for xl in lts:
+            if resto <= 1e-9 or x <= 1e-9:
+                break
+            lot = xl["lot"]
+            db().refresh(lot)
+            line = next(l for l in t.order.lines if l.id == lid)
+            y = min(resto, x, max(free_qty(lot) + sum((r.cantidad or 0) - pk._picado_en(line, lot) for r in line.reservations
+                                                      if r.estado == "ACTIVA" and r.lot_id == lot.id), 0.0))
+            if y <= 1e-9:
+                continue
+            pk.tomar_lote(t, user, line, lot.lote, y)
+            pk.record(t, user, lid, y, lot.lote, fecha_produccion=lot.fecha_fab, fecha_venc=lot.fecha_venc,
+                      comentario="Solo cantidad (sin lote)")
+            db().flush()
+            hecho, resto, x = hecho + y, resto - y, x - y
+    if resto > 1e-9:
+        raise BusinessError(f"Se guardó {hecho:g}; no hay más stock libre de {producto} en {ts[0].warehouse_code} "
+                            f"para {resto:g}.")
+    return hecho
+
+
 def calcular(peso, por_cama, camas, sueltos=0, paletas=1):
     """sacos = sacos por cama × camas × paletas iguales (V313) + sueltos; kg = sacos × peso de un saco."""
     try:
