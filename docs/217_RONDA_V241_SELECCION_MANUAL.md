@@ -745,3 +745,10 @@ Prueba: `tests/test_v289.py`.
   (además de almacén, lote y datos de la orden). «Recalcular» muestra cómo queda; al crear en SAP lo corregido del parte
   queda guardado en el parte (auditoría PARTE_CORREGIDO_EN_LIQUIDACION).
 - Pruebas: `tests/test_v357.py::test_v361_*`, `::test_v362_*`.
+
+## V369 · Stock: filtro por marca
+
+- «Colocar un filtro por marca: MERKAT, VALLE NORTE, CAMPERO, DON CHEF…» (Almacén → Stock, junto al Grupo): lista con las
+  marcas que tienen stock (del grupo elegido). La marca es la del producto o, si está vacía, la de su descripción tras el
+  último « - » (como los logos del picking, `logos_marca.marca_de`). Se combina con búsqueda, almacén, estado, grupo y orden.
+- Prueba: `tests/test_v191_192.py::test_v369_*`.

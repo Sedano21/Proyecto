@@ -84,6 +84,24 @@ def stock():
         stmt = stmt.where(StockLot.product_code.like(f"{grupo}%"))
     else:
         grupo = ""
+    # V369: «filtro por marca (MERKAT, VALLE NORTE, CAMPERO, DON CHEF…)»: la marca del producto (o la que dice su
+    # descripción tras el último « - », como los logos del picking); solo las marcas con stock (del grupo elegido)
+    from ..services.logos_marca import marca_de, normalizar as _norm_marca
+    q_prod = select(Product.code, Product.marca, Product.descripcion).where(
+        Product.code.in_(select(StockLot.product_code).where(StockLot.cantidad > 0)))
+    if grupo:
+        q_prod = q_prod.where(Product.code.like(f"{grupo}%"))
+    marca_cod = {}
+    for cod, mc, desc in db().execute(q_prod):
+        m = _norm_marca(mc) or marca_de(desc)
+        if m:
+            marca_cod.setdefault(m, []).append(cod)
+    marcas = sorted(marca_cod)
+    marca = _norm_marca(request.args.get("marca") or "")
+    if marca in marca_cod:
+        stmt = stmt.where(StockLot.product_code.in_(marca_cod[marca]))
+    else:
+        marca = ""
     orden = request.args.get("orden") or ""  # V192: por la cantidad de SAP (mayor a menor o al revés)
     if est == "FUMIGADO":  # V121: lotes ya fumigados (fumigación terminada) que siguen en almacén, en cualquier estado
         from ..services.fumigados import fin_fumigacion
@@ -103,7 +121,7 @@ def stock():
     fumig = fumigaciones_de_lotes(list(lots))  # V106: cuándo y cuántas veces se fumigó cada lote
     from ..services.fumigados import fin_fumigacion
     return render_template("stock.html", lots=lots, resumen=resumen, q=q, wh=wh, est=est, whs=whs, estados=ESTADOS_FISICOS,
-                           grupo=grupo, orden=orden, grupos=GRUPOS_STOCK,
+                           grupo=grupo, orden=orden, grupos=GRUPOS_STOCK, marca=marca, marcas=marcas,
                            fin_fum=fin_fumigacion,
                            fumig=fumig, zonas_fum=zonas_fumigacion() if "calidad.registrar" in g.perms else [],
                            labels=ESTADOS_LABEL, reserved=__import__("app.services.stock", fromlist=["x"]).reservado_picado,

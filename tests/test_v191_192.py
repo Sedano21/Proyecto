@@ -46,3 +46,23 @@ def test_v198_grupos_en_y_me(app, s, U):
     assert ">EN</a>" in html and ">ME</a>" in html and ">SU</a>" in html
     codigos = re.findall(r'<tr id="lote\d+"><td>([A-Z]{2})-', html)
     assert set(codigos) <= {"EN"}
+
+
+def test_v369_stock_filtro_por_marca(app, s, U):
+    from app.models import Product
+    from app.services.logos_marca import marca_de
+    cods = sorted({l.product_code for l in s.query(StockLot).filter(StockLot.cantidad > 0, StockLot.product_code.like("PT-%"))})
+    assert len(cods) >= 2
+    for cod in cods:
+        s.get(Product, cod).marca = "OTRA"
+    p1, p2 = s.get(Product, cods[0]), s.get(Product, cods[1])
+    p1.marca, p2.marca = "", "VALLE NORTE"
+    p1.descripcion = "QUINUA PERLADA 400 G - DON CHEF"
+    s.commit()
+    assert marca_de(p1.descripcion) == "DON CHEF"
+    c = _cliente(app, "lider.almacen")
+    html = c.get("/almacen/stock?grupo=PT").get_data(as_text=True)
+    assert "Marca:" in html and ">DON CHEF</option>" in html and ">VALLE NORTE</option>" in html
+    html = c.get("/almacen/stock?grupo=PT&marca=DON+CHEF").get_data(as_text=True)
+    codigos = set(re.findall(r'<tr id="lote\d+"><td>([A-Z]{2}-\d+)', html))
+    assert codigos == {p1.code}
