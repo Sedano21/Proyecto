@@ -769,3 +769,14 @@ Prueba: `tests/test_v289.py`.
   (2 de 4 = 50 %).
 - OTIF sin cambios (ya era solo lo que debía salir, con líneas cerradas).
 - Estética: el aviso «clientes sin canal» va plegado; «(sin canal)», «(sin ejecutivo)», etc. van al final del gráfico.
+
+## V380 · OV con guía parcial: «entregado» viejo (guiado 2.8 vs 3.9 MM)
+
+- «Abajo me colocas guiado 3 MM y arriba 4.5; los números no tienen sentido entre sí»: arriba 4.5 MM = guías del
+  periodo de OV de diciembre (3.92) + de OV de otros meses (0.59): cuadra. Abajo «ya salió según las OV» (2.79) salía
+  del «entregado» guardado de cada OV, que estaba VIEJO: al hacer una guía PARCIAL SAP no siempre cambia la fecha de
+  actualización de la OV y la lectura incremental no la releía (mismo problema que V201 con las cerradas). Eso inflaba
+  «por despachar» y «atrasado» y bajaba el fill rate.
+- Corrección: en cada lectura incremental se releen completas las OV de las guías nuevas (solo lectura de SAP).
+  `HISTORIAL_VERSION` 6: la próxima «Actualizar con SAP» relee todo el historial una vez (corrige lo ya guardado).
+- Prueba: `tests/test_v201.py::test_v380_*`.

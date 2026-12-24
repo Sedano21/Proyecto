@@ -27,7 +27,7 @@ def historial_desde():
 
 HASTA_ABIERTO = date(2099, 12, 31)
 # V33: al cambiar lo que se guarda (p. ej. las órdenes de servicio), la siguiente lectura vuelve a traer todo una vez
-HISTORIAL_VERSION = 5  # V42: ingresos de producción; V55: valor de las líneas de OV; V58: valor de las guías
+HISTORIAL_VERSION = 6  # V380: relectura completa (entregado viejo de OV con guía parcial); V42: ingresos de producción; V55: valor de las líneas de OV; V58: valor de las guías
 
 
 def _f(v):
@@ -376,6 +376,17 @@ def sync_historial(user, sl=None, completo=False):
             except Exception as e:  # noqa: BLE001  (lo demás se guarda igual)
                 abiertas_err = str(e)[:200]
         movs = rows_guias(sl, desde, cambios)
+        if not completo:
+            # V380: «guiado 3 MM abajo y 4.5 arriba»: al hacer una guía PARCIAL SAP no siempre cambia la fecha de
+            # actualización de la OV, y la lectura incremental dejaba su «entregado» viejo (por despachar y atrasado
+            # inflados, fill rate bajo). Las OV de las guías nuevas se releen completas (solo lectura)
+            try:
+                leidas = {f["docnum"] for f in ordenes}
+                con_guia = sorted({m["ov"] for m in movs if m.get("ov") and str(m["ov"]).isdigit()} - leidas)
+                for i in range(0, len(con_guia), 20):
+                    ordenes += rows_ordenes(sl, desde, docnums=con_guia[i:i + 20])
+            except Exception:  # noqa: BLE001  (lo demás se guarda igual)
+                pass
         try:  # V327: guías anuladas (y sus documentos de cancelación) que el módulo tenga guardadas
             anuladas = guias_anuladas(sl, desde)
         except Exception:  # noqa: BLE001

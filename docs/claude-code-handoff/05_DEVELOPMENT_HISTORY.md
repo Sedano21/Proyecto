@@ -305,6 +305,7 @@ documentos y se marcan como tales.
 | V377 | Lápiz ✏️ para corregir lo picado (lote, cantidad, FP/FV) desde «Por validar» | — | 216 |
 | V378 | 1524: el picking completo no pasa por validación del líder | — | 216 |
 | V379 | Fill rate: solo OV que debían salir en el periodo; aviso sin canal plegado | — | 217 |
+| V380 | OV con guía parcial: se relee su entregado (por despachar/atrasado inflados); relectura completa | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |
