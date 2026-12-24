@@ -854,3 +854,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   `picking_ab_almacenes_alternos`, ALM-001 ↔ EXT-002). No cambia el almacén del picking ni lo que se envía a SAP.
   `picking.staff_para/staff_tarea` en asignar, programación, consolidado y picking por cliente.
 - Prueba: `tests/test_v264.py::test_v373_*`.
+
+## V374 · Supervisor de 1524 asignable al picking
+
+- «Aquí también falta el supervisor de EXT-002»: en el almacén de materia prima (1524, uso MP_INSUMOS) el Supervisor de
+  Almacén sale en «Asignar picking» (también en las OV de AB de ALM-001, V373). En ALM-001 no cambia.
+- Prueba: `tests/test_v264.py::test_v374_*`.

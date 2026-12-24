@@ -34,7 +34,12 @@ MOTIVOS_CAMBIO_LOTE = {
 
 
 def staff(warehouse_code, roles=ROLES_PICKING):
-    """Personal operativo activo del almacén."""
+    """Personal operativo activo del almacén. V374: «falta el supervisor de EXT-002»: en el almacén de materia prima
+    (1524) también se le puede asignar el picking al Supervisor de Almacén."""
+    if roles == ROLES_PICKING:
+        from .picking_peso import es_almacen_peso
+        if es_almacen_peso(warehouse_code):
+            roles = tuple(roles) + ("SUPERV_ALMACEN",)
     q = select(User).where(User.activo.is_(True), User.role_code.in_(roles)).order_by(User.role_code, User.nombre)
     return [u for u in db().execute(q).scalars() if u.almacen and wh_in(warehouse_code, [u.almacen])]
 

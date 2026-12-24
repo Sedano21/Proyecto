@@ -476,3 +476,9 @@ def test_v373_ab_se_asigna_a_alm001_o_1524(app, s, U, new_order):
     assert t.asignados == [U("aux.almacen.mp").id] and t.warehouse_code == "ALM-001"
     o2 = new_order([("PT-905", 3)])  # lo que no es AB sigue solo con su almacén
     assert U("aux.almacen.mp").id not in {u.id for u in pk.staff_tarea(pk.tasks_of(o2)[0])}
+
+
+def test_v374_supervisor_1524_asignable(s, U, new_order):
+    from app.services import picking as pk
+    assert U("superv.almacen.mp").id in {u.id for u in pk.staff("EXT-002")}
+    assert U("superv.almacen.mp").id not in {u.id for u in pk.staff("ALM-001")}
