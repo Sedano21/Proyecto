@@ -279,3 +279,25 @@ def test_v368_proximos_dias_por_fecha_de_despacho(app, s, U, new_order):
     c = _cliente(app, "lider.almacen")
     html = c.get("/almacen/picking").get_data(as_text=True)
     assert "Próximos días (por fecha de despacho)" in html and o.customer.nombre in html
+
+
+def test_v377_lider_corrige_lo_picado_desde_por_validar(app, s, U, new_order):
+    from app.models import PickingRecord
+    from tests.test_web import csrf
+    o1, o2, ts = _dos_ov(s, U, new_order)
+    lote = pc.consolidado(ts)[0]["lote"]
+    pc.registrar(U("aux.almacen2"), ts, "PT-905", lote, 7)
+    s.commit()
+    pc.finalizar(U("aux.almacen2"), ts, "fin.jpg", "", False)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}"
+    html = c.get(url).get_data(as_text=True)
+    assert "v377-lapiz" in html and 'value="corregir_picado"' in html
+    rec = s.query(PickingRecord).filter_by(task_id=ts[0].id).first()
+    q0 = rec.cantidad
+    r = c.post(url, data={"_csrf": csrf(c, url), "accion": "corregir_picado", "tid": ts[0].id, "record_id": rec.id,
+                          "lote": rec.lote, "cantidad": q0 - 1, "motivo": "contó de más"})
+    assert r.status_code == 302
+    s.expire_all()
+    assert sum(x.cantidad for x in s.query(PickingRecord).filter_by(task_id=ts[0].id)) == q0 - 1

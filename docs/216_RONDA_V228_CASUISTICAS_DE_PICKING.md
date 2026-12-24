@@ -872,3 +872,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «También el Jefe de Logística debe salir; está en 1524 y 1560»: en «Asignar picking» de ALM-001 (1560) y EXT-002 (1524)
   sale el Jefe de Logística (parámetro `picking_almacenes_jefe_logistica`).
 - Prueba: `tests/test_v264.py::test_v376_*`.
+
+## V377 · Lápiz para corregir lo picado desde «Por validar»
+
+- «Como líder operativo o asistente de almacén no me sale para editar lo picado (lote, FP, FV, cantidad): pon un lapicito
+  y que salga un pop-up»: en «Lo que picaron» de cada OV, un ✏️ por producto abre una ventana con cada registro (lote,
+  cantidad, FP, FV y motivo). Usa la corrección de V181/V195 (`picking_correccion.corregir`): ajusta reserva, picado y
+  pre-guía; solo quienes validan y mientras se puede corregir. `_lotes_corr_rec` pasa a nivel de módulo.
+- Prueba: `tests/test_v196.py::test_v377_*`.

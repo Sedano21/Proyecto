@@ -302,6 +302,7 @@ documentos y se marcan como tales.
 | V374 | Supervisor de 1524 asignable al picking | — | 216 |
 | V375 | Rol Supervisor de Almacén 1524 (COORD_ALMACEN_MP) asignable al picking | — | 216 |
 | V376 | Jefe de Logística asignable al picking en 1524 y 1560 | — | 216 |
+| V377 | Lápiz ✏️ para corregir lo picado (lote, cantidad, FP/FV) desde «Por validar» | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

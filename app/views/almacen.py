@@ -950,28 +950,7 @@ def picking_task(tid):
     from ..services import picking_correccion as pcorr
     ok_corr, por_corr = pcorr.puede_corregir(t)
 
-    def lotes_corr(line):  # V181: lotes para corregir: los de la línea y los demás del producto en el almacén
-        from ..services import lotes as _lotes
-        out, vistos = [], set()
-        for r in line.reservations:
-            if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code and r.lot.id not in vistos:
-                vistos.add(r.lot.id)
-                out.append({"lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc, "libre": None, "ok": True,
-                            "motivo": "", "actual": False})
-        for x in pk.lot_options(t, line, todos=True):
-            if x["lot"].id not in vistos:
-                vistos.add(x["lot"].id)
-                out.append({"lote": x["lot"].lote, "fp": x["lot"].fecha_fab, "fv": x["lot"].fecha_venc, "libre": x["libre"],
-                            "ok": x["ok"], "motivo": x["motivo"], "actual": False})
-        return out
-
-    def lotes_corr_rec(line, actual=""):
-        xs = lotes_corr(line)
-        for x in xs:
-            x["actual"] = __import__("app.services.lotes", fromlist=["x"]).misma(x["lote"], actual)
-        if actual and not any(x["actual"] for x in xs):
-            xs.insert(0, {"lote": actual, "fp": None, "fv": None, "libre": None, "ok": True, "motivo": "", "actual": True})
-        return xs
+    lotes_corr_rec = lambda line, actual="": _lotes_corr_rec(t, line, actual)  # V377: compartido
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([t.order])  # V205
     return render_template("picking_task.html", cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
                            lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff_tarea(t),
@@ -1085,6 +1064,31 @@ def _lotes_picados_fuera(vts, filas):
     return sorted(extra.values(), key=lambda f: (f["producto"], f["lote"] or ""))
 
 
+def _lotes_corr(t, line):  # V181: lotes para corregir: los de la línea y los demás del producto en el almacén
+    from ..services import picking as pk
+    out, vistos = [], set()
+    for r in line.reservations:
+        if r.estado == "ACTIVA" and r.lot is not None and r.lot.warehouse_code == t.warehouse_code and r.lot.id not in vistos:
+            vistos.add(r.lot.id)
+            out.append({"lote": r.lot.lote, "fp": r.lot.fecha_fab, "fv": r.lot.fecha_venc, "libre": None, "ok": True,
+                        "motivo": "", "actual": False})
+    for x in pk.lot_options(t, line, todos=True):
+        if x["lot"].id not in vistos:
+            vistos.add(x["lot"].id)
+            out.append({"lote": x["lot"].lote, "fp": x["lot"].fecha_fab, "fv": x["lot"].fecha_venc, "libre": x["libre"],
+                        "ok": x["ok"], "motivo": x["motivo"], "actual": False})
+    return out
+
+
+def _lotes_corr_rec(t, line, actual=""):
+    xs = _lotes_corr(t, line)
+    for x in xs:
+        x["actual"] = __import__("app.services.lotes", fromlist=["x"]).misma(x["lote"], actual)
+    if actual and not any(x["actual"] for x in xs):
+        xs.insert(0, {"lote": actual, "fp": None, "fv": None, "libre": None, "ok": True, "motivo": "", "actual": True})
+    return xs
+
+
 def _picado_de(t):
     """V331: «el líder quiere el resumen de lo que realmente picaron, al costado y en color, para agilizar; los cambios en
     otra parte». Por producto: pedido, picado (de este picking) y sus lotes con cantidad y fechas."""
@@ -1107,6 +1111,7 @@ def _picado_de(t):
         if x is None:
             continue
         x["picado"] += r.cantidad or 0
+        x.setdefault("recs", []).append(r)  # V377: para corregir con el lápiz
         if r.user is not None:  # V366: quién picó (dos auxiliares en la misma OV: cada uno con lo suyo)
             x.setdefault("quien", {})[r.user.nombre] = x.setdefault("quien", {}).get(r.user.nombre, 0) + (r.cantidad or 0)
         lt = x["lotes"].setdefault(r.lote, {"lote": r.lote, "cantidad": 0.0, "fv": r.fecha_venc})
@@ -1176,6 +1181,12 @@ def picking_customer(cid, fecha, almacen):
         f = request.form
         up = current_app.config["UPLOAD_DIR"]
         acc = f.get("accion")
+        if acc == "corregir_picado":  # V377: el líder corrige lo picado desde «Por validar» (lápiz por producto)
+            tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
+            return act(lambda: __import__("app.services.picking_correccion", fromlist=["x"]).corregir(
+                tc, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f.get("motivo", ""),
+                f_date("fp"), f_date("fv")),
+                "Corrección guardada: se ajustaron la reserva, lo picado y la pre-guía.", back_v + "#por-validar")
         if acc == "completar":  # V363: OV con guía parcial en SAP ya dada por picada: abrir lo que falta
             tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
             return act(lambda: pc.completar_guiada(g.user, tc),
@@ -1265,7 +1276,9 @@ def picking_customer(cid, fecha, almacen):
         _d["completo"] = bool(_ls) and all((l.preparado or 0) >= max((l.cantidad or 0) - (l.despachado or 0), 0) - 1e-6
                                             for l in _ls)
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
-    return render_template("picking_cliente.html", pendiente_linea=pc.pendiente_linea, picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+    return render_template("picking_cliente.html", lotes_corr_rec=_lotes_corr_rec,
+                           puede_corregir=__import__("app.services.picking_correccion", fromlist=["x"]).puede_corregir,
+                           pendiente_linea=pc.pendiente_linea, picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
