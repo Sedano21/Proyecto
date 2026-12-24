@@ -846,3 +846,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - V368 corregido: una OV programada para picar antes salía en «Próximos días» y en «Pendiente del día anterior»: los
   próximos días solo con picking programado desde la fecha elegida.
 - Prueba: `tests/test_v264.py::test_v372_*`.
+
+## V373 · AB: se asigna al personal de ALM-001 o de 1524 (EXT-002)
+
+- «Por ahora asigna AB tanto para EXT-002 y ALM-001 para picking a pesar que diga ALM-001; ya le diré a Comercial»: si
+  todas las líneas activas de la OV son AB, al asignar sale también el personal del almacén hermano (parámetro
+  `picking_ab_almacenes_alternos`, ALM-001 ↔ EXT-002). No cambia el almacén del picking ni lo que se envía a SAP.
+  `picking.staff_para/staff_tarea` en asignar, programación, consolidado y picking por cliente.
+- Prueba: `tests/test_v264.py::test_v373_*`.

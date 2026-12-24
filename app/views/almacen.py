@@ -644,7 +644,7 @@ def picking_schedule():
                            adelantar=adelantar, adel_de=adel_de, antiguos=antiguos, consol=productos_de_ordenes,
                            arrastre_dias=int(__import__("app.services.core", fromlist=["x"]).param("picking_arrastre_dias", 1) or 0),
                            clientes=clientes, cliente=cli, grupos=grupos, secciones=secciones,
-                           usuarios=pk.users_by_id(), almacen=wh, personal=personal,
+                           usuarios=pk.users_by_id(), almacen=wh, personal=personal, personal_ab=lambda w, tks: pk.staff_para(w, [x.order for x in tks]),
                            almacenes=list(db().execute(select(Warehouse).order_by(Warehouse.prioridad)).scalars()),
                            timedelta=timedelta)
 
@@ -974,7 +974,7 @@ def picking_task(tid):
         return xs
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([t.order])  # V205
     return render_template("picking_task.html", cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, corr={"ok": ok_corr, "motivo": por_corr},
-                           lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff(t.warehouse_code),
+                           lotes_corr=lotes_corr_rec, t=t, o=t.order, usuarios=pk.users_by_id(), personal=pk.staff_tarea(t),
                            sugeridos=sugeridos, lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos,
                            recs=recs, line_reserved=line_reserved, plan=plan, carga=carga, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            opciones_lote=lambda l: pk.lot_options(t, l, todos=True), free=free_qty,
@@ -1272,7 +1272,7 @@ def picking_customer(cid, fecha, almacen):
                            esc_clave=f"c{cid}-{fecha}-{almacen}" + (f"-ov{sel.id}" if sel is not None else ""),
                            sel=sel, back=back,
                            otro_lote=otro_lote, volver_url=back_v + sep + "modo=manual#formato",
-                           res=pc.resumen(ts), asigna=asigna, personal=pk.staff(almacen), usuarios=pk.users_by_id(),
+                           res=pc.resumen(ts), asigna=asigna, personal=pk.staff_para(almacen, [t.order for t in ts]), usuarios=pk.users_by_id(),
                            avance={t.id: __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) for t in ts})
 
 
@@ -1666,7 +1666,7 @@ def _asignar_consolidado(d):
                 whs += [w for w in rw if w not in whs]
                 sin_alm = sin_alm or not rw
                 pend += 1
-        personal = OrderedDict((w, pk.staff(w)) for w in (whs or [defecto]))
+        personal = OrderedDict((w, pk.staff_para(w, ords)) for w in (whs or [defecto]))  # V373: AB, ambos almacenes
         if sin_alm and defecto not in personal:
             personal[defecto] = pk.staff(defecto)
         out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],

@@ -39,6 +39,32 @@ def staff(warehouse_code, roles=ROLES_PICKING):
     return [u for u in db().execute(q).scalars() if u.almacen and wh_in(warehouse_code, [u.almacen])]
 
 
+def _alterno_ab(warehouse_code):
+    """V373: «por ahora asigna AB tanto para EXT-002 como ALM-001 aunque la OV diga ALM-001»: almacén hermano para AB."""
+    alt = param("picking_ab_almacenes_alternos", {"ALM-001": "EXT-002", "EXT-002": "ALM-001"}) or {}
+    return alt.get((warehouse_code or "").strip(), "")
+
+
+def solo_ab(order):
+    activas = [l for l in order.lines if l.activa] if order is not None else []
+    return bool(activas) and all((l.product_code or "").upper().startswith("AB") for l in activas)
+
+
+def staff_para(warehouse_code, orders):
+    """V373: personal que se puede asignar: el del almacén y, si las OV son solo de AB, también el del almacén hermano."""
+    base = staff(warehouse_code)
+    alt = _alterno_ab(warehouse_code)
+    orders = [o for o in (orders or []) if o is not None]
+    if alt and orders and all(solo_ab(o) for o in orders):
+        vistos = {u.id for u in base}
+        base = base + [u for u in staff(alt) if u.id not in vistos]
+    return base
+
+
+def staff_tarea(t):
+    return staff_para(t.warehouse_code, [t.order])
+
+
 def dias_picking(order):
     """V216: «el límite del picking para pedidos que superen las 3 t es tres días hábiles antes del despacho; para
     pedidos menores, 2 días antes»."""
@@ -205,14 +231,14 @@ def assign(t, user, user_ids, fecha=None, comentario="", reportantes=None):
     ids = sorted({int(x) for x in user_ids if str(x).strip()})
     if not ids:
         raise BusinessError("Seleccione al menos una persona.")
-    validos = {u.id for u in staff(t.warehouse_code)}
+    validos = {u.id for u in staff_tarea(t)}  # V373: AB también con el personal del almacén hermano
     if any(i not in validos for i in ids):
         raise BusinessError("Solo puede asignar personal del almacén del picking.")
     from .shifts import filter_on_shift
-    en_turno = {u.id for u in filter_on_shift(staff(t.warehouse_code), fecha or t.fecha)}
+    en_turno = {u.id for u in filter_on_shift(staff_tarea(t), fecha or t.fecha)}
     fuera = [i for i in ids if i not in en_turno]
     if fuera:
-        nombres = ", ".join(u.nombre for u in staff(t.warehouse_code) if u.id in fuera)
+        nombres = ", ".join(u.nombre for u in staff_tarea(t) if u.id in fuera)
         raise BusinessError(f"{nombres}: no está(n) en turno el {(fecha or t.fecha):%d/%m/%Y}. Asigne personal en turno o "
                             "agregue un refuerzo de emergencia en «Turnos del personal».")
     antes = list(t.asignados or [])
@@ -1063,7 +1089,7 @@ def asignar_consolidado(user, ordenes, user_ids, almacen_defecto=""):
     if not tareas:
         raise BusinessError("El picking de estas OV ya está listo para despacho.")
     for t in tareas:
-        validos = {u.id for u in staff(t.warehouse_code)}
+        validos = {u.id for u in staff_tarea(t)}  # V373
         sel = [i for i in ids if i in validos]
         if not sel:
             raise BusinessError(f"Para el almacén {t.warehouse_code} (OV {t.order.numero}) marque a alguien de ese almacén.")

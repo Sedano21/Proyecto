@@ -456,3 +456,23 @@ def test_v372_ab_muestra_lo_de_sap_y_sin_stock_se_anota(app, s, U, new_order):
                       date.today() + timedelta(days=300), 7)
     s.commit()
     assert o.lines[0].preparado == 12
+
+
+def test_v373_ab_se_asigna_a_alm001_o_1524(app, s, U, new_order):
+    from datetime import date, timedelta
+    from app.models import Product, StockLot
+    from app.services import picking as pk
+    s.add(Product(code="AB-993", descripcion="CONSERVA DE PRUEBA - MARCA X * 820 G", tipo="PT", peso_kg=0.82))
+    s.add(StockLot(product_code="AB-993", warehouse_code="ALM-001", lote="SIN LOTE", cantidad=50,
+                   fecha_venc=date.today() + timedelta(days=300), estado="DISPONIBLE"))
+    s.commit()
+    o = new_order([("AB-993", 12)])
+    t = pk.tasks_of(o)[0]
+    assert t.warehouse_code == "ALM-001"
+    ids = {u.id for u in pk.staff_tarea(t)}
+    assert U("aux.almacen.mp").id in ids and U("aux.almacen").id in ids
+    pk.assign(t, U("lider.almacen"), [U("aux.almacen.mp").id])
+    s.commit()
+    assert t.asignados == [U("aux.almacen.mp").id] and t.warehouse_code == "ALM-001"
+    o2 = new_order([("PT-905", 3)])  # lo que no es AB sigue solo con su almacén
+    assert U("aux.almacen.mp").id not in {u.id for u in pk.staff_tarea(pk.tasks_of(o2)[0])}
