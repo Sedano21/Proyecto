@@ -19,8 +19,17 @@ Pasos: <b>1</b> toma la foto para empezar · <b>2</b> en cada producto MP o GR e
 {% if p.falta <= 0 %}<p class="v264-listo">✅ Este producto ya está completo.</p>
 {% elif res.estado != 'PROGRAMADO' and not solo_ver and not con_calculadora(p.producto) %}<form method="post" class="v264-form v371-cantidad">{{ csrf() }}<input type="hidden" name="accion" value="cantidad">{% if sel %}<input type="hidden" name="ov" value="{{ sel.id }}">{% endif %}<input type="hidden" name="producto" value="{{ p.producto }}">
 <p class="small">Este producto no lleva lote ni calculadora: solo escribe <b>cuánto picaste</b>.</p>
+<p class="v372-sap {{ 'ok' if p.sap_disp >= p.falta else 'falta' }}">📦 En SAP hay <b>{{ p.sap_disp|n }} {{ p.unidad|lower }}</b> para picar en {{ almacen }}{% if p.sap_disp < p.falta %} · <b>no alcanza</b>: lo que falte anótalo abajo 👇{% endif %}</p>
 <label class="req" for="q-{{ p.producto }}">Cantidad picada ({{ p.unidad|lower }})</label><input id="q-{{ p.producto }}" type="number" step="any" min="0" inputmode="decimal" name="cantidad" required placeholder="falta {{ p.falta|n }}" style="max-width:200px">
-<p><button class="btn v264-guardar">{{ ic('check') }} Guardar lo picado</button></p></form>
+<p><button class="btn v264-guardar" {{ 'disabled' if p.sap_disp <= 0 }}>{{ ic('check') }} Guardar lo picado</button></p></form>
+<details class="v372-anotar" {{ 'open' if p.sap_disp <= 0 }}><summary><b>¿No hay stock en SAP en tu almacén?</b> Anótalo aquí</summary>
+<form method="post" class="v264-form">{{ csrf() }}<input type="hidden" name="accion" value="anotar">{% if sel %}<input type="hidden" name="ov" value="{{ sel.id }}">{% endif %}<input type="hidden" name="producto" value="{{ p.producto }}">
+<p class="small">Se guarda como picado y se avisa para regularizarlo en SAP (la pre-guía espera a que esté en SAP).</p>
+<div class="row"><div><label class="req" for="al-{{ p.producto }}">Lote (como dice el sticker)</label><input id="al-{{ p.producto }}" name="lote" required value="{{ (p.lotes[0].lot.lote if p.lotes else 'SIN LOTE') }}" style="text-transform:uppercase"></div>
+<div><label class="req" for="afp-{{ p.producto }}">F.P.</label><input id="afp-{{ p.producto }}" type="date" name="fp" required></div>
+<div><label class="req" for="afv-{{ p.producto }}">F.V.</label><input id="afv-{{ p.producto }}" type="date" name="fv" required></div>
+<div><label class="req" for="aq-{{ p.producto }}">Cantidad</label><input id="aq-{{ p.producto }}" type="number" step="any" min="0" inputmode="decimal" name="cantidad" required value="{{ '%g'|format([p.falta - p.sap_disp, 0]|max) if p.sap_disp < p.falta }}"></div></div>
+<p><button class="btn sec">Anotar</button></p></form></details>
 {% elif res.estado != 'PROGRAMADO' and not solo_ver %}<form method="post" class="v264-form" data-calc>{{ csrf() }}<input type="hidden" name="accion" value="peso">{% if sel %}<input type="hidden" name="ov" value="{{ sel.id }}">{% endif %}<input type="hidden" name="producto" value="{{ p.producto }}">
 <fieldset><legend>A. ¿De qué lote es? <small class="muted">(lotes de SAP en este almacén)</small></legend>
 {% for x in p.lotes %}<label class="v264-lote {{ 'rec' if x.recomendado }}"><input type="radio" name="lot_id" value="{{ x.lot.id }}" required {{ 'checked' if loop.first and x.recomendado }} data-fp="{{ x.lot.fecha_fab.isoformat() if x.lot.fecha_fab }}" data-fv="{{ x.lot.fecha_venc.isoformat() if x.lot.fecha_venc }}"><span><b>Lote {{ x.lot.lote }}</b>{% if x.recomendado %} <span class="b ok">⭐ Recomendado</span>{% endif %}<br>

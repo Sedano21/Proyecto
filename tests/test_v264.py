@@ -419,3 +419,40 @@ def test_v371_ab_en_1524_solo_cantidad_sin_lote_ni_calculadora(app, s, U, new_or
     s.commit()
     recs = s.query(PickingRecord).filter_by(task_id=t.id).all()
     assert sum(r.cantidad for r in recs) == 12 and o.lines[0].preparado == 12
+
+
+def test_v372_ab_muestra_lo_de_sap_y_sin_stock_se_anota(app, s, U, new_order):
+    from datetime import date, timedelta
+    import pytest
+    from app.models import Product, StockLot
+    from app.services import picking as pk
+    from app.services import picking_cliente as pc
+    from app.services import picking_peso as pp
+    from app.services.core import BusinessError
+    from .test_v64 import _cliente
+    s.add(Product(code="AB-992", descripcion="CONSERVA DE PRUEBA - MARCA X * 820 G", tipo="PT", peso_kg=0.82))
+    s.add(StockLot(product_code="AB-992", warehouse_code="EXT-002", lote="SIN LOTE", cantidad=5,
+                   fecha_venc=date.today() + timedelta(days=300), estado="DISPONIBLE"))
+    s.commit()
+    o = new_order([("AB-992", 12)])
+    t = pk.tasks_of(o)[0]
+    t.warehouse_code = "EXT-002"
+    s.commit()
+    pk.assign(t, U("superv.almacen.mp"), [U("aux.almacen.mp").id])
+    pk.start(t, U("aux.almacen.mp"), "ini.jpg")
+    s.commit()
+    prod = next(p for p in pp.productos([t]) if p["producto"] == "AB-992")
+    assert prod["sap_disp"] == 5
+    c = _cliente(app, "aux.almacen.mp")
+    html = c.get(f"/almacen/picking/cliente/{o.customer_id}/{o.fecha_compromiso.isoformat()}/EXT-002",
+                 follow_redirects=True).get_data(as_text=True)
+    assert "En SAP hay <b>5" in html and "¿No hay stock en SAP en tu almacén?" in html
+    with pytest.raises(BusinessError):
+        pp.registrar_cantidad(U("aux.almacen.mp"), [t], "AB-992", 12)
+    s.rollback()
+    assert pp.registrar_cantidad(U("aux.almacen.mp"), [t], "AB-992", 5) == 5
+    s.commit()
+    pc.anotar_sticker(U("aux.almacen.mp"), [t], "AB-992", "SIN LOTE", date.today() - timedelta(days=10),
+                      date.today() + timedelta(days=300), 7)
+    s.commit()
+    assert o.lines[0].preparado == 12

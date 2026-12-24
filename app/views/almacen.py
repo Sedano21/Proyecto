@@ -548,7 +548,8 @@ def picking_schedule():
         cercanos = [t for t in pk.schedule(g.user, ref - timedelta(days=14), ref + timedelta(days=60), wh or None,
                                            solo_mios=solo_mios)
                     if t.order.fecha_compromiso and ref < t.order.fecha_compromiso <= ref + timedelta(days=dias_prox)
-                    and t.estado != "LISTO" and _con_pendiente(t)]  # lo ya picado no se arrastra (V121)
+                    and t.estado != "LISTO" and t.fecha >= ref and _con_pendiente(t)]
+        # lo ya picado no se arrastra (V121); V372: lo programado para picar antes va en «Pendiente» (no dos veces)
         ya = vistos | {t.id for t in de_manana}
         de_manana += [t for t in cercanos if t.order.fecha_compromiso <= manana and t.id not in ya]
         ya |= {t.id for t in de_manana}
@@ -2213,6 +2214,10 @@ def picking_weight(cid, fecha, almacen):
             tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
             return act(lambda: pc.completar_guiada(g.user, tc),
                        "Listo: ya puedes picar lo que falta de esa OV.", back + f"?ov={tc.id}")
+        if f.get("accion") == "anotar":  # V372: no hay stock en SAP en el almacén: se anota (como en el picking normal)
+            return act(lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
+                                                 f_date("fv"), f_float("cantidad"), "Sin stock en SAP en el almacén"),
+                       "Anotado: se avisa para regularizarlo en SAP.", back_v + "#p-" + f.get("producto", ""))
         if f.get("accion") == "cantidad":  # V371: AB y lo que no es MP/GR: solo la cantidad
             return act(lambda: ppeso.registrar_cantidad(g.user, vts, f.get("producto", ""), f_float("cantidad")),
                        lambda q: f"Guardado: {q:g} picado de {f.get('producto', '')}.",

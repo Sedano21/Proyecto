@@ -56,6 +56,8 @@ def productos(ts):
         p["hecho"] += f["hecho"]
         if f["pendiente"] > 1e-9:
             p["recomendados"].append(f["lote"])
+            if not f.get("por_liquidar"):
+                p["reservado_pend"] = p.get("reservado_pend", 0.0) + f["pendiente"]
         for k, v in (f.get("quien") or {}).items():
             p["quien"][k] = p["quien"].get(k, 0) + v
     for f in sin_lote(ts):
@@ -71,6 +73,8 @@ def productos(ts):
         p["sacos_falta"] = (math.ceil(p["falta"] / p["peso_saco"] - 1e-9) if p["peso_saco"] else None) \
             if p["unidad"] == "KG" and p["falta"] else (math.ceil(p["falta"]) if p["falta"] else 0)
         p["lotes"] = lotes_sap(p["producto"], almacen, ts, p["recomendados"])
+        # V372: lo que hay en SAP para picar (lo ya reservado para estas OV + lo libre del almacén)
+        p["sap_disp"] = round(p.get("reservado_pend", 0.0) + sum(x["libre"] for x in p["lotes"]), 3)
     return sorted(out.values(), key=lambda p: (p["falta"] <= 1e-9, p["producto"]))
 
 
@@ -110,6 +114,10 @@ def registrar_cantidad(user, ts, producto, cantidad):
         q = 0
     if q <= 0:
         raise BusinessError("Escriba cuánto picó.")
+    prod0 = next((p for p in productos(ts) if p["producto"] == producto), None)
+    if prod0 is not None and q > prod0["sap_disp"] + 1e-9:  # V372
+        raise BusinessError(f"En SAP solo hay {prod0['sap_disp']:g} de {producto} en {ts[0].warehouse_code}. Guarda "
+                            f"{prod0['sap_disp']:g} aquí y lo demás anótalo en «¿No hay stock en SAP en tu almacén?».")
     hecho = 0.0
     for f in pc.consolidado(ts):
         if q - hecho <= 1e-9:

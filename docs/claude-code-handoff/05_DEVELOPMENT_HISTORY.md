@@ -297,6 +297,7 @@ documentos y se marcan como tales.
 | V369 | Stock: filtro por marca (de la ficha o de la descripción) | — | 217 |
 | V370 | Marca en stock: solo MQ/PT/GR/MP, sin tamaños ni buscador | — | 217 |
 | V371 | 1524/EXT-002 manual: AB solo cantidad (sin lote ni calculadora); calculadora solo MP/GR | — | 216 |
+| V372 | 1524 AB: cantidad en SAP y anotar sin stock; programación sin OV duplicadas | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

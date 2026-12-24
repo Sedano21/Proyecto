@@ -836,3 +836,13 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   sistema (`picking_peso.registrar_cantidad`): primero el reservado; si falta, el de SAP en el almacén (vence primero),
   sin fechas obligatorias.
 - Prueba: `tests/test_v264.py::test_v371_*`.
+
+## V372 · 1524 AB: lo que hay en SAP y «¿No hay stock en SAP en tu almacén?»; sin duplicados en la programación
+
+- «Le debe salir la cantidad que hay en SAP habilitado; si no queda, como siempre la opción ¿no tienes stock en tu
+  almacén? y allí lo anota»: el producto AB (solo cantidad) muestra «En SAP hay X para picar» (lo reservado para estas
+  OV + lo libre del almacén); no deja guardar más de eso; debajo, «¿No hay stock en SAP en tu almacén? Anótalo aquí»
+  (lote, F.P., F.V., cantidad) que usa `picking_cliente.anotar_sticker` (queda por regularizar en SAP).
+- V368 corregido: una OV programada para picar antes salía en «Próximos días» y en «Pendiente del día anterior»: los
+  próximos días solo con picking programado desde la fecha elegida.
+- Prueba: `tests/test_v264.py::test_v372_*`.
