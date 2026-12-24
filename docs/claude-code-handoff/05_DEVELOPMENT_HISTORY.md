@@ -295,6 +295,7 @@ documentos y se marcan como tales.
 | V367 | Fotos: achicado rápido en el celular y más livianas (envío al líder sin demora) | — | 216 |
 | V368 | Programación de picking: cualquier fecha muestra sus despachos, el siguiente día y los próximos días | — | 216 |
 | V369 | Stock: filtro por marca (de la ficha o de la descripción) | — | 217 |
+| V370 | Marca en stock: solo MQ/PT/GR/MP, sin tamaños ni buscador | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

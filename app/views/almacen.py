@@ -89,11 +89,16 @@ def stock():
     from ..services.logos_marca import marca_de, normalizar as _norm_marca
     q_prod = select(Product.code, Product.marca, Product.descripcion).where(
         Product.code.in_(select(StockLot.product_code).where(StockLot.cantidad > 0)))
+    # V370: «solo para MQ, PT, GR y MP; hay varias que no son marcas» (tamaños o presentaciones)
+    grupos_marca = ("MQ", "PT", "GR", "MP")
     if grupo:
-        q_prod = q_prod.where(Product.code.like(f"{grupo}%"))
+        q_prod = q_prod.where(Product.code.like(f"{grupo}%") if grupo in grupos_marca else Product.code == "")
+    else:
+        from sqlalchemy import or_ as _or
+        q_prod = q_prod.where(_or(*[Product.code.like(f"{x}%") for x in grupos_marca]))
     marca_cod = {}
     for cod, mc, desc in db().execute(q_prod):
-        m = _norm_marca(mc) or marca_de(desc)
+        m = _marca_limpia(_norm_marca(mc) or marca_de(desc))
         if m:
             marca_cod.setdefault(m, []).append(cod)
     marcas = sorted(marca_cod)
@@ -771,6 +776,24 @@ def _repicar(cambios_sap):
             if p not in out and p not in quitados:
                 out.append(p)
     return out
+
+
+_RE_TAM = None
+
+
+def _marca_limpia(m):
+    """V370: la marca sin el tamaño del final («7 SEMILLAS 180 G NUEVA» → «7 SEMILLAS»); vacía si lo que dice la descripción
+    no es una marca sino un tamaño o una presentación («400 G», «1 KG», «12 UNIDADES X 180 G», «(MATERIAL PEAD)…»)."""
+    import re
+    global _RE_TAM
+    if _RE_TAM is None:
+        u = r"(?:G|GR|GRS|KG|KGS|K|ML|L|LT|LTS|CC|OZ|UND|UNID\w*|U)"
+        _RE_TAM = (re.compile(r"\s+\d+(?:[.,]\d+)?\s*" + u + r"\b.*$"),
+                   re.compile(r"^(?:\d+(?:[.,]\d+)?\s*(?:" + u[3:-1] + r"|\"|''|X)\b|\d+(?:[.,]\d+)?\s*(?:\"|'')|\(|X\s*\d)"))
+    m = _RE_TAM[0].sub("", (m or "").strip()).strip(" -/*.")
+    if not m or _RE_TAM[1].match(m) or not re.search(r"[A-ZÁÉÍÓÚÑ]{3}", m) or "ESPESOR" in m:
+        return ""
+    return m
 
 
 def _con_pendiente(t):

@@ -752,3 +752,11 @@ Prueba: `tests/test_v289.py`.
   marcas que tienen stock (del grupo elegido). La marca es la del producto o, si está vacía, la de su descripción tras el
   último « - » (como los logos del picking, `logos_marca.marca_de`). Se combina con búsqueda, almacén, estado, grupo y orden.
 - Prueba: `tests/test_v191_192.py::test_v369_*`.
+
+## V370 · Marca: solo MQ, PT, GR y MP; sin tamaños; sin buscador
+
+- «Para MQ, PT, GR, MP nomás; hay varias que no son marcas»: la lista de marcas solo con esos grupos; se quita el tamaño
+  del final («7 SEMILLAS 180 G NUEVA» → «7 SEMILLAS») y no se listan tamaños o presentaciones («400 G», «1 KG»,
+  «12 UNIDADES X 180 G», «(MATERIAL PEAD)…», «3\" ESPESOR»). `almacen._marca_limpia`.
+- «Quítale ese buscador de al costado del filtro de marcas»: `data-sin-buscar`.
+- Prueba: `tests/test_v191_192.py::test_v370_*`.

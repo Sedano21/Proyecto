@@ -66,3 +66,17 @@ def test_v369_stock_filtro_por_marca(app, s, U):
     html = c.get("/almacen/stock?grupo=PT&marca=DON+CHEF").get_data(as_text=True)
     codigos = set(re.findall(r'<tr id="lote\d+"><td>([A-Z]{2}-\d+)', html))
     assert codigos == {p1.code}
+
+
+def test_v370_marca_solo_mq_pt_gr_mp_y_sin_tamanos(app, s, U):
+    from app.models import Product
+    cods = sorted({l.product_code for l in s.query(StockLot).filter(StockLot.cantidad > 0, StockLot.product_code.like("PT-%"))})
+    s.get(Product, cods[0]).marca = ""
+    s.get(Product, cods[0]).descripcion = "BOLSA PEBD - 400 G / DIGESA"
+    s.get(Product, cods[1]).marca = ""
+    s.get(Product, cods[1]).descripcion = "PAN INTEGRAL - 7 SEMILLAS 180 G NUEVA"
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    html = c.get("/almacen/stock?grupo=PT").get_data(as_text=True)
+    assert ">7 SEMILLAS</option>" in html and "DIGESA</option>" not in html
+    assert "Marca:" not in c.get("/almacen/stock?grupo=EN").get_data(as_text=True)
