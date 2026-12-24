@@ -780,3 +780,13 @@ Prueba: `tests/test_v289.py`.
 - Corrección: en cada lectura incremental se releen completas las OV de las guías nuevas (solo lectura de SAP).
   `HISTORIAL_VERSION` 6: la próxima «Actualizar con SAP» relee todo el historial una vez (corrige lo ya guardado).
 - Prueba: `tests/test_v201.py::test_v380_*`.
+
+## V381 · Lo cerrado sin entregar ya no cuenta como despachado
+
+- «OV con despacho 6 MM, pero despachado + por despachar no suma; de los 6 MM dices que salieron 5 MM»: al CERRAR una OV
+  o una línea en SAP sin entregarla completa, su pendiente queda en 0 y el módulo tomaba pedido − pendiente = todo como
+  entregado (por eso «ya salió» 5.07 MM > guías 3.92 MM, y el «perdido» siempre en S/ 0). Ahora, en las líneas
+  cerradas, lo entregado es lo que dicen sus guías (`sap_v31.entregado_cerradas`, en cada lectura). El recuadro dice
+  «ya salió · falta · cerrado sin entregar» (las tres suman el total).
+- Prueba actualizada por la regla: `test_v201::test_orden_cerrada_en_sap_se_cierra_en_el_modulo` (cerrada con 5 de 8 →
+  PARCIAL). Nueva: `test_v201::test_v381_*`.

@@ -35,7 +35,8 @@ def test_orden_cerrada_en_sap_se_cierra_en_el_modulo(app, s, U):
     assert r["modo"].startswith("cambios desde") and r["abiertas_releidas"] == 1
     assert ds.conciliar_historial(situacion="ABIERTAS")["filas"] == []
     por = {f["ov"]: f for f in ds.conciliar_historial(situacion="TODAS")["filas"]}
-    assert por["7002"]["sap"] == "CERRADA" and por["7002"]["estado"] == "COMPLETO"
+    # V381 (regla del usuario 24-dic: lo cerrado sin entregar no es despachado): se cerró con 5 de 8 guiados → PARCIAL
+    assert por["7002"]["sap"] == "CERRADA" and por["7002"]["estado"] == "PARCIAL"
     assert any("DocumentStatus eq 'bost_Open'" in f for p, f in sl.filtros if p == "Orders")
 
 
@@ -73,3 +74,23 @@ def test_v380_ov_con_guia_parcial_nueva_se_relee(app, s, U):
     sap_v31.sync_historial(U("sistemas"), sl=_SLParcial())
     s.commit()
     assert s.query(SapOrderLine).filter_by(docnum="7002").one().entregado == 7  # 8 − 1 pendiente
+
+
+class _SLCerradaCorta(_SLHist):
+    """V381: la 7001 se cerró en SAP con solo 6 de 10 guiados (pendiente 0 en SAP)."""
+
+    def get_all(self, path, params=None):
+        r = super().get_all(path, params)
+        if path == "DeliveryNotes":
+            r = [dict(d) for d in r]
+            r[0] = dict(r[0], DocumentLines=[dict(r[0]["DocumentLines"][0], Quantity=6)])
+        return r
+
+
+def test_v381_cerrada_sin_entregar_no_cuenta_como_despachada(app, s, U):
+    from app.models import SapOrderLine
+    from app.services import sap_v31
+    sap_v31.sync_historial(U("sistemas"), sl=_SLCerradaCorta())
+    s.commit()
+    assert s.query(SapOrderLine).filter_by(docnum="7001").one().entregado == 6  # antes 10 (10 − 0 pendiente)
+    assert s.query(SapOrderLine).filter_by(docnum="7002").one().entregado == 5  # abierta: lo de SAP

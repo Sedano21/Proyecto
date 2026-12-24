@@ -341,6 +341,38 @@ def guardar_movimientos(filas, completo, tipos=("GUIA", "CONSUMO")):
     s.flush()
 
 
+def entregado_cerradas():
+    """V381: «OV con despacho 6 MM, pero despachado + por despachar no suma; dices que de los 6 MM salieron 5 MM»: al
+    CERRAR una OV o una línea en SAP sin entregarla completa, su cantidad pendiente queda en 0 y el módulo contaba
+    pedido − pendiente = TODO como entregado (lo cerrado sin entregar salía como despachado y el «perdido» en 0). En las
+    líneas cerradas, lo entregado es lo que dicen sus GUÍAS (repartido entre las líneas del mismo producto de la OV;
+    primero las abiertas, que traen lo entregado de SAP). Las órdenes de servicio no cambian."""
+    from collections import defaultdict
+    s = db()
+    guiado = defaultdict(float)
+    for ov, prod, q in s.execute(select(SapMovement.ov_numero, SapMovement.product_code, SapMovement.cantidad)
+                                 .where(SapMovement.tipo == "GUIA", SapMovement.ov_numero != "")):
+        guiado[(str(ov), prod)] += q or 0
+    grupos = defaultdict(list)
+    for ln in s.execute(select(SapOrderLine).where(SapOrderLine.clase != "SERVICIO", SapOrderLine.estado != "CANCELADA",
+                                                   SapOrderLine.product_code != "SERVICIO")).scalars():
+        grupos[(ln.docnum, ln.product_code)].append(ln)
+    n = 0
+    for k, lns in grupos.items():
+        cerradas = [x for x in lns if x.linea_cerrada or x.estado != "ABIERTA"]
+        if not cerradas:
+            continue
+        resto = guiado.get(k, 0.0) - sum(x.entregado or 0 for x in lns if x not in cerradas)
+        for x in sorted(cerradas, key=lambda y: y.id):
+            nuevo = round(max(min(x.cantidad or 0, resto), 0.0), 6)
+            resto -= nuevo
+            if abs((x.entregado or 0) - nuevo) > 1e-9:
+                x.entregado = nuevo
+                n += 1
+    s.flush()
+    return n
+
+
 # ------------------------------------------------------------------ lectura completa o incremental
 def sync_historial(user, sl=None, completo=False):
     """Órdenes, guías y consumos de SAP desde julio. Incremental (solo lo creado o modificado desde la última lectura)
@@ -426,6 +458,7 @@ def sync_historial(user, sl=None, completo=False):
         (() if tras_err else ("TRASLADO",))
     guardar_movimientos(movs, completo, tipos)
     quitadas = quitar_guias(anuladas)
+    entregado_cerradas()  # V381
     res = {"desde": desde.isoformat(), "hasta": HASTA_ABIERTO.isoformat(), "historial": True, "version": HISTORIAL_VERSION,
            "modo": "completa" if completo else f"cambios desde {cambios:%d/%m/%Y}", "guias_anuladas_quitadas": quitadas,
            "ordenes": len({f["docnum"] for f in ordenes}), "lineas": len(ordenes),

@@ -107,7 +107,8 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                               f"S/ {ovm['por_despachar_sin']:,.2f} · perdido (cerradas sin entregar) S/ {ovm['perdido_sin']:,.2f}"
                               f" · con IGV S/ {ovm['total']:,.0f} · ingresadas en el mes: {ovm['n_ingresadas']} OV{meta}", "",
                               _url("v24.ov_mes_sap", "/gestion/ov-mes-sap"),
-                              corto=f"de estas OV ya salió S/ {ovm['despachado_sin']:,.0f} · falta S/ {ovm['por_despachar_sin']:,.0f}"))
+                              corto=f"ya salió S/ {ovm['despachado_sin']:,.0f} · falta S/ {ovm['por_despachar_sin']:,.0f}"
+                                    f" · cerrado sin entregar S/ {ovm['perdido_sin']:,.0f}"))  # V381: las tres suman el total
     if fx is not None:
         # V304: «en SAP sale así y en nuestro módulo es diferente»: Comercial reporta SIN IGV y AL DÍA ANTERIOR
         # (status al 22/12 10:00 → facturación al 21/12). La tarjeta muestra lo mismo; lo de hoy y con IGV, aparte.
