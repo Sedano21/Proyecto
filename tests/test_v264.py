@@ -482,3 +482,11 @@ def test_v374_supervisor_1524_asignable(s, U, new_order):
     from app.services import picking as pk
     assert U("superv.almacen.mp").id in {u.id for u in pk.staff("EXT-002")}
     assert U("superv.almacen.mp").id not in {u.id for u in pk.staff("ALM-001")}
+
+
+def test_v375_rol_supervisor_1524_sin_almacen_en_ficha(s, U):
+    from app.services import picking as pk
+    u = U("coord.almacen.mp")
+    u.almacen = ""
+    s.commit()
+    assert u.id in {x.id for x in pk.staff("EXT-002")} and u.id not in {x.id for x in pk.staff("ALM-001")}

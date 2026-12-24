@@ -860,3 +860,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «Aquí también falta el supervisor de EXT-002»: en el almacén de materia prima (1524, uso MP_INSUMOS) el Supervisor de
   Almacén sale en «Asignar picking» (también en las OV de AB de ALM-001, V373). En ALM-001 no cambia.
 - Prueba: `tests/test_v264.py::test_v374_*`.
+
+## V375 · Rol «Supervisor de Almacén 1524» asignable al picking
+
+- «No sale aún el supervisor de 1524 que está con ese rol»: el rol es COORD_ALMACEN_MP (no SUPERV_ALMACEN) y su ficha no
+  tiene almacén. En 1524 sale también ese rol; sin almacén en su ficha se toma como de 1524.
+- Prueba: `tests/test_v264.py::test_v375_*`.

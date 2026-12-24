@@ -39,7 +39,12 @@ def staff(warehouse_code, roles=ROLES_PICKING):
     if roles == ROLES_PICKING:
         from .picking_peso import es_almacen_peso
         if es_almacen_peso(warehouse_code):
-            roles = tuple(roles) + ("SUPERV_ALMACEN",)
+            # V375: también el rol «Supervisor de Almacén 1524» (COORD_ALMACEN_MP), aunque no tenga almacén en su ficha
+            roles = tuple(roles) + ("SUPERV_ALMACEN", "COORD_ALMACEN_MP")
+            q = select(User).where(User.activo.is_(True), User.role_code.in_(roles)).order_by(User.role_code, User.nombre)
+            return [u for u in db().execute(q).scalars()
+                    if (u.almacen and wh_in(warehouse_code, [u.almacen]))
+                    or (u.role_code == "COORD_ALMACEN_MP" and not (u.almacen or "").strip())]
     q = select(User).where(User.activo.is_(True), User.role_code.in_(roles)).order_by(User.role_code, User.nombre)
     return [u for u in db().execute(q).scalars() if u.almacen and wh_in(warehouse_code, [u.almacen])]
 
