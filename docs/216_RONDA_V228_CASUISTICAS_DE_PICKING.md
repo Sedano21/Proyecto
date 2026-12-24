@@ -880,3 +880,10 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   cantidad, FP, FV y motivo). Usa la corrección de V181/V195 (`picking_correccion.corregir`): ajusta reserva, picado y
   pre-guía; solo quienes validan y mientras se puede corregir. `_lotes_corr_rec` pasa a nivel de módulo.
 - Prueba: `tests/test_v196.py::test_v377_*`.
+
+## V378 · 1524 no pasa por validación
+
+- «En 1524 no pasa por validación»: en el almacén de picking por peso, al «Todo listo» lo que quedaba «por validar» (p. ej.
+  otro lote de SAP) se valida solo (`picking_cliente._sin_validacion_1524`, `picking_validacion.validar(_auto=True)`).
+  Lo incompleto o sin picar sí espera al responsable (decidir saldo o reprogramar). Parámetro `picking_1524_sin_validacion`.
+- Prueba: `tests/test_v264.py::test_v378_*`.

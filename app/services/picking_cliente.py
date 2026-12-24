@@ -466,7 +466,25 @@ def finalizar(user, ts, foto, observacion="", falta=False):
         if falta and __import__("app.services.picking_validacion", fromlist=["x"]).avance(t.order) < 100 - 1e-9:
             declarado = "INCOMPLETO" if sum(l.preparado or 0 for l in t.order.lines if l.activa) > 1e-9 else "NO_SALE"
         out[t.order.numero] = pk.finish(t, user, foto, observacion, declarado)
+        _sin_validacion_1524(t, user)
     return out
+
+
+def _sin_validacion_1524(t, user):
+    """V378: «en 1524 no pasa por validación»: en el almacén de materia prima y granel (picking por peso), lo que queda
+    «por validar» al «Todo listo» (p. ej. por elegir otro lote de SAP) se da por validado solo. Lo INCOMPLETO o sin
+    picar sí espera al responsable (hay que decidir el saldo o reprogramar). Parámetro «picking_1524_sin_validacion»."""
+    from .core import param
+    from .picking_peso import es_almacen_peso
+    from . import picking_validacion as pv
+    if not param("picking_1524_sin_validacion", True) or not es_almacen_peso(t.warehouse_code) or not pv.por_validar(t):
+        return
+    db().flush()
+    if any(d["tipo"] == "INCOMPLETO" for d in pv.diferencias(t)):
+        return
+    if sum(l.preparado or 0 for l in t.order.lines if l.activa) <= 1e-9:
+        return
+    pv.validar(t, user, comentario="1524: sin validación (al marcar Todo listo)", _auto=True)
 
 
 def _lineas_producto(ts, producto):

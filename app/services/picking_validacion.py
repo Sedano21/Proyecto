@@ -284,10 +284,14 @@ def _crear_faltante(t, user, fecha):
     return nueva
 
 
-def validar(t, user, fecha_saldo=None, comentario="", faltante=False, fecha_faltante=None):
+def validar(t, user, fecha_saldo=None, comentario="", faltante=False, fecha_faltante=None, _auto=False):
     from ..models import OVDecision
     from .orders import finish_preparation, prep_progress
-    _check(t, user)
+    if _auto:  # V378: 1524 no pasa por validación (lo cierra el sistema al «Todo listo»)
+        if not por_validar(t):
+            raise BusinessError("Este picking no está por validar.")
+    else:
+        _check(t, user)
     o = t.order
     difs = diferencias(t)
     incompleto = any(d["tipo"] == "INCOMPLETO" for d in difs)

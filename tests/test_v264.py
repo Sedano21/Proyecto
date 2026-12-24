@@ -498,3 +498,17 @@ def test_v376_jefe_logistica_en_1524_y_1560(s, U):
     j = s.query(User).filter_by(role_code="JEFE_LOGISTICA", activo=True).first()
     assert j is not None
     assert j.id in {x.id for x in pk.staff("EXT-002")} and j.id in {x.id for x in pk.staff("ALM-001")}
+
+
+def test_v378_1524_sin_validacion_al_todo_listo(s, U, new_order):
+    from app.models import StockLot
+    from app.services import picking_cliente as pc
+    from app.services import picking_peso as pp
+    from app.services import picking_validacion as pv
+    o, t = _picking_gr(s, U, new_order, 100)
+    lot = s.query(StockLot).filter_by(product_code="GR-901", warehouse_code="EXT-002").first()
+    pp.registrar(U("aux.almacen.mp"), [t], "GR-901", lot.id, 100, 2)
+    s.commit()
+    pc.finalizar(U("aux.almacen.mp"), [t], "fin.jpg")
+    s.commit()
+    assert not pv.por_validar(t) and t.estado == "LISTO"
