@@ -322,6 +322,7 @@ documentos y se marcan como tales.
 | V394 | «Revisar y liquidar en SAP» en cada parte de la lista (mismo botón que en el detalle) | — | 217 |
 | V395 | Partes de unos minutos: sin OEE/velocidad absurdos y con aviso para corregir horas | — | 217 |
 | V396 | Liquidación: recurso, proceso y registrado por salen del parte (sin escribir de nuevo) | — | 217 |
+| V397 | Liquidación: horas reales de inicio y fin (el parte se registró a destiempo) | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

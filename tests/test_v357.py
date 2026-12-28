@@ -245,3 +245,22 @@ def test_v396_recurso_proceso_y_registrado_por_desde_el_parte(app, s, U, monkeyp
     v = lsap.armar(r, SLFicticio(), usuario=U("sistemas"))
     assert v["udf"]["U_REC"] == "1" and v["udf"]["U_PRO"] == "4"  # RAUMAK 1 · ENVASADO AUTOMATICO, sin escribirlo
     assert v["udf"]["U_REG"] == "19"  # quien registró el parte
+
+
+def test_v397_horas_reales_desde_la_liquidacion(app, s, U, monkeypatch):
+    from app.services import parte as ptsvc
+    r = _parte(s)
+    r.hora_inicio, r.hora_fin, r.refrigerio_min = "10:15", "10:18", 0
+    r.inicio_ts = datetime.combine(r.fecha, datetime.strptime("10:15", "%H:%M").time())
+    r.fin_ts = datetime.combine(r.fecha, datetime.strptime("10:18", "%H:%M").time())
+    ptsvc.compute(r)
+    s.commit()
+    campos = [{"nombre": "U_HORAS", "descripcion": "Cantidad de horas", "valores": []}]
+    monkeypatch.setattr(lsap, "campos_usuario", lambda sl, t: campos if t == "OWOR" else [])
+    v = lsap.armar(r, SLFicticio(), usuario=U("jefe.produccion"))
+    assert v["corto"] is not None  # avisa: se registró a destiempo
+    v = lsap.armar(r, SLFicticio(), {"hora_inicio": "07:30", "hora_fin": "10:18"}, U("jefe.produccion"))
+    assert v["horas"] == 2.8 and v["udf"]["U_HORAS"] == 2.8  # 07:30–10:18 = 2 h 48 min
+    lsap._aplicar_cambios(U("jefe.produccion"), r, {"hora_inicio": "07:30", "hora_fin": "10:18"})
+    s.commit()
+    assert r.hora_inicio == "07:30" and r.horas == 2.8 and ptsvc.duracion_corta(r) is None

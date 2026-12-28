@@ -69,6 +69,25 @@ def _valor_lista(campo, texto):
     return mejor
 
 
+def _horas_reales(parte, form):
+    """V397: «empezó a las 7:30, recién subieron la data a las 10:15 y lo cerraron a los 3 min»: quien liquida puede poner
+    la hora real de inicio y de fin; las horas de la orden (y la mano de obra) salen de esas horas menos el refrigerio.
+    Sin cambios, las horas del parte."""
+    from datetime import timedelta as _td
+    from .parte import _dt, parse_hora
+    hi, hf = (form.get("hora_inicio") or "").strip(), (form.get("hora_fin") or "").strip()
+    if not (hi or hf):
+        return parte.horas
+    ini = _dt(parte.fecha, parse_hora(hi, "Hora de inicio")) if hi else (parte.inicio_ts or _dt(parte.fecha, parte.hora_inicio))
+    fin = _dt(ini.date() if ini else parte.fecha, parse_hora(hf, "Hora de fin")) if hf else (
+        parte.fin_ts or _dt(parte.fecha, parte.hora_fin))
+    if not ini or not fin:
+        return parte.horas
+    if fin < ini:
+        fin += _td(days=1)
+    return round(max((fin - ini).total_seconds() / 60.0 - float(parte.refrigerio_min or 0), 0) / 60.0, 2)
+
+
 def _texto_linea(parte):
     """V396: el texto con el que se busca el recurso y el proceso en las listas de SAP: el nombre completo de la línea
     (p. ej. «RAUMAK 1 (envasado automático R1)», «SEL. MANUAL (selección manual)»), su máquina y su tipo. Antes solo
@@ -185,6 +204,7 @@ def armar(parte, sl, form=None, usuario=None):
             qty = float(form["unidades"])
     except ValueError:
         errores.append("Unidades no válidas.")
+    horas_reales = _horas_reales(parte, form)  # V397
     lote_pt = (form.get("lote_pt") or parte.lote_pt or "").strip()
     lote_mp = (form.get("lote_mp") or parte.lote or "").strip()
     fv_pt = parte.fv_pt
@@ -215,8 +235,8 @@ def armar(parte, sl, form=None, usuario=None):
         nombre = ln.get("ItemName") or ""
         item = {} if recurso else _item(sl, code, cache)
         nombre = nombre or item.get("ItemName") or ""
-        if recurso and "mano de obra" in _n(nombre) and parte.horas:
-            cant = float(parte.horas)  # «mano de obra = horas reales del parte» (video: 1,5 h)
+        if recurso and "mano de obra" in _n(nombre) and horas_reales:
+            cant = float(horas_reales)  # «mano de obra = horas reales del parte» (video: 1,5 h); V397: o las corregidas
         p = db().get(Product, code)
         um = (item.get("InventoryUOM") or (p.um if p else "") or "").upper()
         if not recurso and um.startswith("UNID") and abs(cant - round(cant)) > 1e-9:
@@ -280,7 +300,7 @@ def armar(parte, sl, form=None, usuario=None):
     for claves, valor in ((("registrado",), reg),
                           (("turno",), _turno(_campo(cw, "turno"), parte.turno)),
                           (("operarios",), _operarios(_campo(cw, "operarios"), parte.operarios)),
-                          (("cantidad", "horas"), round(float(parte.horas), 2) if parte.horas else None),
+                          (("cantidad", "horas"), round(float(horas_reales), 2) if horas_reales else None),
                           (("recurso",), _valor_lista(_campo(cw, "recurso"), texto)),
                           (("proceso",), _valor_lista(_campo(cw, "proceso"), texto))):
         c = _campo(cw, *claves)
@@ -317,7 +337,9 @@ def armar(parte, sl, form=None, usuario=None):
     return {"parte": parte, "cantidad": qty, "producto": prod, "almacen_pt": almacen_pt, "lineas": lineas, "udf": udf,
             "campos_orden": cw, "orden": orden, "errores": errores, "avisos": avisos,
             "campo_tipo_salida": c_sal["nombre"] if c_sal else "", "campo_tipo_entrada": c_ent["nombre"] if c_ent else "",
-            "lote_pt": lote_pt, "fv_pt": fv_pt, "lote_mp": lote_mp, "fecha": hoy, "faltan": faltan}
+            "lote_pt": lote_pt, "fv_pt": fv_pt, "lote_mp": lote_mp, "fecha": hoy, "faltan": faltan,
+            "horas": horas_reales, "corto": None if (form.get("hora_inicio") or form.get("hora_fin")) else __import__(
+                "app.services.parte", fromlist=["x"]).duracion_corta(parte)}
 
 
 def _guardar_paso(parte, paso, datos):
@@ -347,6 +369,13 @@ def _aplicar_cambios(user, parte, form):
         if f != parte.fv_pt:
             antes["fv_pt"], despues["fv_pt"] = parte.fv_pt.isoformat() if parte.fv_pt else None, f.isoformat()
             parte.fv_pt = f
+    hi, hf = (form.get("hora_inicio") or "").strip(), (form.get("hora_fin") or "").strip()
+    if (hi and hi != (parte.hora_inicio or "")) or (hf and hf != (parte.hora_fin or "")):  # V397: horas reales
+        from .parte import _editar_horas, compute
+        antes["horas"] = f"{parte.hora_inicio or ''}–{parte.hora_fin or ''}"
+        _editar_horas(parte, hi if hi != (parte.hora_inicio or "") else "", hf if hf != (parte.hora_fin or "") else "")
+        compute(parte)
+        despues["horas"] = f"{parte.hora_inicio or ''}–{parte.hora_fin or ''}"
     if (form.get("unidades") or "").strip():
         try:
             u = float(form["unidades"])

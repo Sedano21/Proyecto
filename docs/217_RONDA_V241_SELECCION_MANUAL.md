@@ -876,3 +876,13 @@ Prueba: `tests/test_v289.py`.
     escribirlo (`liquidacion_sap._texto_linea`; R1+R2 → RAUMAK 1 Y 2);
   - «Registrado por»: quien registró el parte (si está en la lista de SAP; si no, quien liquida).
 - Prueba: `tests/test_v357.py::test_v396_*`.
+
+## V397 · Liquidación: quien liquida pone las horas reales del parte
+
+- «El envasado de la R3 empezó a las 7:30, recién subieron la data a las 10:15 y lo cerraron a los 3 min; el módulo
+  corre al 35 %, lo usan a destiempo: debe poder dejarle a liquidación subir la info»: en «Datos del parte» de la
+  revisión de la liquidación, «Hora real de inicio» y «Hora real de fin» (y las «Horas para SAP» que resultan). Las horas
+  de la orden y la mano de obra salen de esas horas menos el refrigerio (`liquidacion_sap._horas_reales`). Al enviar, se
+  guardan en el parte con `parte._editar_horas` (la misma función del lápiz, sin duplicar), se recalcula el OEE y queda
+  en la auditoría. Si el parte duró unos minutos, la pantalla lo avisa.
+- Prueba: `tests/test_v357.py::test_v397_*`.

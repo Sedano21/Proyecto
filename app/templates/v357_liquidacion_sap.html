@@ -14,6 +14,10 @@
 <div><label class="{{ 'req' if 'lote_pt' in v.faltan }}">Lote PT</label><input name="lote_pt" value="{{ v.lote_pt }}" size="12" class="{{ 'v386-falta' if 'lote_pt' in v.faltan }}"></div>
 <div><label class="{{ 'req' if 'fv_pt' in v.faltan }}">Vencimiento del PT</label><input type="date" name="fv_pt" value="{{ v.fv_pt.isoformat() if v.fv_pt else '' }}" class="{{ 'v386-falta' if 'fv_pt' in v.faltan }}"></div>
 <div><label>Lote MP</label><input name="lote_mp" value="{{ v.lote_mp }}" size="12" class="{{ 'v386-falta' if 'lote_mp' in v.faltan }}"></div></div>
+{# V397: horas reales (el parte se registró a destiempo) #}<div class="row"><div><label>Hora real de inicio</label><input type="time" name="hora_inicio" value="{{ request.args.get('hora_inicio') or r.hora_inicio or '' }}"></div>
+<div><label>Hora real de fin</label><input type="time" name="hora_fin" value="{{ request.args.get('hora_fin') or r.hora_fin or '' }}"></div>
+<div><label>Horas para SAP</label><input value="{{ v.horas if v.horas is not none else '—' }}" readonly size="6" aria-label="Horas que se envían a SAP"></div></div>
+{% if v.corto %}<p class="small err">⚠ El parte se registró de {{ r.hora_inicio }} a {{ r.hora_fin }} ({{ v.corto }} min). Si empezó antes (se subió a destiempo), ponga aquí la hora real de inicio y de fin y toque «Recalcular»: así van bien las horas a SAP y el OEE del parte.</p>{% endif %}
 {% if v.faltan %}<p class="small err">⚠ Complete los campos marcados y toque «Recalcular con estos cambios» para ver el consolidado de lo que se enviará.</p>{% endif %}
 <h2>1. Orden de fabricación</h2>
 <p class="small">Producto <b>{{ r.product_code }}</b> · cantidad planificada <b>{{ v.cantidad|n }}</b> · almacén <input name="almacen_pt" value="{{ v.almacen_pt }}" size="9"> · tipo Estándar · se crea y se <b>libera</b>.</p>
