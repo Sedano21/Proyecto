@@ -69,6 +69,23 @@ def _valor_lista(campo, texto):
     return mejor
 
 
+def _texto_linea(parte):
+    """V396: el texto con el que se busca el recurso y el proceso en las listas de SAP: el nombre completo de la línea
+    (p. ej. «RAUMAK 1 (envasado automático R1)», «SEL. MANUAL (selección manual)»), su máquina y su tipo. Antes solo
+    «R1», que no coincidía con «RAUMAK 1»."""
+    from .lineas_prod import lineas
+    nombre = next((x[1] for x in lineas() if x[0] == parte.linea), "")
+    t = f"{parte.tipo} {parte.linea} {parte.maquina or ''} {nombre}"
+    m = (parte.maquina or "").upper()
+    if "R1" in m and "R2" in m:  # RAUMAK 1 y 2 juntas (combinada)
+        t += " raumak 1 y 2"
+    if parte.tipo == "SELECCION" and "manual" not in _n(t):
+        t += " seleccion automatica"
+    if parte.tipo == "ENVASADO" and "manual" not in _n(t) and "automatic" not in _n(t):
+        t += " envasado automatico"
+    return t.replace(".", " ")
+
+
 def _turno(campo, turno):
     if campo is None:
         return None
@@ -252,8 +269,15 @@ def armar(parte, sl, form=None, usuario=None):
     # campos de usuario de la orden (video: registrado por, turno, operarios, horas, recurso, proceso)
     cw = campos_usuario(sl, "OWOR")
     udf = {}
-    texto = f"{parte.tipo} {parte.linea} {parte.maquina}"
-    for claves, valor in ((("registrado",), _valor_lista(_campo(cw, "registrado"), usuario.nombre if usuario else "")),
+    texto = _texto_linea(parte)
+    # V396: «lo que ya se registró en el parte debe venir, para no escribir lo mismo al liquidar»: quien registró el parte
+    # (si está en la lista de SAP; si no, quien liquida)
+    from ..models import User
+    autor = db().get(User, parte.user_id) if parte.user_id else None
+    quien = autor.nombre if autor is not None else ""
+    reg = (_valor_lista(_campo(cw, "registrado"), quien) if quien else None) or \
+        _valor_lista(_campo(cw, "registrado"), usuario.nombre if usuario else "")
+    for claves, valor in ((("registrado",), reg),
                           (("turno",), _turno(_campo(cw, "turno"), parte.turno)),
                           (("operarios",), _operarios(_campo(cw, "operarios"), parte.operarios)),
                           (("cantidad", "horas"), round(float(parte.horas), 2) if parte.horas else None),

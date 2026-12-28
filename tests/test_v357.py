@@ -229,3 +229,19 @@ def test_v394_boton_de_liquidar_en_la_lista_de_partes(app, s, U):
     s.commit()
     h = c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
     assert "Revisar y liquidar en SAP" not in h  # ya liquidado: no se ofrece otra vez
+
+
+def test_v396_recurso_proceso_y_registrado_por_desde_el_parte(app, s, U, monkeypatch):
+    r = _parte(s)
+    r.linea, r.maquina, r.user_id = "R1", "R1", U("jefe.produccion").id
+    s.commit()
+    campos = [{"nombre": "U_REC", "descripcion": "Recurso de Producción",
+               "valores": [("0", "SELECCIONAR CAMPO"), ("1", "RAUMAK 1"), ("3", "RAUMAK 1 Y 2"), ("10", "ENVASADO MANUAL")]},
+              {"nombre": "U_PRO", "descripcion": "Proceso",
+               "valores": [("1", "SELECCION AUTOMATICA"), ("4", "ENVASADO AUTOMATICO"), ("5", "ENVASADO MANUAL")]},
+              {"nombre": "U_REG", "descripcion": "Registrado por",
+               "valores": [("10", "OTRA PERSONA"), ("19", U("jefe.produccion").nombre.upper())]}]
+    monkeypatch.setattr(lsap, "campos_usuario", lambda sl, t: campos if t == "OWOR" else [])
+    v = lsap.armar(r, SLFicticio(), usuario=U("sistemas"))
+    assert v["udf"]["U_REC"] == "1" and v["udf"]["U_PRO"] == "4"  # RAUMAK 1 · ENVASADO AUTOMATICO, sin escribirlo
+    assert v["udf"]["U_REG"] == "19"  # quien registró el parte

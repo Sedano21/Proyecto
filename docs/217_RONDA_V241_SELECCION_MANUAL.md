@@ -866,3 +866,13 @@ Prueba: `tests/test_v289.py`.
   promedios) y la tarjeta y el detalle avisan «El parte duró solo X min: corrija la hora de inicio y de fin reales». El
   aviso no impide finalizar. En partes ya guardados con esos números, la lista y el detalle tampoco los muestran.
 - Prueba: `tests/test_v359.py::test_v395_*`.
+
+## V396 · Liquidación: lo registrado en el parte viene solo (recurso, proceso, registrado por)
+
+- «Lo que se registró en la nueva parte de producción, al liquidar debe traerlo, para no escribir lo mismo; la idea es
+  automatizar»: ya venían del parte las unidades, lote PT y vencimiento, lote MP, turno, operarios y horas. Faltaba:
+  - recurso y proceso: se buscaban en las listas de SAP con «R1»; ahora con el nombre completo de la línea
+    («RAUMAK 1 (envasado automático R1)», «SEL. MANUAL (selección manual)»…) → RAUMAK 1 · ENVASADO AUTOMATICO, sin
+    escribirlo (`liquidacion_sap._texto_linea`; R1+R2 → RAUMAK 1 Y 2);
+  - «Registrado por»: quien registró el parte (si está en la lista de SAP; si no, quien liquida).
+- Prueba: `tests/test_v357.py::test_v396_*`.
