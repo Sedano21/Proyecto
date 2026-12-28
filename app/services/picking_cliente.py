@@ -65,7 +65,7 @@ def saldo_guiada(o):
         return sum(max((l.cantidad or 0) - max(l.despachado or 0, l.preparado or 0), 0) for l in o.lines if l.activa)
     # V318: guiada en SAP (su pre-guía ya tiene guía) pero en el módulo aún «preparada»: lo que falta preparar
     if guiada(o) and o.estado not in ("CANCELADA", "BORRADOR", "ENTREGADA", "CERRADA"):
-        return sum(max((l.cantidad or 0) - (l.despachado or 0) - (l.preparado or 0), 0) for l in o.lines if l.activa)
+        return sum(pendiente_linea(l) for l in o.lines if l.activa)  # V382: misma regla que V363 (sin contar dos veces)
     return 0.0
 
 

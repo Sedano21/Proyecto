@@ -24,6 +24,24 @@ def marca_de(descripcion):
     return normalizar(partes[-1]) if len(partes) > 1 else ""
 
 
+_RE_TAM = None
+
+
+def marca_limpia(m):
+    """V370: la marca sin el tamaño del final («7 SEMILLAS 180 G NUEVA» → «7 SEMILLAS»); vacía si lo que dice la descripción
+    no es una marca sino un tamaño o una presentación («400 G», «1 KG», «12 UNIDADES X 180 G», «(MATERIAL PEAD)…»)."""
+    import re
+    global _RE_TAM
+    if _RE_TAM is None:
+        u = r"(?:G|GR|GRS|KG|KGS|K|ML|L|LT|LTS|CC|OZ|UND|UNID\w*|U)"
+        _RE_TAM = (re.compile(r"\s+\d+(?:[.,]\d+)?\s*" + u + r"\b.*$"),
+                   re.compile(r"^(?:\d+(?:[.,]\d+)?\s*(?:" + u[3:-1] + r"|\"|''|X)\b|\d+(?:[.,]\d+)?\s*(?:\"|'')|\(|X\s*\d)"))
+    m = _RE_TAM[0].sub("", (m or "").strip()).strip(" -/*.")
+    if not m or _RE_TAM[1].match(m) or not re.search(r"[A-ZÁÉÍÓÚÑ]{3}", m) or "ESPESOR" in m:
+        return ""
+    return m
+
+
 def logos():
     out = {}
     for k, v in (param("logos_marca", {}) or {}).items():

@@ -140,16 +140,13 @@ def registrar_cantidad(user, ts, producto, cantidad):
             return hecho
         raise BusinessError(f"No hay stock de {producto} en {ts[0].warehouse_code} en SAP.")
     pares, resto = _pares(user, ts, producto, prod, resto, lts[0]["lot"].lote)
-    from .stock import free_qty
     for t, lid, x in pares:
         for xl in lts:
             if resto <= 1e-9 or x <= 1e-9:
                 break
             lot = xl["lot"]
-            db().refresh(lot)
             line = next(l for l in t.order.lines if l.id == lid)
-            y = min(resto, x, max(free_qty(lot) + sum((r.cantidad or 0) - pk._picado_en(line, lot) for r in line.reservations
-                                                      if r.estado == "ACTIVA" and r.lot_id == lot.id), 0.0))
+            y = min(resto, x, max(_libre_para(line, lot), 0.0))
             if y <= 1e-9:
                 continue
             pk.tomar_lote(t, user, line, lot.lote, y)
@@ -161,6 +158,15 @@ def registrar_cantidad(user, ts, producto, cantidad):
         raise BusinessError(f"Se guardó {hecho:g}; no hay más stock libre de {producto} en {ts[0].warehouse_code} "
                             f"para {resto:g}.")
     return hecho
+
+
+def _libre_para(line, lot):
+    """Lo que la línea puede tomar del lote: lo libre en SAP más lo que ya tiene reservado ahí y aún no picó (V316;
+    V382: una sola fórmula para el picking por peso y el de solo cantidad)."""
+    from .stock import free_qty
+    db().refresh(lot)
+    return free_qty(lot) + sum((r.cantidad or 0) - pk._picado_en(line, lot) for r in line.reservations
+                               if r.estado == "ACTIVA" and r.lot_id == lot.id)
 
 
 def calcular(peso, por_cama, camas, sueltos=0, paletas=1):
@@ -234,7 +240,6 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
     pares, q = _pares(user, ts, producto, prod, q, lot.lote)
     resto, total = q, q
     from . import lote_por_liquidar as lpl
-    from .stock import free_qty
     for t, lid, x in pares:
         if resto <= 1e-9:
             break
@@ -242,9 +247,7 @@ def registrar(user, ts, producto, lot_id, kg, sacos=None, fp=None, fv=None, lote
         line = next(l for l in t.order.lines if l.id == lid)
         # V316: lo que el lote tiene libre en SAP se toma del lote; lo que se pesó por encima (SAP aún no lo tiene:
         # liquidación pendiente) queda anotado «falta regularizar en SAP» (la pre-guía espera), sin error
-        db().refresh(lot)
-        libre = free_qty(lot) + sum((r.cantidad or 0) - pk._picado_en(line, lot) for r in line.reservations
-                                    if r.estado == "ACTIVA" and r.lot_id == lot.id)
+        libre = _libre_para(line, lot)
         y_sap = max(min(y, libre), 0.0)
         if y_sap > 1e-9:
             pk.tomar_lote(t, user, line, lot.lote, y_sap)

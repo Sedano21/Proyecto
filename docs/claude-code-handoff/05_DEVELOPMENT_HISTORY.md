@@ -307,6 +307,7 @@ documentos y se marcan como tales.
 | V379 | Fill rate: solo OV que debían salir en el periodo; aviso sin canal plegado | — | 217 |
 | V380 | OV con guía parcial: se relee su entregado (por despachar/atrasado inflados); relectura completa | — | 217 |
 | V381 | Lo cerrado sin entregar ya no cuenta como despachado (perdido real) | — | 217 |
+| V382 | Revisión V363–V381: avisos del picking solo al personal operativo; reglas y lecturas sin duplicar | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

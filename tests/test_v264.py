@@ -480,8 +480,8 @@ def test_v373_ab_se_asigna_a_alm001_o_1524(app, s, U, new_order):
 
 def test_v374_supervisor_1524_asignable(s, U, new_order):
     from app.services import picking as pk
-    assert U("superv.almacen.mp").id in {u.id for u in pk.staff("EXT-002")}
-    assert U("superv.almacen.mp").id not in {u.id for u in pk.staff("ALM-001")}
+    assert U("superv.almacen.mp").id in {u.id for u in pk.asignables("EXT-002")}
+    assert U("superv.almacen.mp").id not in {u.id for u in pk.asignables("ALM-001")}
 
 
 def test_v375_rol_supervisor_1524_sin_almacen_en_ficha(s, U):
@@ -489,7 +489,7 @@ def test_v375_rol_supervisor_1524_sin_almacen_en_ficha(s, U):
     u = U("coord.almacen.mp")
     u.almacen = ""
     s.commit()
-    assert u.id in {x.id for x in pk.staff("EXT-002")} and u.id not in {x.id for x in pk.staff("ALM-001")}
+    assert u.id in {x.id for x in pk.asignables("EXT-002")} and u.id not in {x.id for x in pk.asignables("ALM-001")}
 
 
 def test_v376_jefe_logistica_en_1524_y_1560(s, U):
@@ -497,7 +497,7 @@ def test_v376_jefe_logistica_en_1524_y_1560(s, U):
     from app.services import picking as pk
     j = s.query(User).filter_by(role_code="JEFE_LOGISTICA", activo=True).first()
     assert j is not None
-    assert j.id in {x.id for x in pk.staff("EXT-002")} and j.id in {x.id for x in pk.staff("ALM-001")}
+    assert j.id in {x.id for x in pk.asignables("EXT-002")} and j.id in {x.id for x in pk.asignables("ALM-001")}
 
 
 def test_v378_1524_sin_validacion_al_todo_listo(s, U, new_order):
@@ -512,3 +512,12 @@ def test_v378_1524_sin_validacion_al_todo_listo(s, U, new_order):
     pc.finalizar(U("aux.almacen.mp"), [t], "fin.jpg")
     s.commit()
     assert not pv.por_validar(t) and t.estado == "LISTO"
+
+
+def test_v382_avisos_del_picking_solo_al_personal_operativo(s, U):
+    from app.models import User
+    from app.services import picking as pk
+    j = s.query(User).filter_by(role_code="JEFE_LOGISTICA", activo=True).first()
+    assert j.id in {u.id for u in pk.asignables("ALM-001")}  # se le puede asignar
+    assert j.id not in {u.id for u in pk.staff("ALM-001")}  # pero no recibe los avisos del picking programado
+    assert U("superv.almacen.mp").id not in {u.id for u in pk.staff("EXT-002")}

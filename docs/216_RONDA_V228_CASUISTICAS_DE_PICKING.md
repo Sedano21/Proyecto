@@ -887,3 +887,21 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   otro lote de SAP) se valida solo (`picking_cliente._sin_validacion_1524`, `picking_validacion.validar(_auto=True)`).
   Lo incompleto o sin picar sí espera al responsable (decidir saldo o reprogramar). Parámetro `picking_1524_sin_validacion`.
 - Prueba: `tests/test_v264.py::test_v378_*`.
+
+## V382 · Revisión de código V363–V381: sin duplicados ni efectos cruzados
+
+- «Cada cambio, cuidado con sobreponer código, duplicar funcionalidades o afectar otro código»: revisión de todo lo
+  cambiado desde V363.
+- Efecto no pedido corregido: `picking.staff()` también decide a quién avisar del picking programado; al agregarle el
+  supervisor de 1524 y el Jefe de Logística (V374–V376) les llegaban esos avisos. Ahora `staff()` vuelve a ser el
+  personal operativo y la lista para ASIGNAR es `picking.asignables()` (usada por `staff_para`, la programación y el
+  consolidado).
+- Regla duplicada unificada: `saldo_guiada` (V318) contaba dos veces lo guiado en OV aún no despachadas; usa
+  `pendiente_linea` (V363). El botón «Completar lo que falta» de ALM-001 usa la misma condición que en 1524, y las dos
+  pantallas comparten `_completar_guiada`.
+- Lecturas repetidas: la programación de picking pedía a la base rangos de fechas encimados (V364/V368): ahora una
+  lectura hacia adelante y otra hacia atrás.
+- Fórmula repetida: «lo libre que la línea puede tomar del lote» en el picking por peso y en el de solo cantidad →
+  `picking_peso._libre_para`. Limpieza de marcas (quitar tamaños) va en `logos_marca.marca_limpia`, junto a
+  `marca_de`/`normalizar`.
+- Prueba: `tests/test_v264.py::test_v382_*`.

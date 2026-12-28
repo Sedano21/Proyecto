@@ -86,7 +86,7 @@ def stock():
         grupo = ""
     # V369: «filtro por marca (MERKAT, VALLE NORTE, CAMPERO, DON CHEF…)»: la marca del producto (o la que dice su
     # descripción tras el último « - », como los logos del picking); solo las marcas con stock (del grupo elegido)
-    from ..services.logos_marca import marca_de, normalizar as _norm_marca
+    from ..services.logos_marca import marca_de, marca_limpia as _marca_limpia, normalizar as _norm_marca
     q_prod = select(Product.code, Product.marca, Product.descripcion).where(
         Product.code.in_(select(StockLot.product_code).where(StockLot.cantidad > 0)))
     # V370: «solo para MQ, PT, GR y MP; hay varias que no son marcas» (tamaños o presentaciones)
@@ -540,28 +540,33 @@ def picking_schedule():
         from ..services.dias_no_laborables import siguiente_habil
         manana = siguiente_habil("Almacén", ref)
         vistos = {t.id for t in rows}
-        de_manana = [t for t in pk.schedule(g.user, manana, manana, wh or None, solo_mios=solo_mios)
-                     if t.id not in vistos and _con_pendiente(t)]
+        # V382: una sola lectura hacia adelante y otra hacia atrás (antes se pedían rangos encimados a la base)
+        _pend = {}
+
+        def con_pend(t):
+            if t.id not in _pend:
+                _pend[t.id] = _con_pendiente(t)
+            return _pend[t.id]
+        futuros = pk.schedule(g.user, ref + timedelta(days=1), ref + timedelta(days=60), wh or None, solo_mios=solo_mios)
+        previos = pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None, solo_mios=solo_mios)
+        de_manana = [t for t in futuros if t.fecha == manana and t.id not in vistos and con_pend(t)]
         # V368: «y los próximos cercanos»: también por FECHA DE DESPACHO (no solo por día de picking): lo que sale mañana
-        # y los próximos días (parámetro «picking_avance_dias», 7), aunque su picking se programe otro día
+        # y los próximos días (parámetro «picking_avance_dias», 7), aunque su picking se programe otro día.
+        # Lo ya picado no se arrastra (V121); V372: lo programado para picar antes va en «Pendiente» (no dos veces)
         dias_prox = int(param("picking_avance_dias", 7) or 7)
-        cercanos = [t for t in pk.schedule(g.user, ref - timedelta(days=14), ref + timedelta(days=60), wh or None,
-                                           solo_mios=solo_mios)
+        cercanos = [t for t in futuros
                     if t.order.fecha_compromiso and ref < t.order.fecha_compromiso <= ref + timedelta(days=dias_prox)
-                    and t.estado != "LISTO" and t.fecha >= ref and _con_pendiente(t)]
-        # lo ya picado no se arrastra (V121); V372: lo programado para picar antes va en «Pendiente» (no dos veces)
+                    and t.estado != "LISTO" and con_pend(t)]
         ya = vistos | {t.id for t in de_manana}
         de_manana += [t for t in cercanos if t.order.fecha_compromiso <= manana and t.id not in ya]
         ya |= {t.id for t in de_manana}
         proximos = [t for t in cercanos if t.order.fecha_compromiso > manana and t.id not in ya]
         corte = _habil_atras(ref, int(param("picking_arrastre_dias", 1) or 0))
-        atras = [t for t in pk.schedule(g.user, ref - timedelta(days=60), ref - timedelta(days=1), wh or None,
-                                        solo_mios=solo_mios) if t.estado != "LISTO" and t.id not in vistos and _con_pendiente(t)]
+        atras = [t for t in previos if t.estado != "LISTO" and t.id not in vistos and con_pend(t)]
         # V364: «el lunes no salen los despachos de ese día, solo salían para picarlo el viernes; igual deberían salir por
         # si se olvidan»: lo que se despacha HOY (aunque su picking se programó antes, picado o no) va en «Hoy»
-        despacho_hoy = [t for t in pk.schedule(g.user, ref - timedelta(days=14), ref - timedelta(days=1), wh or None,
-                                               solo_mios=solo_mios)
-                        if t.order.fecha_compromiso == ref and t.id not in vistos and _con_pendiente(t)]
+        despacho_hoy = [t for t in previos if t.fecha >= ref - timedelta(days=14) and t.order.fecha_compromiso == ref
+                        and t.id not in vistos and con_pend(t)]
         ids_hoy = {t.id for t in despacho_hoy}
         rows = rows + despacho_hoy
         atras = [t for t in atras if t.id not in ids_hoy]
@@ -600,7 +605,7 @@ def picking_schedule():
         return sorted(out, key=lambda kv: kv[0].nombre if kv[0] else "")
     secciones = [(a, b, _por_cliente(ts)) for a, b, ts in secciones]
     grupos = [x for _, _, gs in secciones for x in gs]
-    personal = {w: pk.staff(w) for w in sorted({t.warehouse_code for t in rows} | ({wh} if wh else set()))}
+    personal = {w: pk.asignables(w) for w in sorted({t.warehouse_code for t in rows} | ({wh} if wh else set()))}
     # V87: OV listas para preparar (incluidas las de factura de reserva) que aún no tienen picking programado
     from ..services.orders import preparation_queue
     sin_programar = [o for o in preparation_queue() if not pk.tasks_of(o)] if asigna else []
@@ -777,24 +782,6 @@ def _repicar(cambios_sap):
             if p not in out and p not in quitados:
                 out.append(p)
     return out
-
-
-_RE_TAM = None
-
-
-def _marca_limpia(m):
-    """V370: la marca sin el tamaño del final («7 SEMILLAS 180 G NUEVA» → «7 SEMILLAS»); vacía si lo que dice la descripción
-    no es una marca sino un tamaño o una presentación («400 G», «1 KG», «12 UNIDADES X 180 G», «(MATERIAL PEAD)…»)."""
-    import re
-    global _RE_TAM
-    if _RE_TAM is None:
-        u = r"(?:G|GR|GRS|KG|KGS|K|ML|L|LT|LTS|CC|OZ|UND|UNID\w*|U)"
-        _RE_TAM = (re.compile(r"\s+\d+(?:[.,]\d+)?\s*" + u + r"\b.*$"),
-                   re.compile(r"^(?:\d+(?:[.,]\d+)?\s*(?:" + u[3:-1] + r"|\"|''|X)\b|\d+(?:[.,]\d+)?\s*(?:\"|'')|\(|X\s*\d)"))
-    m = _RE_TAM[0].sub("", (m or "").strip()).strip(" -/*.")
-    if not m or _RE_TAM[1].match(m) or not re.search(r"[A-ZÁÉÍÓÚÑ]{3}", m) or "ESPESOR" in m:
-        return ""
-    return m
 
 
 def _con_pendiente(t):
@@ -1064,6 +1051,14 @@ def _lotes_picados_fuera(vts, filas):
     return sorted(extra.values(), key=lambda f: (f["producto"], f["lote"] or ""))
 
 
+def _completar_guiada(ts, f, back):
+    """V318/V363: «Completar lo que falta» de una OV ya guiada en SAP (picking normal y por peso)."""
+    from ..services import picking_cliente as pc
+    tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
+    return act(lambda: pc.completar_guiada(g.user, tc), "Listo: ya puedes picar lo que falta de esa OV.",
+               back + f"?ov={tc.id}")
+
+
 def _lotes_corr(t, line):  # V181: lotes para corregir: los de la línea y los demás del producto en el almacén
     from ..services import picking as pk
     out, vistos = [], set()
@@ -1187,10 +1182,8 @@ def picking_customer(cid, fecha, almacen):
                 tc, g.user, f.get("record_id"), f.get("lote", ""), f.get("cantidad"), f.get("motivo", ""),
                 f_date("fp"), f_date("fv")),
                 "Corrección guardada: se ajustaron la reserva, lo picado y la pre-guía.", back_v + "#por-validar")
-        if acc == "completar":  # V363: OV con guía parcial en SAP ya dada por picada: abrir lo que falta
-            tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
-            return act(lambda: pc.completar_guiada(g.user, tc),
-                       "Listo: ya puedes picar lo que falta de esa OV.", back + f"?ov={tc.id}")
+        if acc == "completar":  # V363 (V382: el mismo manejo que en 1524)
+            return _completar_guiada(ts, f, back)
         fn = {
             "validar_plan": lambda: pc.validar_plan(g.user, ts),
             # V202: solo las OV marcadas (cada grupo de OV a su auxiliar)
@@ -1278,7 +1271,7 @@ def picking_customer(cid, fecha, almacen):
     cambios_sap = __import__("app.services.ov_cambios_sap", fromlist=["x"]).pendientes([x.order for x in ts])  # V205
     return render_template("picking_cliente.html", lotes_corr_rec=_lotes_corr_rec,
                            puede_corregir=__import__("app.services.picking_correccion", fromlist=["x"]).puede_corregir,
-                           pendiente_linea=pc.pendiente_linea, picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
+                           pendiente_linea=pc.pendiente_linea, saldo_guiada=pc.saldo_guiada, picado_de=_picado_de, guiadas_fuera=guiadas_fuera, es_guiada=pc.guiada, cambios_sap=cambios_sap, repicar=_repicar(cambios_sap), stk=stk, mis_recs=mis_recs, prod_tot=prod_tot, presentacion=presentacion_de, hoy=_date.today(), cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas, sin_lote=pc.sin_lote(vts),
                            t=ts[0], lineas=lineas_esc, foto_ok=foto_ok, formatos=formatos, motivos=pk.MOTIVOS_CAMBIO_LOTE,
                            esc_sumar=url_for("alm.picking_customer_scan", cid=cid, fecha=fecha, almacen=almacen,
                                              **({"ov": sel.id} if sel is not None else {})),
@@ -1681,7 +1674,7 @@ def _asignar_consolidado(d):
                 pend += 1
         personal = OrderedDict((w, pk.staff_para(w, ords)) for w in (whs or [defecto]))  # V373: AB, ambos almacenes
         if sin_alm and defecto not in personal:
-            personal[defecto] = pk.staff(defecto)
+            personal[defecto] = pk.staff_para(defecto, ords)
         out[i] = {"cid": ords[0].customer_id, "fecha": gr["clave"][1], "ovs": [o.numero for o in ords],
                   "sin_asignar": [o.numero for o in ords if pk.sin_asignar(o)],  # V189: botón en color de alerta
                   "por_validar": [o.numero for o in ords if pk.por_validar_lider(o)],  # V220
@@ -2224,9 +2217,7 @@ def picking_weight(cid, fecha, almacen):
             abort(403)
         f = request.form
         if f.get("accion") == "completar":  # V318: completar la OV ya guiada que aún tiene saldo
-            tc = next((t for t in ts if str(t.id) == f.get("tid", "")), None) or abort(404)
-            return act(lambda: pc.completar_guiada(g.user, tc),
-                       "Listo: ya puedes picar lo que falta de esa OV.", back + f"?ov={tc.id}")
+            return _completar_guiada(ts, f, back)
         if f.get("accion") == "anotar":  # V372: no hay stock en SAP en el almacén: se anota (como en el picking normal)
             return act(lambda: pc.anotar_sticker(g.user, vts, f.get("producto", ""), f.get("lote", ""), f_date("fp"),
                                                  f_date("fv"), f_float("cantidad"), "Sin stock en SAP en el almacén"),

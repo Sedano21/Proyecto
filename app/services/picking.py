@@ -34,29 +34,34 @@ MOTIVOS_CAMBIO_LOTE = {
 
 
 def staff(warehouse_code, roles=ROLES_PICKING):
-    """Personal operativo activo del almacén. V376: el Jefe de Logística (está en 1524 y en 1560) sale en los dos. V374: «falta el supervisor de EXT-002»: en el almacén de materia prima
-    (1524) también se le puede asignar el picking al Supervisor de Almacén."""
-    if roles == ROLES_PICKING:
-        jefes = []
-        if (warehouse_code or "").strip() in (param("picking_almacenes_jefe_logistica", ["ALM-001", "EXT-002"]) or []):
-            jefes = list(db().execute(select(User).where(User.activo.is_(True), User.role_code == "JEFE_LOGISTICA")
-                                      .order_by(User.nombre)).scalars())
-        if jefes:
-            base = staff(warehouse_code, tuple(roles) + ("_",))  # sin el jefe (evita repetir)
-            vistos = {u.id for u in base}
-            return base + [u for u in jefes if u.id not in vistos]
-    if roles in (ROLES_PICKING, tuple(ROLES_PICKING) + ("_",)):
-        roles = tuple(r for r in roles if r != "_")
-        from .picking_peso import es_almacen_peso
-        if es_almacen_peso(warehouse_code):
-            # V375: también el rol «Supervisor de Almacén 1524» (COORD_ALMACEN_MP), aunque no tenga almacén en su ficha
-            roles = tuple(roles) + ("SUPERV_ALMACEN", "COORD_ALMACEN_MP")
-            q = select(User).where(User.activo.is_(True), User.role_code.in_(roles)).order_by(User.role_code, User.nombre)
-            return [u for u in db().execute(q).scalars()
-                    if (u.almacen and wh_in(warehouse_code, [u.almacen]))
-                    or (u.role_code == "COORD_ALMACEN_MP" and not (u.almacen or "").strip())]
+    """Personal operativo activo del almacén (también a quién se avisa del picking programado)."""
     q = select(User).where(User.activo.is_(True), User.role_code.in_(roles)).order_by(User.role_code, User.nombre)
     return [u for u in db().execute(q).scalars() if u.almacen and wh_in(warehouse_code, [u.almacen])]
+
+
+def asignables(warehouse_code):
+    """Quiénes se pueden ASIGNAR al picking del almacén: su personal operativo (staff) y, además (V382: separado de
+    staff() para no mandarles los avisos del picking programado):
+    - V374/V375: en el almacén de materia prima (1524), el Supervisor de Almacén y el rol «Supervisor de Almacén 1524»
+      (COORD_ALMACEN_MP; sin almacén en su ficha se toma como de 1524);
+    - V376: el Jefe de Logística en ALM-001 (1560) y EXT-002 (1524) (parámetro «picking_almacenes_jefe_logistica»)."""
+    base = staff(warehouse_code)
+    extra = []
+    from .picking_peso import es_almacen_peso
+    if es_almacen_peso(warehouse_code):
+        q = select(User).where(User.activo.is_(True), User.role_code.in_(("SUPERV_ALMACEN", "COORD_ALMACEN_MP")))
+        extra += [u for u in db().execute(q.order_by(User.role_code, User.nombre)).scalars()
+                  if (u.almacen and wh_in(warehouse_code, [u.almacen]))
+                  or (u.role_code == "COORD_ALMACEN_MP" and not (u.almacen or "").strip())]
+    if (warehouse_code or "").strip() in (param("picking_almacenes_jefe_logistica", ["ALM-001", "EXT-002"]) or []):
+        extra += list(db().execute(select(User).where(User.activo.is_(True), User.role_code == "JEFE_LOGISTICA")
+                                   .order_by(User.nombre)).scalars())
+    vistos = {u.id for u in base}
+    for u in extra:
+        if u.id not in vistos:
+            vistos.add(u.id)
+            base.append(u)
+    return base
 
 
 def _alterno_ab(warehouse_code):
@@ -72,12 +77,12 @@ def solo_ab(order):
 
 def staff_para(warehouse_code, orders):
     """V373: personal que se puede asignar: el del almacén y, si las OV son solo de AB, también el del almacén hermano."""
-    base = staff(warehouse_code)
+    base = asignables(warehouse_code)
     alt = _alterno_ab(warehouse_code)
     orders = [o for o in (orders or []) if o is not None]
     if alt and orders and all(solo_ab(o) for o in orders):
         vistos = {u.id for u in base}
-        base = base + [u for u in staff(alt) if u.id not in vistos]
+        base = base + [u for u in asignables(alt) if u.id not in vistos]
     return base
 
 
