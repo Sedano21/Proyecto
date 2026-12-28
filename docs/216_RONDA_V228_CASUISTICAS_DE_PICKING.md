@@ -979,3 +979,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «No va a estar así todo salido» (lista de armar rutas): cada traslado salía como grupo aparte y abierto. Ahora los
   traslados del mismo origen y destino van en un solo grupo, y todos dentro de «Traslados entre almacenes (N · kg)»
   plegado al final; las OV de clientes arriba como antes.
+
+## V406 · Pre-guías: «ya guiada» con su número; el faltante que falta picar no dice «picó»
+
+- «Las que ya se guiaron deben decir ya guiadas, y las OV que se han guiado, porque algunas se guían en el mismo SAP»: en
+  la lista de pre-guías cada OV con guía (la del módulo o las hechas en SAP, leídas en la última actualización) muestra
+  «✅ ya guiada: T001-…» (`guides.guias_de`).
+- Las líneas «picó Patrick · Sin validar» eran el picking del faltante que aún no se pica: ahora dicen «faltante por
+  picar el dd/mm · asignado a …».
+- Prueba: `tests/test_v219.py::test_v406_*`.

@@ -187,7 +187,8 @@ def preguias():
     indicador = gsvc.change_rate(f_date("desde"), f_date("hasta")) if g.user.role_code in INDICADOR_GUIAS_ROLES or \
         has_perm(g.user, "vista.total") else None
     return render_template("preguias.html", grupos=grupos, pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
-                           indicador=indicador, dur=gsvc.durations, despacho=despacho, registro=gsvc.registro_picking,
+                           indicador=indicador, dur=gsvc.durations, despacho=despacho, registro=gsvc.registro_picking, guias_de=gsvc.guias_de,
+                           es_guiada=__import__("app.services.picking_cliente", fromlist=["x"]).guiada,
                            manana=date.today() + timedelta(days=1))
 
 

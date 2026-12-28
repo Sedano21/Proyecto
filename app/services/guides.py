@@ -604,6 +604,24 @@ def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
     return out
 
 
+def guias_de(o):
+    """V406: «las que ya se guiaron deben decir ya guiadas, y con qué guía; algunas se guían en el mismo SAP»: los números
+    de guía de la OV (la creada por el módulo y las de SAP leídas en la última actualización)."""
+    from ..models import SapMovement
+    from .sap_sl import docnum_de
+    docs = []
+    sap = ((o.preguia or {}).get("sap") or {})
+    if sap.get("folio_txt") or sap.get("docnum"):
+        docs.append(sap.get("folio_txt") or f"N.° {sap.get('docnum')}")
+    n = docnum_de(o)
+    if n:
+        for (d,) in db().execute(select(SapMovement.documento).where(SapMovement.tipo == "GUIA",
+                                                                     SapMovement.ov_numero == n).distinct()).all():
+            if d and d not in docs:
+                docs.append(d)
+    return docs
+
+
 def registro_picking(o):
     """V302: «debe estar registrado los pedidos pickados y validados por el líder operativo o asistente de almacén»:
     por cada picking de la OV, quién lo picó, cuándo terminó y quién lo validó (o si falta validar)."""
@@ -617,7 +635,10 @@ def registro_picking(o):
         nombres = [u.nombre for u in (db().get(User, i) for i in uids) if u is not None]
         vf = t.validacion_final or {}
         est = vf.get("estado", "")
+        # V406: el picking del faltante que aún no se pica no es «picó X · sin validar»: se dice que está por picar
+        sin_registro = not db().execute(select(PickingRecord.id).where(PickingRecord.task_id == t.id).limit(1)).first()
         out.append({"almacen": t.warehouse_code, "picaron": nombres, "estado_picking": t.estado,
+                    "por_picar": sin_registro and t.estado != "LISTO", "fecha": t.fecha,
                     "termino": t.fin_ts, "validacion": ESTADOS.get(est, est or "Sin validar"),
                     "validado_por": vf.get("validado_por") or (vf.get("user") if est == "COINCIDE" else ""),
                     "validado_ts": (vf.get("validado_ts") or (vf.get("ts") if est == "COINCIDE" else "") or "")[:16]

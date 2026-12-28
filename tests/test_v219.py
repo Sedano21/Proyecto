@@ -164,3 +164,17 @@ def test_v399_publico_no_envia_chofer_y_preguia_lee_numero(app, s, U, cust, monk
     gd._CACHE_INTERNA.update(ts=0.0, dato=None)
     sug = gd.sugerencias_interna()
     assert sug["numero"] == 28791 and sug["docnum"] == 1901930 and not sug["error"]
+
+
+def test_v406_preguias_dice_ya_guiada_y_faltante_por_picar(app, s, U, cust):
+    from app.models import SapMovement
+    from app.services import guides as gsvc
+    from app.services.sap_sl import docnum_de
+    r, o, guides = _lista(s, U, cust)
+    n = docnum_de(o)
+    if n:
+        s.add(SapMovement(clave=f"GUIA:99:{o.id}", tipo="GUIA", docentry=99, documento="T001-36515", ov_numero=n,
+                          product_code=o.lines[0].product_code, cantidad=1, fecha=o.fecha_compromiso))
+        s.commit()
+        assert "T001-36515" in gsvc.guias_de(o)
+    assert all("por_picar" in x for x in gsvc.registro_picking(o))
