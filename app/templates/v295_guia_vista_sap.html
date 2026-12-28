@@ -21,7 +21,7 @@
 {% include '_guia_transporte.html' %}
 
 <div class="row"><div><label>OC del cliente</label><input name="oc" value="{{ gd.oc }}"></div>
-<div class="grow"><label>Comentario (va a SAP)</label><input name="comentario" value="{{ gd.comentario or v.body.Comments or '' }}" maxlength="250"></div></div>
+<div class="grow"><label>Comentario (va a SAP)</label><input name="comentario" value="{{ v.body.Comments or gd.comentario or '' }}" maxlength="250"></div></div>
 <div class="row"><button class="btn sec" name="accion" value="guardar">Guardar y ver cómo queda</button>
 {% if corregir %}<button class="btn" name="accion" value="corregir" data-confirm="¿Corregir en SAP los campos de la guía N.° {{ sap_pg.docnum }}? No cambia número, cantidades ni lotes.">Corregir los campos en SAP</button>{% else %}<button class="btn" name="accion" value="enviar" data-confirm="¿Enviar la guía a SAP con estos datos?">Enviar a SAP</button>{% endif %}</div>
 {% if corregir %}<p class="row"><a class="btn sec" href="{{ url_for('com.sap_guide', docentry=sap_pg.docentry) }}" target="_blank" rel="noopener">📄 Ver la guía de SAP (PDF con QR)</a> <span class="small muted">El PDF con QR lo genera SAP: en SAP use «Regenerar PDF» y luego aquí se ve y se descarga.</span></p>
@@ -32,7 +32,7 @@
 <table class="tbl v295-datos"><tbody>{% for k, val in v.datos %}<tr><th>{{ k }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>
 {% if v.udf %}<h3 class="small">Campos de la localización (leídos de SAP)</h3><table class="tbl v295-datos"><tbody>{% for k, val in v.udf.items() %}<tr><th>{{ v.udf_nombres.get(k, k) }}</th><td>{{ val }}</td></tr>{% endfor %}</tbody></table>{% endif %}
 {% if v.udf_nota %}<p class="small muted">{{ v.udf_nota }}</p>{% endif %}
-{% if sap_pg.docentry %}<p class="small"><b>Campos de guía de remisión enviados a SAP:</b> {% if sap_pg.campos %}{% for k, val in sap_pg.campos.items() %}{{ k }} = {{ val }}{{ '; ' if not loop.last }}{% endfor %}{% else %}<span class="err">ninguno</span>{% if (sap_pg.metas or {}).error %} — SAP no dejó leer la lista de campos: {{ sap_pg.metas.error }}{% elif sap_pg.metas %} — SAP devolvió {{ sap_pg.metas.n }} campos de la guía{% endif %}{% endif %}</p>{% endif %}
+{% if sap_pg.docentry %}<p class="small"><b>Campos de guía de remisión enviados a SAP:</b> {% if sap_pg.campos %}{% for k, val in sap_pg.campos.items() %}{{ k }} = {{ val }}{{ '; ' if not loop.last }}{% endfor %}{% else %}<span class="err">ninguno</span>{% if (sap_pg.metas or {}).error %} — SAP no dejó leer la lista de campos: {{ sap_pg.metas.error }}{% elif sap_pg.metas %} — SAP devolvió {{ sap_pg.metas.n }} campos de la guía{% endif %}{% endif %}</p>{% endif %}{% set vf = sap_pg.verif or {} %}{% if sap_pg.docentry and vf %}<p class="small {{ 'err' if vf.error or (vf.faltaban|length > vf.completados|length) else '' }}"><b>Revisión en SAP después de crearla:</b> {% if vf.error %}{{ vf.error }}{% elif not vf.faltaban %}✅ SAP guardó todos los campos enviados.{% else %}SAP no había guardado {{ vf.faltaban|join(', ') }}; se completaron {{ vf.completados|length }} de {{ vf.faltaban|length }}{% if vf.faltaban|length > vf.completados|length %} — use «Corregir los campos en SAP»{% endif %}.{% endif %}</p>{% endif %}
 {% if o.sap_docentry and not v.udf %}<p class="small"><a class="btn small" href="{{ url_for('dist.preguia_sap_preview', oid=o.id, leer_sap=1) }}">Leer de SAP los campos de la localización (solo lectura)</a></p>{% endif %}
 
 <h2>2. Productos y lotes</h2>

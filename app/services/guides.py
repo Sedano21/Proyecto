@@ -252,7 +252,8 @@ def try_push(order, user=None, sl=None):
             r = sap_sl.push_delivery(order, pg, sl)
             sap.update({"estado": "ENVIADA", "docnum": str(r.get("DocNum") or ""), "docentry": r.get("DocEntry"),
                         "serie": r.get("_serie") or "", "folio": r.get("_folio") or "",
-                        "campos": r.get("_campos") or {}, "metas": r.get("_metas") or {}})
+                        "campos": r.get("_campos") or {}, "metas": r.get("_metas") or {},
+                        "verif": r.get("_verif") or {}})  # V414: lo que SAP guardó al leerla de vuelta
             if r.get("_serie") in ("0001", "001") and r.get("_folio"):  # V219 (V387: serie 0001): correlativo de la guía interna
                 from .guia_datos import confirmar_interna
                 confirmar_interna(r["_folio"], user)

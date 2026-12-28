@@ -434,6 +434,42 @@ def pdf_de_sap(docentry, tipo="GUIA"):
             pass
 
 
+def _movs_desde_sap(docentry, tipo):
+    """V414: líneas de la guía leídas directamente de SAP (solo lectura), con la forma de los movimientos del vigilante."""
+    from types import SimpleNamespace
+    from . import sap_sl
+    if not sap_sl.configured():
+        return []
+    try:
+        sl = sap_sl.ServiceLayer()
+        sl.login()
+        try:
+            d = sl._req("GET", f"{'StockTransfers' if tipo == 'TRASLADO' else 'DeliveryNotes'}({int(docentry)})")
+        finally:
+            sl.logout()
+    except Exception:  # noqa: BLE001
+        return []
+    d = d or {}
+    pref, folio = d.get("FolioPrefixString") or "", d.get("FolioNumber")
+    documento = f"{pref}-{folio}" if folio else f"SAP {d.get('DocNum') or docentry}"
+    from datetime import date as _date
+    try:
+        fecha = _date.fromisoformat(str(d.get("DocDate") or "")[:10])
+    except ValueError:
+        fecha = None
+    ov = ""
+    for ln in d.get("DocumentLines") or d.get("StockTransferLines") or []:
+        if ln.get("BaseType") == 17 and ln.get("BaseEntry"):
+            from ..models import SalesOrder
+            o = db().execute(select(SalesOrder).where(SalesOrder.sap_docentry == int(ln["BaseEntry"]))).scalars().first()
+            ov = o.numero if o is not None else ""
+            break
+    return [SimpleNamespace(product_code=ln.get("ItemCode"), cantidad=ln.get("Quantity") or 0,
+                            total=ln.get("LineTotal") or 0, igv=ln.get("TaxTotal") or 0, documento=documento, fecha=fecha,
+                            cliente=d.get("CardName") or "", ov_numero=ov, factura="")
+            for ln in d.get("DocumentLines") or d.get("StockTransferLines") or []]
+
+
 def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
     """V70: la guía de remisión de SAP para verla e imprimirla en el módulo. Toma las líneas leídas por el vigilante
     (cliente, OV, factura, productos y cantidades) y, si SAP responde, completa la cabecera con una lectura de solo
@@ -444,7 +480,11 @@ def guia_sap(docentry, leer_sap=True, tipo="GUIA"):
     movs = list(db().execute(select(SapMovement).where(SapMovement.tipo == tipo, SapMovement.docentry == int(docentry))
                              .order_by(SapMovement.id)).scalars())
     if not movs:
-        return None
+        # V414: la guía recién creada desde el módulo aún no llegó con la revisión de SAP (daba «Página no encontrada»):
+        # se arma con la lectura directa del documento en SAP
+        movs = _movs_desde_sap(docentry, tipo) if leer_sap else []
+        if not movs:
+            return None
     m0 = movs[0]
     lineas = []
     for m in movs:

@@ -1345,6 +1345,7 @@ def push_delivery(o, preguia, sl=None):
         for k, v in lin.items():
             for d in lines:
                 d.setdefault(k, v)
+        body["Comments"] = _con_comentario_ov(sl, o, body.get("Comments") or "", datos.get("oc", ""))
         r = sl._req("POST", "DeliveryNotes", body)
         r = dict(r or {})
         r["_serie"], r["_folio"] = datos.get("serie"), body.get("FolioNumber")
@@ -1355,12 +1356,59 @@ def push_delivery(o, preguia, sl=None):
         from .guias_sunat import ULTIMA_LECTURA_METAS as _um
         r["_campos"] = {k: v for k, v in cab.items() if str(k).startswith("U_")}
         r["_metas"] = {"n": _um.get("n"), "error": _um.get("error")}
+        r["_verif"] = _verificar_campos(sl, r.get("DocEntry"), r["_campos"])
     finally:
         if own:
             sl.logout()
     audit(None, "SAP_GUIA_CREADA", "SalesOrder", o.numero, {"docnum": r.get("DocNum"), "campos": r.get("_campos"),
                                                             "metas": r.get("_metas")})
     return r
+
+
+def _con_comentario_ov(sl, o, actual, oc=""):
+    """V415: «todos esos comentarios debe traerlo para la guía»: el comentario de la OV en SAP (p. ej. el campamento) se
+    lee al enviar y se suma al «Basado en Pedidos de cliente N.» si no estaba ya (aunque la OV haya llegado solo por la
+    actualización con SAP). Si Distribución escribió otro comentario, se respeta."""
+    from .guias_v86 import comentario_guia
+    base = comentario_guia(o, oc=oc)
+    if not actual.startswith(base) or not o.sap_docentry:
+        return actual
+    try:
+        com = ((sl._req("GET", f"Orders({int(o.sap_docentry)})") or {}).get("Comments") or "").strip()
+    except Exception:  # noqa: BLE001  (sin lectura: va lo que ya tiene)
+        return actual
+    if com and " ".join(com.split()) not in " ".join(actual.split()):
+        actual = " ".join(f"{actual} {com}".split())[:254]
+    return actual
+
+
+def _igual(a, b):
+    a, b = ("" if a is None else str(a)).strip(), ("" if b is None else str(b)).strip()
+    return a == b or a[:10] == b[:10] and len(b) == 10 or a.rstrip("0").rstrip(".") == b.rstrip("0").rstrip(".")
+
+
+def _verificar_campos(sl, docentry, campos):
+    """V414: «no está completando los campos» (la guía quedó en SAP con motivo, modalidad, fechas e indicador vacíos):
+    tras crearla se lee de vuelta y lo que SAP no guardó se completa con un PATCH de esos mismos campos (autorizado:
+    completar en SAP los campos de la guía). Devuelve qué quedó, para mostrarlo en pantalla."""
+    out = {"enviados": len(campos), "faltaban": [], "completados": [], "error": ""}
+    if not docentry:
+        return out
+    if not campos:
+        out["error"] = ("No se enviaron campos de la guía de remisión: no se pudieron leer de SAP "
+                        "(revise «Leer de SAP los campos de la localización»).")
+        return out
+    try:
+        d = sl._req("GET", f"DeliveryNotes({int(docentry)})") or {}
+        falta = {k: v for k, v in campos.items() if not _igual(d.get(k), v)}
+        out["faltaban"] = sorted(falta)
+        if falta:
+            sl._req("PATCH", f"DeliveryNotes({int(docentry)})", falta)
+            d2 = sl._req("GET", f"DeliveryNotes({int(docentry)})") or {}
+            out["completados"] = sorted(k for k, v in falta.items() if _igual(d2.get(k), v))
+    except Exception as e:  # noqa: BLE001  (la guía ya está creada: solo se informa)
+        out["error"] = str(e)[:300]
+    return out
 
 
 def patch_delivery_fields(o, preguia, docentry, sl=None):
@@ -1477,9 +1525,16 @@ def delivery_body(o, preguia):
     # documento son las de HOY (SAP toma el tipo de cambio del día); la fecha de la guía (p. ej. mañana) va solo en
     # «Fecha inicio traslado» y «FEX GR fecha entrega». Antes iba como fecha del documento y SAP pedía el tipo de cambio
     hoy = date.today().isoformat()
+    # V415: «no está jalando el comentario completo… también debería jalar los campamentos»: al «Basado en Pedidos de
+    # cliente N.» se le suma el comentario de la OV (p. ej. el campamento). Lo guardado igual al texto anterior (sin el
+    # comentario de la OV) se toma como no editado
+    from .guias_v86 import comentario_guia as _cg
+    pr = _prop(o, preguia)
+    base = _cg(o, oc=pr.get("oc", ""))
+    completo = _cg(o, oc=pr.get("oc", ""), extra=(o.comentarios or "").strip())
+    guardado = (pr.get("comentario") or "").strip()
     body = {"CardCode": o.customer.codigo_sap or "", "DocDate": hoy, "TaxDate": hoy,
-            "Comments": (_prop(o, preguia).get("comentario") or "").strip() or __import__(
-                "app.services.guias_v86", fromlist=["x"]).comentario_guia(o, oc=_prop(o, preguia).get("oc", "")),
+            "Comments": guardado if guardado and guardado != base else completo,
             "DocumentLines": lines}  # V86: OC primero y la OV al final, como lo escribe Distribución
     return body, lines
 

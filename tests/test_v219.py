@@ -178,3 +178,32 @@ def test_v406_preguias_dice_ya_guiada_y_faltante_por_picar(app, s, U, cust):
         s.commit()
         assert "T001-36515" in gsvc.guias_de(o)
     assert all("por_picar" in x for x in gsvc.registro_picking(o))
+
+
+def test_v414_v415_comentario_con_campamento_y_campos_verificados(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    o.comentarios = "CAMPAMENTO FICTICIO NORTE"
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    sl = _SL()
+    sap = guides.try_push(o, U("coord.distribucion"), sl)
+    body = [x for x in sl.llamadas if x[1] == "DeliveryNotes"][-1][2]
+    assert body["Comments"].startswith("Basado en Pedidos de cliente") and "CAMPAMENTO FICTICIO NORTE" in body["Comments"]
+    # SAP (simulado) no devolvió los campos al leerla: se completan con un PATCH y queda dicho
+    parches = [x for x in sl.llamadas if x[0] == "PATCH" and x[1] == "DeliveryNotes(9)"]
+    assert parches and "U_PLACA" in parches[0][2]
+    assert sap["verif"]["faltaban"] and sap["verif"]["enviados"] >= 1
+
+
+def test_v415_comentario_de_la_ov_en_sap(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+
+    class _SL2(_SL):
+        def _req(self, method, path, body=None, headers=None):
+            if method == "GET" and path.startswith("Orders("):
+                return {"Comments": "CAMPAMENTO FICTICIO SUR - ENTREGAR EN ALMACÉN 2"}
+            return super()._req(method, path, body, headers)
+    sl = _SL2()
+    guides.try_push(o, U("coord.distribucion"), sl)
+    body = [x for x in sl.llamadas if x[1] == "DeliveryNotes" and x[0] == "POST"][-1][2]
+    assert "CAMPAMENTO FICTICIO SUR - ENTREGAR EN ALMACÉN 2" in body["Comments"]

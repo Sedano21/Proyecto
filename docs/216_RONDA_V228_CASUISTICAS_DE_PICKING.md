@@ -1040,3 +1040,22 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - «¿Sigue igual o aún no se sube?»: la nota amarilla de la lista se armaba con la marca «por liquidar» guardada en la
   pre-guía, que podía quedar vieja. Ahora sale de `lote_por_liquidar.bloquea_guia` (la misma que deja o no validar):
   si el lote ya se unió con el de SAP, la nota desaparece; si falta stock libre, lo dice con números.
+
+## V414 · Guía en SAP: campos verificados, vista previa con lo guardado y la guía recién creada visible
+
+- «No está completando los campos» (guía creada con motivo, modalidad, fechas e indicador vacíos en SAP): después de
+  crearla se lee de vuelta; lo que SAP no guardó se completa con un PATCH de esos campos (autorizado: completar en SAP
+  los campos de la guía) y la pantalla dice qué quedó («Revisión en SAP después de crearla»). Si no se pudieron leer
+  los campos de SAP, lo dice en rojo.
+- «Cuando se guarda no se refleja abajo»: la hoja «Así se vería la guía» tomaba siempre la placa y el transportista de
+  la ruta; ahora muestra lo guardado (público: transportista, placa y licencia solo si se escribieron; privado: nosotros
+  con la placa guardada). También en el detalle de la pre-guía.
+- «Página no encontrada» al abrir la guía recién creada (/ov/guia-sap/<docentry>): aún no había llegado con la revisión
+  de SAP; ahora se arma con la lectura directa de SAP.
+
+## V415 · Comentario de la guía con el comentario de la OV (campamento)
+
+- «No está jalando el comentario completo… también debería jalar los campamentos»: al «Basado en Pedidos de cliente N.»
+  se suma el comentario de la OV del módulo y, al enviar, el de la OV en SAP (si no estaba). Si Distribución escribió
+  otro comentario, se respeta.
+- Pruebas: `tests/test_v219.py::test_v414_*`, `test_v415_*`.

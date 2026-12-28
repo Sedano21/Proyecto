@@ -251,6 +251,17 @@ def preguia_detail(oid):
     doc_g = {"stop": st or {"guia_numero": (pg.get("sap") or {}).get("docnum") or ""}, "order": o, "items": items,
              "almacen": "", "motivo": pg.get("motivo") or "Venta"}
     doc_r = {"fecha": fecha, "vehicle": r.vehicle if r else None, "driver": r.driver if r else None}
+    # V414: la hoja muestra lo guardado en «Datos de la guía» (antes, siempre la placa y el transportista de la ruta):
+    # público → transportista, placa y licencia solo si se escribieron; privado → nosotros, con la placa guardada
+    from ..services import guia_datos as _gdp
+    gdv = _gdp.propuesta(o, pg)
+    if gdv.get("transporte") == "privado":
+        tp = param("guia_transportista_propio", {}) or {}
+        doc_r["trans"] = {"nombre": tp.get("nombre") or param("empresa_razon_social_completa", ""), "ruc": tp.get("ruc", ""),
+                          "placa": gdv.get("placa") or "", "licencia": gdv.get("licencia") or ""}
+    else:
+        doc_r["trans"] = {"nombre": gdv.get("transportista_nombre") or "", "ruc": "",
+                          "placa": gdv.get("placa") or "", "licencia": gdv.get("licencia") or ""}
 
     def peso_de(it):
         from ..models import Product
@@ -317,6 +328,16 @@ def preguia_sap_preview(oid):
              "motivo": v["gd"].get("motivo") or "Venta", "oc": v["gd"].get("oc") or "",
              "modalidad": "Transporte público" if v["gd"].get("transporte") == "publico" else "Transporte privado"}
     doc_r = {"fecha": fecha, "vehicle": r.vehicle if r else None, "driver": r.driver if r else None}
+    # V414: la hoja muestra lo guardado en «Datos de la guía» (antes, siempre la placa y el transportista de la ruta):
+    # público → transportista, placa y licencia solo si se escribieron; privado → nosotros, con la placa guardada
+    gdv = v["gd"]
+    if gdv.get("transporte") == "privado":
+        tp = param("guia_transportista_propio", {}) or {}
+        doc_r["trans"] = {"nombre": tp.get("nombre") or param("empresa_razon_social_completa", ""), "ruc": tp.get("ruc", ""),
+                          "placa": gdv.get("placa") or "", "licencia": gdv.get("licencia") or ""}
+    else:
+        doc_r["trans"] = {"nombre": gdv.get("transportista_nombre") or "", "ruc": "",
+                          "placa": gdv.get("placa") or "", "licencia": gdv.get("licencia") or ""}
 
     def peso_de(it):
         from ..models import Product
