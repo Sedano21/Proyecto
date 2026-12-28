@@ -837,3 +837,14 @@ Prueba: `tests/test_v289.py`.
     es la facturación neta de SAP (y el avance de la meta se calcula con esa misma cifra).
   - «OV con despacho en el mes» y su detalle contaban las órdenes de SERVICIO (no se despachan) y los indicadores
     comerciales no: ya no las cuentan, así «por despachar», «ya salió» y «cerrado sin entregar» son iguales en todas.
+
+## V393 · Liquidación en SAP: almacén de cada componente como en SAP y todos los campos del panel de la orden
+
+- «En la receta, lo que se necesita se puede cambiar el almacén de donde viene» (capturas de «Artículo por almacén»): el
+  almacén de cada componente se elige de una lista con disponible, en stock y comprometido por almacén
+  (`liquidacion_sap._almacenes`); lo elegido manda (sin aviso de «no tiene stock»).
+- «No debes crear otras opciones, guíate de las opciones que hay»: el módulo ya usaba las listas de SAP; ahora muestra
+  TODOS los campos del panel «General» de la orden (también motivo de desmontaje, desmedro pre-limpia, desmedro
+  selector, resumen de calidad), con sus valores de SAP como «1 - TURNO 01», menos los «NO USAR»; un valor que no está en
+  la lista de SAP no se acepta. Las casillas vacías no se envían.
+- Pruebas: `tests/test_v357.py::test_v393_*`.

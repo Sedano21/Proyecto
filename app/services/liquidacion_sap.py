@@ -109,6 +109,21 @@ def _disponible(item, almacen):
     return 0.0
 
 
+def _almacenes(item, *siempre):
+    """V393: «en la receta se puede cambiar el almacén de donde viene» (como «Artículo por almacén» de SAP): los almacenes
+    con stock del componente, con disponible, en stock y comprometido; también los indicados aunque no tengan stock."""
+    out = []
+    for w in item.get("ItemWarehouseInfoCollection") or []:
+        cod = w.get("WarehouseCode") or ""
+        st, com = float(w.get("InStock") or 0), float(w.get("Committed") or 0)
+        if cod and (st > 1e-9 or cod in siempre):
+            out.append({"codigo": cod, "disponible": round(st - com, 3), "stock": round(st, 3), "comprometido": round(com, 3)})
+    for cod in siempre:
+        if cod and not any(x["codigo"] == cod for x in out):
+            out.append({"codigo": cod, "disponible": 0.0, "stock": 0.0, "comprometido": 0.0})
+    return sorted(out, key=lambda x: x["codigo"])
+
+
 def _mejor_almacen(item, almacen, necesario):
     """El de la lista de materiales si alcanza; si no, el que tiene más disponible (como en el video)."""
     if _disponible(item, almacen) >= necesario - 1e-9:
@@ -195,13 +210,15 @@ def armar(parte, sl, form=None, usuario=None):
             except ValueError:
                 errores.append(f"{code}: cantidad no válida.")
         alm_bom = ln.get("Warehouse") or ""
-        alm = form.get(f"alm_{i}") or (alm_bom if recurso else _mejor_almacen(item, alm_bom, cant))
-        if not recurso and alm != alm_bom:
+        elegido_alm = (form.get(f"alm_{i}") or "").strip()
+        alm = elegido_alm or (alm_bom if recurso else _mejor_almacen(item, alm_bom, cant))
+        if not recurso and alm != alm_bom and not elegido_alm:
             avisos.append(f"{code}: el almacén {alm_bom} no tiene stock suficiente; se usa {alm} (como en el video).")
         f = {"i": i, "code": code, "nombre": nombre, "recurso": recurso, "teorica": round(teorica, 6),
              "cantidad": round(cant, 6), "um": um, "almacen": alm, "almacen_bom": alm_bom,
              "disponible": None if recurso else round(_disponible(item, alm), 3),
-             "con_lote": (item.get("ManageBatchNumbers") == "tYES"), "lotes": [], "opciones": []}
+             "con_lote": (item.get("ManageBatchNumbers") == "tYES"), "lotes": [], "opciones": [],
+             "almacenes": [] if recurso else _almacenes(item, alm, alm_bom)}
         if f["con_lote"]:
             elegido = (form.get(f"lote_{i}") or "").strip()
             if code == (parte.mp_codigo or "") and lote_mp and not elegido:
@@ -248,6 +265,13 @@ def armar(parte, sl, form=None, usuario=None):
         v = form.get(c["nombre"]) or valor
         if v not in (None, ""):
             udf[c["nombre"]] = v
+    for c in cw:  # V393: los demás campos del panel de la orden (desmedros, motivo de desmontaje, resumen de calidad…)
+        v = (form.get(c["nombre"]) or "").strip()
+        if c["nombre"] not in udf and v and "no usar" not in _n(c["descripcion"]):
+            if c["valores"] and v not in {str(x) for x, _d in c["valores"]}:
+                errores.append(f"«{c['descripcion']}»: elija una opción de la lista de SAP.")
+            else:
+                udf[c["nombre"]] = v
     c_turno = _campo(cw, "turno")
     if c_turno is not None and not udf.get(c_turno["nombre"]):
         faltan.append(c_turno["nombre"])

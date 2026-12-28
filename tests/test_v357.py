@@ -193,3 +193,27 @@ def test_v386_finalizar_sin_datos_y_la_liquidacion_lista_lo_que_falta(app, s, U)
     v = lsap.armar(p, SLFicticio(), usuario=U("jefe.produccion"))
     assert "lote_pt" in v["faltan"] and "fv_pt" in v["faltan"] and "lote_mp" in v["faltan"]
     assert any("lote PT" in e for e in v["errores"]) and any("vencimiento" in e for e in v["errores"])
+
+
+def test_v393_almacen_de_cada_componente_como_en_sap(app, s, U):
+    r = _parte(s)
+    v = lsap.armar(r, SLFicticio(), usuario=U("jefe.produccion"))
+    con = [f for f in v["lineas"] if f["almacenes"]]
+    assert con and all({"codigo", "disponible", "stock", "comprometido"} <= set(w) for f in con for w in f["almacenes"])
+    f = con[-1]
+    otro = next((w["codigo"] for w in f["almacenes"] if w["codigo"] != f["almacen"]), None)
+    if otro:  # el almacén elegido manda (sin aviso de «no tiene stock»)
+        v2 = lsap.armar(r, SLFicticio(), {f"alm_{f['i']}": otro}, U("jefe.produccion"))
+        assert next(x for x in v2["lineas"] if x["i"] == f["i"])["almacen"] == otro
+
+
+def test_v393_otros_campos_del_panel_con_opciones_de_sap(app, s, U, monkeypatch):
+    r = _parte(s)
+    campos = [{"nombre": "U_TURNO", "descripcion": "Turno de Producción", "valores": [("1", "TURNO 01"), ("2", "TURNO 02")]},
+              {"nombre": "U_DESMPRE", "descripcion": "Desmedro Pre-Limpia", "valores": []},
+              {"nombre": "U_MOTDES", "descripcion": "Motivo de Desmontaje", "valores": [("0", "SELECCIONAR")]},
+              {"nombre": "U_NOUSAR", "descripcion": "NO USAR Selección automática", "valores": []}]
+    monkeypatch.setattr(lsap, "campos_usuario", lambda sl, t: campos if t == "OWOR" else [])
+    v = lsap.armar(r, SLFicticio(), {"U_DESMPRE": "1.5", "U_MOTDES": "9", "U_NOUSAR": "x"}, U("jefe.produccion"))
+    assert v["udf"].get("U_DESMPRE") == "1.5" and "U_NOUSAR" not in v["udf"]
+    assert any("Motivo de Desmontaje" in e for e in v["errores"])  # 9 no es una opción de SAP
