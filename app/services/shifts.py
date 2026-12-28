@@ -86,6 +86,17 @@ def minutes(inicio, fin):
     return (b - a) % (24 * 60)
 
 
+_LUNES_SEMANA_1_2026 = date(2025, 12, 29)
+
+
+def semana_rotacion(d):
+    """V385: número de semana para la rotación de turnos, contado DE CORRIDO (no se reinicia en enero). Antes era la semana
+    del año (ISO): 2026 tiene 53 semanas y la semana 53 y la 1 de 2027 son impares las dos: con turno rotativo (día una
+    semana, noche la otra) tocaba el mismo turno dos semanas seguidas. En 2026 da el mismo número que la semana del año
+    (no cambia nada de lo ya asignado) y sigue 54, 55… en 2027."""
+    return (d - _LUNES_SEMANA_1_2026).days // 7 + 1
+
+
 def assign_shift(user, persona_id, shift_id, desde, hasta=None, ciclo=1, semana=0):
     _check_perm(user)
     p = db().get(User, int(persona_id))
@@ -187,7 +198,7 @@ def _applies(us, d):
         return True
     if us.shift is None or not us.shift.activo:
         return False
-    if us.ciclo > 1 and d.isocalendar()[1] % us.ciclo != us.semana:
+    if us.ciclo > 1 and semana_rotacion(d) % us.ciclo != us.semana:
         return False
     return d.weekday() in (us.shift.dias or [])
 

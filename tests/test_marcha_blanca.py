@@ -347,3 +347,11 @@ def test_plazo_por_area_produccion_10_minutos(app, s, U):
     c.post("/alertas/configuracion", data=datos)
     s.expire_all()
     assert param("horas_plazo_tarea")["ALTA"] == 4
+
+
+def test_v385_rotacion_no_se_repite_al_cambiar_de_anio():
+    from datetime import date
+    from app.services.shifts import semana_rotacion
+    assert all(semana_rotacion(date(2026, 1, 5) + timedelta(days=7 * i)) == (date(2026, 1, 5) + timedelta(days=7 * i)).isocalendar()[1]
+               for i in range(52))  # 2026: igual que la semana del año
+    assert semana_rotacion(date(2026, 12, 28)) % 2 != semana_rotacion(date(2027, 1, 4)) % 2  # semana 53 → la siguiente alterna

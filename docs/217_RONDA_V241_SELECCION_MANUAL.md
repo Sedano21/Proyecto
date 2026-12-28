@@ -797,3 +797,11 @@ Prueba: `tests/test_v289.py`.
   arriba de todo (encima del buscador) y en la página 2 no se veía. Ahora, encima de la tabla, una barra con las fechas
   de despacho (fecha · n OV) que lleva a su consolidado, y en cada OV «ver consolidado del día».
 - Prueba: `tests/test_v307.py::test_v384_*`.
+
+## V385 · Turnos rotativos: no repetir turno al pasar de 2026 a 2027
+
+- Encontrado al correr las pruebas (la de turnos rotativos fallaba hoy 28-dic): la rotación (p. ej. día una semana, noche
+  la otra) usaba el número de semana del año; 2026 tiene 53 semanas y la 53 y la 1 de 2027 son impares: tocaba el mismo
+  turno dos semanas seguidas. `shifts.semana_rotacion`: semanas contadas de corrido; en 2026 da lo mismo que antes (nada
+  de lo asignado cambia) y sigue 54, 55… en 2027.
+- Prueba: `tests/test_marcha_blanca.py::test_v385_*` (y vuelve a pasar `test_turnos_rotativos_y_nocturno`).
