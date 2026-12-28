@@ -374,8 +374,10 @@ def bloquea_guia(order):
             for x in ya_en_sap:
                 real = en_sistema(x.product_code, x.warehouse_code, x.lote)
                 libre = max((real.cantidad or 0) - _ocupado(real), 0)
+                anotado = max(x.cantidad or 0, sum(r.cantidad or 0 for r in x.reservations
+                                                     if r.estado in ("ACTIVA", "CONSUMIDA")))
                 txt.append(f"{x.lote} ({x.product_code}): SAP ya lo tiene, pero con {libre:g} libre(s) para "
-                           f"{x.cantidad:g} anotado(s)")
+                           f"{anotado:g} anotado(s)")
             partes.append("Lote ya en SAP sin stock libre suficiente: " + "; ".join(txt)
                           + ". Revise lo reservado de ese lote o regularice el stock en SAP.")
         if liq:
@@ -434,7 +436,10 @@ def al_cargar_stock(b, user, almacenes):
         libre = (real.cantidad or 0) - _ocupado(real)
         if libre <= 1e-9:
             continue
-        if libre + 1e-9 < (p.cantidad or 0):
+        # V411: lo que falta unir es lo que las OV aún tienen en el lote anotado (su cantidad podía quedar en 0 con una OV
+        # todavía apuntándolo: ya no salía en el stock y la pre-guía seguía esperando)
+        necesita = max(p.cantidad or 0, sum(r.cantidad or 0 for r in p.reservations if r.estado in ("ACTIVA", "CONSUMIDA")))
+        if libre + 1e-9 < necesita:
             if _descontar(p, real, libre, b, user):
                 unidos += 1
             continue
@@ -504,7 +509,11 @@ def _ocupado(real):
         if r.estado != "CONSUMIDA":
             continue
         o = r.line.order if r.line is not None else None
-        en_sap = bool(o is not None and (((o.preguia or {}).get("sap") or {}).get("docnum")))
+        # V411: también la guía hecha directamente en SAP (la OV ya figura guiada o la línea ya tiene despachado): antes
+        # solo contaba la guía creada por el módulo y lo guiado en SAP se restaba dos veces (el lote parecía sin stock)
+        from .picking_cliente import guiada
+        en_sap = bool(o is not None and ((((o.preguia or {}).get("sap") or {}).get("docnum")) or guiada(o)
+                                         or (r.line.despachado or 0) > 1e-9))
         if not en_sap:
             pendiente_sap += r.cantidad or 0
     return reserved_qty(real) + pendiente_sap

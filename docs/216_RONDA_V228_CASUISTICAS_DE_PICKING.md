@@ -1015,3 +1015,13 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   ficha tenía almacén. Con el almacén vacío ahora sale en ALM-001 (1560) y EXT-002 (1524) (`picking.asignables`); los
   avisos del picking siguen solo al personal con almacén.
 - Prueba: `tests/test_v264.py::test_v410_*`.
+
+## V411 · Lote ya liquidado: no restar dos veces lo guiado en SAP ni quedar trabado con cantidad 0
+
+- «Aquí sigue así, otro ejemplo» (003806IT: en SAP 502 y 62 libres; la pre-guía de NEWREST seguía esperando):
+  1. lo ocupado del lote de SAP restaba lo despachado «con guía aún no en SAP», pero solo reconocía las guías creadas por
+     el módulo: las hechas directamente en SAP se restaban dos veces y el lote parecía sin stock libre
+     (`lote_por_liquidar._ocupado`: también OV guiada o línea con despachado);
+  2. el lote anotado quedaba con cantidad 0 y una OV aún apuntándolo (ya no salía en el stock y nunca se unía): lo que
+     falta unir es lo que las OV aún tienen en él.
+- Prueba: `tests/test_v177.py::test_v411_*`.

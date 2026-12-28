@@ -212,3 +212,19 @@ def test_v409_preguia_sin_lote_se_completa_con_lo_picado(s, U, new_order):
     assert out == [{"lote": "LOTEPICK", "cantidad": 5, "fp": FP.isoformat(), "fv": FV.isoformat(), "por_liquidar": False,
                     "del_picking": True}]
     assert gsvc.completar_con_registros([{"lote": "A", "cantidad": 5}], recs, 5) == [{"lote": "A", "cantidad": 5}]
+
+
+def test_v411_anotado_en_cero_con_ov_y_guia_hecha_en_sap(app, s, U, new_order):
+    """V411: el lote anotado quedó con cantidad 0 pero una OV aún lo usa, y lo ya guiado en SAP no se resta dos veces."""
+    o, t, line = test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order)
+    p = s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").one()
+    p.cantidad = 0  # la cuenta llegó a 0 con la OV todavía apuntándolo
+    real = StockLot(product_code="PT-905", warehouse_code=t.warehouse_code, lote="LSTK177", cantidad=30,
+                    fecha_fab=FP, fecha_venc=FV, estado="DISPONIBLE")
+    s.add(real)
+    s.commit()
+    assert lpl.unir_ya_en_sap(U("coord.distribucion")) == 1
+    s.commit()
+    s.expire_all()
+    assert not s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").all()
+    assert not lpl.bloquea_guia(o)
