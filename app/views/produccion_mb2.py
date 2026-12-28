@@ -221,6 +221,10 @@ def part_detail(pid):
         if acc == "eliminar_parte":  # V103: partes de prueba
             return act(lambda: ptsvc.eliminar(g.user, r, f.get("motivo", "")), f"Parte #{r.id} eliminado.",
                        url_for("prod.reports"))
+        if acc == "eliminar_control":  # V401: Supervisión y Jefatura de Calidad eliminan con motivo
+            from ..services import calidad_v74 as c74
+            return act(lambda: c74.eliminar_control(g.user, r, f.get("n"), f.get("motivo", "")), "Control eliminado.",
+                       back + "#controles-calidad" + str(r.id))
         if acc == "editar_control":  # V103: Jefatura y Supervisión de Calidad corrigen lo registrado
             from ..services import calidad_v74 as c74
             return act(lambda: c74.editar_control(g.user, r, f.get("n"), f), "Control corregido.",

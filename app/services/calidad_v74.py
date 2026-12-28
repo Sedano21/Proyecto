@@ -510,6 +510,25 @@ def editar_registro(user, rec, f, fotos_nuevas=None):
     return cambios
 
 
+def eliminar_control(user, rep, n, motivo):
+    """V401: «que el supervisor y el jefe de calidad puedan eliminar registros registrando el motivo»: un control de Calidad
+    en el proceso del parte. Lo eliminan la Supervisión y la Jefatura de Calidad (mismo permiso que los demás registros
+    de Calidad, V262); el control completo queda copiado en la auditoría."""
+    from .calidad_eliminar import PERM_APROBAR
+    if not has_perm(user, PERM_APROBAR):
+        raise BusinessError("Eliminan los controles la Supervisión y la Jefatura de Calidad.")
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise BusinessError("Indique el motivo para eliminar el control.")
+    lst = list(rep.controles_calidad or [])
+    x = next((c for c in lst if str(c.get("n")) == str(n)), None)
+    if x is None:
+        raise BusinessError("Control no encontrado en este parte.")
+    rep.controles_calidad = [c for c in lst if c is not x]
+    audit(user, "CALIDAD_CONTROL_ELIMINADO", "ProductionReport", rep.id, {"motivo": motivo, "control": x})
+    return x
+
+
 def editar_control(user, rep, n, f):
     """Corrige un control de Calidad en el proceso del parte (parámetro, valor, pesos, resultado u observación)."""
     _puede_editar(user)

@@ -224,3 +224,29 @@ def test_v398_calidad_registra_con_el_parte_cerrado_y_hora_real(app, s, U):
     from app.services.core import BusinessError
     with pytest.raises(BusinessError):
         c74.registrar_control(U("jefe.calidad"), r, "Humedad", "12", True)
+
+
+def test_v401_calidad_elimina_control_y_fila_de_ficha_con_motivo(app, s, U):
+    from datetime import date
+    import pytest
+    from app.models import AuditLog, ProductionReport
+    from app.services import calidad_v74 as c74
+    from app.services.core import BusinessError
+    r = ProductionReport(linea="R1", tipo="ENVASADO", fecha=date.today(), product_code="PT-905", peso_entrada_kg=100,
+                         estado="EN PROCESO")
+    s.add(r)
+    s.commit()
+    c = c74.registrar_control(U("jefe.calidad"), r, "Humedad", "12", True)
+    s.commit()
+    with pytest.raises(BusinessError):
+        c74.eliminar_control(U("jefe.calidad"), r, c["n"], "")  # sin motivo
+    c74.eliminar_control(U("jefe.calidad"), r, c["n"], "registrado dos veces")
+    s.commit()
+    assert not r.controles_calidad
+    assert s.query(AuditLog).filter_by(accion="CALIDAD_CONTROL_ELIMINADO").count() == 1
+    from .test_web import login
+    cl = app.test_client(); login(cl, "jefe.calidad")
+    c74.registrar_ficha_granos(U("jefe.calidad"), r, {"humedad": "12", "hora": "10:33"})
+    s.commit()
+    h = cl.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
+    assert "Eliminar fila" in h and "Eliminar control" not in h  # la fila de la ficha se puede eliminar desde ahí

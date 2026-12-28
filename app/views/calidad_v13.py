@@ -168,6 +168,11 @@ def line():
             rep = db().get(ProductionReport, int(f.get("report_id") or 0)) or abort(404)
             return act(lambda: pobs.levantar_control(g.user, rep, f.get("n"), f.get("accion_correctiva", "")),
                        "Observación levantada.", back + f"#controles-calidad{rep.id}")
+        if acc == "eliminar_control":  # V401: Supervisión y Jefatura de Calidad eliminan con motivo
+            from ..services import calidad_v74 as c74
+            rep = db().get(ProductionReport, int(f.get("report_id") or 0)) or abort(404)
+            return act(lambda: c74.eliminar_control(g.user, rep, f.get("n"), f.get("motivo", "")), "Control eliminado.",
+                       back + f"#controles-calidad{rep.id}")
         if acc == "editar_control":  # V103: Jefatura y Supervisión de Calidad corrigen lo registrado
             from ..services import calidad_v74 as c74
             rep = db().get(ProductionReport, int(f.get("report_id") or 0)) or abort(404)

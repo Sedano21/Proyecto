@@ -913,3 +913,13 @@ Prueba: `tests/test_v289.py`.
   producción muestra solo lo programado de hoy en adelante (lo vencido no se borra).
 - Prueba: `tests/test_v359.py::test_v400_*`.
 - Prueba ajustada por la regla (placa solo con transporte privado): `test_v307::test_v338_respaldo_sin_userfieldsmd`.
+
+## V401 · Supervisión y Jefatura de Calidad eliminan registros desde la ficha del parte, con motivo
+
+- «Que supervisor de calidad y jefe de calidad puedan eliminar registros registrando el motivo» (ficha de control de
+  granos del parte): ya existía la eliminación con motivo (V257/V262, `calidad_eliminar`, copia completa en la
+  auditoría), pero solo desde el detalle del registro. Ahora cada fila de la ficha tiene «Eliminar» (motivo obligatorio;
+  vuelve a la ficha) y los «Controles de Calidad en el proceso» también («Eliminar control»,
+  `calidad_v74.eliminar_control`, auditoría `CALIDAD_CONTROL_ELIMINADO`). Mismo permiso `calidad.eliminar_aprobar`
+  (Supervisión y Jefatura de Calidad).
+- Prueba: `tests/test_v74.py::test_v401_*`.

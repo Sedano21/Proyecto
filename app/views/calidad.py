@@ -184,11 +184,13 @@ def record_delete(rid):
     f = request.form
     acc = f.get("accion", "solicitar")
     volver = url_for("cal.record_detail", rid=rid)
+    vv = (f.get("volver") or "").strip()  # V401: eliminar desde la ficha del parte vuelve a la ficha
+    destino = vv if vv.startswith("/") and not vv.startswith("//") else None
     if acc == "solicitar":
         return act(lambda: ce.solicitar(g.user, r, f.get("motivo", "")),
                    lambda x: "Registro eliminado." if x == "ELIMINADO" else
                    "Solicitud enviada al Jefe de Calidad: el registro se elimina cuando lo apruebe.",
-                   volver, (lambda x: url_for("cal.home")) if "calidad.eliminar_aprobar" in g.perms else None)
+                   volver, (lambda x: destino or url_for("cal.home")) if "calidad.eliminar_aprobar" in g.perms else None)
     if acc in ("aprobar", "rechazar"):
         return act(lambda: ce.resolver(g.user, r, acc == "aprobar", f.get("comentario", "")),
                    lambda x: "Registro eliminado." if x == "ELIMINADO" else "Solicitud rechazada: el registro queda.",
