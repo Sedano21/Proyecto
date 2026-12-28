@@ -19,6 +19,28 @@ def _dias(a, desde, hasta):
     return max(0, (fin - ini).days + 1)
 
 
+def actividad_calidad(desde, hasta):
+    """V416: «Piero es Calidad: debe medirse su desempeño en base a sus actividades, no a las de almacén»: por persona,
+    registros de calidad por formato, controles de proceso en los partes y lotes liberados (pasados a «Disponible»)."""
+    from datetime import datetime, time
+    from ..models import AuditLog, QualityRecord
+    from .quality import FORMATOS
+    ini, fin = datetime.combine(desde, time.min), datetime.combine(hasta, time.max)
+    out = defaultdict(lambda: {"registros": defaultdict(int), "controles": 0, "liberados": 0})
+    for uid, formato in db().execute(select(QualityRecord.user_id, QualityRecord.formato).where(
+            QualityRecord.fecha >= desde, QualityRecord.fecha <= hasta, QualityRecord.user_id.is_not(None))).all():
+        nombre = (FORMATOS.get(formato) or (None, formato))[1] or formato
+        out[uid]["registros"][nombre] += 1
+    for a in db().execute(select(AuditLog).where(
+            AuditLog.ts >= ini, AuditLog.ts <= fin, AuditLog.user_id.is_not(None),
+            AuditLog.accion.in_(("CALIDAD_CONTROL_PROCESO", "LOTE_ESTADO", "LOTE_ESTADO_PARCIAL")))).scalars():
+        if a.accion == "CALIDAD_CONTROL_PROCESO":
+            out[a.user_id]["controles"] += 1
+        elif (a.detalle or {}).get("a") == "DISPONIBLE":
+            out[a.user_id]["liberados"] += 1
+    return out
+
+
 def por_persona(desde=None, hasta=None, area=""):
     hasta = hasta or date.today()
     desde = desde or hasta - timedelta(days=29)
@@ -36,6 +58,7 @@ def por_persona(desde=None, hasta=None, area=""):
             a_tiempo[uid][1] += 1
             if fin is None or fin.date() <= t.fecha:
                 a_tiempo[uid][0] += 1
+    cal = actividad_calidad(desde, hasta)
     users = list(db().execute(select(User).where(User.activo.is_(True)).order_by(User.nombre)).scalars())
     filas = []
     for u in users:
@@ -47,14 +70,24 @@ def por_persona(desde=None, hasta=None, area=""):
         e = equipo.get(u.id, {})
         at = a_tiempo.get(u.id, [0, 0])
         ausencias = dict(aus.get(u.id, {}))
-        actividad = (e.get("ov", 0) + e.get("movimientos", 0) + e.get("tareas", 0))
+        c = cal.get(u.id)
+        es_calidad = ar == "Calidad"
+        calidad = None
+        if es_calidad:
+            c = c or {"registros": {}, "controles": 0, "liberados": 0}
+            calidad = {"registros": dict(sorted(c["registros"].items(), key=lambda kv: -kv[1])),
+                       "n_registros": sum(c["registros"].values()), "controles": c["controles"],
+                       "liberados": c["liberados"]}
+        actividad = (e.get("ov", 0) + e.get("movimientos", 0) + e.get("tareas", 0)
+                     + ((calidad["n_registros"] + calidad["controles"] + calidad["liberados"]) if calidad else 0))
         if not actividad and not ausencias:
             continue
         filas.append({"user": u, "area": ar, "ov": e.get("ov", 0), "clientes": e.get("clientes", 0),
                       "unidades": e.get("unidades", 0), "kg": e.get("kg", 0), "movimientos": e.get("movimientos", 0),
                       "mov_prom_min": e.get("mov_prom_min"), "tareas": e.get("tareas", 0),
                       "picking_a_tiempo": round(100 * at[0] / at[1]) if at[1] else None, "picking_total": at[1],
-                      "ausencias": ausencias, "faltas_injust": ausencias.get("FALTA_INJUSTIFICADA", 0)})
-    filas.sort(key=lambda f: (f["area"], -(f["ov"] + f["movimientos"] + f["tareas"]), f["user"].nombre))
+                      "ausencias": ausencias, "faltas_injust": ausencias.get("FALTA_INJUSTIFICADA", 0),
+                      "calidad": calidad, "actividad": actividad})
+    filas.sort(key=lambda f: (f["area"], -f["actividad"], f["user"].nombre))
     areas = sorted({(u.role.area if u.role else "") for u in users} - {""})
     return {"desde": desde, "hasta": hasta, "filas": filas, "areas": areas, "tipos": TIPOS_AUSENCIA}

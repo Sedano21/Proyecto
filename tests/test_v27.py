@@ -324,3 +324,17 @@ def test_visto_bueno_de_calidad_dia_anterior_o_mismo_dia(app, s, U, cust):
     assert "CALIDAD" in dsp.missing_exit_approvals(Route(vistos_buenos={}))
     from app import catalogs as C
     assert "CALIDAD" not in dict((k, v) for k, v, *_ in C.PARAMS)["vistos_buenos_salida"]  # V70: Calidad es opcional
+
+
+def test_v416_calidad_se_mide_por_sus_actividades(app, s, U):
+    from app.models import AuditLog, QualityRecord
+    from app.services import desempeno_personas as dp
+    u = next(x for x in s.query(__import__("app.models", fromlist=["User"]).User).all() if x.role and x.role.area == "Calidad")
+    s.add(QualityRecord(formato="CONTROL_PESOS", user_id=u.id))
+    s.add(AuditLog(user_id=u.id, accion="CALIDAD_CONTROL_PROCESO", entidad="ProductionReport", entidad_id="1"))
+    s.add(AuditLog(user_id=u.id, accion="LOTE_ESTADO", entidad="StockLot", entidad_id="1", detalle={"de": "CUARENTENA", "a": "DISPONIBLE"}))
+    s.commit()
+    d = dp.por_persona(area="Calidad")
+    f = next(x for x in d["filas"] if x["user"].id == u.id)
+    assert f["calidad"]["n_registros"] == 1 and f["calidad"]["controles"] == 1 and f["calidad"]["liberados"] == 1
+    from .test_web import login
