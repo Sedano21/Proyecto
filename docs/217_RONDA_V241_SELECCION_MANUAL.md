@@ -848,3 +848,11 @@ Prueba: `tests/test_v289.py`.
   selector, resumen de calidad), con sus valores de SAP como «1 - TURNO 01», menos los «NO USAR»; un valor que no está en
   la lista de SAP no se acepta. Las casillas vacías no se envían.
 - Pruebas: `tests/test_v357.py::test_v393_*`.
+
+## V394 · «Revisar y liquidar en SAP» en cada parte de la lista
+
+- «¿En qué parte se valida para generar la liquidación? En la misma vista de partes de producción debe estar en cada parte
+  registrada»: la revisión estaba en el detalle del parte (y al finalizar). Ahora cada tarjeta de la lista de partes
+  tiene «Revisar y liquidar en SAP» (proceso terminado y aún no liquidado ni cerrado en SAP). Un solo macro
+  `boton_liquidar` en `_v265_liq.html` para la lista y el detalle (misma regla; el detalle decía «Liquidar en SAP»).
+- Prueba ajustada por el texto: `test_v357::test_pantallas`. Nueva: `test_v357::test_v394_*`.

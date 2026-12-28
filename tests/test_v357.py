@@ -129,7 +129,7 @@ def test_pantallas(app, s, U):
     from .test_web import login
     r = _parte(s)
     c = app.test_client(); login(c, "jefe.produccion")
-    assert "Liquidar en SAP" in c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
+    assert "Revisar y liquidar en SAP" in c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
     h = c.get(f"/produccion/parte/{r.id}/liquidacion-sap").get_data(as_text=True)
     assert "Liquidación en SAP · parte" in h and "LOTEPT1" in h
 
@@ -217,3 +217,15 @@ def test_v393_otros_campos_del_panel_con_opciones_de_sap(app, s, U, monkeypatch)
     v = lsap.armar(r, SLFicticio(), {"U_DESMPRE": "1.5", "U_MOTDES": "9", "U_NOUSAR": "x"}, U("jefe.produccion"))
     assert v["udf"].get("U_DESMPRE") == "1.5" and "U_NOUSAR" not in v["udf"]
     assert any("Motivo de Desmontaje" in e for e in v["errores"])  # 9 no es una opción de SAP
+
+
+def test_v394_boton_de_liquidar_en_la_lista_de_partes(app, s, U):
+    from .test_web import login
+    r = _parte(s)
+    c = app.test_client(); login(c, "jefe.produccion")
+    h = c.get(f"/produccion/partes?f_desde={r.fecha.isoformat()}&f_hasta={r.fecha.isoformat()}").get_data(as_text=True)
+    assert f'/produccion/parte/{r.id}/liquidacion-sap' in h  # en la tarjeta de cada parte terminado
+    r.indicadores = dict(r.indicadores or {}, liq_sap={"ts": "2026-12-28T10:00:00", "of": "3120999", "minutos": 30, "con_hora": True})
+    s.commit()
+    h = c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
+    assert "Revisar y liquidar en SAP" not in h  # ya liquidado: no se ofrece otra vez
