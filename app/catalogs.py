@@ -5247,8 +5247,11 @@ PARAMS += [
      "DEFINIDO", "Usuario 23-dic-2026"),
 ]
 PARAMS += [
-    ("parte_envasado_datos_liquidacion", True, "bool", "Producción",
+    ("parte_envasado_datos_liquidacion", False, "bool", "Producción",
      "V361: al finalizar un parte de envasado son obligatorios el lote PT, su vencimiento, el lote MP y el turno (los usa "
-     "la liquidación en SAP). Se pueden completar en el mismo formulario de finalizar.", "DEFINIDO",
-     "Usuario 23-dic-2026: «sí, obligatorios»"),
+     "la liquidación en SAP). V386: por ahora NO (lo que falte se pide al revisar la liquidación).", "DEFINIDO",
+     "Usuario 23-dic-2026: «sí, obligatorios»; 28-dic-2026: «que no sea obligatorio por ahora»"),
 ]
+PARAMS_CAMBIO.append(("parte_envasado_datos_liquidacion", True, False,
+                      "V386 (usuario 28-dic-2026): «que no sea obligatorio por ahora; si faltan datos, antes de enviar la "
+                      "liquidación que salgan los campos que faltan»"))

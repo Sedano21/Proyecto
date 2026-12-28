@@ -165,9 +165,31 @@ def test_v361_envasado_exige_datos_para_liquidar(app, s, U):
     from datetime import datetime as _dt
     from app.services import parte as ptsvc
     from app.services.core import BusinessError as _BE
+    from app.services.core import set_param as _sp
+    _sp("parte_envasado_datos_liquidacion", True)  # V386 (usuario 28-dic): por defecto ya no es obligatorio; aquí se prueba encendido
     r = ProductionReport(linea="R1", tipo="ENVASADO", fecha=date.today(), product_code="PT-905", peso_entrada_kg=100,
                          estado="EN PROCESO", hora_inicio="08:00", inicio_ts=_dt.now() - timedelta(hours=1))
     s.add(r)
     s.commit()
     with pytest.raises(_BE, match="falta: lote PT, vencimiento del PT, lote MP, turno"):
         ptsvc.finish(U("jefe.produccion"), r, {"operarios": "3", "unidades": "10"})
+
+
+def test_v386_finalizar_sin_datos_y_la_liquidacion_lista_lo_que_falta(app, s, U):
+    from datetime import datetime as _dt
+    from app.services.core import param
+    from .test_web import login
+    assert param("parte_envasado_datos_liquidacion", False) is False  # ya no es obligatorio al finalizar
+    r = ProductionReport(linea="R1", tipo="ENVASADO", fecha=date.today(), product_code="PT-905", peso_entrada_kg=100,
+                         estado="EN PROCESO", hora_inicio="08:00", inicio_ts=_dt.now() - timedelta(hours=1))
+    s.add(r)
+    s.commit()
+    c = app.test_client(); login(c, "jefe.produccion")
+    html = c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
+    assert html.count("Opcional por ahora") == 1  # el bloque sale una sola vez (antes, una vez por cada defecto)
+    p = _parte(s)
+    p.lote_pt, p.fv_pt, p.lote = "", None, ""
+    s.commit()
+    v = lsap.armar(p, SLFicticio(), usuario=U("jefe.produccion"))
+    assert "lote_pt" in v["faltan"] and "fv_pt" in v["faltan"] and "lote_mp" in v["faltan"]
+    assert any("lote PT" in e for e in v["errores"]) and any("vencimiento" in e for e in v["errores"])

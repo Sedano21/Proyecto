@@ -805,3 +805,14 @@ Prueba: `tests/test_v289.py`.
   turno dos semanas seguidas. `shifts.semana_rotacion`: semanas contadas de corrido; en 2026 da lo mismo que antes (nada
   de lo asignado cambia) y sigue 54, 55… en 2027.
 - Prueba: `tests/test_marcha_blanca.py::test_v385_*` (y vuelve a pasar `test_turnos_rotativos_y_nocturno`).
+
+## V386 · Parte de envasado: datos de liquidación opcionales y una sola vez; la liquidación pide lo que falta
+
+- «Que no sea obligatorio por ahora; si faltan datos para la liquidación, antes de enviar que salgan los campos que
+  faltan»: `parte_envasado_datos_liquidacion` pasa a False (PARAMS_CAMBIO). En «Finalizar parte» los campos Lote PT,
+  Vencimiento, Lote MP y Turno salen UNA vez (antes, por error de V361, se repetían debajo de cada defecto) y opcionales.
+- La revisión de la liquidación (misma pantalla V357/V362, sin duplicar) lista lo que falta: lote PT y vencimiento
+  (bloquean), turno (si SAP tiene el campo) y lote MP (aviso: se usa el que vence primero); marca esos campos en rojo.
+- Se quita `tests/test_tmp_perf.py`: script temporal de medición subido por error en V335 (fallaba en otro contenedor).
+- Prueba ajustada por la regla: `test_v357::test_v361_*` (prueba la obligatoriedad con el parámetro encendido). Nueva:
+  `test_v357::test_v386_*`.

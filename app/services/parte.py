@@ -443,7 +443,7 @@ def finish(user, r, datos):
             r.fv_pt = date.fromisoformat(datos["fv_pt"].strip()[:10])
         except ValueError:
             raise BusinessError("Fecha de vencimiento del PT no válida.")
-    if r.tipo == "ENVASADO" and param("parte_envasado_datos_liquidacion", True):
+    if r.tipo == "ENVASADO" and param("parte_envasado_datos_liquidacion", False):
         falta = [n for n, v in (("lote PT", r.lote_pt), ("vencimiento del PT", r.fv_pt), ("lote MP", r.lote),
                                 ("turno", r.turno)) if not (str(v).strip() if v else "")]
         if falta:

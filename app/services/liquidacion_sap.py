@@ -220,8 +220,18 @@ def armar(parte, sl, form=None, usuario=None):
         lineas.append(f)
     if arbol and not lineas:
         errores.append(f"{parte.product_code} no tiene componentes en su lista de materiales de SAP.")
+    # V386: los datos del parte ya no son obligatorios al finalizar: lo que falte se pide aquí, antes de enviar
+    faltan = []
     if not lote_pt:
-        errores.append("Falta el lote PT del parte (el recibo de producción lo necesita).")
+        faltan.append("lote_pt")
+        errores.append("Falta el lote PT (el recibo de producción lo necesita): escríbalo en «Datos del parte».")
+    if fv_pt is None:
+        faltan.append("fv_pt")
+        errores.append("Falta el vencimiento del PT: escríbalo en «Datos del parte».")
+    if not lote_mp and parte.mp_codigo:
+        faltan.append("lote_mp")
+        avisos.append("No se indicó el lote MP: se usará el que vence primero (puede cambiarlo en «Datos del parte» o en la "
+                      "tabla de lotes).")
     # campos de usuario de la orden (video: registrado por, turno, operarios, horas, recurso, proceso)
     cw = campos_usuario(sl, "OWOR")
     udf = {}
@@ -238,6 +248,10 @@ def armar(parte, sl, form=None, usuario=None):
         v = form.get(c["nombre"]) or valor
         if v not in (None, ""):
             udf[c["nombre"]] = v
+    c_turno = _campo(cw, "turno")
+    if c_turno is not None and not udf.get(c_turno["nombre"]):
+        faltan.append(c_turno["nombre"])
+        errores.append("Falta el turno: elíjalo en «Datos de la orden».")
     for clave, etiqueta in (("recurso", "Recurso de producción"), ("proceso", "Proceso")):
         c = _campo(cw, clave)
         if c is not None and not udf.get(c["nombre"]):
@@ -255,7 +269,7 @@ def armar(parte, sl, form=None, usuario=None):
     return {"parte": parte, "cantidad": qty, "producto": prod, "almacen_pt": almacen_pt, "lineas": lineas, "udf": udf,
             "campos_orden": cw, "orden": orden, "errores": errores, "avisos": avisos,
             "campo_tipo_salida": c_sal["nombre"] if c_sal else "", "campo_tipo_entrada": c_ent["nombre"] if c_ent else "",
-            "lote_pt": lote_pt, "fv_pt": fv_pt, "lote_mp": lote_mp, "fecha": hoy}
+            "lote_pt": lote_pt, "fv_pt": fv_pt, "lote_mp": lote_mp, "fecha": hoy, "faltan": faltan}
 
 
 def _guardar_paso(parte, paso, datos):
