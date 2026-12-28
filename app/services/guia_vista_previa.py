@@ -53,33 +53,14 @@ def armar(o, leer_sap=True):
     if d["tipo_operacion"] == "13":
         errores.append("Guía de muestra: sus campos en SAP aún no están definidos (se registra en SAP como hoy).")
     if d["serie"] == gd.SERIE_INTERNA:
-        # V387: «ella busca con un query el Nro SUNAT que sigue»: se lee de SAP la última guía interna y se propone la
-        # siguiente (serie y número), para que la encargada la verifique o corrija antes de enviar
-        sl2 = None
-        try:
-            if leer_sap and configured():
-                from .sap_sl import ServiceLayer
-                sl2 = ServiceLayer()
-                sl2.login()
-            leido = gd.leer_interna_sap(sl2)
-            if not d.get("numero"):
-                d["numero_sugerido"] = gd.proximo_interna(sl2, leido)
-            if leido.get("docnum"):  # V391: el número de documento de SAP que sigue en la serie de la guía interna
-                d["docnum_sugerido"] = leido["docnum"] + 1
-        except BusinessError as e:
-            errores.append(str(e))
-        except Exception as e:  # noqa: BLE001  (SAP no responde: se usa el contador del módulo)
-            try:
-                if not d.get("numero"):
-                    d["numero_sugerido"] = gd.proximo_interna(None)
-            except BusinessError:
-                errores.append(f"No se pudo leer de SAP el último Nro SUNAT de la guía interna ({str(e)[:80]}): escríbalo.")
-        finally:
-            if sl2 is not None:
-                try:
-                    sl2.logout()
-                except Exception:  # noqa: BLE001
-                    pass
+        # V387/V399: los dos números que siguen a la última guía interna de SAP (la misma función que la pre-guía)
+        sug = gd.sugerencias_interna(leer_sap)
+        if not d.get("numero"):
+            d["numero_sugerido"] = sug["numero"]
+            if not sug["numero"]:
+                errores.append("No se pudo saber el Nro SUNAT que sigue: " + (sug["error"] or "escríbalo."))
+        d["docnum_sugerido"] = sug["docnum"]
+        d["sap_error"] = sug["error"]
     if d["serie"] != gd.SERIE_INTERNA and d.get("transporte") == "privado" and not (d.get("placa") and d.get("conductor_nombre")):
         avisos.append("Transporte privado sin placa o sin conductor: revise la ruta del día.")
     # V339: con transporte público no se envía nada del transportista (ya no se avisa)

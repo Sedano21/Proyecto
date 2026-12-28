@@ -247,8 +247,11 @@ def preguia_detail(oid):
         return it["cantidad"] if (p.um or "").upper().startswith("K") else (it["cantidad"] * p.peso_kg if p.peso_kg else None)
     editable = pg.get("estado") in ("POR_VALIDAR", "OBSERVADA") and "distribucion.guia_modificar" in g.perms
     from ..services import guia_datos as _gd  # V219
+    gd_ = _gd.propuesta(o, pg)
+    sug = _gd.sugerencias_interna() if editable and gd_.get("serie") == _gd.SERIE_INTERNA else {}  # V399
     return render_template("preguia_detail.html", transportista_propio=param("guia_transportista_propio", {}) or {},
-                           hoy_txt=date.today().strftime("%d/%m/%Y"), gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
+                           numero_sugerido=sug.get("numero"), docnum_sugerido=sug.get("docnum"), sap_error=sug.get("error", ""),
+                           hoy_txt=date.today().strftime("%d/%m/%Y"), gd=gd_, gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
                            gd_transportes=_gd.TRANSPORTES, gd_almacenes=_gd.almacenes_salida(),
                            o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
@@ -314,7 +317,8 @@ def preguia_sap_preview(oid):
     completar = (pg.get("estado") == "VALIDADA" and not sap_pg.get("docentry")
                  and "distribucion.guia_modificar" in g.perms)
     corregir = bool(sap_pg.get("docentry")) and "distribucion.guia_modificar" in g.perms
-    return render_template("v295_guia_vista_sap.html", numero_sugerido=v["gd"].get("numero_sugerido"), docnum_sugerido=v["gd"].get("docnum_sugerido"), o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
+    return render_template("v295_guia_vista_sap.html", numero_sugerido=v["gd"].get("numero_sugerido"), docnum_sugerido=v["gd"].get("docnum_sugerido"),
+                           sap_error=v["gd"].get("sap_error", ""), o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
                            completar=completar, corregir=corregir, sap_pg=sap_pg,
                            transportista_propio=param("guia_transportista_propio", {}) or {}, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,

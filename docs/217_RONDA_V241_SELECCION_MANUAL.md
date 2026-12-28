@@ -895,3 +895,20 @@ Prueba: `tests/test_v289.py`.
   control» real (obligatoria si está cerrado); quedan marcados «registrado después del cierre» con la hora en que se
   escribió. La ficha de granos ya se podía llenar cerrada.
 - Prueba: `tests/test_v74.py::test_v398_*`.
+
+## V399 · Guía: la pre-guía también lee de SAP los números de la guía interna; transporte público sin datos de nuestros choferes
+
+- «¿Por qué no pudo traer de SAP lo que sigue?»: solo la vista «cómo quedaría en SAP» consultaba SAP; la pre-guía no (y
+  decía «No se pudo leer de SAP»). `guia_datos.sugerencias_interna` (una sola función para las dos pantallas; guarda la
+  lectura 60 s para no esperar a SAP cada vez, y se olvida al crear una guía); si SAP no responde, dice por qué.
+- «Con transporte público no hay necesidad de poner la info de los choferes de transporte privado (son nuestros); esos
+  campos deben estar limpios»: placa, marca, conductor y licencia solo con transporte privado: con público se muestran
+  ocultos y vacíos, se guardan vacíos y no se envían a SAP. Placa/conductor/transportista y su script estaban copiados
+  en las dos pantallas: ahora `_guia_transporte.html`.
+- Pruebas: `tests/test_v219.py::test_v399_*`.
+
+## V400 · Programación de partes sin fechas pasadas
+
+- «Lo que ya pasó de la fecha no debe estar» (parte programado del 30/01/2026): la sección «Programación» de Partes de
+  producción muestra solo lo programado de hoy en adelante (lo vencido no se borra).
+- Prueba: `tests/test_v359.py::test_v400_*`.

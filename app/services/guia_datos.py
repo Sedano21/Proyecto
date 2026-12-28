@@ -184,14 +184,19 @@ class _G:
     """Adaptador para reutilizar los campos de la guía de remisión de la localización (guias_sunat, V48)."""
     def __init__(self, d):
         from datetime import date
-        self.placa = d.get("placa") or ""
+        privado = (d.get("transporte") or "") == "privado"
+        # V399: «con transporte público no hay necesidad de poner la info de los choferes de transporte privado, que son de
+        # nosotros»: placa, marca, conductor y licencia solo con transporte privado
+        self.placa = (d.get("placa") or "") if privado else ""
         self.motivo = d.get("motivo") or ""
         try:
             self.fecha_traslado = date.fromisoformat(d.get("fecha_traslado")) if d.get("fecha_traslado") else None
         except ValueError:
             self.fecha_traslado = None
-        self.transporte = {"modalidad": d.get("transporte") or "", "conductor_nombre": d.get("conductor_nombre") or "",
-                           "licencia": d.get("licencia") or "", "marca": d.get("marca") or "",
+        self.transporte = {"modalidad": d.get("transporte") or "",
+                           "conductor_nombre": (d.get("conductor_nombre") or "") if privado else "",
+                           "licencia": (d.get("licencia") or "") if privado else "",
+                           "marca": (d.get("marca") or "") if privado else "",
                            "transportista_nombre": d.get("transportista_nombre") or "",
                            "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
                            "peso_um": "KGM",  # V332: la UM del peso bruto siempre es KGM
@@ -273,6 +278,57 @@ def leer_interna_sap(sl):
             "docnum": int(ult["DocNum"]) if str(ult.get("DocNum") or "").isdigit() else None}
 
 
+_CACHE_INTERNA = {"ts": 0.0, "dato": None}
+
+
+def sugerencias_interna(leer_sap=True):
+    """V399: con una lectura reciente de SAP (menos de 60 s) no se vuelve a consultar: abrir la pre-guía no espera a SAP
+    cada vez."""
+    import time
+    if leer_sap and _CACHE_INTERNA["dato"] and time.time() - _CACHE_INTERNA["ts"] < 60:
+        return dict(_CACHE_INTERNA["dato"])
+    out = _sugerencias_interna(leer_sap)
+    if leer_sap and not out.get("error"):
+        _CACHE_INTERNA.update(ts=time.time(), dato=dict(out))
+    return out
+
+
+def _sugerencias_interna(leer_sap=True):
+    """V399: los dos números que siguen a la última guía interna 0001 de SAP (documento y Nro SUNAT), para la pre-guía y
+    la vista de SAP (antes solo la vista de SAP los leía; la pre-guía salía vacía). Solo lectura.
+    {"numero": int|None, "docnum": int|None, "error": str}"""
+    from .sap_sl import ServiceLayer, configured
+    out = {"numero": None, "docnum": None, "error": ""}
+    sl = None
+    try:
+        leido = {}
+        if leer_sap and configured():
+            sl = ServiceLayer()
+            sl.login()
+            leido = leer_interna_sap(sl)
+            if not leido.get("folio"):
+                out["error"] = "SAP no devolvió guías internas con Nro SUNAT 0001."
+        elif leer_sap:
+            out["error"] = "La conexión con SAP no está configurada."
+        out["numero"] = proximo_interna(None, leido)
+        out["docnum"] = (leido["docnum"] + 1) if leido.get("docnum") else None
+    except BusinessError as e:
+        out["error"] = out["error"] or str(e)
+    except Exception as e:  # noqa: BLE001  (SAP no responde: se dice por qué)
+        out["error"] = f"SAP no respondió ({str(e)[:100]})."
+        try:
+            out["numero"] = proximo_interna(None, {})
+        except BusinessError:
+            pass
+    finally:
+        if sl is not None:
+            try:
+                sl.logout()
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
 def proximo_interna(sl=None, leido=None):
     """El siguiente Nro SUNAT de la guía interna: el mayor entre lo último de SAP y el contador del módulo, + 1."""
     ult = param("guia_interna_ultimo", None)
@@ -285,7 +341,8 @@ def proximo_interna(sl=None, leido=None):
 
 
 def confirmar_interna(numero, user=None):
-    """Tras crear la guía en SAP: el contador de la serie 0001 avanza (no se gastan números si SAP rechaza)."""
+    """Tras crear la guía en SAP: el contador de la serie 0001 avanza (V399: y se olvida la lectura guardada de SAP) (no se gastan números si SAP rechaza)."""
+    _CACHE_INTERNA.update(ts=0.0, dato=None)
     ult = param("guia_interna_ultimo", None)
     if numero and (ult in (None, "") or int(numero) > int(ult)):
         set_param("guia_interna_ultimo", int(numero), user)

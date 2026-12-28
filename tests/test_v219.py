@@ -114,6 +114,12 @@ def test_v387_guia_interna_numero_de_sap_venta_peso_y_almacen(s, U, cust):
 class _SLConDocnum(_SL):
     """V391: la última guía interna 0001-28790 es el documento 1901929 de la serie 66 de SAP."""
 
+    def login(self):
+        return None
+
+    def logout(self):
+        return None
+
     def get_all(self, path, params=None):
         p = str(params)
         if path == "DeliveryNotes" and "FolioNumber desc" in p:
@@ -138,3 +144,16 @@ def test_v391_numero_de_documento_que_sigue_y_serie_primero(app, s, U, cust):
                                    numero_sugerido=28791, docnum_sugerido=1901930)
     assert h.index('name="serie"') < h.index('name="tipo_operacion"')  # la serie va antes del tipo de operación
     assert 'value="1901930"' in h and 'value="28791"' in h
+
+
+def test_v399_publico_no_envia_chofer_y_preguia_lee_numero(app, s, U, cust, monkeypatch):
+    g = gd._G({"transporte": "publico", "placa": "BJH-917", "marca": "Hyundai", "conductor_nombre": "Chofer", "licencia": "Q1"})
+    assert g.placa == "" and g.transporte["conductor_nombre"] == "" and g.transporte["marca"] == ""
+    g = gd._G({"transporte": "privado", "placa": "BJH-917", "conductor_nombre": "Chofer"})
+    assert g.placa == "BJH-917" and g.transporte["conductor_nombre"] == "Chofer"
+    from app.services import sap_sl
+    monkeypatch.setattr(sap_sl, "configured", lambda: True)
+    monkeypatch.setattr(sap_sl, "ServiceLayer", lambda: _SLConDocnum())
+    gd._CACHE_INTERNA.update(ts=0.0, dato=None)
+    sug = gd.sugerencias_interna()
+    assert sug["numero"] == 28791 and sug["docnum"] == 1901930 and not sug["error"]

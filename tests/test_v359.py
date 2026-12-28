@@ -36,3 +36,20 @@ def test_v395_parte_de_unos_minutos_no_calcula_oee_y_avisa(app, s, U):
     c = app.test_client(); login(c, "jefe.produccion")
     h = c.get(f"/produccion/parte/{r.id}").get_data(as_text=True)
     assert "El parte duró solo" in h
+
+
+def test_v400_programacion_sin_fechas_pasadas(app, s, U):
+    from datetime import date, timedelta
+    from app.models import ProductionReport
+    from .test_web import login
+    viejo = ProductionReport(linea="ENV_MANUAL", tipo="ENVASADO", fecha=date.today() - timedelta(days=30),
+                             product_code="PT-905", peso_entrada_kg=0, estado="PROGRAMADO")
+    nuevo = ProductionReport(linea="ENV_MANUAL", tipo="ENVASADO", fecha=date.today() + timedelta(days=1),
+                             product_code="PT-901", peso_entrada_kg=0, estado="PROGRAMADO")
+    s.add_all([viejo, nuevo])
+    s.commit()
+    c = app.test_client(); login(c, "jefe.produccion")
+    h = c.get("/produccion/partes").get_data(as_text=True)
+    prog = h.split('id="programados"')[1] if 'id="programados"' in h else ""
+    prog = prog.split("</section>")[0] if "</section>" in prog else prog
+    assert f'data-set-parte-id="{nuevo.id}"' in prog and f'data-set-parte-id="{viejo.id}"' not in prog

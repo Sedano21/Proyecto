@@ -500,8 +500,10 @@ def reports():
     if a.get("estado"):
         q = q.where(ProductionReport.estado == a["estado"])
     rows = list(db().execute(q.order_by(ProductionReport.fecha.desc(), ProductionReport.id.desc()).limit(120)).scalars())
+    # V400: «lo que ya pasó de la fecha no debe estar»: solo lo programado de hoy en adelante (lo vencido no se borra)
     programados = list(db().execute(select(ProductionReport).where(ProductionReport.linea.in_(visibles),
-                                                                   ProductionReport.estado == "PROGRAMADO")
+                                                                   ProductionReport.estado == "PROGRAMADO",
+                                                                   ProductionReport.fecha >= date.today())
                                     .order_by(ProductionReport.fecha, ProductionReport.id)).scalars())
     products, entradas = ptsvc.productos_parte()  # V76: todos los disponibles; lo que se genera y lo que ingresa
     from ..models import ProductGTIN
