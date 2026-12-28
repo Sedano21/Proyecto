@@ -924,3 +924,18 @@ Prueba: `tests/test_v289.py`.
   (Supervisión y Jefatura de Calidad).
 - Prueba: `tests/test_v74.py::test_v401_*`.
 - V402: en la ficha de granos el «Eliminar» de cada fila va en la primera columna (debajo de la hora): en la última no se veía sin mover la tabla.
+
+## V416 · Desempeño por persona: Calidad se mide por sus actividades
+
+- «Piero es Calidad: debe medirse su desempeño en base a sus actividades, no a las de almacén como el picking»
+  (confirmado: registros por formato, controles de proceso, liberaciones y tareas): en las filas de Calidad, en lugar de
+  las columnas de picking y movimientos, salen los registros de calidad por formato (QualityRecord), los controles de
+  proceso en los partes (auditoría CALIDAD_CONTROL_PROCESO) y los lotes liberados (LOTE_ESTADO a Disponible); las
+  tareas y ausencias siguen igual. Almacén sin cambios. Prueba: `tests/test_v27.py::test_v416_*`.
+
+## Revisión del código del día (V407–V416)
+
+- Corregido en V411: para no restar dos veces lo guiado en SAP se miraba «despachado» de la línea, pero el despacho del
+  módulo también lo suma antes de que la guía esté en SAP (podía dar stock libre de más). Ahora solo cuenta si SAP ya
+  tiene una guía de esa OV (`lote_por_liquidar._guia_en_sap`) o la guía del módulo ya tiene número de SAP.
+- Revisor de páginas: 876 aperturas (4 perfiles), 0 errores, ninguna > 1 s (máx. 0,48 s).

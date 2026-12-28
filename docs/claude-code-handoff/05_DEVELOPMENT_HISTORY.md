@@ -341,6 +341,7 @@ documentos y se marcan como tales.
 | V413 | Nota de Pre-guías desde la misma revisión que bloquea la guía | — | 216 |
 | V414 | Guía en SAP: campos verificados y completados, vista previa con lo guardado, guía nueva visible | — | 216 |
 | V415 | Comentario de la guía con el comentario de la OV (campamento) | — | 216 |
+| V416 | Desempeño por persona: Calidad por sus actividades; revisión del día (corrección V411) | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

@@ -499,6 +499,13 @@ def al_cargar_stock(b, user, almacenes):
     return unidos
 
 
+def _guia_en_sap(o):
+    from ..models import SapMovement
+    nums = [n for n in (o.numero, getattr(o, "sap_docnum", "")) if n]
+    return bool(nums) and db().execute(select(SapMovement.id).where(SapMovement.tipo == "GUIA",
+                                                                    SapMovement.ov_numero.in_(nums)).limit(1)).first() is not None
+
+
 def _ocupado(real):
     """V309: lo del lote de SAP que ya es de otras OV. «La guía también resta del stock»: lo que salió con guía YA
     REGISTRADA EN SAP ya no está en el stock que trae SAP (no se cuenta dos veces); lo reservado (activo) y lo
@@ -509,11 +516,11 @@ def _ocupado(real):
         if r.estado != "CONSUMIDA":
             continue
         o = r.line.order if r.line is not None else None
-        # V411: también la guía hecha directamente en SAP (la OV ya figura guiada o la línea ya tiene despachado): antes
+        # V411: también la guía hecha directamente en SAP (la OV ya figura guiada por una guía de SAP): antes
         # solo contaba la guía creada por el módulo y lo guiado en SAP se restaba dos veces (el lote parecía sin stock)
-        from .picking_cliente import guiada
-        en_sap = bool(o is not None and ((((o.preguia or {}).get("sap") or {}).get("docnum")) or guiada(o)
-                                         or (r.line.despachado or 0) > 1e-9))
+        # (revisión: «despachado» o el estado DESPACHADA no sirven: el despacho del módulo los pone antes de estar en SAP;
+        # se mira si SAP ya tiene una guía de esa OV)
+        en_sap = bool(o is not None and ((((o.preguia or {}).get("sap") or {}).get("docnum")) or _guia_en_sap(o)))
         if not en_sap:
             pendiente_sap += r.cantidad or 0
     return reserved_qty(real) + pendiente_sap
