@@ -923,3 +923,4 @@ Prueba: `tests/test_v289.py`.
   `calidad_v74.eliminar_control`, auditoría `CALIDAD_CONTROL_ELIMINADO`). Mismo permiso `calidad.eliminar_aprobar`
   (Supervisión y Jefatura de Calidad).
 - Prueba: `tests/test_v74.py::test_v401_*`.
+- V402: en la ficha de granos el «Eliminar» de cada fila va en la primera columna (debajo de la hora): en la última no se veía sin mover la tabla.
