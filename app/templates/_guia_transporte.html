@@ -1,13 +1,13 @@
-{# V399: placa, conductor y transportista propio: solo con transporte PRIVADO (nuestros choferes). Con transporte público no se
-   muestran ni se envían. Compartido por la pre-guía y la vista SAP (antes copiado en las dos). Necesita: gd, transportista_propio #}
-<div data-v345-priv {{ 'hidden' if gd.transporte != 'privado' }}>
-<div class="row"><div><label>Placa</label><input name="placa" value="{{ gd.placa }}" size="10"></div><div><label>Marca</label><input name="marca" value="{{ gd.marca }}" size="12"></div>
+{# V399/V403: placa, marca, conductor y licencia siempre a la vista; con transporte PÚBLICO vienen en blanco (no son nuestras
+   unidades) y lo que se escriba sí se envía. El transportista propio, solo con transporte privado. Compartido por la pre-guía y la
+   vista SAP. Necesita: gd, transportista_propio #}
+<div class="row" data-v399-vehiculo><div><label>Placa</label><input name="placa" value="{{ gd.placa }}" size="10"></div><div><label>Marca</label><input name="marca" value="{{ gd.marca }}" size="12"></div>
 <div class="grow"><label>Conductor (chofer)</label><input name="conductor_nombre" value="{{ gd.conductor_nombre }}"></div><div><label>Licencia</label><input name="licencia" value="{{ gd.licencia }}" size="12"></div>
 </div>
-{% set tp = transportista_propio %}<div class="row v344-transp">
+{% set tp = transportista_propio %}<div class="row v344-transp" data-v345-priv {{ 'hidden' if gd.transporte != 'privado' }}>
 <div><label>Código de transportista</label><input value="{{ tp.codigo }}" readonly size="14"></div>
 <div class="grow"><label>Nombre de transportista</label><input value="{{ tp.nombre }}" readonly></div>
 <div><label>RUC del transportista</label><input value="{{ tp.ruc }}" readonly size="12"></div>
 <div class="grow"><label>Dirección de transportista</label><input value="{{ tp.direccion }}" readonly></div>
-</div></div><p class="small muted" data-v345-pub {{ 'hidden' if gd.transporte == 'privado' }}>Transporte público: no se envían la placa, el conductor ni los datos del transportista (son de nuestras unidades).</p>
-<script>(function(){var t=document.querySelector('[data-v345-transporte]');if(!t)return;t.addEventListener('change',function(){var pub=t.value==='publico';var i=document.querySelector('[data-v345-ind]');if(i)i.value=pub?'1 - Con IndicadorTrasladoVehiculo':'0 - Sin IndicadorTrasladoVehiculo';var a=document.querySelector('[data-v345-priv]'),b=document.querySelector('[data-v345-pub]');if(a)a.hidden=t.value!=='privado';if(b)b.hidden=t.value==='privado';});})();</script>
+</div><p class="small muted" data-v345-pub {{ 'hidden' if gd.transporte == 'privado' }}>Transporte público: la placa, la marca, el conductor y la licencia quedan en blanco (no son nuestras unidades; complételos solo si los tiene) y no se envían los datos del transportista propio.</p>
+<script>(function(){var t=document.querySelector('[data-v345-transporte]');if(!t)return;t.addEventListener('change',function(){var pub=t.value==='publico';var i=document.querySelector('[data-v345-ind]');if(i)i.value=pub?'1 - Con IndicadorTrasladoVehiculo':'0 - Sin IndicadorTrasladoVehiculo';var a=document.querySelector('[data-v345-priv]'),b=document.querySelector('[data-v345-pub]');if(a)a.hidden=t.value!=='privado';if(t.value!=='privado')document.querySelectorAll('[data-v399-vehiculo] input[name]').forEach(function(x){x.value='';});if(b)b.hidden=t.value==='privado';});})();</script>

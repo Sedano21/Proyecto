@@ -147,10 +147,17 @@ def test_v391_numero_de_documento_que_sigue_y_serie_primero(app, s, U, cust):
 
 
 def test_v399_publico_no_envia_chofer_y_preguia_lee_numero(app, s, U, cust, monkeypatch):
-    g = gd._G({"transporte": "publico", "placa": "BJH-917", "marca": "Hyundai", "conductor_nombre": "Chofer", "licencia": "Q1"})
-    assert g.placa == "" and g.transporte["conductor_nombre"] == "" and g.transporte["marca"] == ""
-    g = gd._G({"transporte": "privado", "placa": "BJH-917", "conductor_nombre": "Chofer"})
-    assert g.placa == "BJH-917" and g.transporte["conductor_nombre"] == "Chofer"
+    # V403: con transporte público las casillas vienen en blanco (no las de nuestras rutas); lo escrito sí se guarda y envía
+    r, o, guides = _lista(s, U, cust)
+    pg = dict(o.preguia or {})
+    gd.guardar(pg, {"transporte": "publico"})
+    o.preguia = pg
+    d = gd.propuesta(o)
+    assert d["placa"] == "" and d["conductor_nombre"] == "" and d["licencia"] == "" and d["marca"] == ""
+    pg = dict(o.preguia)
+    gd.guardar(pg, {"transporte": "publico", "placa": "ABC-123"})
+    o.preguia = pg
+    assert gd.propuesta(o)["placa"] == "ABC-123" and gd._G({"transporte": "publico", "placa": "ABC-123"}).placa == "ABC-123"
     from app.services import sap_sl
     monkeypatch.setattr(sap_sl, "configured", lambda: True)
     monkeypatch.setattr(sap_sl, "ServiceLayer", lambda: _SLConDocnum())

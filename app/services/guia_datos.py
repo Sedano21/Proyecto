@@ -41,6 +41,7 @@ MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empr
 SERIE_INTERNA = "0001"
 SERIES_ALIAS = {"001": "0001"}  # lo guardado antes con «001»
 TRANSPORTES = {"publico": "Transporte público", "privado": "Transporte privado"}  # V387: solo estas dos
+CAMPOS_VEHICULO = ("placa", "marca", "conductor_nombre", "licencia")
 
 
 def es_muestra(order):
@@ -86,6 +87,10 @@ def propuesta(order, pg=None):
     base["serie"] = SERIES_ALIAS.get(base["serie"], base["serie"])
     if base.get("transporte") not in TRANSPORTES:  # V387: lo guardado como «sin transporte» pasa a público
         base["transporte"] = "publico"
+    if base["transporte"] == "publico":  # V403: «deben salir las casillas pero en blanco» (no las de nuestras rutas)
+        for k in CAMPOS_VEHICULO:
+            if k not in ya:
+                base[k] = ""
     if base["tipo_operacion"] in SERIES_POR_TIPO and base["serie"] not in SERIES_POR_TIPO[base["tipo_operacion"]]:
         base["serie"] = SERIES_POR_TIPO[base["tipo_operacion"]][0]
     if base["tipo_operacion"] in MOTIVO_POR_TIPO and not ya.get("motivo"):
@@ -184,19 +189,18 @@ class _G:
     """Adaptador para reutilizar los campos de la guía de remisión de la localización (guias_sunat, V48)."""
     def __init__(self, d):
         from datetime import date
-        privado = (d.get("transporte") or "") == "privado"
-        # V399: «con transporte público no hay necesidad de poner la info de los choferes de transporte privado, que son de
-        # nosotros»: placa, marca, conductor y licencia solo con transporte privado
-        self.placa = (d.get("placa") or "") if privado else ""
+        # V403: placa, marca, conductor y licencia: con transporte público vienen en blanco (no las de nuestras rutas);
+        # lo que se escriba sí se envía; las casillas vacías no se envían
+        self.placa = d.get("placa") or ""
         self.motivo = d.get("motivo") or ""
         try:
             self.fecha_traslado = date.fromisoformat(d.get("fecha_traslado")) if d.get("fecha_traslado") else None
         except ValueError:
             self.fecha_traslado = None
         self.transporte = {"modalidad": d.get("transporte") or "",
-                           "conductor_nombre": (d.get("conductor_nombre") or "") if privado else "",
-                           "licencia": (d.get("licencia") or "") if privado else "",
-                           "marca": (d.get("marca") or "") if privado else "",
+                           "conductor_nombre": d.get("conductor_nombre") or "",
+                           "licencia": d.get("licencia") or "",
+                           "marca": d.get("marca") or "",
                            "transportista_nombre": d.get("transportista_nombre") or "",
                            "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
                            "peso_um": "KGM",  # V332: la UM del peso bruto siempre es KGM

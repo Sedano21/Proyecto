@@ -949,3 +949,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 
 - «Solo ponlo como una opción abajo, que no esté expuesto; un botón para que salga»: «Cambiar el almacén de salida» va
   plegado al final (se abre solo si ya se eligió otro almacén). La nota de series dice 0001 (guía interna).
+
+## V403 · Guía con transporte público: placa, marca, conductor y licencia a la vista pero en blanco
+
+- «Deberían salir placa, marca, conductor, licencia: deben salir las casillas pero en blanco»: con transporte público las
+  cuatro casillas se ven y vienen vacías (no se llenan con los choferes de nuestras rutas); si las completan, se guardan
+  y se envían; vacías no se envían. El transportista propio solo con transporte privado.
+- Corrección: en V399 la parte de «dejar las casillas limpias» no llegó a aplicarse (el paso se cortó) aunque se informó
+  como hecha; quedó aplicada aquí con la regla nueva.
+- Prueba: `tests/test_v219.py::test_v399_*` (actualizada a la regla V403).

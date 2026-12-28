@@ -328,6 +328,7 @@ documentos y se marcan como tales.
 | V400 | Programación de partes: solo de hoy en adelante | — | 217 |
 | V401 | Calidad: eliminar filas de la ficha y controles del parte con motivo (Supervisión y Jefatura) | — | 217 |
 | V402 | Ficha de granos: «Eliminar» en la primera columna (a la vista) | — | 217 |
+| V403 | Guía con transporte público: placa/marca/conductor/licencia visibles y en blanco | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |
