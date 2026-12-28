@@ -147,6 +147,7 @@ def orders():
         consolidado = [d for d in _consolidado(rows) if d["n_ov"] >= 2]
     return render_template("ov_list.html", rows=paginate(rows), estado=estado or "", estado_stock=stock or "", pend=pend,
                            reservado=line_reserved, vista=vista, por_cliente=por_cliente, orden=orden, consolidado=consolidado,
+                           dias_cons={d["fecha"] for d in consolidado if d["fecha"]},
                            alm=alm, conteo_alm=conteo_alm, almacen=almacen,
                            faltan_sap=__import__("app.services.ov_sap", fromlist=["x"]).faltan_en_modulo()
                            if g.user.role_code != "EJECUTIVO_VENTAS" else None)

@@ -790,3 +790,10 @@ Prueba: `tests/test_v289.py`.
   «ya salió · falta · cerrado sin entregar» (las tres suman el total).
 - Prueba actualizada por la regla: `test_v201::test_orden_cerrada_en_sap_se_cierra_en_el_modulo` (cerrada con 5 de 8 →
   PARCIAL). Nueva: `test_v201::test_v381_*`.
+
+## V384 · OV: el consolidado por fecha, a la vista junto a la lista
+
+- «Se sigue sin agrupar: para saber qué despachar al cliente el 30/12 debo abrir OV por OV»: el consolidado de V358 salía
+  arriba de todo (encima del buscador) y en la página 2 no se veía. Ahora, encima de la tabla, una barra con las fechas
+  de despacho (fecha · n OV) que lleva a su consolidado, y en cada OV «ver consolidado del día».
+- Prueba: `tests/test_v307.py::test_v384_*`.

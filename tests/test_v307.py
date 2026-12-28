@@ -450,3 +450,16 @@ def test_v358_consolidado_automatico_al_buscar(app, s, U, new_order):
     c = app.test_client(); login(c, "jefe.operaciones")
     h = c.get(f"/ov/?buscar={o1.customer.nombre.split()[0]}").get_data(as_text=True)
     assert "Consolidado de las OV con la misma fecha" in h and f"{o1.numero}: 10.00" in h
+
+
+def test_v384_consolidado_a_la_vista_en_la_lista_y_en_otra_pagina(app, s, U, new_order):
+    from .test_web import login
+    o1 = new_order([("PT-905", 10)], dias=3)
+    new_order([("PT-905", 5)], dias=3)
+    s.commit()
+    c = app.test_client(); login(c, "jefe.operaciones")
+    nombre = o1.customer.nombre.split()[0]
+    h = c.get(f"/ov/?buscar={nombre}&por=1&page=2").get_data(as_text=True)
+    ancla = f"dia-{o1.fecha_compromiso:%Y%m%d}"
+    assert "Consolidado por fecha de despacho" in h and f'href="#{ancla}"' in h and f'id="{ancla}"' in h
+    assert "ver consolidado del día" in h
