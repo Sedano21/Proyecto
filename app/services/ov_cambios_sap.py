@@ -287,3 +287,30 @@ def reporte(desde=None, hasta=None, q=""):
                         "despacho": d.get("fecha_despacho", ""), "picking": d.get("picking_iniciado"), **c,
                         "txt": _txt(c), "visto": d.get("visto_por", ""), "id": a.id})
     return out
+
+
+def ov_nuevas(desde=None, hasta=None, q=""):
+    """V389: «se que hoy añadieron una OV para despacho mañana; eso es importante tenerlo mapeado y hasta un reporte»: las
+    OV que se subieron (o registraron) en el periodo, con su fecha de despacho y con cuántos días de anticipación
+    llegaron (0–1 día = de última hora). Va en el mismo reporte de cambios de SAP en las OV."""
+    from datetime import datetime, time, timedelta
+    from sqlalchemy import select as _sel
+    from ..models import SalesOrder
+    hoy = date.today()
+    desde = desde or hoy - timedelta(days=7)
+    st = _sel(SalesOrder).where(SalesOrder.creado_ts >= datetime.combine(desde, time.min),
+                                SalesOrder.estado != "CANCELADA").order_by(SalesOrder.creado_ts.desc())
+    if hasta:
+        st = st.where(SalesOrder.creado_ts <= datetime.combine(hasta, time.max))
+    q = (q or "").strip().upper()
+    out = []
+    for o in db().execute(st.limit(2000)).scalars():
+        cli = o.customer.nombre if o.customer else ""
+        if q and q not in f"{o.numero} {cli}".upper():
+            continue
+        dias = (o.fecha_compromiso - o.creado_ts.date()).days if o.fecha_compromiso and o.creado_ts else None
+        out.append({"ts": o.creado_ts, "ov": o.numero, "oid": o.id, "cliente": cli, "despacho": o.fecha_compromiso,
+                    "dias": dias, "ultima_hora": dias is not None and dias <= 1,
+                    "productos": len([l for l in o.lines if l.activa]), "origen": o.origen or ""})
+    return out
+

@@ -816,3 +816,12 @@ Prueba: `tests/test_v289.py`.
 - Se quita `tests/test_tmp_perf.py`: script temporal de medición subido por error en V335 (fallaba en otro contenedor).
 - Prueba ajustada por la regla: `test_v357::test_v361_*` (prueba la obligatoriedad con el parámetro encendido). Nueva:
   `test_v357::test_v386_*`.
+
+## V389 · OV: cuándo se subió cada OV en el consolidado y reporte de OV nuevas
+
+- «Cuando buscamos por fecha, ¿podríamos ver una nota con la fecha en que fueron subidas? Hoy añadieron una OV para
+  despacho mañana de Newrest: importante tenerlo mapeado y hasta un reporte»: en el consolidado por fecha cada OV dice
+  «subida dd/mm hh:mm» (🆕 si fue hoy). El reporte que ya existía de cambios de SAP en las OV (V205, sin duplicar) suma
+  la sección «OV nuevas» (subida, despacho, anticipación; de última hora = mismo día o al siguiente), con enlace desde la
+  lista de OV (filtrado por lo buscado).
+- Prueba: `tests/test_v307.py::test_v389_*`.

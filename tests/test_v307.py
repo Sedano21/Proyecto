@@ -463,3 +463,15 @@ def test_v384_consolidado_a_la_vista_en_la_lista_y_en_otra_pagina(app, s, U, new
     ancla = f"dia-{o1.fecha_compromiso:%Y%m%d}"
     assert "Consolidado por fecha de despacho" in h and f'href="#{ancla}"' in h and f'id="{ancla}"' in h
     assert "ver consolidado del día" in h
+
+
+def test_v389_subida_en_el_consolidado_y_reporte_de_ov_nuevas(app, s, U, new_order):
+    from .test_web import login
+    o1 = new_order([("PT-905", 10)], dias=1)
+    new_order([("PT-905", 5)], dias=1)
+    s.commit()
+    c = app.test_client(); login(c, "jefe.operaciones")
+    h = c.get(f"/ov/?buscar={o1.customer.nombre.split()[0]}").get_data(as_text=True)
+    assert "🆕 subida" in h and "Reporte de OV nuevas y cambios" in h
+    r = c.get("/almacen/cambios-sap-ov").get_data(as_text=True)
+    assert "OV nuevas" in r and o1.numero in r and "de última hora" in r

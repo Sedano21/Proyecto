@@ -1514,7 +1514,8 @@ def ov_cambios_sap():
         wb.save(buf)
         return send_file(io.BytesIO(buf.getvalue()), as_attachment=True, download_name="cambios_sap_ov.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    return render_template("v205_cambios_sap.html", filas=filas, desde=desde, hasta=hasta, q=q)
+    return render_template("v205_cambios_sap.html", filas=filas, desde=desde, hasta=hasta, q=q,
+                           nuevas=ocs.ov_nuevas(desde, hasta, q))  # V389: también las OV nuevas
 
 
 @bp.route("/pendiente-producto")

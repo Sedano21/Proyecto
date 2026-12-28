@@ -314,6 +314,7 @@ documentos y se marcan como tales.
 | V386 | Parte envasado: datos de liquidación opcionales (una vez); la liquidación lista lo que falta | — | 217 |
 | V387 | Guía interna: serie 0001, Nro SUNAT siguiente de SAP, VENTA, peso, transporte y almacén de salida | — | 216 |
 | V388 | Sin lupa suelta en casillas escondidas (stock) | — | 216 |
+| V389 | OV: «subida» en el consolidado y OV nuevas en el reporte de cambios de SAP | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |
