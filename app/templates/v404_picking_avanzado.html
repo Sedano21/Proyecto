@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_m.html" import ic, csrf %}
+{% block content %}{# V404: picking avanzado recomendado (propuesto al 100 %; solo se edita lo distinto) #}
+<div class="page-head"><div><h1>Picking avanzado · {{ cli.nombre }}</h1>
+<p class="sub">Despacho del <b>{{ dia|d }}</b> · {{ almacen }} · {{ ts|length }} OV ({% for t in ts %}{{ t.order.numero }}{{ ', ' if not loop.last }}{% endfor %}). Todo viene propuesto como si se hubiera picado al 100 %, con los lotes recomendados (el más antiguo que cumple la vida útil del cliente). Toque <b>Editar</b> solo donde su hoja física dice otra cosa.</p></div>
+<div><a class="btn sec" href="{{ cliente_url }}">{{ ic('back') }} Volver al picking</a></div></div>
+{% if not filas %}<div class="card"><p>No hay nada pendiente por picar en este despacho.</p></div>{% else %}
+<form method="post" enctype="multipart/form-data" class="card" data-confirm="¿Confirmar el picking? Se registra todo como está (con lo editado) y pasa a la pre-guía.">{{ csrf() }}
+<h2>Consolidado del despacho <small class="muted">({{ filas|length }} producto(s) · {{ ts|length }} OV)</small></h2>
+<div class="tw"><table class="small apilable v404-tabla"><thead><tr><th>Producto</th><th>Lote</th><th>FV</th><th class="r">Cantidad</th><th>Por OV</th><th></th></tr></thead><tbody>
+{% for x in filas %}<tr data-v404-fila data-q="{{ '%g'|format(x.cantidad) }}" data-lote="{{ x.lote }}"><td data-label="Producto"><b>{{ x.producto }}</b> {{ x.descripcion[:45] }}{% if x.sin_lote %}<br><span class="small muted">sin lote recomendado: se propone el que vence primero</span>{% endif %}</td>
+<td data-label="Lote"><select name="lote_{{ x.k }}" data-sin-buscar disabled aria-label="Lote de {{ x.producto }}">{% for l, fv, libre in x.opciones %}<option value="{{ l }}" {{ 'selected' if l == x.lote }}>{{ l }}{{ ' · FV ' ~ (fv|d) if fv }}{{ ' · libre ' ~ (libre|n) if libre is not none }}</option>{% else %}<option value="">— sin lotes utilizables —</option>{% endfor %}</select></td>
+<td data-label="FV">{{ x.fv|d if x.fv else '—' }}</td>
+<td class="r" data-label="Cantidad"><input name="q_{{ x.k }}" type="number" step="any" min="0" max="{{ '%g'|format(x.cantidad) }}" value="{{ '%g'|format(x.cantidad) }}" readonly style="width:7em" aria-label="Cantidad de {{ x.producto }}"></td>
+<td data-label="Por OV" class="small">{% for ov, q in x.ovs %}OV {{ ov }}: {{ q|n }}{{ ' · ' if not loop.last }}{% endfor %}</td>
+<td><button type="button" class="btn sec small" data-v404-editar>{{ ic('edit') }} Editar</button></td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">Las filas editadas se marcan en color. Si picó menos, el picking queda incompleto y se decide el saldo en «Por validar».</p>
+<div class="row"><div class="grow"><label class="req" for="v404-foto">Foto de la hoja física de picking</label><input id="v404-foto" type="file" name="foto" accept="image/*" capture="environment" required></div></div>
+<p><button class="btn">{{ ic('check') }} Confirmar picking ({{ filas|length }} producto(s))</button></p></form>{% endif %}
+<script>/* V404: «Editar» habilita la fila y la marca si cambia */
+document.querySelectorAll('[data-v404-fila]').forEach(function (tr) {
+  var b = tr.querySelector('[data-v404-editar]'), q = tr.querySelector('input'), s = tr.querySelector('select');
+  function marca() { tr.classList.toggle('v404-editada', (q && q.value !== tr.dataset.q) || (s && s.value !== tr.dataset.lote)); }
+  if (b) b.addEventListener('click', function () { if (q) { q.readOnly = false; q.focus(); } if (s) s.disabled = false; });
+  [q, s].forEach(function (e) { if (e) e.addEventListener('input', marca); if (e) e.addEventListener('change', marca); });
+  /* los selects deshabilitados no se envían: se habilitan al enviar para que llegue el lote propuesto */
+  var f = tr.closest('form'); if (f && s) f.addEventListener('submit', function () { s.disabled = false; });
+});</script>
+{% endblock %}

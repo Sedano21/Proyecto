@@ -958,3 +958,24 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - Corrección: en V399 la parte de «dejar las casillas limpias» no llegó a aplicarse (el paso se cortó) aunque se informó
   como hecha; quedó aplicada aquí con la regla nueva.
 - Prueba: `tests/test_v219.py::test_v399_*` (actualizada a la regla V403).
+
+## V404 · Picking avanzado recomendado (Líder Operativo, Asistente y Supervisores de Almacén)
+
+- «No quieren registrar uno por uno: un picking recomendado, consolidado y por OV, con lotes recomendados y su fecha,
+  como si todo se hubiera picado al 100 %, y solo editen lo que su hoja física dice distinto; solo supervisor, asistente
+  y líder operativo». Decisiones del usuario: al confirmar pasa directo a la pre-guía; foto de la hoja física
+  obligatoria; el plazo de vida del lote es el del cuadro de clientes (no 6 meses).
+- `picking_avanzado.propuesta/confirmar` y pantalla `/almacen/picking/cliente/<cid>/<fecha>/<almacen>/avanzado`
+  (botón «Picking avanzado (propuesto al 100 %)» en el picking del cliente). Sin reglas nuevas: propone los lotes
+  recomendados de la reserva (vida útil del cliente; donde no hay, el primero utilizable que vence antes); al confirmar
+  usa las mismas piezas del picking normal (iniciar con la foto, registrar como el escaneo, Todo listo y la validación).
+  Lo incompleto (si se editó a menos) espera la decisión del saldo. Las filas editadas se marcan; queda auditoría
+  `PICKING_AVANZADO` con lo propuesto y lo picado. Permiso nuevo `picking.avanzado` (LIDER_ALMACEN, ASIST_ALMACEN,
+  SUPERV_ALMACEN, COORD_ALMACEN, COORD_ALMACEN_MP).
+- Pruebas: `tests/test_v196.py::test_v404_*`.
+
+## V405 · Armar rutas: traslados agrupados y plegados
+
+- «No va a estar así todo salido» (lista de armar rutas): cada traslado salía como grupo aparte y abierto. Ahora los
+  traslados del mismo origen y destino van en un solo grupo, y todos dentro de «Traslados entre almacenes (N · kg)»
+  plegado al final; las OV de clientes arriba como antes.

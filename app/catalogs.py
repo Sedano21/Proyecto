@@ -5261,3 +5261,10 @@ PARAMS += [
      "OEE ni velocidad y avisa que se corrijan la hora de inicio y de fin. No impide finalizar.", "DEFINIDO",
      "Usuario 28-dic-2026: «OEE 3708 %, 525 %: ¿está bien? revisa»"),
 ]
+# V404: picking avanzado recomendado (propuesto al 100 %, solo se edita lo distinto; foto de la hoja física)
+PERMISSIONS.append(("picking.avanzado", "Picking avanzado: confirmar el picking propuesto al 100 % (con lo editado) con la "
+                                        "foto de la hoja física", "Almacén", "edicion"))
+for _r in ("LIDER_ALMACEN", "ASIST_ALMACEN", "SUPERV_ALMACEN", "COORD_ALMACEN", "COORD_ALMACEN_MP"):
+    if not any(x[0] == "picking.avanzado" for x in ROLE_PERMISSIONS.setdefault(_r, [])):
+        ROLE_PERMISSIONS[_r].append(("picking.avanzado", "DEFINIDO",
+                                     "Usuario 28-dic-2026 (V404): «solo supervisor, asistente de almacén y líder operativo»"))

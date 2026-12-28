@@ -301,3 +301,45 @@ def test_v377_lider_corrige_lo_picado_desde_por_validar(app, s, U, new_order):
     assert r.status_code == 302
     s.expire_all()
     assert sum(x.cantidad for x in s.query(PickingRecord).filter_by(task_id=ts[0].id)) == q0 - 1
+
+
+def test_v404_picking_avanzado_propuesto_al_100_y_editado(app, s, U, new_order):
+    from app.models import PickingRecord
+    from app.services import picking as pk
+    from app.services import picking_avanzado as pav
+    from app.services.core import BusinessError
+    import pytest
+    o1 = new_order([("PT-905", 4)])
+    o2 = new_order([("PT-905", 3)])
+    o2.customer_id, o2.fecha_compromiso = o1.customer_id, o1.fecha_compromiso
+    s.commit()
+    ts = pc.tareas(o1.customer_id, o1.fecha_compromiso, pk.tasks_of(o1)[0].warehouse_code)
+    filas = pav.propuesta(ts)
+    assert filas and sum(x["cantidad"] for x in filas) == 7 and all(x["lote"] for x in filas)
+    assert {ov for x in filas for ov, _q in x["ovs"]} == {o1.numero, o2.numero}
+    with pytest.raises(BusinessError):
+        pav.confirmar(U("lider.almacen"), ts, {}, "")  # foto obligatoria
+    with pytest.raises(BusinessError):
+        pav.confirmar(U("aux.almacen"), ts, {}, "hoja.jpg")  # solo quienes validan
+    r = pav.confirmar(U("lider.almacen"), ts, {}, "hoja.jpg")  # tal cual se propuso
+    s.commit()
+    assert r["validadas"] and not r["incompleto"]
+    assert sum(x.cantidad for x in s.query(PickingRecord).filter(PickingRecord.order_id.in_([o1.id, o2.id]))) == 7
+    assert all(t.estado == "LISTO" for t in ts)
+
+
+def test_v404_pantalla_y_editado_menos_queda_incompleto(app, s, U, new_order):
+    from app.services import picking as pk
+    from app.services import picking_avanzado as pav
+    o1 = new_order([("PT-905", 4)])
+    ts = pc.tareas(o1.customer_id, o1.fecha_compromiso, pk.tasks_of(o1)[0].warehouse_code)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}"
+    assert "Picking avanzado (propuesto al 100 %)" in c.get(url).get_data(as_text=True)
+    h = c.get(url + "/avanzado").get_data(as_text=True)
+    assert "Consolidado del despacho" in h and "Foto de la hoja física" in h
+    k = pav.propuesta(ts)[0]["k"]
+    r = pav.confirmar(U("lider.almacen"), ts, {f"q_{k}": "3"}, "hoja.jpg")
+    s.commit()
+    assert r["editadas"] == 1 and r["incompleto"] and not r["validadas"]

@@ -2609,3 +2609,33 @@ def estiba_pdf(eid):
     return send_file(io.BytesIO(es.pdf(r, current_app.static_folder)), as_attachment=True,
                      download_name=f"INFORME_ESTIBA_{r.numero.replace(' ', '')}_{r.fecha:%Y%m%d}.pdf",
                      mimetype="application/pdf")
+
+
+@bp.route("/picking/cliente/<int:cid>/<fecha>/<almacen>/avanzado", methods=["GET", "POST"])
+@perm_required("picking.avanzado")
+def picking_advanced(cid, fecha, almacen):
+    """V404: picking avanzado recomendado (Líder Operativo, Asistente y Supervisores de Almacén): todo propuesto al 100 %
+    con los lotes recomendados; solo se edita lo que la hoja física dice distinto y se confirma con su foto."""
+    from datetime import date as _date
+    from ..models import Customer
+    from ..services import picking_avanzado as pav
+    from ..services import picking_cliente as pc
+    try:
+        dia = _date.fromisoformat(fecha)
+    except ValueError:
+        abort(404)
+    cli = db().get(Customer, cid) or abort(404)
+    ts = pc.tareas(cid, dia, almacen)
+    if not ts:
+        abort(404)
+    cliente_url = url_for("alm.picking_customer", cid=cid, fecha=fecha, almacen=almacen)
+    if request.method == "POST":
+        foto = save_upload(request.files.get("foto"), current_app.config["UPLOAD_DIR"], f"pickav{cid}")
+        return act(lambda: pav.confirmar(g.user, ts, request.form, foto),
+                   lambda r: (f"Picking confirmado: {r['filas']} producto(s), {r['editadas']} editado(s)."
+                              + (" Pasó a la pre-guía." if r["validadas"] and not r["incompleto"] else
+                                 " Quedó incompleto: decida el saldo en «Por validar».")),
+                   cliente_url)
+    filas = pav.propuesta([t for t in ts if t.estado != "LISTO"])
+    return render_template("v404_picking_avanzado.html", cli=cli, dia=dia, almacen=almacen, ts=ts, filas=filas,
+                           cliente_url=cliente_url)

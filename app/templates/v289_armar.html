@@ -52,9 +52,11 @@
   function kgTxt(x) { return (parseFloat(x) || 0).toLocaleString('es-PE', {maximumFractionDigits: 1}); }
   /* V294: lista del costado como en su dibujo: CLIENTES y debajo sus OV con casilla */
   function poolHtml() { var grupos = [], idx = {};
-    P.forEach(function (f, k) { var g = f.traslado ? 'T' + k : (f.cliente || '(sin nombre)');
+    /* V405: «no va a estar así todo salido»: los traslados del mismo origen y destino van en un solo grupo, y todos los
+       traslados dentro de un bloque plegado al final (las OV de clientes, arriba como antes) */
+    P.forEach(function (f, k) { var g = f.traslado ? 'T:' + (f.cliente || '') : (f.cliente || '(sin nombre)');
       if (!(g in idx)) { idx[g] = grupos.length; grupos.push({cli: f.cliente, tras: !!f.traslado, items: []}); } grupos[idx[g]].items.push([f, k]); });
-    return grupos.map(function (g) { var todas = g.items.every(function (x) { return x[0]._m; });
+    function grupoHtml(g) { var todas = g.items.every(function (x) { return x[0]._m; });
       var kg = g.items.reduce(function (a, x) { return a + (parseFloat(x[0].peso) || 0); }, 0);
       return '<div class="v294-cli' + (g.tras ? ' v294-tras' : '') + '"><div class="v294-cli-cab" draggable="true" data-cli="' + esc(g.cli) + '" title="Arrastra al vehículo">' +
         '<label><input type="checkbox" data-marca-cli' + (todas ? ' checked' : '') + '> <b>' + esc(g.cli) + '</b></label><small>' + kgTxt(kg) + ' kg</small></div>' +
@@ -63,8 +65,16 @@
             (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || 'Traslado')) + '</label>' +
             (f.entrega ? '<span class="v301-desp' + (f.atrasada ? ' atr' : '') + '" title="Fecha de despacho">' + (f.atrasada ? 'Atrasada · ' : 'Desp. ') + esc(f.entrega) + '</span>' : '') +
             (f.guiada ? '<span class="b ok">Guiada</span>' : '') + '<span>' + kgTxt(f.peso) + ' kg</span>' +
-            (f.ov ? '<button type="button" class="v301-ojo" data-ojo="' + esc(f.ov) + '" title="Ver la OV" aria-label="Ver la OV ' + esc(f.ov) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>' : '') + '</div>'; }).join('') + '</div>'; }).join('')
-      || '<p class="small muted">No hay OV por programar para este día.</p>'; }
+            (f.ov ? '<button type="button" class="v301-ojo" data-ojo="' + esc(f.ov) + '" title="Ver la OV" aria-label="Ver la OV ' + esc(f.ov) + '"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>' : '') + '</div>'; }).join('') + '</div>'; }
+    var ovs = grupos.filter(function (g) { return !g.tras; }), tras = grupos.filter(function (g) { return g.tras; });
+    var nT = tras.reduce(function (a, g) { return a + g.items.length; }, 0);
+    var kgT = tras.reduce(function (a, g) { return a + g.items.reduce(function (b, x) { return b + (parseFloat(x[0].peso) || 0); }, 0); }, 0);
+    var html = ovs.map(grupoHtml).join('');
+    if (tras.length) html += '<details class="v405-tras" data-v405-tras' + (TRAS_ABIERTO ? ' open' : '') + '><summary><b>Traslados entre almacenes</b> <small>(' +
+      nT + ' · ' + kgTxt(kgT) + ' kg)</small></summary>' + tras.map(grupoHtml).join('') + '</details>';
+    return html || '<p class="small muted">No hay OV por programar para este día.</p>'; }
+  var TRAS_ABIERTO = false;  /* V405: el bloque de traslados sigue abierto o cerrado al volver a dibujar la lista */
+  document.addEventListener('toggle', function (e) { if (e.target && e.target.matches && e.target.matches('[data-v405-tras]')) TRAS_ABIERTO = e.target.open; }, true);
   function celdas(f, i, k) {  /* cliente, peso, dirección, n° viaje */
     var conOv = f.ov || f.traslado;
     return '<td class="v294-c">' + (conOv ? '<b>' + esc(f.cliente) + '</b><small>' + (f.ov ? 'OV ' + esc(f.ov) : esc(f.detalle || '')) +
