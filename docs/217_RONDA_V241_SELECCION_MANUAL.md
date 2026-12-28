@@ -912,3 +912,4 @@ Prueba: `tests/test_v289.py`.
 - «Lo que ya pasó de la fecha no debe estar» (parte programado del 30/01/2026): la sección «Programación» de Partes de
   producción muestra solo lo programado de hoy en adelante (lo vencido no se borra).
 - Prueba: `tests/test_v359.py::test_v400_*`.
+- Prueba ajustada por la regla (placa solo con transporte privado): `test_v307::test_v338_respaldo_sin_userfieldsmd`.

@@ -360,9 +360,12 @@ def test_v338_respaldo_sin_userfieldsmd(app, s, U):
                      "U_OTRO_RARO": "1"}]
     metas = guias_sunat._metas_entrega(SL())
     assert {m["nombre"] for m in metas} == {"EXX_MOTTRA", "EXX_FECINI", "EXX_OTROS", "EXX_PLACA"}
-    g = gd._G({"motivo_codigo": "01", "fecha_traslado": "2026-12-23", "motivo_otros": "VENTA", "placa": "ABC"})
+    # V399 (usuario 28-dic): la placa va solo con transporte privado
+    g = gd._G({"motivo_codigo": "01", "fecha_traslado": "2026-12-23", "motivo_otros": "VENTA", "placa": "ABC",
+               "transporte": "privado"})
     out = guias_sunat.campos_guia_remision(g, metas)
-    assert out == {"U_EXX_MOTTRA": "01", "U_EXX_FECINI": "2026-12-23", "U_EXX_OTROS": "VENTA", "U_EXX_PLACA": "ABC"}
+    assert {k: out[k] for k in ("U_EXX_MOTTRA", "U_EXX_FECINI", "U_EXX_OTROS", "U_EXX_PLACA")} == {
+        "U_EXX_MOTTRA": "01", "U_EXX_FECINI": "2026-12-23", "U_EXX_OTROS": "VENTA", "U_EXX_PLACA": "ABC"}
 
 
 def test_v339_transportista_privado_fijo_publico_nada(app, s, U):
