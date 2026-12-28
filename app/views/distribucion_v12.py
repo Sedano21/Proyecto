@@ -199,6 +199,7 @@ def preguias():
         has_perm(g.user, "vista.total") else None
     return render_template("preguias.html", grupos=grupos, pend=pend, recientes=recientes, corte=param("hora_corte_rutas", "15:00"),
                            indicador=indicador, dur=gsvc.durations, despacho=despacho, registro=gsvc.registro_picking, guias_de=gsvc.guias_de,
+                           bloquea=__import__("app.services.lote_por_liquidar", fromlist=["x"]).bloquea_guia,
                            es_guiada=__import__("app.services.picking_cliente", fromlist=["x"]).guiada,
                            manana=date.today() + timedelta(days=1))
 

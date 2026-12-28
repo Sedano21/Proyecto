@@ -1034,3 +1034,9 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - La nota «La guía espera la liquidación» de la lista sale de la marca guardada en la pre-guía: si el lote ya no está
   pendiente (se liquidó y se unió), la marca se quita al abrir Pre-guías (para todos los clientes).
 - Prueba: `tests/test_v177.py::test_v412_*`.
+
+## V413 · La nota de la lista de Pre-guías sale de la misma revisión que bloquea la guía
+
+- «¿Sigue igual o aún no se sube?»: la nota amarilla de la lista se armaba con la marca «por liquidar» guardada en la
+  pre-guía, que podía quedar vieja. Ahora sale de `lote_por_liquidar.bloquea_guia` (la misma que deja o no validar):
+  si el lote ya se unió con el de SAP, la nota desaparece; si falta stock libre, lo dice con números.
