@@ -367,6 +367,17 @@ def bloquea_guia(order):
         tra = [x for x in xs if traslado_de(x)]
         reg = [x for x in xs if falta_stock(x)]
         partes = []
+        ya_en_sap = [x for x in liq if en_sistema(x.product_code, x.warehouse_code, x.lote) is not None]
+        liq = [x for x in liq if x not in ya_en_sap]
+        if ya_en_sap:  # V408: el lote ya está en SAP: lo que falta es stock libre, no la liquidación
+            txt = []
+            for x in ya_en_sap:
+                real = en_sistema(x.product_code, x.warehouse_code, x.lote)
+                libre = max((real.cantidad or 0) - _ocupado(real), 0)
+                txt.append(f"{x.lote} ({x.product_code}): SAP ya lo tiene, pero con {libre:g} libre(s) para "
+                           f"{x.cantidad:g} anotado(s)")
+            partes.append("Lote ya en SAP sin stock libre suficiente: " + "; ".join(txt)
+                          + ". Revise lo reservado de ese lote o regularice el stock en SAP.")
         if liq:
             partes.append("La guía espera la liquidación en SAP del lote " + ", ".join(f"{x.lote} ({x.product_code})"
                                                                                     for x in liq)
@@ -383,6 +394,21 @@ def bloquea_guia(order):
                 f"{x.lote} ({x.product_code}, {x.cantidad:g} picados por encima de SAP)" for x in reg) + ".")
         return " ".join(partes) + " Cuando la actualización de SAP lo traiga se habilita sola."
     return ""
+
+
+def _carga(b):
+    return f"carga de stock #{b.id}" if b is not None else "revisión automática con el stock de SAP"
+
+
+def unir_ya_en_sap(user=None):
+    """V408: «si ya está liquidado lo que faltaba, ya no debe aparecer el mensaje ni la nota»: la unión del lote anotado con
+    el que ya trajo SAP se hacía solo en algunas cargas de stock. También en cada actualización con SAP y al abrir las
+    pre-guías (solo si hay lotes anotados por liquidar)."""
+    s = db()
+    almacenes = sorted({w for (w,) in s.execute(select(StockLot.warehouse_code).where(StockLot.estado == ESTADO)).all()})
+    if not almacenes:
+        return 0
+    return al_cargar_stock(None, user, almacenes)
 
 
 def al_cargar_stock(b, user, almacenes):
@@ -442,7 +468,7 @@ def al_cargar_stock(b, user, almacenes):
                     items.append(it)
                 pg["items"] = items
                 o.preguia = pg
-        motivo = f"SAP trajo el lote {real.lote} (carga de stock #{b.id})"
+        motivo = f"SAP trajo el lote {real.lote} ({_carga(b)})"
         for k in (f"LOTE_LIQ:{p.id}", f"LOTE_LIQ_URG:{p.id}"):
             alerts.close_by_system(k, motivo)
         s.flush()
@@ -451,10 +477,10 @@ def al_cargar_stock(b, user, almacenes):
             alerts.emit("LOTE_POR_LIQUIDAR", f"Lote {real.lote} de {real.product_code}: SAP trajo menos de lo picado",
                         f"Se picaron {movido:g} del sticker y SAP tiene {real.cantidad:g} en {real.warehouse_code} para el "
                         f"lote {real.lote}. Revise la liquidación.", "StockLot", real.id, prioridad="ALTA",
-                        dedup_key=f"LOTE_LIQ_MENOS:{real.id}:{b.id}")
+                        dedup_key=f"LOTE_LIQ_MENOS:{real.id}:{b.id if b is not None else 0}")
         audit(user, "LOTE_POR_LIQUIDAR_UNIDO", "StockLot", real.id,
               {"lote": real.lote, "producto": real.product_code, "almacen": real.warehouse_code, "cantidad": movido,
-               "ov": sorted(o.numero for o in ordenes), "carga": b.id, "anotado": p.lote})
+               "ov": sorted(o.numero for o in ordenes), "carga": b.id if b is not None else None, "anotado": p.lote})
         _repuntar(p.id, real.id)
         s.expire(p)
         s.delete(p)
@@ -538,10 +564,10 @@ def _descontar(p, real, q, b, user):
         o.preguia = pg
     a = s.execute(select(Alert).where(Alert.dedup_key == f"LOTE_LIQ:{p.id}", Alert.estado.notin_(alerts.CERRADOS))).scalars().first()
     if a is not None:
-        a.mensaje = (f"SAP ya trajo {hecho:g} (carga de stock #{b.id}); falta {p.cantidad:g}. " + _mensaje(p))[:4000]
+        a.mensaje = (f"SAP ya trajo {hecho:g} ({_carga(b)}); falta {p.cantidad:g}. " + _mensaje(p))[:4000]
     audit(user, "LOTE_POR_LIQUIDAR_DESCONTADO", "StockLot", real.id,
           {"lote": real.lote, "producto": real.product_code, "almacen": real.warehouse_code, "descontado": hecho,
-           "saldo": p.cantidad, "ov": sorted(o.numero for o in por_orden), "carga": b.id, "anotado": p.id})
+           "saldo": p.cantidad, "ov": sorted(o.numero for o in por_orden), "carga": b.id if b is not None else None, "anotado": p.id})
     s.flush()
     return hecho
 

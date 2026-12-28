@@ -231,6 +231,8 @@ def ciclo(user, upload_dir, forzar=False, sl=None):
                     if t not in hechos:
                         paso(t, lambda t=t: carga(t))
             _set("sap_vigia_horario", datetime.now().isoformat(timespec="seconds"), "Última revisión horaria (interno)")
+        from . import lote_por_liquidar as _lpl
+        paso("lotes_ya_en_sap", lambda: _lpl.unir_ya_en_sap(user))  # V408: lo anotado que SAP ya trae, unido
         from . import traslados_sap
         paso("envios", lambda: (sap_sl.push_pending_orders(sl=sl), sap_sl.push_pending_guides(sl=sl),
                                 prefacturas.enviar_pendientes(sl=sl), traslados_sap.push_pendientes(sl=sl)) and "ok")

@@ -151,6 +151,12 @@ def incident_detail(iid):
 @bp.route("/preguias", methods=["GET", "POST"])
 @perm_required("distribucion.ver", "distribucion.guia_modificar")
 def preguias():
+    try:  # V408: si SAP ya trajo un lote anotado del sticker, se une antes de armar la lista (la pre-guía deja de esperar)
+        from ..services.lote_por_liquidar import unir_ya_en_sap
+        if unir_ya_en_sap(g.user):
+            db().commit()
+    except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
+        db().rollback()
     back = url_for("dist.preguias")
     if request.method == "POST":
         f = request.form

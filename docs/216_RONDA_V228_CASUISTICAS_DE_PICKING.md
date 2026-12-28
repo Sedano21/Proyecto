@@ -989,3 +989,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   picar el dd/mm · asignado a …».
 - Prueba: `tests/test_v219.py::test_v406_*`.
 - V407: «se salen las letras, no es responsivo» (vista «cómo quedaría en SAP»): una sola columna salvo pantallas muy anchas (la hoja de la guía, de ancho fijo, aplastaba la tabla de datos) y la hoja se desplaza dentro de su recuadro si no entra.
+
+## V408 · Lote anotado que SAP ya trae: la pre-guía deja de esperar sola
+
+- «Si ya está liquidado lo que faltaba, ya no debe aparecer el mensaje ni la nota» (lote 003806IT ya en SAP y la
+  pre-guía seguía esperando la liquidación): la unión del lote anotado con el de SAP solo se hacía en algunas cargas de
+  stock. Ahora también en cada revisión con SAP (`sap_vigia`, paso «lotes_ya_en_sap») y al abrir Pre-guías
+  (`lote_por_liquidar.unir_ya_en_sap`). Si el lote ya está en SAP pero sin stock libre suficiente, la nota lo dice con
+  números (antes decía «espera la liquidación»).
+- Prueba: `tests/test_v177.py::test_v408_*`.

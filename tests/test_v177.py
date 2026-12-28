@@ -187,3 +187,18 @@ def test_pantallas_individual_y_conjunta(app, s, U, new_order):
     assert r.status_code == 302
     s.expire_all()
     assert s.query(StockLot).filter_by(lote="LSTK177E", estado="POR_LIQUIDAR").one()
+
+
+def test_v408_sap_ya_trae_el_lote_se_une_sin_carga_de_stock(app, s, U, new_order):
+    """V408: el lote ya llegó de SAP (sin pasar por una carga de stock): al abrir las pre-guías se une y la nota se va."""
+    o, t, line = test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order)
+    assert lpl.bloquea_guia(o)
+    s.add(StockLot(product_code="PT-905", warehouse_code=t.warehouse_code, lote="LSTK177", cantidad=30,
+                   fecha_fab=FP, fecha_venc=FV, estado="DISPONIBLE"))
+    s.commit()
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    c.get("/distribucion/preguias")
+    s.expire_all()
+    assert not s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").all()
+    assert not lpl.bloquea_guia(o)
