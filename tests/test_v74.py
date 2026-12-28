@@ -206,3 +206,21 @@ def test_formatos_y_menu_de_calidad(app):
     for t in ("Especificaciones por producto", "Informes de recepción", "Formatos (higiene y todos)", "Fumigación de unidades",
               "Referencias de certificados"):
         assert t in menu
+
+
+def test_v398_calidad_registra_con_el_parte_cerrado_y_hora_real(app, s, U):
+    from datetime import date
+    from app.models import ProductionReport
+    from app.services import calidad_v74 as c74
+    r = ProductionReport(linea="R3", tipo="ENVASADO", fecha=date.today(), product_code="PT-905", peso_entrada_kg=1400,
+                         estado="PENDIENTE")
+    s.add(r)
+    s.commit()
+    c = c74.registrar_control(U("jefe.calidad"), r, "Humedad", "12.1", True, "", "08:15")  # parte ya cerrado
+    s.commit()
+    assert c["ts"].endswith("T08:15") and c["despues_del_cierre"] and c["registrado_ts"]
+    r.estado = "ANULADO"
+    import pytest
+    from app.services.core import BusinessError
+    with pytest.raises(BusinessError):
+        c74.registrar_control(U("jefe.calidad"), r, "Humedad", "12", True)

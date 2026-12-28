@@ -252,11 +252,18 @@ def parametros_sugeridos():
     return list(param("calidad_parametros_proceso", []) or [])
 
 
-def registrar_control(user, rep, parametro, valor="", conforme=True, observacion=""):
+def registrar_control(user, rep, parametro, valor="", conforme=True, observacion="", hora=""):
     if not has_perm(user, "calidad.registrar"):
         raise BusinessError("Registra los controles del proceso Calidad.")
-    if rep.estado not in ("EN PROCESO", "PAUSADO", "PROGRAMADO"):
-        raise BusinessError("El parte ya terminó: el control se registra mientras el proceso está en curso.")
+    # V398: «el asistente de calidad no pudo registrar su información porque el parte lo subieron fuera de hora y lo
+    # cerraron rápido»: también con el parte ya cerrado (no anulado), con la hora real del control; queda marcado
+    if rep.estado == "ANULADO":
+        raise BusinessError("El parte está anulado.")
+    tarde = rep.estado not in ("EN PROCESO", "PAUSADO", "PROGRAMADO")
+    hora = (hora or "").strip()
+    if hora:
+        from .parte import parse_hora
+        hora = parse_hora(hora, "Hora del control")
     parametro = (parametro or "").strip()
     if not parametro:
         raise BusinessError("Indique qué se controló (parámetro).")
@@ -266,7 +273,10 @@ def registrar_control(user, rep, parametro, valor="", conforme=True, observacion
     lst = list(rep.controles_calidad or [])
     c = {"n": len(lst) + 1, "parametro": parametro[:80], "valor": (str(valor or "")).strip()[:60], "conforme": bool(conforme),
          "observacion": observacion[:300], "user": user.nombre, "rol": user.role.nombre if user.role else "",
-         "ts": now().isoformat(timespec="minutes")}
+         "ts": (f"{rep.fecha.isoformat()}T{hora}" if hora else now().isoformat(timespec="minutes"))}
+    if tarde or hora:  # V398: registrado después (cuándo se escribió, aparte de la hora del control)
+        c["registrado_ts"] = now().isoformat(timespec="minutes")
+        c["despues_del_cierre"] = tarde
     lst.append(c)
     rep.controles_calidad = lst
     if not conforme:  # V152: tarea para Producción (Jefe y quien ingresó el parte); Calidad solo reporta
@@ -299,7 +309,8 @@ def registrar_desde_form(user, rep, f):
     pesos = [_num(f.get(f"peso{i}")) for i in range(1, 5)]
     conforme = f.get("conforme") != "0"
     if not any(x is not None for x in pesos):
-        return registrar_control(user, rep, f.get("parametro", ""), f.get("valor", ""), conforme, f.get("observacion", ""))
+        return registrar_control(user, rep, f.get("parametro", ""), f.get("valor", ""), conforme, f.get("observacion", ""),
+                                 f.get("hora", ""))
     unidad = (f.get("unidad") or unidad_peso_defecto(rep)).lower()
     if unidad not in ("g", "kg"):
         raise BusinessError("Unidad de peso no válida (g o kg).")
@@ -308,7 +319,8 @@ def registrar_desde_form(user, rep, f):
     vals = [x for x in pesos if x is not None]
     prom = round(sum(vals) / len(vals), 3)
     txt = " / ".join(f"{x:g}" for x in vals) + f" {unidad} (promedio {prom:g} {unidad})"
-    c = registrar_control(user, rep, (f.get("parametro") or "").strip() or "Peso", txt, conforme, f.get("observacion", ""))
+    c = registrar_control(user, rep, (f.get("parametro") or "").strip() or "Peso", txt, conforme, f.get("observacion", ""),
+                          f.get("hora", ""))
     lst = list(rep.controles_calidad or [])
     lst[-1] = dict(lst[-1], pesos=pesos, unidad=unidad, promedio=prom,
                    nominal=(rep.presentacion_kg * 1000 if unidad == "g" else rep.presentacion_kg) if rep.presentacion_kg else None)

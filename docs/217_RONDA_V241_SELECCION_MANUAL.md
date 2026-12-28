@@ -886,3 +886,12 @@ Prueba: `tests/test_v289.py`.
   guardan en el parte con `parte._editar_horas` (la misma función del lápiz, sin duplicar), se recalcula el OEE y queda
   en la auditoría. Si el parte duró unos minutos, la pantalla lo avisa.
 - Prueba: `tests/test_v357.py::test_v397_*`.
+
+## V398 · Calidad registra sus controles aunque el parte ya esté cerrado
+
+- «La observación es de Calidad: el asistente de calidad no pudo registrar su información porque el parte lo subieron
+  fuera de hora y lo cerraron rápido; debe poder registrar a pesar de que esté cerrado»: los «Controles de Calidad en el
+  proceso» se aceptaban solo con el parte en curso. Ahora también con el parte cerrado (no anulado), con la «Hora del
+  control» real (obligatoria si está cerrado); quedan marcados «registrado después del cierre» con la hora en que se
+  escribió. La ficha de granos ya se podía llenar cerrada.
+- Prueba: `tests/test_v74.py::test_v398_*`.
