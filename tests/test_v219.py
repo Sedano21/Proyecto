@@ -14,7 +14,7 @@ from .test_v12 import _route
 class _SL(FakeSL):
     def get_all(self, path, params=None):
         if path == "DeliveryNotes":
-            serie = "001" if "001" in str(params) else "T001"
+            serie = "0001" if "0001" in str(params) else "T001"
             return [{"DocEntry": 1, "FolioPrefixString": serie, "Series": 55 if serie == "T001" else 66,
                      "U_EXX_TIPOOPER": "01", "DocumentLines": [{"U_EXX_TIPOOPER": "01"}]}]
         if path == "UserFieldsMD":
@@ -60,15 +60,15 @@ def test_propuesta_y_envio_a_sap(s, U, cust):
 def test_guia_interna_001_correlativo_unico(s, U, cust):
     r, o, guides = _lista(s, U, cust)
     o.modalidad_entrega = "RECOJO"
-    assert gd.propuesta(o)["serie"] == "001"
+    assert gd.propuesta(o)["serie"] == "0001"  # V387 (usuario 28-dic): la guía interna en SAP es la serie 0001
     guides.validate(U("coord.distribucion"), o, True, "ok")
     sap = guides.try_push(o, U("coord.distribucion"), _SL())
-    assert sap["estado"] == "PENDIENTE" and "guia_interna_ultimo" in sap["error"]  # falta el último número
+    assert sap["estado"] == "PENDIENTE" and "Nro SUNAT" in sap["error"]  # sin número en SAP ni en el módulo
     set_param("guia_interna_ultimo", 120, U("sistemas"))
     sl = _SL()
     sap = guides.try_push(o, U("coord.distribucion"), sl)
     body = [x for x in sl.llamadas if x[1] == "DeliveryNotes"][-1][2]
-    assert body["FolioPrefixString"] == "001" and body["FolioNumber"] == 121 and body["Series"] == 66
+    assert body["FolioPrefixString"] == "0001" and body["FolioNumber"] == 121 and body["Series"] == 66
     assert sap["estado"] == "ENVIADA" and param("guia_interna_ultimo") == 121
 
 
@@ -81,3 +81,31 @@ def test_muestra_queda_pendiente_y_series_validas(s, U, cust):
     guides.validate(U("coord.distribucion"), o, True, "ok")
     sap = guides.try_push(o, U("coord.distribucion"), _SL())
     assert sap["estado"] == "PENDIENTE" and "muestra" in sap["error"].lower()
+
+
+class _SLConUltima(_SL):
+    """V387: SAP ya tiene guías internas 0001 hasta la 28790."""
+
+    def get_all(self, path, params=None):
+        if path == "DeliveryNotes" and "FolioNumber desc" in str(params):
+            return [{"DocEntry": 7, "FolioNumber": 28790}]
+        return super().get_all(path, params)
+
+
+def test_v387_guia_interna_numero_de_sap_venta_peso_y_almacen(s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    o.modalidad_entrega = "RECOJO"
+    d = gd.propuesta(o)
+    assert d["serie"] == "0001" and d["transporte"] == "publico" and d["motivo_otros"] == "VENTA"
+    assert gd.proximo_interna(_SLConUltima()) == 28791  # el que sigue según SAP
+    pg = dict(o.preguia or {})
+    gd.guardar(pg, {"almacen": "EXT-002", "peso": "9.84", "motivo_otros": ""})
+    o.preguia = pg
+    from app.services import sap_sl
+    body, lines = sap_sl.delivery_body(o, o.preguia)
+    assert lines and all(x["WarehouseCode"] == "EXT-002" for x in lines)
+    d = gd.propuesta(o)
+    assert d["peso"] == "9.84" and d["motivo_otros"] == ""  # lo vaciado queda vacío
+    import pytest
+    with pytest.raises(Exception):
+        gd.guardar(dict(pg), {"transporte": "recojo"})  # solo público o privado

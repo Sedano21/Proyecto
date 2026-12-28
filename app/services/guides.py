@@ -252,7 +252,7 @@ def try_push(order, user=None, sl=None):
             sap.update({"estado": "ENVIADA", "docnum": str(r.get("DocNum") or ""), "docentry": r.get("DocEntry"),
                         "serie": r.get("_serie") or "", "folio": r.get("_folio") or "",
                         "campos": r.get("_campos") or {}, "metas": r.get("_metas") or {}})
-            if r.get("_serie") == "001" and r.get("_folio"):  # V219: correlativo único de la guía interna
+            if r.get("_serie") in ("0001", "001") and r.get("_folio"):  # V219 (V387: serie 0001): correlativo de la guía interna
                 from .guia_datos import confirmar_interna
                 confirmar_interna(r["_folio"], user)
             sap["folio_txt"] = r.get("_folio_txt") or ""

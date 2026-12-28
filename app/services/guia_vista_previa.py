@@ -52,8 +52,29 @@ def armar(o, leer_sap=True):
         errores.append(bloqueo)
     if d["tipo_operacion"] == "13":
         errores.append("Guía de muestra: sus campos en SAP aún no están definidos (se registra en SAP como hoy).")
-    if d["serie"] == gd.SERIE_INTERNA and not d.get("numero") and param("guia_interna_ultimo", None) in (None, ""):
-        errores.append("Serie 001: falta el último número usado de la guía interna («guia_interna_ultimo»).")
+    if d["serie"] == gd.SERIE_INTERNA and not d.get("numero"):
+        # V387: «ella busca con un query el Nro SUNAT que sigue»: se lee de SAP la última guía interna y se propone la
+        # siguiente (serie y número), para que la encargada la verifique o corrija antes de enviar
+        sl2 = None
+        try:
+            if leer_sap and configured():
+                from .sap_sl import ServiceLayer
+                sl2 = ServiceLayer()
+                sl2.login()
+            d["numero_sugerido"] = gd.proximo_interna(sl2)
+        except BusinessError as e:
+            errores.append(str(e))
+        except Exception as e:  # noqa: BLE001  (SAP no responde: se usa el contador del módulo)
+            try:
+                d["numero_sugerido"] = gd.proximo_interna(None)
+            except BusinessError:
+                errores.append(f"No se pudo leer de SAP el último Nro SUNAT de la guía interna ({str(e)[:80]}): escríbalo.")
+        finally:
+            if sl2 is not None:
+                try:
+                    sl2.logout()
+                except Exception:  # noqa: BLE001
+                    pass
     if d["serie"] != gd.SERIE_INTERNA and d.get("transporte") == "privado" and not (d.get("placa") and d.get("conductor_nombre")):
         avisos.append("Transporte privado sin placa o sin conductor: revise la ruta del día.")
     # V339: con transporte público no se envía nada del transportista (ya no se avisa)

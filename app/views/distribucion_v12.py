@@ -250,6 +250,7 @@ def preguia_detail(oid):
     return render_template("preguia_detail.html", transportista_propio=param("guia_transportista_propio", {}) or {},
                            hoy_txt=date.today().strftime("%d/%m/%Y"), gd=_gd.propuesta(o, pg), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
+                           gd_transportes=_gd.TRANSPORTES, gd_almacenes=_gd.almacenes_salida(),
                            o=o, pg=pg, editable=editable, dur=gsvc.durations(pg), doc_g=doc_g,
                            doc_r=doc_r, peso_de=peso_de, ruc=param("empresa_ruc", ""),
                            print_mode=request.args.get("imprimir") == "1",
@@ -295,7 +296,7 @@ def preguia_sap_preview(oid):
                   lotes=[dict(l, fp=_d(l.get("fp")), fv=_d(l.get("fv"))) for l in x.get("lotes") or []])
              for x in pg.get("items") or [] if (x.get("preparado") or 0) > 0]
     serie = v["gd"]["serie"]
-    num = v["gd"].get("numero") or ("N.° lo pone SAP" if serie != "001" else "N.° siguiente del módulo")
+    num = v["gd"].get("numero") or ("N.° lo pone SAP" if serie != "0001" else "N.° siguiente (se lee de SAP)")
     doc_g = {"stop": {"guia_numero": f"{serie} - {num}"}, "order": o, "items": items, "almacen": "",
              "motivo": v["gd"].get("motivo") or "Venta", "oc": v["gd"].get("oc") or "",
              "modalidad": "Transporte público" if v["gd"].get("transporte") == "publico" else "Transporte privado"}
@@ -313,10 +314,11 @@ def preguia_sap_preview(oid):
     completar = (pg.get("estado") == "VALIDADA" and not sap_pg.get("docentry")
                  and "distribucion.guia_modificar" in g.perms)
     corregir = bool(sap_pg.get("docentry")) and "distribucion.guia_modificar" in g.perms
-    return render_template("v295_guia_vista_sap.html", o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
+    return render_template("v295_guia_vista_sap.html", numero_sugerido=v["gd"].get("numero_sugerido"), o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
                            completar=completar, corregir=corregir, sap_pg=sap_pg,
                            transportista_propio=param("guia_transportista_propio", {}) or {}, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,
+                           gd_transportes=_gd.TRANSPORTES, gd_almacenes=_gd.almacenes_salida(),
                            ruc=param("empresa_ruc", ""), json_body=json.dumps(dict(v["body"], **v["udf"]), ensure_ascii=False, indent=2))
 
 

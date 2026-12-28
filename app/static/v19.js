@@ -147,7 +147,8 @@
     return f && (f.getAttribute('method') || 'get').toLowerCase() === 'get' && !f.hasAttribute('data-sin-vivo') && !el.closest('dialog');
   }
   function ponerLupas(raiz) {
-    (raiz || document).querySelectorAll('form input[type=search], form input[name=q], form input[name=buscar]').forEach(function (el) {
+    /* V388: no en casillas escondidas (p. ej. la búsqueda que lleva el filtro de marca): salía una lupa sola */
+    (raiz || document).querySelectorAll('form input[type=search], form input[name=q]:not([type=hidden]), form input[name=buscar]:not([type=hidden])').forEach(function (el) {
       if (el.dataset.lupa || !esFiltro(el) || el.closest('[data-sin-lupa]')) return;
       el.dataset.lupa = '1';
       var b = document.createElement('button');

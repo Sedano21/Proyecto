@@ -912,3 +912,25 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   demora es del celular. `v94.js`: la foto se decodifica ya achicada (createImageBitmap con resizeWidth) y, si ese método
   no responde en 2,5 s, se usa el otro (antes se esperaban 8 s y se mandaba la original de varios MB). Probado en
   navegador: 1,47 MB → 73 KB en 0,14 s (vertical 960×1280).
+
+## V387 · Guía interna: serie 0001, Nro SUNAT que sigue según SAP, VENTA, peso, transporte y almacén de salida
+
+- Pedido del usuario con capturas de SAP (guía interna 0001-28790):
+  - la guía interna es la serie **0001** (antes 0001 se guardaba como «001»; lo guardado así se lee como 0001);
+  - «ella busca con un query el Nro SUNAT que sigue»: `guia_datos.proximo_interna(sl)` lee de SAP la mayor guía 0001
+    (solo lectura) y propone la siguiente; se muestra serie 0001 + número para verificar o corregir (campo `numero`);
+  - modalidad de traslado: solo Transporte público / privado (el recojo va como público);
+  - «Peso neto / carga total KG — falta»: campo `peso` (por defecto la suma en kg de lo preparado) y se envía;
+  - «Motivo traslado / otros: siempre VENTA, pero modificable» (lo vaciado queda vacío);
+  - «al generar la guía sí se puede cambiar el almacén» (el AB se picó en EXT-002): campo `almacen` → `WarehouseCode` en
+    cada línea de la entrega; vacío = el de la OV en SAP;
+  - las casillas vacías no se envían (ya era así; se indica en la pantalla).
+- Sin duplicar: los campos de la guía estaban copiados en la pre-guía y en la vista SAP; ahora una sola pieza
+  `_guia_campos.html` que incluyen las dos.
+- Prueba actualizada por la regla (serie 0001): `test_v219::test_guia_interna_001_correlativo_unico`. Nueva:
+  `test_v219::test_v387_*`.
+
+## V388 · Lupa suelta en el stock
+
+- «¿Por qué sale esa lupa? No debería estar»: el filtro de marca lleva la búsqueda escrita en una casilla escondida
+  (`q`) y `v19.js` le ponía la lupa automática. La lupa ya no se pone en casillas escondidas (arreglo general).

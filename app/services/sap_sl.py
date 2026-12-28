@@ -1437,6 +1437,7 @@ def delivery_body(o, preguia):
     """V295: el cuerpo de la entrega (sin los campos de la localización, que se leen de SAP al enviar). Lo usan el envío
     real y la vista previa «cómo quedaría en SAP» (que no envía nada)."""
     prep = {x["codigo"]: x for x in (preguia or {}).get("items") or []}
+    alm_salida = (((preguia or {}).get("guia") or {}).get("almacen") or "").strip()
     lines = []
     pos = 0
     usadas = {}
@@ -1464,6 +1465,8 @@ def delivery_body(o, preguia):
                     raise BusinessError(f"{l.product_code}: no está abierto en la OV de SAP; revise la OV en SAP antes "
                                         "de enviar la guía.")
             d = {"BaseType": 17, "BaseEntry": o.sap_docentry, "BaseLine": base_line, "Quantity": x["preparado"]}
+            if alm_salida:  # V387: «al generar la guía sí se puede cambiar el almacén» (p. ej. el AB salió de EXT-002)
+                d["WarehouseCode"] = alm_salida
             lotes = [{"BatchNumber": b["lote"], "Quantity": b["cantidad"]} for b in x.get("lotes") or [] if b.get("lote")]
             if lotes:
                 d["BatchNumbers"] = lotes

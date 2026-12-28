@@ -20,12 +20,12 @@ from ..db import db
 from ..models import Route
 from .core import BusinessError, audit, param, set_param
 
-SERIES = {"T001": "Venta (la despachamos nosotros; número de SAP)", "001": "Guía interna (el cliente recoge; número del módulo)",
+SERIES = {"T001": "Venta (la despachamos nosotros; número de SAP)", "0001": "Guía interna (el cliente recoge; número correlativo)",
           "T003": "Traslado a otro lado (almacenes o locales propios)", "07": "Devolución"}
 TIPOS_OPERACION = {"01": "Venta", "11": "Salida por transferencia entre almacenes", "13": "Muestra"}
 # V330: «para tipo de operación 01 solo va T001, 001 y la de devolución (07)»; «11 es salida por transferencia entre
 # almacenes, su motivo de traslado 04 y serie 003 (T003)». El 13 (muestra) sin restricción por ahora.
-SERIES_POR_TIPO = {"01": ("T001", "001", "07"), "11": ("T003",)}
+SERIES_POR_TIPO = {"01": ("T001", "0001", "07"), "11": ("T003",)}
 MOTIVO_CODIGO_POR_TIPO = {"01": "01", "11": "04", "13": "13"}
 # V332: «faltan estos campos para la pre-guía»: motivo de traslado (01 venta —también el recojo—, 13 muestra, 04 entre
 # almacenes), tipo de documento de Finanzas (09 guía de remisión remitente, 07 nota de crédito), motivo «otros» (texto),
@@ -37,7 +37,10 @@ MOTIVOS_TRASLADO = {"01": "Venta", "02": "Compra", "04": "Traslado entre estable
 TIPOS_DOCUMENTO = {"09": "Guía de remisión – remitente", "07": "Nota de crédito"}
 MOTIVO_POR_TIPO = {"11": "Traslado entre establecimientos de la misma empresa"}
 MOTIVOS = ("Venta", "Muestra", "Traslado entre establecimientos de la misma empresa", "Devolución")
-SERIE_INTERNA = "001"
+# V387: la guía interna en SAP es la serie «0001» (Nro SUNAT 0001-28790, como la deja la encargada); antes «001»
+SERIE_INTERNA = "0001"
+SERIES_ALIAS = {"001": "0001"}  # lo guardado antes con «001»
+TRANSPORTES = {"publico": "Transporte público", "privado": "Transporte privado"}  # V387: solo estas dos
 
 
 def es_muestra(order):
@@ -68,7 +71,8 @@ def propuesta(order, pg=None):
         "tipo_operacion": "13" if muestra else "01",
         "serie": SERIE_INTERNA if (order.modalidad_entrega or "").upper() == "RECOJO" else "T001",
         "motivo": pg.get("motivo") or ("Muestra" if muestra else "Venta"),
-        "transporte": tr.get("modalidad") or ("privado" if (order.modalidad_entrega or "").upper() != "RECOJO" else ""),
+        # V387: solo transporte público o privado (la guía interna del recojo va como público, como la deja la encargada)
+        "transporte": "publico" if (order.modalidad_entrega or "").upper() == "RECOJO" else (tr.get("modalidad") or "privado"),
         "fecha_traslado": pg.get("fecha_guia") or (order.fecha_compromiso.isoformat() if order.fecha_compromiso else ""),
         "oc": pg.get("sap_oc") or order.oc_numero or "",  # V334: la OC de la OV en SAP (Referencia Serie / N.°)
         "cliente": order.customer.nombre if order.customer else "",
@@ -79,6 +83,9 @@ def propuesta(order, pg=None):
     # V335: «si no se escribe, envía vacío»: lo que Distribución ya guardó manda, también si lo dejó vacío (placa,
     # conductor…); antes un campo vacío volvía a tomar el dato de la ruta
     base.update({k: v for k, v in ya.items() if v is not None})
+    base["serie"] = SERIES_ALIAS.get(base["serie"], base["serie"])
+    if base.get("transporte") not in TRANSPORTES:  # V387: lo guardado como «sin transporte» pasa a público
+        base["transporte"] = "publico"
     if base["tipo_operacion"] in SERIES_POR_TIPO and base["serie"] not in SERIES_POR_TIPO[base["tipo_operacion"]]:
         base["serie"] = SERIES_POR_TIPO[base["tipo_operacion"]][0]
     if base["tipo_operacion"] in MOTIVO_POR_TIPO and not ya.get("motivo"):
@@ -89,7 +96,10 @@ def propuesta(order, pg=None):
         base["motivo"] = {"04": "Traslado entre establecimientos de la misma empresa"}.get(
             base["motivo_codigo"], MOTIVOS_TRASLADO[base["motivo_codigo"]])
     base["tipo_documento"] = ya.get("tipo_documento") or "09"
-    base["motivo_otros"] = ya.get("motivo_otros") or ""
+    # V387: «en motivo de traslado / otros siempre debe ir escrito VENTA, pero que se pueda modificar» (si lo vaciaron, vacío)
+    base["motivo_otros"] = ya["motivo_otros"] if "motivo_otros" in ya else "VENTA"
+    # V387: «Peso neto / carga total KG — falta»: la suma en kg de lo preparado (se puede corregir)
+    base["peso"] = ya["peso"] if "peso" in ya else _peso_total(pg)
     base["peso_um"] = "KGM"
     # V333: «FEX GR fecha entrega: también falta como campo»: por defecto la fecha de despacho de la OV
     # «son iguales, pero por si acaso en campos distintos»: por defecto, la misma fecha del inicio del traslado
@@ -99,9 +109,30 @@ def propuesta(order, pg=None):
     return base
 
 
+def almacenes_salida():
+    """V387: almacenes habilitados para elegir de dónde sale la guía (por defecto, el de la OV en SAP)."""
+    from sqlalchemy import select as _sel
+    from ..models import Warehouse
+    return list(db().execute(_sel(Warehouse).where(Warehouse.habilitado.is_(True))
+                             .order_by(Warehouse.prioridad, Warehouse.code)).scalars())
+
+
+def _peso_total(pg):
+    from ..models import Product
+    tot = 0.0
+    for it in (pg or {}).get("items") or []:
+        q = it.get("preparado") or 0
+        p = db().get(Product, it.get("codigo")) if it.get("codigo") else None
+        if not q or p is None:
+            continue
+        tot += q if (p.um or "").upper().startswith("K") else q * (p.peso_kg or 0)
+    return f"{round(tot, 2):g}" if tot else ""
+
+
 CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
           "conductor_nombre", "licencia", "transportista_nombre", "comentario",  # V329: comentario editable
-          "motivo_codigo", "tipo_documento", "motivo_otros", "fecha_entrega")  # V332, V333
+          "motivo_codigo", "tipo_documento", "motivo_otros", "fecha_entrega",  # V332, V333
+          "numero", "peso", "almacen")  # V387: Nro SUNAT de la guía interna, peso neto y almacén de salida
 
 
 def guardar(pg, form):
@@ -110,6 +141,17 @@ def guardar(pg, form):
     for k in CAMPOS:
         if k in form:
             g[k] = (form.get(k) or "").strip()[:250 if k == "comentario" else 160]
+    if g.get("serie"):
+        g["serie"] = SERIES_ALIAS.get(g["serie"], g["serie"])
+    if g.get("transporte") and g["transporte"] not in TRANSPORTES:
+        raise BusinessError("Transporte: solo público o privado.")
+    if g.get("numero") and not g["numero"].isdigit():
+        raise BusinessError("El Nro SUNAT de la guía interna debe ser solo números.")
+    if g.get("peso"):
+        try:
+            float(g["peso"])
+        except ValueError:
+            raise BusinessError("Peso neto / carga total: escriba solo el número de kg.") from None
     if g.get("serie") and g["serie"] not in SERIES:
         raise BusinessError("Serie de guía no válida.")
     if g.get("tipo_operacion") and g["tipo_operacion"] not in TIPOS_OPERACION:
@@ -146,7 +188,8 @@ class _G:
                            "licencia": d.get("licencia") or "", "marca": d.get("marca") or "",
                            "transportista_nombre": d.get("transportista_nombre") or "",
                            "motivo_codigo": d.get("motivo_codigo") or "",  # V330/V332
-                           "peso_um": "KGM"}  # V332: la UM del peso bruto siempre es KGM
+                           "peso_um": "KGM",  # V332: la UM del peso bruto siempre es KGM
+                           "peso_bruto": d.get("peso") or ""}  # V387: «Peso neto / carga total KG»
         # V339: «cuando es transporte privado va todo (el transportista somos nosotros, fijo); cuando es público no se
         # rellena nada de ello»
         if (d.get("transporte") or "") == "privado":
@@ -192,20 +235,37 @@ def campos_sap(sl, order, pg):
         cab["NumAtCard"] = d["oc"][:100]  # referencia del cliente (la OC) en SAP
     if d["serie"] == SERIE_INTERNA:
         cab["FolioPrefixString"] = SERIE_INTERNA
-        cab["FolioNumber"] = int(d.get("numero") or 0) or proximo_interna()
+        cab["FolioNumber"] = int(d.get("numero") or 0) or proximo_interna(sl)
     return cab, lin, d
 
 
-def proximo_interna():
+def ultimo_interna_sap(sl):
+    """V387: «busca la última guía interna emitida para tener el número que sigue»: el mayor Nro SUNAT de las entregas de
+    SAP con la serie 0001 (solo lectura). None si no se pudo leer."""
+    if sl is None:
+        return None
+    try:
+        docs = sl.get_all("DeliveryNotes", {"$filter": f"FolioPrefixString eq '{SERIE_INTERNA}'",
+                                            "$select": "DocEntry,FolioNumber", "$orderby": "FolioNumber desc", "$top": "1"})
+    except Exception:  # noqa: BLE001  (sin lectura: se usa el contador del módulo)
+        return None
+    nums = [int(x["FolioNumber"]) for x in docs[:5] if isinstance(x, dict) and str(x.get("FolioNumber") or "").isdigit()]
+    return max(nums) if nums else None
+
+
+def proximo_interna(sl=None):
+    """El siguiente Nro SUNAT de la guía interna: el mayor entre lo último de SAP y el contador del módulo, + 1."""
     ult = param("guia_interna_ultimo", None)
-    if ult in (None, ""):
-        raise BusinessError("Falta indicar el último número usado de la guía interna 001 (Configuración → "
-                            "«guia_interna_ultimo»): la guía queda pendiente en SAP hasta entonces.")
-    return int(ult) + 1
+    sap = ultimo_interna_sap(sl)
+    cands = [int(x) for x in (ult, sap) if x not in (None, "")]
+    if not cands:
+        raise BusinessError("No se pudo saber el último Nro SUNAT de la guía interna 0001 (ni de SAP ni del módulo): "
+                            "escríbalo en la guía.")
+    return max(cands) + 1
 
 
 def confirmar_interna(numero, user=None):
-    """Tras crear la guía en SAP: el contador de la serie 001 avanza (no se gastan números si SAP rechaza)."""
+    """Tras crear la guía en SAP: el contador de la serie 0001 avanza (no se gastan números si SAP rechaza)."""
     ult = param("guia_interna_ultimo", None)
     if numero and (ult in (None, "") or int(numero) > int(ult)):
         set_param("guia_interna_ultimo", int(numero), user)
