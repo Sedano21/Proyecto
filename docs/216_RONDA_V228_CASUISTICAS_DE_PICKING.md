@@ -1025,3 +1025,12 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   2. el lote anotado quedaba con cantidad 0 y una OV aún apuntándolo (ya no salía en el stock y nunca se unía): lo que
      falta unir es lo que las OV aún tienen en él.
 - Prueba: `tests/test_v177.py::test_v411_*`.
+
+## V412 · Pre-guías: lo de 0 preparado no va en la guía; la marca «por liquidar» vieja se quita
+
+- «Para guías o picking que quedaron en 0 porque no hay para despachar, la encargada solo elimina ese producto de la guía»:
+  en la lista de Pre-guías esas filas ya no salen como parte de la guía; se listan aparte («No van en la guía (0
+  preparado)»). Al enviar a SAP ya se dejaban fuera.
+- La nota «La guía espera la liquidación» de la lista sale de la marca guardada en la pre-guía: si el lote ya no está
+  pendiente (se liquidó y se unió), la marca se quita al abrir Pre-guías (para todos los clientes).
+- Prueba: `tests/test_v177.py::test_v412_*`.

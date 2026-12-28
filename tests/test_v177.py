@@ -228,3 +228,18 @@ def test_v411_anotado_en_cero_con_ov_y_guia_hecha_en_sap(app, s, U, new_order):
     s.expire_all()
     assert not s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").all()
     assert not lpl.bloquea_guia(o)
+
+
+def test_v412_marca_por_liquidar_vieja_se_quita(app, s, U, new_order):
+    from app.services import guides as gsvc
+    o, t, line = test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order)
+    pg = dict(o.preguia or {})
+    if not pg.get("items"):
+        return
+    pg["estado"] = "POR_VALIDAR"
+    pg["items"] = [dict(it, lotes=[dict(x, lote="YAENSAP", por_liquidar=True) for x in it.get("lotes") or []])
+                   for it in pg["items"]]
+    o.preguia = pg
+    s.commit()
+    assert gsvc.completar_lotes_pendientes([o]) == 1
+    assert not any(x.get("por_liquidar") for it in o.preguia["items"] for x in it.get("lotes") or [])

@@ -643,6 +643,19 @@ def completar_lotes_pendientes(orders):
         cambio, items = False, []
         for it in pg["items"]:
             it = dict(it)
+            # V412: la marca «por liquidar» guardada en la pre-guía se quita si ese lote ya no está pendiente en el módulo
+            # (ya se liquidó y se unió con el de SAP): la nota «la guía espera la liquidación» se va sola
+            if any(x.get("por_liquidar") for x in it.get("lotes") or []):
+                from ..models import StockLot
+                from . import lotes as _lt
+                pend = list(db().execute(select(StockLot).where(StockLot.product_code == it.get("codigo"),
+                                                                StockLot.estado == "POR_LIQUIDAR")).scalars())
+                nuevos_l = []
+                for x in it.get("lotes") or []:
+                    if x.get("por_liquidar") and not any(_lt.misma(z.lote, x.get("lote", "")) for z in pend):
+                        x, cambio = dict(x, por_liquidar=False), True
+                    nuevos_l.append(x)
+                it["lotes"] = nuevos_l
             prep = it.get("preparado") or 0
             if prep - sum(x.get("cantidad") or 0 for x in it.get("lotes") or []) > 1e-9:
                 lineas = [l.id for l in o.lines if l.activa and l.product_code == it.get("codigo")]
