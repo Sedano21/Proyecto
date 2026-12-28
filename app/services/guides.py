@@ -85,6 +85,7 @@ def generate(order, user=None):
                 continue
             vistos.add(k)
             lotes_l.append(x)
+        lotes_l = completar_con_registros(lotes_l, recs_l, prep)  # V409
         pedido = l.cantidad
         if anteriores:
             prep = max(prep - ya_prod.get(l.product_code, 0), 0)
@@ -602,6 +603,59 @@ def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
     for o in gr["ordenes"]:
         out.append((o, validate(user, o, aprobar, observacion, fecha_guia)))
     return out
+
+
+def completar_con_registros(lotes_l, recs_l, prep):
+    """V409: «¿por qué hay productos en la pre-guía sin lote, FP ni FV?»: los lotes salían solo de las reservas; si una se
+    liberó o no coincidía con lo picado (p. ej. el lote se escribió distinto), la línea quedaba con su cantidad pero sin
+    lote. Lo que falte para cubrir lo preparado se completa con lo registrado en el picking (lote, FP y FV del registro)."""
+    cubierto = sum(x.get("cantidad") or 0 for x in lotes_l)
+    if prep - cubierto <= 1e-9 or not recs_l:
+        return lotes_l
+    ya = {(x["lote"] or "").upper() for x in lotes_l}
+    extra = {}
+    for rec in recs_l:
+        if not rec.lote or (rec.lote or "").upper() in ya:
+            continue
+        k = (rec.lote, rec.fecha_produccion.isoformat() if rec.fecha_produccion else "",
+             rec.fecha_venc.isoformat() if rec.fecha_venc else "")
+        extra[k] = extra.get(k, 0.0) + (rec.cantidad or 0)
+    falta = prep - cubierto
+    out = list(lotes_l)
+    for (lote, fp, fv), q in extra.items():
+        if falta <= 1e-9:
+            break
+        x = min(q, falta)
+        out.append({"lote": lote, "cantidad": round(x, 6), "fp": fp, "fv": fv, "por_liquidar": False, "del_picking": True})
+        falta -= x
+    return out
+
+
+def completar_lotes_pendientes(orders):
+    """V409: las pre-guías aún no validadas que ya tienen productos sin lote: se completan con lo registrado en el picking
+    (misma regla que al generarlas). Devuelve cuántas OV cambiaron."""
+    from ..models import PickingRecord
+    n = 0
+    for o in orders:
+        pg = o.preguia or {}
+        if pg.get("estado") not in ("POR_VALIDAR", "OBSERVADA") or not pg.get("items"):
+            continue
+        cambio, items = False, []
+        for it in pg["items"]:
+            it = dict(it)
+            prep = it.get("preparado") or 0
+            if prep - sum(x.get("cantidad") or 0 for x in it.get("lotes") or []) > 1e-9:
+                lineas = [l.id for l in o.lines if l.activa and l.product_code == it.get("codigo")]
+                recs = list(db().execute(select(PickingRecord).where(PickingRecord.line_id.in_(lineas or [0]))
+                                         .order_by(PickingRecord.id)).scalars())
+                nuevos = completar_con_registros(list(it.get("lotes") or []), recs, prep)
+                if len(nuevos) != len(it.get("lotes") or []):
+                    it["lotes"], cambio = nuevos, True
+            items.append(it)
+        if cambio:
+            o.preguia = dict(pg, items=items)
+            n += 1
+    return n
 
 
 def guias_de(o):

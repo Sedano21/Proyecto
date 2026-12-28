@@ -202,3 +202,13 @@ def test_v408_sap_ya_trae_el_lote_se_une_sin_carga_de_stock(app, s, U, new_order
     s.expire_all()
     assert not s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").all()
     assert not lpl.bloquea_guia(o)
+
+
+def test_v409_preguia_sin_lote_se_completa_con_lo_picado(s, U, new_order):
+    from app.models import PickingRecord
+    from app.services import guides as gsvc
+    recs = [PickingRecord(lote="LOTEPICK", cantidad=5, fecha_produccion=FP, fecha_venc=FV)]
+    out = gsvc.completar_con_registros([], recs, 5)
+    assert out == [{"lote": "LOTEPICK", "cantidad": 5, "fp": FP.isoformat(), "fv": FV.isoformat(), "por_liquidar": False,
+                    "del_picking": True}]
+    assert gsvc.completar_con_registros([{"lote": "A", "cantidad": 5}], recs, 5) == [{"lote": "A", "cantidad": 5}]

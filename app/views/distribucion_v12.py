@@ -178,6 +178,11 @@ def preguias():
                    if pg.get("estado") == "VALIDADA" else "Pre-guía observada.", back,
                    (lambda pg: url_for("dist.preguia_sap_preview", oid=o.id)) if f.get("aprobar") == "1" else None)
     pend = gsvc.pending_validation()
+    try:  # V409: productos sin lote en pre-guías aún no validadas: se completan con lo registrado en el picking
+        if gsvc.completar_lotes_pendientes(pend):
+            db().commit()
+    except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
+        db().rollback()
     # V302: «un calendario arriba para filtrar por fecha de despacho»
     despacho = f_date("despacho")
     grupos = gsvc.grupos_pendientes()

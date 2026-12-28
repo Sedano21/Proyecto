@@ -998,3 +998,13 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   (`lote_por_liquidar.unir_ya_en_sap`). Si el lote ya está en SAP pero sin stock libre suficiente, la nota lo dice con
   números (antes decía «espera la liquidación»).
 - Prueba: `tests/test_v177.py::test_v408_*`.
+
+## V409 · Pre-guía: productos picados sin lote, FP ni FV
+
+- «¿Por qué hay productos en la pre-guía sin lote, FP, FV?» (MQ-061 y PT-110 con 168 preparados y sin lote): los lotes
+  de la pre-guía salían solo de las reservas de la línea; si una reserva se liberó o no coincidía con lo picado, la
+  línea quedaba con su cantidad y sin lote. Ahora lo que falte para cubrir lo preparado se completa con lo registrado
+  en el picking (lote, FP, FV del registro) al generar la pre-guía (`guides.completar_con_registros`), y las pre-guías
+  aún no validadas que ya estaban así se completan al abrir Pre-guías (`guides.completar_lotes_pendientes`). Sin
+  registro de picking (p. ej. el faltante con 0 preparado) sigue sin lote.
+- Prueba: `tests/test_v177.py::test_v409_*`.
