@@ -317,6 +317,7 @@ documentos y se marcan como tales.
 | V389 | OV: «subida» en el consolidado y OV nuevas en el reporte de cambios de SAP | — | 217 |
 | V390 | Venta del mes = facturación de SAP; OV del mes sin órdenes de servicio (mismas cifras en todas las pantallas) | — | 217 |
 | V391 | Guía interna: serie primero; número de documento y Nro SUNAT de la última guía interna + 1, editables | — | 216 |
+| V392 | Guía: «Cambiar el almacén de salida» plegado | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

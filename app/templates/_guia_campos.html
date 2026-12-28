@@ -13,7 +13,8 @@
 <div><label>Peso neto / carga total KG</label><input name="peso" value="{{ gd.peso }}" inputmode="decimal" size="9"></div>
 <div><label>FEX GR UM Peso Bruto</label><input value="KGM" disabled size="5"></div>
 <div><label>FEX GR Ind.VH M1-L</label><input data-v345-ind value="{{ '1 - Con IndicadorTrasladoVehiculo' if gd.transporte == 'publico' else '0 - Sin IndicadorTrasladoVehiculo' }}" readonly size="30"></div></div>
-<div class="row"><div><label>Almacén de salida</label><select name="almacen" data-sin-buscar><option value="" {{ 'selected' if not gd.almacen }}>El de la OV en SAP</option>{% for w in gd_almacenes %}<option value="{{ w.code }}" {{ 'selected' if gd.almacen == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select><small class="muted">Cámbielo si el producto salió de otro almacén (p. ej. el AB que se picó en EXT-002).</small></div></div>
+<details class="v392-almacen" {{ 'open' if gd.almacen }}><summary class="small">Cambiar el almacén de salida <span class="muted">(solo si el producto salió de otro almacén; si no, el de la OV en SAP)</span></summary>
+<div class="row"><div><label>Almacén de salida</label><select name="almacen" data-sin-buscar><option value="" {{ 'selected' if not gd.almacen }}>El de la OV en SAP</option>{% for w in gd_almacenes %}<option value="{{ w.code }}" {{ 'selected' if gd.almacen == w.code }}>{{ w.code }} · {{ w.nombre }}</option>{% endfor %}</select><small class="muted">P. ej. el AB que se picó en EXT-002.</small></div></div></details>
 <p class="small muted">Las casillas que deje vacías no se envían a SAP.</p>
 <script>/* V387: el Nro SUNAT solo para la guía interna (serie 0001) */document.querySelectorAll('[data-v387-serie]').forEach(function (s) {
   var f = s.form, n = f && f.querySelector('[data-v387-nro]'); if (!n) return;

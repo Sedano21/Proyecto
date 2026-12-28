@@ -944,3 +944,8 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   número de documento solo se envía a SAP si la encargada lo cambió (si no, lo pone SAP). Al elegir la serie 0001 la
   modalidad pasa a transporte público (se puede cambiar).
 - Prueba: `tests/test_v219.py::test_v391_*`.
+
+## V392 · Guía: el almacén de salida plegado
+
+- «Solo ponlo como una opción abajo, que no esté expuesto; un botón para que salga»: «Cambiar el almacén de salida» va
+  plegado al final (se abre solo si ya se eligió otro almacén). La nota de series dice 0001 (guía interna).
