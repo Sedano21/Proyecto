@@ -988,3 +988,4 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 - Las líneas «picó Patrick · Sin validar» eran el picking del faltante que aún no se pica: ahora dicen «faltante por
   picar el dd/mm · asignado a …».
 - Prueba: `tests/test_v219.py::test_v406_*`.
+- V407: «se salen las letras, no es responsivo» (vista «cómo quedaría en SAP»): una sola columna salvo pantallas muy anchas (la hoja de la guía, de ancho fijo, aplastaba la tabla de datos) y la hoja se desplaza dentro de su recuadro si no entra.

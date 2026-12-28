@@ -332,6 +332,7 @@ documentos y se marcan como tales.
 | V404 | Picking avanzado recomendado para quienes validan (propuesto al 100 %, foto de la hoja, directo a pre-guía) | — | 216 |
 | V405 | Armar rutas: traslados agrupados por origen-destino y plegados | — | 216 |
 | V406 | Pre-guías: «ya guiada» con su número (también de SAP); faltante por picar sin «picó» | — | 216 |
+| V407 | Vista SAP de la guía responsiva (sin letras partidas) | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |
