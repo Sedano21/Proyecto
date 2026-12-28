@@ -191,9 +191,12 @@ def ov_del_periodo(desde, hasta, canal=""):
     from ..models import SapOrderLine
     if db().execute(select(SapOrderLine.id).where(SapOrderLine.total != 0).limit(1)).first() is None:
         return None
+    # V390: sin las órdenes de servicio (no se despachan), igual que los indicadores comerciales: así «por despachar»,
+    # «ya salió» y «cerrado sin entregar» son las mismas cifras en las dos pantallas
     lineas = list(db().execute(select(SapOrderLine).where(SapOrderLine.fecha_entrega >= desde,
                                                           SapOrderLine.fecha_entrega <= hasta,
-                                                          SapOrderLine.estado != "CANCELADA")).scalars())
+                                                          SapOrderLine.estado != "CANCELADA",
+                                                          SapOrderLine.clase != "SERVICIO")).scalars())
     ingresadas = list(db().execute(select(SapOrderLine).where(SapOrderLine.fecha >= desde, SapOrderLine.fecha <= hasta,
                                                               SapOrderLine.estado != "CANCELADA")).scalars())
     if canal:
@@ -243,9 +246,12 @@ def detalle(desde, hasta, tipo=""):
 def ov_detalle(desde, hasta):
     """V55: OV de SAP con despacho en el periodo, una fila por OV: cliente, fecha, estado, valor, despachado y saldo."""
     from ..models import SapOrderLine
+    # V390: sin las órdenes de servicio (no se despachan), igual que los indicadores comerciales: así «por despachar»,
+    # «ya salió» y «cerrado sin entregar» son las mismas cifras en las dos pantallas
     lineas = list(db().execute(select(SapOrderLine).where(SapOrderLine.fecha_entrega >= desde,
                                                           SapOrderLine.fecha_entrega <= hasta,
-                                                          SapOrderLine.estado != "CANCELADA")).scalars())
+                                                          SapOrderLine.estado != "CANCELADA",
+                                                          SapOrderLine.clase != "SERVICIO")).scalars())
     ovs = {}
     for x in lineas:
         con = (x.total or 0) + (x.igv or 0)

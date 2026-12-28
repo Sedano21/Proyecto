@@ -333,9 +333,19 @@ def tablero(hoy=None, ver_costos=False, canal=""):
     orden = {"ALTA": 0, "MEDIA": 1, "INFO": 2}
     atencion.sort(key=lambda x: orden.get(x[0], 9))
     # V25: venta vs meta (mes) y stock sin rotación valorizado
-    meta_mes = {"venta": round(v_mes, 2), "meta": gen["meta_soles"] if gen else None,
+    # V390: «no coinciden los datos»: la venta del mes era la suma de las OV ingresadas en el módulo (S/ 4.40 MM) y no la
+    # facturación de SAP (S/ 3.95 MM) del recuadro de arriba: con la facturación de SAP leída, es la misma cifra
+    base_venta = "OV ingresadas en el módulo"
+    if fx is not None:
+        v_mes, base_venta = fx["neto_sin_igv"], "facturación neta de SAP sin IGV (facturas − notas de crédito)"
+    meta_mes = {"venta": round(v_mes, 2), "base": base_venta, "meta": gen["meta_soles"] if gen else None,
                 "avance": gen["avance_soles"] if gen else None, "esperado": metas.get("esperado"),
                 "falta": gen["falta_soles"] if gen else None, "atrasada": bool(gen and gen["atrasada"])}
+    if fx is not None and meta_mes["meta"]:  # V390: el avance, con la misma venta que se muestra
+        meta_mes["avance"] = round(100.0 * v_mes / meta_mes["meta"], 1)
+        meta_mes["falta"] = round(max(meta_mes["meta"] - v_mes, 0.0), 2)
+        if meta_mes["esperado"] is not None:
+            meta_mes["atrasada"] = meta_mes["avance"] < meta_mes["esperado"]
     from .supply import rotation_summary
     try:
         rot = rotation_summary(hoy)

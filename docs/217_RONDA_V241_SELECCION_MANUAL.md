@@ -825,3 +825,15 @@ Prueba: `tests/test_v289.py`.
   la sección «OV nuevas» (subida, despacho, anticipación; de última hora = mismo día o al siguiente), con enlace desde la
   lista de OV (filtrado por lo buscado).
 - Prueba: `tests/test_v307.py::test_v389_*`.
+
+## V390 · «Cómo va la empresa» y el detalle con las mismas cifras
+
+- «No coinciden los datos; la facturación y las NC sí están bien en los indicadores generales, pero en el detallado y
+  otros indicadores salen otros números»: revisión cifra por cifra entre «Cómo va la empresa», «Despachado vs
+  facturado», «OV del mes» e «Indicadores comerciales».
+  - Facturación neta (3.95 MM = facturas 4.33 MM − NC 0.39 MM), despachado (4.72 MM = 4.13 de OV del mes + 0.59 de otros
+    meses), sin factura (30 mil) y OTIF: ya coincidían.
+  - «Venta del mes vs la meta» (4.40 MM) era la suma de las OV ingresadas en el módulo, no la facturación de SAP: ahora
+    es la facturación neta de SAP (y el avance de la meta se calcula con esa misma cifra).
+  - «OV con despacho en el mes» y su detalle contaban las órdenes de SERVICIO (no se despachan) y los indicadores
+    comerciales no: ya no las cuentan, así «por despachar», «ya salió» y «cerrado sin entregar» son iguales en todas.

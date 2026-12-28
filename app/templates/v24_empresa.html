@@ -9,7 +9,7 @@
 <div class="grow"><div style="background:var(--line,#e5e7eb);border-radius:6px;height:16px;position:relative;overflow:hidden"><div style="width:{{ [m.avance or 0, 100]|min }}%;height:100%;background:{{ 'var(--err)' if m.atrasada else 'var(--ok)' }}"></div>
 {% if m.esperado %}<div title="Avance esperado a la fecha" style="position:absolute;top:-2px;bottom:-2px;left:{{ [m.esperado, 100]|min }}%;border-left:2px dashed #333"></div>{% endif %}</div>
 <p class="small">{{ m.avance }} % de la meta · a la fecha debería ir {{ m.esperado }} %{% if m.falta %} · faltan <b>S/ {{ m.falta|n }}</b>{% endif %}</p></div></div>
-{% else %}<p class="small muted">Venta del mes: S/ {{ m.venta|n }}. No hay meta general cargada para este mes (Comercial → Objetivos).</p>{% endif %}</section>
+{% else %}<p class="small muted">Venta del mes: S/ {{ m.venta|n }}{% if m.base %} <span class="muted">({{ m.base }})</span>{% endif %}. No hay meta general cargada para este mes (Comercial → Objetivos).</p>{% endif %}</section>
 
 <section class="card"><h3>Lo que necesita ingresar la empresa cada semana</h3>
 <p class="small muted">Lo registra Administración y Finanzas; Comercial lo ve aquí junto a la meta y a la venta real. Si difiere de la meta, se registra el motivo.</p>
