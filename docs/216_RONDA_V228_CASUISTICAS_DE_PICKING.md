@@ -934,3 +934,13 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
 
 - «¿Por qué sale esa lupa? No debería estar»: el filtro de marca lleva la búsqueda escrita en una casilla escondida
   (`q`) y `v19.js` le ponía la lupa automática. La lupa ya no se pone en casillas escondidas (arreglo general).
+
+## V391 · Guía interna: serie antes del tipo de operación; los dos números de la última guía interna + 1
+
+- «La serie siempre va antes del tipo de operación»; «guía interna casi siempre con transporte público»; «trae y muestra
+  el número de la serie que debería seguir, igual que el Nro SUNAT»; «solo debes buscar las series de la última guía
+  interna»: `guia_datos.leer_interna_sap` lee de SAP la última guía 0001 (mayor Nro SUNAT; solo lectura) y se proponen
+  su número de documento + 1 (p. ej. 1901929 → 1901930) y su Nro SUNAT + 1 (28790 → 28791), los dos editables. El
+  número de documento solo se envía a SAP si la encargada lo cambió (si no, lo pone SAP). Al elegir la serie 0001 la
+  modalidad pasa a transporte público (se puede cambiar).
+- Prueba: `tests/test_v219.py::test_v391_*`.

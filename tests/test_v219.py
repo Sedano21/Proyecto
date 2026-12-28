@@ -109,3 +109,32 @@ def test_v387_guia_interna_numero_de_sap_venta_peso_y_almacen(s, U, cust):
     import pytest
     with pytest.raises(Exception):
         gd.guardar(dict(pg), {"transporte": "recojo"})  # solo público o privado
+
+
+class _SLConDocnum(_SL):
+    """V391: la última guía interna 0001-28790 es el documento 1901929 de la serie 66 de SAP."""
+
+    def get_all(self, path, params=None):
+        p = str(params)
+        if path == "DeliveryNotes" and "FolioNumber desc" in p:
+            return [{"DocEntry": 7, "DocNum": 1901929, "Series": 66, "FolioNumber": 28790}]
+        return super().get_all(path, params)
+
+
+def test_v391_numero_de_documento_que_sigue_y_serie_primero(app, s, U, cust):
+    leido = gd.leer_interna_sap(_SLConDocnum())
+    assert leido == {"folio": 28790, "docnum": 1901929}  # los de la última guía interna
+    pg = {}
+    gd.guardar(pg, {"docnum": "1901930", "docnum_sugerido": "1901930"})
+    assert pg["guia"]["docnum"] == ""  # sin cambiar: lo pone SAP
+    gd.guardar(pg, {"docnum": "1901931", "docnum_sugerido": "1901930"})
+    assert pg["guia"]["docnum"] == "1901931"  # la encargada lo corrigió
+    assert gd.proximo_interna(None, leido) == 28791
+    from flask import render_template_string
+    with app.test_request_context():
+        h = render_template_string("{% include '_guia_campos.html' %}", gd={"serie": "0001", "transporte": "publico"},
+                                   gd_series=gd.SERIES, gd_tipos=gd.TIPOS_OPERACION, gd_motivos=gd.MOTIVOS_TRASLADO,
+                                   gd_docs=gd.TIPOS_DOCUMENTO, gd_transportes=gd.TRANSPORTES, gd_almacenes=[],
+                                   numero_sugerido=28791, docnum_sugerido=1901930)
+    assert h.index('name="serie"') < h.index('name="tipo_operacion"')  # la serie va antes del tipo de operación
+    assert 'value="1901930"' in h and 'value="28791"' in h

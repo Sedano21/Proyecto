@@ -132,7 +132,8 @@ def _peso_total(pg):
 CAMPOS = ("tipo_operacion", "serie", "motivo", "transporte", "fecha_traslado", "oc", "cliente", "placa", "marca",
           "conductor_nombre", "licencia", "transportista_nombre", "comentario",  # V329: comentario editable
           "motivo_codigo", "tipo_documento", "motivo_otros", "fecha_entrega",  # V332, V333
-          "numero", "peso", "almacen")  # V387: Nro SUNAT de la guía interna, peso neto y almacén de salida
+          "numero", "peso", "almacen",  # V387: Nro SUNAT de la guía interna, peso neto y almacén de salida
+          "docnum")  # V391: número de documento de SAP de la guía interna (solo si la encargada lo cambió)
 
 
 def guardar(pg, form):
@@ -145,6 +146,11 @@ def guardar(pg, form):
         g["serie"] = SERIES_ALIAS.get(g["serie"], g["serie"])
     if g.get("transporte") and g["transporte"] not in TRANSPORTES:
         raise BusinessError("Transporte: solo público o privado.")
+    if "docnum" in form:  # V391: el número propuesto no se guarda; solo si lo cambiaron (si no, lo pone SAP)
+        if (form.get("docnum") or "").strip() == (form.get("docnum_sugerido") or "").strip():
+            g["docnum"] = ""
+        elif g.get("docnum") and not g["docnum"].isdigit():
+            raise BusinessError("El número de documento de la guía interna debe ser solo números.")
     if g.get("numero") and not g["numero"].isdigit():
         raise BusinessError("El Nro SUNAT de la guía interna debe ser solo números.")
     if g.get("peso"):
@@ -236,27 +242,41 @@ def campos_sap(sl, order, pg):
     if d["serie"] == SERIE_INTERNA:
         cab["FolioPrefixString"] = SERIE_INTERNA
         cab["FolioNumber"] = int(d.get("numero") or 0) or proximo_interna(sl)
+        if str(d.get("docnum") or "").isdigit():  # V391: la encargada cambió el número de documento
+            cab["DocNum"] = int(d["docnum"])
     return cab, lin, d
 
 
 def ultimo_interna_sap(sl):
     """V387: «busca la última guía interna emitida para tener el número que sigue»: el mayor Nro SUNAT de las entregas de
     SAP con la serie 0001 (solo lectura). None si no se pudo leer."""
+    return (leer_interna_sap(sl) or {}).get("folio")
+
+
+def leer_interna_sap(sl):
+    """V391: «solo debes buscar las series de la última guía interna»: la última guía interna 0001 de SAP (la de mayor Nro
+    SUNAT; solo lectura): su Nro SUNAT y su número de documento. Se proponen los dos + 1 para que la encargada los valide
+    o cambie. {"folio": int|None, "docnum": int|None}; {} si no se pudo leer."""
     if sl is None:
-        return None
+        return {}
     try:
         docs = sl.get_all("DeliveryNotes", {"$filter": f"FolioPrefixString eq '{SERIE_INTERNA}'",
-                                            "$select": "DocEntry,FolioNumber", "$orderby": "FolioNumber desc", "$top": "1"})
+                                            "$select": "DocEntry,DocNum,FolioNumber", "$orderby": "FolioNumber desc",
+                                            "$top": "1"})
     except Exception:  # noqa: BLE001  (sin lectura: se usa el contador del módulo)
-        return None
-    nums = [int(x["FolioNumber"]) for x in docs[:5] if isinstance(x, dict) and str(x.get("FolioNumber") or "").isdigit()]
-    return max(nums) if nums else None
+        return {}
+    docs = [x for x in docs[:5] if isinstance(x, dict) and str(x.get("FolioNumber") or "").isdigit()]
+    if not docs:
+        return {"folio": None, "docnum": None}
+    ult = max(docs, key=lambda x: int(x["FolioNumber"]))
+    return {"folio": int(ult["FolioNumber"]),
+            "docnum": int(ult["DocNum"]) if str(ult.get("DocNum") or "").isdigit() else None}
 
 
-def proximo_interna(sl=None):
+def proximo_interna(sl=None, leido=None):
     """El siguiente Nro SUNAT de la guía interna: el mayor entre lo último de SAP y el contador del módulo, + 1."""
     ult = param("guia_interna_ultimo", None)
-    sap = ultimo_interna_sap(sl)
+    sap = (leido or {}).get("folio") if leido is not None else ultimo_interna_sap(sl)
     cands = [int(x) for x in (ult, sap) if x not in (None, "")]
     if not cands:
         raise BusinessError("No se pudo saber el último Nro SUNAT de la guía interna 0001 (ni de SAP ni del módulo): "

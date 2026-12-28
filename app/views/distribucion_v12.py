@@ -314,7 +314,7 @@ def preguia_sap_preview(oid):
     completar = (pg.get("estado") == "VALIDADA" and not sap_pg.get("docentry")
                  and "distribucion.guia_modificar" in g.perms)
     corregir = bool(sap_pg.get("docentry")) and "distribucion.guia_modificar" in g.perms
-    return render_template("v295_guia_vista_sap.html", numero_sugerido=v["gd"].get("numero_sugerido"), o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
+    return render_template("v295_guia_vista_sap.html", numero_sugerido=v["gd"].get("numero_sugerido"), docnum_sugerido=v["gd"].get("docnum_sugerido"), o=o, v=v, doc_g=doc_g, doc_r=doc_r, peso_de=peso_de,
                            completar=completar, corregir=corregir, sap_pg=sap_pg,
                            transportista_propio=param("guia_transportista_propio", {}) or {}, hoy_txt=date.today().strftime("%d/%m/%Y"), gd_series=_gd.SERIES, gd_tipos=_gd.TIPOS_OPERACION,
                            gd_motivos=_gd.MOTIVOS_TRASLADO, gd_docs=_gd.TIPOS_DOCUMENTO,

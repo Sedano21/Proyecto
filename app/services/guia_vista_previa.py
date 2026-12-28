@@ -52,7 +52,7 @@ def armar(o, leer_sap=True):
         errores.append(bloqueo)
     if d["tipo_operacion"] == "13":
         errores.append("Guía de muestra: sus campos en SAP aún no están definidos (se registra en SAP como hoy).")
-    if d["serie"] == gd.SERIE_INTERNA and not d.get("numero"):
+    if d["serie"] == gd.SERIE_INTERNA:
         # V387: «ella busca con un query el Nro SUNAT que sigue»: se lee de SAP la última guía interna y se propone la
         # siguiente (serie y número), para que la encargada la verifique o corrija antes de enviar
         sl2 = None
@@ -61,12 +61,17 @@ def armar(o, leer_sap=True):
                 from .sap_sl import ServiceLayer
                 sl2 = ServiceLayer()
                 sl2.login()
-            d["numero_sugerido"] = gd.proximo_interna(sl2)
+            leido = gd.leer_interna_sap(sl2)
+            if not d.get("numero"):
+                d["numero_sugerido"] = gd.proximo_interna(sl2, leido)
+            if leido.get("docnum"):  # V391: el número de documento de SAP que sigue en la serie de la guía interna
+                d["docnum_sugerido"] = leido["docnum"] + 1
         except BusinessError as e:
             errores.append(str(e))
         except Exception as e:  # noqa: BLE001  (SAP no responde: se usa el contador del módulo)
             try:
-                d["numero_sugerido"] = gd.proximo_interna(None)
+                if not d.get("numero"):
+                    d["numero_sugerido"] = gd.proximo_interna(None)
             except BusinessError:
                 errores.append(f"No se pudo leer de SAP el último Nro SUNAT de la guía interna ({str(e)[:80]}): escríbalo.")
         finally:
