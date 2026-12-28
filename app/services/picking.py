@@ -44,7 +44,8 @@ def asignables(warehouse_code):
     staff() para no mandarles los avisos del picking programado):
     - V374/V375: en el almacén de materia prima (1524), el Supervisor de Almacén y el rol «Supervisor de Almacén 1524»
       (COORD_ALMACEN_MP; sin almacén en su ficha se toma como de 1524);
-    - V376: el Jefe de Logística en ALM-001 (1560) y EXT-002 (1524) (parámetro «picking_almacenes_jefe_logistica»)."""
+    - V376: el Jefe de Logística en ALM-001 (1560) y EXT-002 (1524) (parámetro «picking_almacenes_jefe_logistica»);
+    - V410: el Asistente de Almacén sin almacén en su ficha, en esos mismos almacenes."""
     base = staff(warehouse_code)
     extra = []
     from .picking_peso import es_almacen_peso
@@ -56,6 +57,10 @@ def asignables(warehouse_code):
     if (warehouse_code or "").strip() in (param("picking_almacenes_jefe_logistica", ["ALM-001", "EXT-002"]) or []):
         extra += list(db().execute(select(User).where(User.activo.is_(True), User.role_code == "JEFE_LOGISTICA")
                                    .order_by(User.nombre)).scalars())
+        # V410: «los asistentes de almacén también pueden picar: deben salir para asignarlos»: con el almacén vacío en su
+        # ficha no salían (con almacén, ya salen en el suyo como personal operativo)
+        extra += [u for u in db().execute(select(User).where(User.activo.is_(True), User.role_code == "ASIST_ALMACEN")
+                                          .order_by(User.nombre)).scalars() if not (u.almacen or "").strip()]
     vistos = {u.id for u in base}
     for u in extra:
         if u.id not in vistos:

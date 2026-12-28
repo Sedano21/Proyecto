@@ -335,6 +335,7 @@ documentos y se marcan como tales.
 | V407 | Vista SAP de la guía responsiva (sin letras partidas) | — | 216 |
 | V408 | Lote anotado que SAP ya trae: se une solo (cada revisión con SAP y al abrir pre-guías) | — | 216 |
 | V409 | Pre-guía: lo picado sin lote se completa con el lote, FP y FV del registro de picking | — | 216 |
+| V410 | Asistente de Almacén asignable al picking sin almacén en su ficha | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

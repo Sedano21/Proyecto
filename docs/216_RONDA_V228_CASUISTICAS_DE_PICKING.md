@@ -1008,3 +1008,10 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   aún no validadas que ya estaban así se completan al abrir Pre-guías (`guides.completar_lotes_pendientes`). Sin
   registro de picking (p. ej. el faltante con 0 preparado) sigue sin lote.
 - Prueba: `tests/test_v177.py::test_v409_*`.
+
+## V410 · Asistente de Almacén asignable al picking aunque su ficha no tenga almacén
+
+- «Los asistentes de almacén también pueden picar, deben salir para asignarlos»: el rol ya era asignable, pero solo si su
+  ficha tenía almacén. Con el almacén vacío ahora sale en ALM-001 (1560) y EXT-002 (1524) (`picking.asignables`); los
+  avisos del picking siguen solo al personal con almacén.
+- Prueba: `tests/test_v264.py::test_v410_*`.

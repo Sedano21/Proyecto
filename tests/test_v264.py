@@ -521,3 +521,13 @@ def test_v382_avisos_del_picking_solo_al_personal_operativo(s, U):
     assert j.id in {u.id for u in pk.asignables("ALM-001")}  # se le puede asignar
     assert j.id not in {u.id for u in pk.staff("ALM-001")}  # pero no recibe los avisos del picking programado
     assert U("superv.almacen.mp").id not in {u.id for u in pk.staff("EXT-002")}
+
+
+def test_v410_asistente_de_almacen_asignable(s, U):
+    from app.services import picking as pk
+    a = U("asist.almacen")
+    assert a.id in {u.id for u in pk.asignables("ALM-001")}  # con su almacén
+    a.almacen = ""
+    s.commit()
+    assert a.id in {u.id for u in pk.asignables("ALM-001")} and a.id in {u.id for u in pk.asignables("EXT-002")}
+    assert a.id not in {u.id for u in pk.staff("ALM-001")}  # los avisos siguen solo al personal con almacén
