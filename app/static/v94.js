@@ -23,18 +23,29 @@
       }
       /* V367: «demora en cargar al enviar al líder»: el celular achica la foto con su método rápido (createImageBitmap);
          antes, en celulares lentos, a los 6 s se mandaba la foto original (varios MB) y la subida con datos demoraba */
+      /* V383: «se demora en subir las imágenes (montacarguista y otras)»: la foto se decodifica YA achicada (más rápido
+         y con menos memoria en celulares sencillos); si el método rápido no responde en 2,5 s se usa el otro (antes se
+         esperaban 8 s y se mandaba la foto original de varios MB por datos móviles) */
+      var via = '';
+      function lentoUnaVez() { if (!via) { via = 'lento'; lento(); } }
       if (window.createImageBitmap) {
-        createImageBitmap(file).then(function (bm) {
+        setTimeout(lentoUnaVez, 2500);
+        var conTam;
+        try { conTam = createImageBitmap(file, {resizeWidth: LADO, resizeQuality: 'medium'}); }
+        catch (e1) { conTam = createImageBitmap(file); }
+        conTam.then(function (bm) {
+          if (via) { if (bm.close) bm.close(); return; }
+          via = 'rapido';
           var esc = Math.min(1, LADO / Math.max(bm.width, bm.height));
           var c = document.createElement('canvas');
           c.width = Math.round(bm.width * esc); c.height = Math.round(bm.height * esc);
           c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           if (bm.close) bm.close();
           aBlob(c);
-        }, function () { lento(); });
+        }, function () { lentoUnaVez(); });
         return;
       }
-      lento();
+      lentoUnaVez();
       function lento() {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {

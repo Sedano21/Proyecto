@@ -905,3 +905,10 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   `picking_peso._libre_para`. Limpieza de marcas (quitar tamaños) va en `logos_marca.marca_limpia`, junto a
   `marca_de`/`normalizar`.
 - Prueba: `tests/test_v264.py::test_v382_*`.
+
+## V383 · Fotos: decodificar ya achicadas y no esperar 8 s
+
+- «Se demora en subir las imágenes (foto del montacarguista y otras partes)»: el servidor solo guarda el archivo; la
+  demora es del celular. `v94.js`: la foto se decodifica ya achicada (createImageBitmap con resizeWidth) y, si ese método
+  no responde en 2,5 s, se usa el otro (antes se esperaban 8 s y se mandaba la original de varios MB). Probado en
+  navegador: 1,47 MB → 73 KB en 0,14 s (vertical 960×1280).
