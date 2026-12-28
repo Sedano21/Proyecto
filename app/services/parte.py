@@ -662,9 +662,13 @@ def datos_imposibles(r):
         out.append(f"Rendimiento {r.rendimiento_pct:g} %: lo producido ({prod}) es más que la MP que entró "
                    f"({(r.peso_entrada_kg or 0):,.1f} kg). Revise el peso de entrada, las unidades o los kg de salida.")
     oee = (r.indicadores or {}).get("oee")
-    plan = (r.indicadores or {}).get("planificado_min")
-    if plan is not None and plan < 5:
-        oee = None  # parte de pocos minutos: el OEE no dice nada (no se juzga)
+    corto = duracion_corta(r)
+    if corto is not None:
+        # V395: «OEE 3708 %, 45 433 kg/h»: el parte duró 1–3 minutos (se inició y finalizó casi a la vez, registrado
+        # después). Antes (V359) solo se dejaba de revisar y el número absurdo seguía a la vista
+        out.insert(0, f"{AVISO_DURACION} {corto:g} min: corrija la hora de inicio y de fin reales (lápiz del parte). "
+                      "Con esa duración no se calculan el OEE ni la velocidad.")
+        oee = None
     if oee is not None and oee > 100 + tol:
         um = "und/min" if r.tipo == "ENVASADO" else "kg/h"
         out.append(f"OEE {oee:g} %: es más de lo que la máquina puede hacer a la velocidad registrada "
@@ -672,9 +676,21 @@ def datos_imposibles(r):
     return out
 
 
+AVISO_DURACION = "El parte duró solo"
+
+
+def duracion_corta(r):
+    """V395: minutos que duró el parte si son menos que «parte_duracion_minima_min» (10) y produjo algo; si no, None."""
+    plan = (r.indicadores or {}).get("planificado_min")
+    if plan is None or not ((r.unidades or 0) > 0 or (r.granel_kg or 0) > 0):
+        return None
+    minimo = float(param("parte_duracion_minima_min", 10) or 0)
+    return round(plan, 1) if plan < minimo else None
+
+
 def _validar_porcentajes(r):
     from .core import param as _p
-    msgs = datos_imposibles(r)
+    msgs = [m for m in datos_imposibles(r) if not m.startswith(AVISO_DURACION)]  # V395: la duración no impide finalizar
     if msgs and _p("parte_bloquear_imposibles", True):
         raise BusinessError(" ".join(msgs))
 
@@ -741,10 +757,14 @@ def compute(r):
     r.desmedro_pct = round(100 * (perdida or 0) / entrada, 2) if entrada else None
     if r.tipo == "SELECCION" and r.rendimiento_pct is not None and r.desmedro_pct is not None:
         ind["desviacion_pct"] = round(r.rendimiento_pct + r.desmedro_pct - 100, 2)
-    if r.horas:
-        r.ratio_kg_hora = round((r.granel_kg or 0) / r.horas, 1)
+    corto = planificado is not None and planificado < float(param("parte_duracion_minima_min", 10) or 0)
+    if corto:  # V395: con unos minutos de duración la velocidad y el OEE no tienen sentido (no se calculan)
+        ind.pop("velocidad", None)
+        ind.pop("velocidad_um", None)
+        ind["duracion_corta"] = True
+    r.ratio_kg_hora = round((r.granel_kg or 0) / r.horas, 1) if r.horas and not corto else None
     # OEE
-    vel = velocity(r)
+    vel = None if corto else velocity(r)
     defect = sum((r.defectos or {}).values())
     pr = ((r.unidades or 0) + defect) if r.tipo == "ENVASADO" else (r.granel_kg or 0) + defect
     ind["defectuosos"] = defect
@@ -763,6 +783,8 @@ def compute(r):
             ind.update({"disponibilidad": round(disp * 100, 1), "rendimiento_oee": round(rend * 100, 1),
                         "calidad": round(cal * 100, 1), "oee": round(oee, 1),
                         "calificacion": cal_txt["nombre"] if cal_txt else "", "plan_accion": cal_txt.get("plan") if cal_txt else ""})
+    elif corto:
+        ind["oee_nota"] = "El parte duró unos minutos: corrija la hora de inicio y de fin para calcular el OEE."
     elif not vel:
         ind["oee_nota"] = "Sin velocidad nominal configurada para la máquina / presentación."
     r.indicadores = ind

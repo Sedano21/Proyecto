@@ -856,3 +856,13 @@ Prueba: `tests/test_v289.py`.
   tiene «Revisar y liquidar en SAP» (proceso terminado y aún no liquidado ni cerrado en SAP). Un solo macro
   `boton_liquidar` en `_v265_liq.html` para la lista y el detalle (misma regla; el detalle decía «Liquidar en SAP»).
 - Prueba ajustada por el texto: `test_v357::test_pantallas`. Nueva: `test_v357::test_v394_*`.
+
+## V395 · Partes de unos minutos: sin OEE ni velocidad absurdos, con aviso
+
+- «OEE 3708,8 %, 525,7 %; 45 433 kg/h, 20 750 kg/h: ¿está bien?»: esos partes duraron 1–3 minutos entre iniciar y
+  finalizar (registrados después, de una vez). En V359 se había dejado de revisar el OEE de partes de menos de 5 minutos y
+  el número absurdo seguía a la vista sin aviso (error de V359, corregido).
+- Ahora, con menos de `parte_duracion_minima_min` (10) minutos: no se calculan OEE, velocidad ni kg/h (no entran en
+  promedios) y la tarjeta y el detalle avisan «El parte duró solo X min: corrija la hora de inicio y de fin reales». El
+  aviso no impide finalizar. En partes ya guardados con esos números, la lista y el detalle tampoco los muestran.
+- Prueba: `tests/test_v359.py::test_v395_*`.

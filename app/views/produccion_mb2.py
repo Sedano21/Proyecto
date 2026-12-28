@@ -232,7 +232,7 @@ def part_detail(pid):
         abort(400)
     ideal = ptsvc.ideal_output(r.linea, r.peso_entrada_kg, r.presentacion_kg)
     from ..services import produccion_obs as _pobs  # V152
-    return render_template("part_detail.html", turnos=param("turnos_produccion", []) or [], r=r, causas=ptsvc.causes(r.tipo), defectos=param("causas_defecto", []) or [],
+    return render_template("part_detail.html", duracion_corta=__import__("app.services.parte", fromlist=["x"]).duracion_corta, turnos=param("turnos_produccion", []) or [], r=r, causas=ptsvc.causes(r.tipo), defectos=param("causas_defecto", []) or [],
                            pend=_pobs.pendientes_del_parte(r), puede_levantar=_pobs.puede_levantar(g.user, r),
                            estados=ptsvc.ESTADOS_PARTE, ideal=ideal,
                            destinos=["DESPACHO", "ENVASADO", "PRODUCCION", "ALMACÉN PT", "ALMACÉN MP", "SERV. EXTERNO",

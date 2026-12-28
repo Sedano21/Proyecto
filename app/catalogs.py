@@ -5255,3 +5255,9 @@ PARAMS += [
 PARAMS_CAMBIO.append(("parte_envasado_datos_liquidacion", True, False,
                       "V386 (usuario 28-dic-2026): «que no sea obligatorio por ahora; si faltan datos, antes de enviar la "
                       "liquidación que salgan los campos que faltan»"))
+PARAMS += [
+    ("parte_duracion_minima_min", 10, "int", "Producción",
+     "V395: un parte que duró menos de estos minutos (iniciado y finalizado casi a la vez, registrado después) no calcula "
+     "OEE ni velocidad y avisa que se corrijan la hora de inicio y de fin. No impide finalizar.", "DEFINIDO",
+     "Usuario 28-dic-2026: «OEE 3708 %, 525 %: ¿está bien? revisa»"),
+]
