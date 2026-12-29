@@ -605,6 +605,18 @@ def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
     return out
 
 
+def siguiente_por_enviar(o):
+    """V424: la siguiente OV del mismo despacho (cliente, fecha y almacén) ya validada y aún sin guía en SAP."""
+    alm = almacen_de(o)
+    for x in db().execute(select(SalesOrder).where(SalesOrder.customer_id == o.customer_id,
+                                                   SalesOrder.fecha_compromiso == o.fecha_compromiso,
+                                                   SalesOrder.id != o.id).order_by(SalesOrder.numero)).scalars():
+        pg = x.preguia or {}
+        if pg.get("estado") == "VALIDADA" and not (pg.get("sap") or {}).get("docnum") and almacen_de(x) == alm:
+            return x
+    return None
+
+
 def completar_con_registros(lotes_l, recs_l, prep):
     """V409: «¿por qué hay productos en la pre-guía sin lote, FP ni FV?»: los lotes salían solo de las reservas; si una se
     liberó o no coincidía con lo picado (p. ej. el lote se escribió distinto), la línea quedaba con su cantidad pero sin

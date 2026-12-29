@@ -194,6 +194,8 @@ def preguias():
     else:
         recientes = [o for o in db().execute(select(SalesOrder).order_by(SalesOrder.id.desc()).limit(300)).scalars()
                      if (o.preguia or {}).get("estado") == "VALIDADA"][:40]
+    # V424: agrupadas por fecha de la guía (la más reciente primero)
+    recientes = sorted(recientes, key=lambda o: ((o.preguia or {}).get("fecha_guia") or "", o.id), reverse=True)
     # V18: indicador de cambios en guías emitidas (Jefe de Logística, Jefe de Operaciones y gerencias)
     indicador = gsvc.change_rate(f_date("desde"), f_date("hasta")) if g.user.role_code in INDICADOR_GUIAS_ROLES or \
         has_perm(g.user, "vista.total") else None
@@ -310,7 +312,17 @@ def preguia_sap_preview(oid):
                 flash("SAP no registró la guía: " + (r.get("error") or "la conexión con SAP no está disponible")
                       + " Lo completado quedó guardado: corrige y vuelve a tocar «Enviar a SAP».", "error")
                 return None
-            return act(lambda: gsvc.enviar_sap(g.user, o, f), _msg, aqui, lambda r: aqui)
+            def _siguiente(r):
+                # V424: «demasiados clics»: enviada la guía, se abre directo la siguiente OV del mismo despacho que falta
+                # enviar (cada OV tiene su propia guía); si no queda ninguna, la misma pantalla
+                if r.get("estado") != "ENVIADA":
+                    return aqui
+                sig = gsvc.siguiente_por_enviar(o)
+                if sig is not None:
+                    flash(f"Sigue la OV {sig.numero} del mismo despacho: complétala y envíala.", "info")
+                    return url_for("dist.preguia_sap_preview", oid=sig.id)
+                return aqui
+            return act(lambda: gsvc.enviar_sap(g.user, o, f), _msg, aqui, _siguiente)
         return act(lambda: gsvc.guardar_datos_guia(g.user, o, f), "Datos de la guía guardados (aún no se envía a SAP).",
                    aqui, lambda r: aqui)
     from ..services import guia_vista_previa as gvp

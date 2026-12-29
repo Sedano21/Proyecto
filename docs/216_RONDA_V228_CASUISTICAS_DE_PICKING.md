@@ -1067,3 +1067,14 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   textos de Pre-guías que decían «N OV en una sola guía» (ahora «una guía por OV») y la validación del despacho ya no
   exige motivo cuando otra OV del mismo despacho sigue en picking (esa OV tendrá su propia guía). Pruebas de V186
   actualizadas por el cambio de regla. Se descarta la «guía conjunta» que estaba pendiente.
+
+## V424 · Pre-guías: menos clics y guías validadas por día
+
+- «Cuando se realiza una guía debe salir filtrado por día; demasiados clics: validar, se cierra y hay que volver abajo a
+  Completar y enviar a SAP; en cambiar también hay que dar clic en editar»:
+  - «Guías validadas» agrupadas por fecha de la guía (la más reciente primero), con una fila de título por día; columna
+    «Cambios» con «—» si no hay y las acciones como botones en la columna «Acciones».
+  - Al enviar una guía a SAP se abre directo la siguiente OV del mismo despacho que falta enviar
+    (`guides.siguiente_por_enviar`), sin volver a la lista.
+  - «✎ Cambiar» abre el detalle con los campos de cambio ya abiertos (`?cambiar=1`): sin el clic extra en cada lápiz.
+- Prueba: `tests/test_v219.py::test_v424_*`.

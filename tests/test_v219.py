@@ -207,3 +207,16 @@ def test_v415_comentario_de_la_ov_en_sap(s, U, cust):
     guides.try_push(o, U("coord.distribucion"), sl)
     body = [x for x in sl.llamadas if x[1] == "DeliveryNotes" and x[0] == "POST"][-1][2]
     assert "CAMPAMENTO FICTICIO SUR - ENTREGAR EN ALMACÉN 2" in body["Comments"]
+
+
+def test_v424_siguiente_ov_del_despacho_y_lista_por_dia(app, s, U, cust):
+    r, o, guides = _lista(s, U, cust)
+    guides.validate(U("coord.distribucion"), o, True, "ok")
+    s.commit()
+    assert guides.siguiente_por_enviar(o) is None  # sola en su despacho
+    from .test_web import login
+    c = app.test_client(); login(c, "coord.distribucion")
+    html = c.get("/distribucion/preguias").get_data(as_text=True)
+    assert "Guías del " in html and "✎ Cambiar" in html and "Acciones" in html
+    html = c.get(f"/distribucion/preguia/{o.id}?cambiar=1").get_data(as_text=True)
+    assert "<details open" in html
