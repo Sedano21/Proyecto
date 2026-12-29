@@ -953,3 +953,11 @@ Prueba: `tests/test_v289.py`.
   «Editar programación» (inicio y fin PREVISTOS, o los que quedaron de otro parte): al guardar podía poner la hora
   prevista como inicio real. Ahora abre «Editar el parte» con la hora real de inicio y de fin (fin solo si ya terminó).
   «Editar programación» queda solo para los partes programados (aún no iniciados). Mismo servicio (`parte.edit_program`).
+
+## V419 · Finalizar parte: también la hora de inicio
+
+- «Acá se debe añadir hora de inicio, porque puede que haya iniciado en un horario distinto al que se inició el parte»:
+  la ventana «Finalizar parte» trae «¿A qué hora empezó?» con la hora registrada; si se cambia, se corrige con la misma
+  regla que «Editar» (`parte._editar_horas`: no futura; si la fin queda antes, se rechaza) y queda en auditoría
+  (PARTE_HORA_INICIO_CORREGIDA). Rendimiento, horas y OEE se calculan con esa hora.
+- Prueba: `tests/test_v254.py::test_v419_*`.

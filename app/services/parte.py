@@ -420,6 +420,16 @@ def finish(user, r, datos):
     # V254: «al finalizar colocar si finaliza ahora o modifica la hora fin»: por defecto la hora del cierre; si se eligió
     # otra hora (p. ej. terminó antes y se registra después), esa: no futura ni antes del inicio
     ahora = now()
+    # V419: «añadir hora de inicio: puede que haya iniciado en un horario distinto al que se inició el parte»: si al
+    # finalizar se cambia la hora de inicio, se corrige con la misma regla que «Editar» (no futura) y queda en auditoría
+    hi_nueva = (datos.get("hora_inicio") or "").strip()
+    if hi_nueva:
+        hi_n = parse_hora(hi_nueva, "Hora de inicio")
+        if hi_n != (r.hora_inicio or ""):
+            antes_hi = r.hora_inicio
+            _editar_horas(r, hi_n, "")
+            audit(user, "PARTE_HORA_INICIO_CORREGIDA", "ProductionReport", r.id,
+                  {"antes": antes_hi, "despues": r.hora_inicio, "momento": "al finalizar"})
     hf = parse_hora(datos.get("hora_fin"), "Hora de fin") if (datos.get("fin_modo") == "OTRA" and datos.get("hora_fin")) else ""
     if hf:
         base = r.inicio_ts or _dt(r.fecha, r.hora_inicio) or ahora

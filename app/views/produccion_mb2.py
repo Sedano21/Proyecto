@@ -128,7 +128,7 @@ def part_detail(pid):
                                                           f.getlist("col_refrigerio"), f.getlist("col_kg"), mermas, rems)]
             if len([c for c in colab if c["worker_id"]]) < len(colab):
                 return act(lambda: _err("Elija el colaborador de cada tarjeta."), "", back)
-            datos = {k: f.get(k) for k in ("hora_fin", "fin_modo", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
+            datos = {k: f.get(k) for k in ("hora_inicio", "hora_fin", "fin_modo", "refrigerio_min", "operarios", "unidades", "unidades_sueltas", "granel_kg",
                                            "mp_kg", "cal3_kg", "desmedro_kg", "sobrante_kg", "observacion", "velocidad_maquina",
                                            "lote_pt", "fv_pt", "lote", "turno")}  # V361
             datos.update(pallets=pallets, defectos=defectos, colaboradores=colab)

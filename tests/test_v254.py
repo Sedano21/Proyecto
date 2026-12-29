@@ -71,3 +71,24 @@ def test_en_proceso_no_se_pone_hora_de_fin_al_editar(s, U):
     s.commit()
     with pytest.raises(BusinessError, match="al finalizar"):
         parte.edit_program(U("asist.produccion"), r, None, None, "x", None, "10:00")
+
+
+def test_v419_al_finalizar_se_corrige_la_hora_de_inicio(s, U):
+    r = _parte(U)
+    s.commit()
+    nuevo = r.inicio_ts - timedelta(minutes=30)
+    if nuevo.date() != r.fecha:
+        pytest.skip("cruza la medianoche")
+    parte.finish(U("asist.produccion2"), r, {"operarios": 2, "granel_kg": 950, "desmedro_kg": 30, "fin_modo": "AHORA",
+                                             "hora_inicio": f"{nuevo:%H:%M}"})
+    s.commit()
+    assert r.hora_inicio == f"{nuevo:%H:%M}" and r.inicio_ts == nuevo
+    from app.models import AuditLog
+    assert s.query(AuditLog).filter_by(accion="PARTE_HORA_INICIO_CORREGIDA", entidad_id=str(r.id)).count() == 1
+    if (datetime.now() + timedelta(hours=1)).date() != datetime.now().date():
+        return
+    r2 = _parte(U)
+    s.commit()
+    with pytest.raises(BusinessError):
+        parte.finish(U("asist.produccion2"), r2, {"operarios": 2, "granel_kg": 950, "fin_modo": "AHORA",
+                                                  "hora_inicio": f"{datetime.now() + timedelta(hours=1):%H:%M}"})

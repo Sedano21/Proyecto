@@ -344,6 +344,7 @@ documentos y se marcan como tales.
 | V416 | Desempeño por persona: Calidad por sus actividades; revisión del día (corrección V411) | — | 217 |
 | V417 | Desempeño por persona: Comercial por OV registradas y facturadas | — | 217 |
 | V418 | Lista de partes: lápiz de parte iniciado edita horas reales (no las previstas) | — | 217 |
+| V419 | Finalizar parte: hora de inicio editable | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

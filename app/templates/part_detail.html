@@ -64,7 +64,10 @@
 <dialog class="drawer" id="dlg-fin" aria-labelledby="dlg-fin-t"><form method="post" class="wizard" data-live-yield='{{ {"tipo": r.tipo, "entrada": r.peso_entrada_kg, "pres": r.presentacion_kg, "und": r.und_paquete, "min": tol.min_pct, "max": tol.max_pct}|tojson }}'>{{ csrf() }}<input type="hidden" name="accion" value="finalizar">
 <div class="dlg-head"><h3 id="dlg-fin-t">Finalizar parte</h3><button class="ibtn" data-close aria-label="Cerrar">{{ ic('x') }}</button></div>
 <div class="dlg-body"><ol class="steps"><li>1. Producción</li><li>2. Defectos</li><li>3. Personal</li></ol>
-<section class="wz-step"><fieldset class="v254-fin" data-hora-nativa><legend><b>¿A qué hora terminó?</b> <span class="small muted">(inició a las {{ fmt_hora(r.hora_inicio) }})</span></legend>
+<section class="wz-step"><fieldset class="v254-fin" data-hora-nativa><legend><b>¿A qué hora empezó?</b></legend>
+<label>Hora de inicio: <input type="time" name="hora_inicio" value="{{ r.hora_inicio or (r.inicio_ts.strftime('%H:%M') if r.inicio_ts else '') }}" aria-label="Hora de inicio"></label>
+<p class="small muted">Si empezó a otra hora que la registrada en el parte, cámbiela aquí (no puede ser futura).</p></fieldset>
+<fieldset class="v254-fin" data-hora-nativa><legend><b>¿A qué hora terminó?</b></legend>
 <label><input type="radio" name="fin_modo" value="AHORA" checked> Termina ahora{{ ' (' ~ fmt_hora(now_hhmm) ~ ')' if now_hhmm is defined }}</label>
 <label><input type="radio" name="fin_modo" value="OTRA"> Terminó a otra hora: <input type="time" name="hora_fin" aria-label="Hora de fin" onfocus="this.form.fin_modo.value='OTRA'"></label>
 <p class="small muted">Si terminó antes y se registra después, ponga la hora real (no puede ser futura ni antes del inicio).</p></fieldset>
