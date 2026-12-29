@@ -346,6 +346,7 @@ documentos y se marcan como tales.
 | V418 | Lista de partes: lápiz de parte iniciado edita horas reales (no las previstas) | — | 217 |
 | V419 | Finalizar parte: hora de inicio editable | — | 217 |
 | V420 | Desempeño por persona: una tabla por área con sus encabezados | — | 217 |
+| V421 | Tiempos de carga: Calidad (fumigaciones) y Desempeño con mucha auditoría | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

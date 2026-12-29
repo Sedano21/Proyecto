@@ -969,3 +969,11 @@ Prueba: `tests/test_v289.py`.
   Calidad: registros de calidad, por formato (uno por línea, con su nombre: p. ej. «Control de higiene de personal» en
   vez de HIGIENE_PERSONAL), controles de proceso, lotes liberados, tareas; Comercial: OV registradas, facturadas,
   % facturado, tareas; otras áreas: OV preparadas, movimientos, tareas. Todas con ausencias.
+
+## Tiempos de carga (29-dic)
+
+- «Fíjate que no se demore mucho la carga de pantallas»: prueba con 400 000 registros de auditoría (como en producción
+  con meses de uso). La pantalla de Calidad tardaba 1,1 s: «cuántas veces se fumigó cada lote» leía toda la auditoría de
+  cambios de estado. Ahora filtra en la base solo los pasos a fumigación y lee 2 columnas (0,08 s). Desempeño por
+  persona: la auditoría se lee con 3 columnas (0,35 s → 0,14 s en pantalla).
+- Revisor de páginas con esos datos: 1533 aperturas (7 perfiles), 0 errores, ninguna > 1 s (máx. 0,56 s).

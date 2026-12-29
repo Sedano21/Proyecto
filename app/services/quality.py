@@ -1068,7 +1068,11 @@ def fumigation_counts():
     from collections import Counter
     from ..models import AuditLog
     por_lote, por_prod, ultima = Counter(), Counter(), {}
-    for a in db().execute(select(AuditLog).where(AuditLog.accion == "LOTE_ESTADO").order_by(AuditLog.ts)).scalars():
+    # rendimiento: solo las 2 columnas que se usan (con mucha auditoría, cargar el registro completo tardaba > 1 s)
+    from sqlalchemy import String, cast
+    for a in db().execute(select(AuditLog.ts, AuditLog.detalle).where(
+            AuditLog.accion == "LOTE_ESTADO", cast(AuditLog.detalle, String).like("%EN_FUMIGACION%"))
+                          .order_by(AuditLog.ts)).all():
         d = a.detalle or {}
         if d.get("a") != "EN_FUMIGACION":
             continue

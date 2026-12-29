@@ -34,9 +34,9 @@ def actividad_calidad(desde, hasta):
                   or (HIGIENE_PERSONAL[1] if formato == "HIGIENE_PERSONAL" else "")
                   or formato.replace("_", " ").capitalize())
         out[uid]["registros"][nombre] += 1
-    for a in db().execute(select(AuditLog).where(
-            AuditLog.ts >= ini, AuditLog.ts <= fin, AuditLog.user_id.is_not(None),
-            AuditLog.accion.in_(("CALIDAD_CONTROL_PROCESO", "LOTE_ESTADO", "LOTE_ESTADO_PARCIAL")))).scalars():
+    for a in db().execute(select(AuditLog.user_id, AuditLog.accion, AuditLog.detalle).where(  # solo 3 columnas: rápido
+            AuditLog.accion.in_(("CALIDAD_CONTROL_PROCESO", "LOTE_ESTADO", "LOTE_ESTADO_PARCIAL")),
+            AuditLog.ts >= ini, AuditLog.ts <= fin, AuditLog.user_id.is_not(None))).all():
         if a.accion == "CALIDAD_CONTROL_PROCESO":
             out[a.user_id]["controles"] += 1
         elif (a.detalle or {}).get("a") == "DISPONIBLE":
