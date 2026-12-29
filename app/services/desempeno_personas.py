@@ -41,6 +41,30 @@ def actividad_calidad(desde, hasta):
     return out
 
 
+def actividad_comercial(desde, hasta):
+    """V417: «para Comercial mide las OV registradas y facturadas»: por vendedor responsable de la OV (el de SAP; si la
+    OV no tiene vendedor, quien la registró), las OV emitidas en el periodo (sin anuladas) y cuántas de ellas ya tienen
+    factura (una guía de SAP de la OV con factura)."""
+    from ..models import SalesOrder, SapMovement
+    ovs = list(db().execute(select(SalesOrder.id, SalesOrder.numero, SalesOrder.sap_docnum, SalesOrder.vendedor_id,
+                                   SalesOrder.creado_por, SalesOrder.estado).where(
+        SalesOrder.fecha_emision >= desde, SalesOrder.fecha_emision <= hasta)).all())
+    ovs = [x for x in ovs if x.estado not in ("ANULADA", "CANCELADA")]
+    nums = {n for x in ovs for n in (x.numero, x.sap_docnum) if n}
+    facturadas = {ov for (ov,) in db().execute(select(SapMovement.ov_numero).where(
+        SapMovement.tipo == "GUIA", SapMovement.factura.is_not(None), SapMovement.factura != "",
+        SapMovement.ov_numero.in_(list(nums) or [""]))).all()}
+    out = defaultdict(lambda: {"registradas": 0, "facturadas": 0})
+    for x in ovs:
+        uid = x.vendedor_id or x.creado_por
+        if not uid:
+            continue
+        out[uid]["registradas"] += 1
+        if x.numero in facturadas or (x.sap_docnum and x.sap_docnum in facturadas):
+            out[uid]["facturadas"] += 1
+    return out
+
+
 def por_persona(desde=None, hasta=None, area=""):
     hasta = hasta or date.today()
     desde = desde or hasta - timedelta(days=29)
@@ -59,6 +83,7 @@ def por_persona(desde=None, hasta=None, area=""):
             if fin is None or fin.date() <= t.fecha:
                 a_tiempo[uid][0] += 1
     cal = actividad_calidad(desde, hasta)
+    com = actividad_comercial(desde, hasta)
     users = list(db().execute(select(User).where(User.activo.is_(True)).order_by(User.nombre)).scalars())
     filas = []
     for u in users:
@@ -78,8 +103,13 @@ def por_persona(desde=None, hasta=None, area=""):
             calidad = {"registros": dict(sorted(c["registros"].items(), key=lambda kv: -kv[1])),
                        "n_registros": sum(c["registros"].values()), "controles": c["controles"],
                        "liberados": c["liberados"]}
+        comercial = None
+        if ar == "Comercial":
+            cm = com.get(u.id) or {"registradas": 0, "facturadas": 0}
+            comercial = dict(cm, pct=round(100 * cm["facturadas"] / cm["registradas"]) if cm["registradas"] else None)
         actividad = (e.get("ov", 0) + e.get("movimientos", 0) + e.get("tareas", 0)
-                     + ((calidad["n_registros"] + calidad["controles"] + calidad["liberados"]) if calidad else 0))
+                     + ((calidad["n_registros"] + calidad["controles"] + calidad["liberados"]) if calidad else 0)
+                     + (comercial["registradas"] if comercial else 0))
         if not actividad and not ausencias:
             continue
         filas.append({"user": u, "area": ar, "ov": e.get("ov", 0), "clientes": e.get("clientes", 0),
@@ -87,7 +117,7 @@ def por_persona(desde=None, hasta=None, area=""):
                       "mov_prom_min": e.get("mov_prom_min"), "tareas": e.get("tareas", 0),
                       "picking_a_tiempo": round(100 * at[0] / at[1]) if at[1] else None, "picking_total": at[1],
                       "ausencias": ausencias, "faltas_injust": ausencias.get("FALTA_INJUSTIFICADA", 0),
-                      "calidad": calidad, "actividad": actividad})
+                      "calidad": calidad, "comercial": comercial, "actividad": actividad})
     filas.sort(key=lambda f: (f["area"], -f["actividad"], f["user"].nombre))
     areas = sorted({(u.role.area if u.role else "") for u in users} - {""})
     return {"desde": desde, "hasta": hasta, "filas": filas, "areas": areas, "tipos": TIPOS_AUSENCIA}

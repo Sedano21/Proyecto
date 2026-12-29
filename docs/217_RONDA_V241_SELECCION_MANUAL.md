@@ -939,3 +939,10 @@ Prueba: `tests/test_v289.py`.
   módulo también lo suma antes de que la guía esté en SAP (podía dar stock libre de más). Ahora solo cuenta si SAP ya
   tiene una guía de esa OV (`lote_por_liquidar._guia_en_sap`) o la guía del módulo ya tiene número de SAP.
 - Revisor de páginas: 876 aperturas (4 perfiles), 0 errores, ninguna > 1 s (máx. 0,48 s).
+
+## V417 · Desempeño por persona: Comercial por OV registradas y facturadas
+
+- «Para Comercial mide las OV registradas y facturadas»: en las filas de Comercial salen las OV emitidas en el periodo
+  (sin anuladas ni canceladas) de las que la persona es vendedor responsable (el de SAP; si la OV no tiene vendedor,
+  quien la registró) y cuántas ya tienen factura (una guía de SAP de la OV con factura), con su porcentaje.
+- Prueba: `tests/test_v27.py::test_v417_*`.

@@ -338,3 +338,17 @@ def test_v416_calidad_se_mide_por_sus_actividades(app, s, U):
     f = next(x for x in d["filas"] if x["user"].id == u.id)
     assert f["calidad"]["n_registros"] == 1 and f["calidad"]["controles"] == 1 and f["calidad"]["liberados"] == 1
     from .test_web import login
+
+
+def test_v417_comercial_ov_registradas_y_facturadas(s, U, new_order):
+    from app.models import SapMovement
+    from app.services import desempeno_personas as dp
+    v = U("vendedor1")
+    from app.models import Product
+    pc = s.query(Product).filter(Product.code.like("PT-%")).first().code
+    o1, o2 = new_order([(pc, 1)]), new_order([(pc, 1)])
+    s.add(SapMovement(clave="GUIA:991:0", tipo="GUIA", docentry=991, documento="T001-FICT", ov_numero=o1.numero, factura="F001-FICT",
+                      product_code=o1.lines[0].product_code, cantidad=1, fecha=o1.fecha_emision))
+    s.commit()
+    f = next(x for x in dp.por_persona(area=v.role.area)["filas"] if x["user"].id == v.id)
+    assert f["comercial"]["registradas"] >= 2 and f["comercial"]["facturadas"] >= 1
