@@ -29,7 +29,10 @@ def actividad_calidad(desde, hasta):
     out = defaultdict(lambda: {"registros": defaultdict(int), "controles": 0, "liberados": 0})
     for uid, formato in db().execute(select(QualityRecord.user_id, QualityRecord.formato).where(
             QualityRecord.fecha >= desde, QualityRecord.fecha <= hasta, QualityRecord.user_id.is_not(None))).all():
-        nombre = (FORMATOS.get(formato) or (None, formato))[1] or formato
+        from ..catalogs import CHECKLIST_CALIDAD, HIGIENE_PERSONAL
+        nombre = ((FORMATOS.get(formato) or CHECKLIST_CALIDAD.get(formato) or (None, ""))[1]
+                  or (HIGIENE_PERSONAL[1] if formato == "HIGIENE_PERSONAL" else "")
+                  or formato.replace("_", " ").capitalize())
         out[uid]["registros"][nombre] += 1
     for a in db().execute(select(AuditLog).where(
             AuditLog.ts >= ini, AuditLog.ts <= fin, AuditLog.user_id.is_not(None),
@@ -120,4 +123,12 @@ def por_persona(desde=None, hasta=None, area=""):
                       "calidad": calidad, "comercial": comercial, "actividad": actividad})
     filas.sort(key=lambda f: (f["area"], -f["actividad"], f["user"].nombre))
     areas = sorted({(u.role.area if u.role else "") for u in users} - {""})
-    return {"desde": desde, "hasta": hasta, "filas": filas, "areas": areas, "tipos": TIPOS_AUSENCIA}
+    # V420: «clasifícalo por área para que los encabezados sean personalizados por las actividades de cada área»
+    grupos = []
+    for f in filas:
+        if not grupos or grupos[-1]["area"] != f["area"]:
+            tipo = "calidad" if f["calidad"] is not None else "comercial" if f["comercial"] is not None else (
+                "almacen" if f["area"] == "Almacén" else "otra")
+            grupos.append({"area": f["area"] or "Sin área", "tipo": tipo, "filas": []})
+        grupos[-1]["filas"].append(f)
+    return {"desde": desde, "hasta": hasta, "filas": filas, "grupos": grupos, "areas": areas, "tipos": TIPOS_AUSENCIA}

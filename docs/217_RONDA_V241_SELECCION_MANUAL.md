@@ -961,3 +961,11 @@ Prueba: `tests/test_v289.py`.
   regla que «Editar» (`parte._editar_horas`: no futura; si la fin queda antes, se rechaza) y queda en auditoría
   (PARTE_HORA_INICIO_CORREGIDA). Rendimiento, horas y OEE se calculan con esa hora.
 - Prueba: `tests/test_v254.py::test_v419_*`.
+
+## V420 · Desempeño por persona agrupado por área, con encabezados propios
+
+- «Clasifícalo por área para que los encabezados sean personalizados por las actividades principales de cada área»: una
+  tabla por área. Almacén: OV preparadas, clientes, unidades, kg, picking a tiempo, movimientos, min. por mov., tareas;
+  Calidad: registros de calidad, por formato (uno por línea, con su nombre: p. ej. «Control de higiene de personal» en
+  vez de HIGIENE_PERSONAL), controles de proceso, lotes liberados, tareas; Comercial: OV registradas, facturadas,
+  % facturado, tareas; otras áreas: OV preparadas, movimientos, tareas. Todas con ausencias.

@@ -3,12 +3,26 @@
 <p class="sub">Del {{ d.desde.strftime('%d/%m/%Y') }} al {{ d.hasta.strftime('%d/%m/%Y') }}: lo que registró cada persona en el sistema según su área (Almacén: picking, movimientos y tareas; Calidad: registros por formato, controles de proceso, lotes liberados y tareas; Comercial: OV registradas en el periodo y cuántas ya se facturaron) y su disponibilidad. Solo aparece quien tuvo actividad o ausencias en el periodo.</p></div></div>
 <form class="row card" method="get"><div><label>Desde</label><input type="date" name="desde" value="{{ d.desde.isoformat() }}"></div><div><label>Hasta</label><input type="date" name="hasta" value="{{ d.hasta.isoformat() }}"></div>
 <div><label>Área</label><select name="area"><option value="">(todas)</option>{% for a in d.areas %}<option {{ 'selected' if f.area == a }}>{{ a }}</option>{% endfor %}</select></div><div><button class="sec">Ver</button></div></form>
-<div data-lista id="lista-desempeno">{% if d.filas %}<div class="tw"><table class="small apilable"><tr><th>Persona</th><th>Área / perfil</th><th class="r">OV preparadas</th><th class="r">Clientes</th><th class="r">Unidades</th><th class="r">kg</th><th class="r">Picking a tiempo</th><th class="r">Movimientos</th><th class="r">Min. por mov.</th><th class="r">Tareas completadas</th><th>Ausencias (días)</th></tr>
-{% for x in d.filas %}<tr{% if x.faltas_injust %} class="row-warn"{% endif %}><td data-label="Persona"><b>{{ x.user.nombre }}</b></td><td data-label="Área">{{ x.area }}<br><span class="muted">{{ x.user.role.nombre if x.user.role }}</span></td>
-{% if x.calidad %}<td colspan="7" data-label="Actividad de Calidad" class="v416-cal"><b>{{ x.calidad.n_registros }}</b> registro(s) de calidad{% if x.calidad.registros %} <span class="muted">({% for k, v in x.calidad.registros.items() %}{{ k }}: {{ v }}{{ '; ' if not loop.last }}{% endfor %})</span>{% endif %} · <b>{{ x.calidad.controles }}</b> control(es) de proceso en partes · <b>{{ x.calidad.liberados }}</b> lote(s) liberado(s)</td>
-{% elif x.comercial %}<td colspan="7" data-label="Actividad de Comercial" class="v417-com"><b>{{ x.comercial.registradas }}</b> OV registrada(s) · <b>{{ x.comercial.facturadas }}</b> facturada(s){% if x.comercial.pct is not none %} <span class="muted">({{ x.comercial.pct }}%)</span>{% endif %}</td>
-{% else %}<td class="r" data-label="OV">{{ x.ov }}</td><td class="r" data-label="Clientes">{{ x.clientes }}</td><td class="r" data-label="Unidades">{{ x.unidades|n }}</td><td class="r" data-label="kg">{{ x.kg|n }}</td>
-<td class="r" data-label="A tiempo">{% if x.picking_a_tiempo is not none %}<b class="{{ 'ok' if x.picking_a_tiempo >= 90 else 'err' }}">{{ x.picking_a_tiempo }}%</b> <span class="muted">de {{ x.picking_total }}</span>{% else %}—{% endif %}</td>
-<td class="r" data-label="Movimientos">{{ x.movimientos }}</td><td class="r" data-label="Min/mov">{{ x.mov_prom_min if x.mov_prom_min is not none else '—' }}</td>{% endif %}<td class="r" data-label="Tareas">{{ x.tareas }}</td>
-<td data-label="Ausencias">{% for k, v in x.ausencias.items() %}{{ d.tipos.get(k, k) }}: {{ v }}{{ '; ' if not loop.last }}{% else %}—{% endfor %}</td></tr>{% endfor %}</table></div>
-{% else %}{{ empty('Sin actividad ni ausencias registradas en el periodo.', 'users') }}{% endif %}</div>{% endblock %}
+<div data-lista id="lista-desempeno">{% macro aus(x) %}<td data-label="Ausencias">{% for k, v in x.ausencias.items() %}{{ d.tipos.get(k, k) }}: {{ v }}{{ '; ' if not loop.last }}{% else %}—{% endfor %}</td>{% endmacro %}
+{% macro persona(x) %}<td data-label="Persona"><b>{{ x.user.nombre }}</b><br><span class="muted small">{{ x.user.role.nombre if x.user.role }}</span></td>{% endmacro %}
+{% for gr in d.grupos %}<h2 class="v420-area">{{ gr.area }} <span class="muted small">({{ gr.filas|length }})</span></h2>
+<div class="tw"><table class="small apilable">
+{% if gr.tipo == 'almacen' %}<tr><th>Persona</th><th class="r">OV preparadas</th><th class="r">Clientes</th><th class="r">Unidades</th><th class="r">kg</th><th class="r">Picking a tiempo</th><th class="r">Movimientos</th><th class="r">Min. por mov.</th><th class="r">Tareas completadas</th><th>Ausencias (días)</th></tr>
+{% for x in gr.filas %}<tr{% if x.faltas_injust %} class="row-warn"{% endif %}>{{ persona(x) }}
+<td class="r" data-label="OV preparadas">{{ x.ov }}</td><td class="r" data-label="Clientes">{{ x.clientes }}</td><td class="r" data-label="Unidades">{{ x.unidades|n }}</td><td class="r" data-label="kg">{{ x.kg|n }}</td>
+<td class="r" data-label="Picking a tiempo">{% if x.picking_a_tiempo is not none %}<b class="{{ 'ok' if x.picking_a_tiempo >= 90 else 'err' }}">{{ x.picking_a_tiempo }}%</b> <span class="muted">de {{ x.picking_total }}</span>{% else %}—{% endif %}</td>
+<td class="r" data-label="Movimientos">{{ x.movimientos }}</td><td class="r" data-label="Min. por mov.">{{ x.mov_prom_min if x.mov_prom_min is not none else '—' }}</td><td class="r" data-label="Tareas completadas">{{ x.tareas }}</td>{{ aus(x) }}</tr>{% endfor %}
+{% elif gr.tipo == 'calidad' %}<tr><th>Persona</th><th class="r">Registros de calidad</th><th>Por formato</th><th class="r">Controles de proceso en partes</th><th class="r">Lotes liberados</th><th class="r">Tareas completadas</th><th>Ausencias (días)</th></tr>
+{% for x in gr.filas %}<tr{% if x.faltas_injust %} class="row-warn"{% endif %}>{{ persona(x) }}
+<td class="r" data-label="Registros de calidad"><b>{{ x.calidad.n_registros }}</b></td>
+<td data-label="Por formato">{% for k, v in x.calidad.registros.items() %}<div>{{ k }}: <b>{{ v }}</b></div>{% else %}—{% endfor %}</td>
+<td class="r" data-label="Controles de proceso">{{ x.calidad.controles }}</td><td class="r" data-label="Lotes liberados">{{ x.calidad.liberados }}</td><td class="r" data-label="Tareas completadas">{{ x.tareas }}</td>{{ aus(x) }}</tr>{% endfor %}
+{% elif gr.tipo == 'comercial' %}<tr><th>Persona</th><th class="r">OV registradas</th><th class="r">OV facturadas</th><th class="r">% facturado</th><th class="r">Tareas completadas</th><th>Ausencias (días)</th></tr>
+{% for x in gr.filas %}<tr{% if x.faltas_injust %} class="row-warn"{% endif %}>{{ persona(x) }}
+<td class="r" data-label="OV registradas"><b>{{ x.comercial.registradas }}</b></td><td class="r" data-label="OV facturadas">{{ x.comercial.facturadas }}</td>
+<td class="r" data-label="% facturado">{{ (x.comercial.pct ~ '%') if x.comercial.pct is not none else '—' }}</td><td class="r" data-label="Tareas completadas">{{ x.tareas }}</td>{{ aus(x) }}</tr>{% endfor %}
+{% else %}<tr><th>Persona</th><th class="r">OV preparadas</th><th class="r">Movimientos</th><th class="r">Tareas completadas</th><th>Ausencias (días)</th></tr>
+{% for x in gr.filas %}<tr{% if x.faltas_injust %} class="row-warn"{% endif %}>{{ persona(x) }}
+<td class="r" data-label="OV preparadas">{{ x.ov }}</td><td class="r" data-label="Movimientos">{{ x.movimientos }}</td><td class="r" data-label="Tareas completadas">{{ x.tareas }}</td>{{ aus(x) }}</tr>{% endfor %}
+{% endif %}</table></div>
+{% else %}{{ empty('Sin actividad ni ausencias registradas en el periodo.', 'users') }}{% endfor %}</div>{% endblock %}
