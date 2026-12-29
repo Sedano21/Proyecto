@@ -977,3 +977,14 @@ Prueba: `tests/test_v289.py`.
   cambios de estado. Ahora filtra en la base solo los pasos a fumigación y lee 2 columnas (0,08 s). Desempeño por
   persona: la auditoría se lee con 3 columnas (0,35 s → 0,14 s en pantalla).
 - Revisor de páginas con esos datos: 1533 aperturas (7 perfiles), 0 errores, ninguna > 1 s (máx. 0,56 s).
+
+## V422 · Consolidado de OV con lo picado, % de cumplimiento y lo en producción
+
+- «Acá también debería poder visualizar lo que ya se ha picado para ver porcentaje de cumplimiento» y «si algo está en
+  producción, para que Comercial se pueda adelantar»: en el consolidado por fecha de la lista de OV (vista consolidado
+  y el que sale al buscar), cada SKU muestra lo picado (misma regla del picking: lo mayor entre lo picado y lo ya guiado,
+  `picking_cliente.pendiente_linea`), su % de cumplimiento y lo programado o corriendo en Producción para ese producto;
+  la fecha muestra los kg picados y su %. Lo en producción sale de `pendiente_producto.en_produccion` (extraído de
+  «Pendiente por producto», sin duplicar el cálculo). El bloque del consolidado, que estaba copiado dos veces en
+  `ov_list.html`, quedó en una sola macro.
+- Prueba: `tests/test_v27.py::test_v422_*`.

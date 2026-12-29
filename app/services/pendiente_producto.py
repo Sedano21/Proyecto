@@ -33,8 +33,6 @@ def moneda(m):
 
 
 def calcular(hasta=None, grupo="", q="", cliente=""):
-    from .prod_home import SOL_PENDIENTES
-    from .production import liquidated_qty
     from .stock import libre_real
     grupo = (grupo or "").strip().upper()
     q = (q or "").strip().upper()
@@ -79,19 +77,13 @@ def calcular(hasta=None, grupo="", q="", cliente=""):
     for lot in db().execute(select(StockLot).where(StockLot.product_code.in_(codes), StockLot.cantidad > 0,
                                                    StockLot.estado == "DISPONIBLE")).scalars():
         libre[lot.product_code] += libre_real(lot)
-    en_prod = {c: 0.0 for c in codes}
-    for r in db().execute(select(ProductionRequest).where(ProductionRequest.product_code.in_(codes),
-                                                          ProductionRequest.estado.in_(SOL_PENDIENTES))).scalars():
-        en_prod[r.product_code] += max((r.cantidad or 0) - liquidated_qty(r), 0)
-    en_partes = partes_sin_liquidar(codes)  # V208: solo los partes que están corriendo ahora (tiempo real)
+    prod = en_produccion(codes)
     terminados = partes_sin_liquidar(codes, PARTES_TERMINADOS)  # V208: terminados sin liquidar (probablemente entregados)
-    prog_partes = partes_sin_liquidar(codes, ("PROGRAMADO",))  # V200: partes ya programados que aún no corren
     out = []
     for c, f in filas.items():
         f["libre"] = round(libre[c], 6)
-        # V200: «Programado»: lo pedido a Producción por liquidar o los partes programados (lo mayor, sin duplicar)
-        f["en_produccion"] = round(max(en_prod[c], prog_partes.get(c, 0.0)), 6)
-        f["en_partes"] = round(en_partes.get(c, 0.0), 6)
+        f["en_produccion"] = prod[c]["programado"]
+        f["en_partes"] = prod[c]["en_partes"]
         f["partes_terminados"] = round(terminados.get(c, 0.0), 6)
         f["por_picar"] = round(f["por_picar"], 6)
         en_curso = max(f["en_produccion"], f["en_partes"])
@@ -110,6 +102,23 @@ def calcular(hasta=None, grupo="", q="", cliente=""):
         out.append(f)
     out.sort(key=lambda f: (-f["a_producir"], -f["pendiente"], f["codigo"]))
     return out
+
+
+def en_produccion(codes):
+    """Por producto (unidad de venta): «programado» = lo pedido a Producción por liquidar o los partes programados (lo
+    mayor, sin duplicar, V200) y «en_partes» = lo de los partes que están corriendo ahora (V208). Lo usan «Pendiente por
+    producto» y el consolidado de OV de Comercial (V422)."""
+    from .prod_home import SOL_PENDIENTES
+    from .production import liquidated_qty
+    codes = list(codes)
+    en_prod = {c: 0.0 for c in codes}
+    for r in db().execute(select(ProductionRequest).where(ProductionRequest.product_code.in_(codes or [""]),
+                                                          ProductionRequest.estado.in_(SOL_PENDIENTES))).scalars():
+        en_prod[r.product_code] += max((r.cantidad or 0) - liquidated_qty(r), 0)
+    en_partes = partes_sin_liquidar(codes)
+    prog_partes = partes_sin_liquidar(codes, ("PROGRAMADO",))
+    return {c: {"programado": round(max(en_prod[c], prog_partes.get(c, 0.0)), 6),
+                "en_partes": round(en_partes.get(c, 0.0), 6)} for c in codes}
 
 
 # V208: «si ya terminó el parte, eso probablemente ya se haya entregado»: «en proceso» solo cuenta los partes que están

@@ -56,6 +56,7 @@ def _consolidado(rows):
     from collections import defaultdict
     from .common import _campo_fecha, _en_rango, _rango_lista, _valor_fecha, coincide
     from ..services.orders import kg_unidad
+    from ..services.picking_cliente import pendiente_linea
     buscar = (request.args.get("buscar") or "").strip()
     if buscar:
         rows = [o for o in rows if coincide(o, buscar)]
@@ -75,11 +76,27 @@ def _consolidado(rows):
             x["um"] = x["um"] or (ln.product.um if ln.product is not None and hasattr(ln.product, "um") else "")
             x["cantidad"] += ln.cantidad or 0
             x["kg"] += (ln.cantidad or 0) * (kg_unidad(ln.product) or 0)
-            x["ovs"].append({"o": o, "cantidad": ln.cantidad or 0, "preparado": ln.preparado or 0})
+            # V422: «ver lo que ya se ha picado para el porcentaje de cumplimiento»: lo hecho de la línea con la misma regla
+            # del picking (lo mayor entre lo picado y lo ya guiado en SAP, sin pasar lo pedido)
+            hecho = (ln.cantidad or 0) - pendiente_linea(ln)
+            x["picado"] = x.get("picado", 0.0) + hecho
+            x["kg_picado"] = x.get("kg_picado", 0.0) + hecho * (kg_unidad(ln.product) or 0)
+            x["ovs"].append({"o": o, "cantidad": ln.cantidad or 0, "preparado": ln.preparado or 0, "picado": hecho})
+    # V422: «y si algo está en producción, para que Comercial se pueda adelantar»: lo programado o corriendo en
+    # Producción de cada SKU (mismo cálculo que «Pendiente por producto»; es del producto, no de una fecha)
+    from ..services.pendiente_producto import en_produccion
+    prod = en_produccion({c for d in dias.values() for c in d})
     out = []
     for f in sorted(dias, key=lambda d: d or date.max):
-        skus = sorted(({"code": c, **v} for c, v in dias[f].items()), key=lambda r: r["code"])
-        out.append({"fecha": f, "skus": skus, "kg": round(sum(r["kg"] for r in skus), 1),
+        skus = sorted(({"code": c, **v, "en_produccion": max(prod.get(c, {}).get("programado", 0),
+                                                              prod.get(c, {}).get("en_partes", 0))}
+                       for c, v in dias[f].items()), key=lambda r: r["code"])
+        for r in skus:
+            r["pct"] = round(100 * r.get("picado", 0) / r["cantidad"]) if r["cantidad"] else None
+        kg = sum(r["kg"] for r in skus)
+        kg_p = sum(r.get("kg_picado", 0) for r in skus)
+        out.append({"fecha": f, "skus": skus, "kg": round(kg, 1), "kg_picado": round(kg_p, 1),
+                    "pct": round(100 * kg_p / kg) if kg else None,
                     "n_ov": len({ov["o"].id for r in skus for ov in r["ovs"]})})
     return out
 

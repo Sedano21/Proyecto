@@ -358,3 +358,15 @@ def test_v418_lista_de_partes_edita_con_horas_reales(app):
     import pathlib
     t = pathlib.Path(app.root_path, "templates", "prod_reports.html").read_text()
     assert 'id="dlg-editar-reg"' in t and 'data-open="dlg-editar-reg"' in t and "Hora real de inicio" in t
+
+
+def test_v422_consolidado_con_picado_y_en_produccion(app, s, U, new_order):
+    from app.models import Product
+    from .test_web import login
+    pc = s.query(Product).filter(Product.code.like("PT-%")).first().code
+    o1, o2 = new_order([(pc, 10)]), new_order([(pc, 10)])
+    o1.lines[0].preparado = 5
+    s.commit()
+    c = app.test_client(); login(c, "coord.ventas")
+    html = c.get("/ov/?vista=consolidado").get_data(as_text=True)
+    assert "% cumplimiento" in html and "En producción" in html and "25 %" in html
