@@ -352,3 +352,9 @@ def test_v417_comercial_ov_registradas_y_facturadas(s, U, new_order):
     s.commit()
     f = next(x for x in dp.por_persona(area=v.role.area)["filas"] if x["user"].id == v.id)
     assert f["comercial"]["registradas"] >= 2 and f["comercial"]["facturadas"] >= 1
+
+
+def test_v418_lista_de_partes_edita_con_horas_reales(app):
+    import pathlib
+    t = pathlib.Path(app.root_path, "templates", "prod_reports.html").read_text()
+    assert 'id="dlg-editar-reg"' in t and 'data-open="dlg-editar-reg"' in t and "Hora real de inicio" in t

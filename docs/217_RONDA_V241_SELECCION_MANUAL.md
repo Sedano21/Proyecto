@@ -946,3 +946,10 @@ Prueba: `tests/test_v289.py`.
   (sin anuladas ni canceladas) de las que la persona es vendedor responsable (el de SAP; si la OV no tiene vendedor,
   quien la registró) y cuántas ya tienen factura (una guía de SAP de la OV con factura), con su porcentaje.
 - Prueba: `tests/test_v27.py::test_v417_*`.
+
+## V418 · Lista de partes: el lápiz de un parte ya iniciado edita las horas REALES
+
+- «El jefe de producción también puede cambiar, no coincide, ¿qué pasó allí?»: en «Partes registrados» el lápiz abría
+  «Editar programación» (inicio y fin PREVISTOS, o los que quedaron de otro parte): al guardar podía poner la hora
+  prevista como inicio real. Ahora abre «Editar el parte» con la hora real de inicio y de fin (fin solo si ya terminó).
+  «Editar programación» queda solo para los partes programados (aún no iniciados). Mismo servicio (`parte.edit_program`).
