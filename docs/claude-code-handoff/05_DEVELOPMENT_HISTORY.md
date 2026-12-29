@@ -348,6 +348,7 @@ documentos y se marcan como tales.
 | V420 | Desempeño por persona: una tabla por área con sus encabezados | — | 217 |
 | V421 | Tiempos de carga: Calidad (fumigaciones) y Desempeño con mucha auditoría | — | 217 |
 | V422 | Consolidado de OV con picado, % de cumplimiento y en producción | — | 217 |
+| V423 | Una guía por OV: textos de pre-guías y validación sin motivo por OV en picking | — | 216 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

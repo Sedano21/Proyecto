@@ -1059,3 +1059,11 @@ recorrido de 1613 pantallas con 61 usuarios (0 errores) y revisión de código d
   se suma el comentario de la OV del módulo y, al enviar, el de la OV en SAP (si no estaba). Si Distribución escribió
   otro comentario, se respeta.
 - Pruebas: `tests/test_v219.py::test_v414_*`, `test_v415_*`.
+
+## V423 · Una guía por OV (nunca varias OV en una guía)
+
+- Regla del usuario (29-dic): «una OV puede tener varias guías si se despacha por partes o incompleto, o solo 1 si sale
+  completa, pero 1 guía no puede tener varias OV juntas». El envío a SAP ya creaba una guía por OV; se corrigieron los
+  textos de Pre-guías que decían «N OV en una sola guía» (ahora «una guía por OV») y la validación del despacho ya no
+  exige motivo cuando otra OV del mismo despacho sigue en picking (esa OV tendrá su propia guía). Pruebas de V186
+  actualizadas por el cambio de regla. Se descarta la «guía conjunta» que estaba pendiente.

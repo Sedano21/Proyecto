@@ -160,11 +160,11 @@ def preguias():
     back = url_for("dist.preguias")
     if request.method == "POST":
         f = request.form
-        if f.get("grupo"):  # V186: la pre-guía del despacho del cliente (todas sus OV juntas)
+        if f.get("grupo"):  # V186: las pre-guías del despacho del cliente (V423: una guía por OV)
             # V329: validada → se abre «Completar y enviar a SAP» (no se manda sola)
             return act(lambda: gsvc.validate_group(g.user, f.get("grupo"), f.get("aprobar") == "1", f.get("observacion", ""),
                                                    f_date("fecha")),
-                       lambda xs: (f"Pre-guía del despacho validada ({len(xs)} OV). Completa los datos de la guía y toca "
+                       lambda xs: (f"Pre-guías del despacho validadas ({len(xs)} OV, una guía por OV). Completa los datos de la guía y toca "
                                    "«Enviar a SAP»." + (" Las demás OV del despacho quedan en «Guías validadas · por enviar»."
                                                         if len(xs) > 1 else "") if f.get("aprobar") == "1"
                                    else f"Pre-guía del despacho observada ({len(xs)} OV)."), back,

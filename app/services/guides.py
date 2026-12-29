@@ -571,7 +571,7 @@ def almacen_de(order):
 
 
 def grupos_pendientes():
-    """V186: «una sola pre-guía y una sola guía que junte todas las OV del cliente de esa fecha», por almacén (1560 y 1524
+    """V186: las pre-guías del cliente de esa fecha se revisan juntas (V423: cada OV con su propia guía), por almacén (1560 y 1524
     salen de puntos distintos). Cada grupo: cliente, fecha de despacho, almacén, sus OV con pre-guía por validar y las
     OV del mismo despacho que aún están en picking."""
     from .picking_cliente import tareas
@@ -597,9 +597,8 @@ def validate_group(user, clave, aprobar, observacion="", fecha_guia=None):
     gr = next((x for x in grupos_pendientes() if x["clave"] == clave), None)
     if gr is None:
         raise BusinessError("Ese despacho ya no tiene pre-guías por validar.")
-    if aprobar and gr["en_picking"] and not (observacion or "").strip():
-        raise BusinessError("Aún hay OV de este despacho en picking (" + ", ".join(t.order.numero for t in gr["en_picking"])
-                            + "): espere a que terminen o indique en la observación por qué la guía sale sin ellas.")
+    # V423: «una OV puede tener varias guías, pero 1 guía no puede tener varias OV juntas»: cada OV sale con su propia
+    # guía, así que las OV del despacho que siguen en picking ya no obligan a escribir un motivo para validar las listas
     out = []
     for o in gr["ordenes"]:
         out.append((o, validate(user, o, aprobar, observacion, fecha_guia)))
