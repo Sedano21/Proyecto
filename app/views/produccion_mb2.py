@@ -4,7 +4,7 @@ Comparten el blueprint de Producción."""
 import json
 from datetime import date, timedelta
 
-from flask import abort, current_app, g, render_template, request, url_for
+from flask import abort, current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
 from ..db import db
@@ -519,10 +519,24 @@ def part_sap_liquidation(pid):
     aqui = url_for("prod.part_sap_liquidation", pid=pid)
     if request.method == "POST":
         f = request.form.to_dict()
+        # V426: «ya había puesto el lote PT y la fecha y le vuelve a pedir lo mismo»: si la liquidación no sale por otro
+        # motivo (p. ej. falta stock de un componente), lo escrito en «Datos del parte» ya queda guardado en el parte y
+        # la pantalla vuelve con lo elegido (almacenes, horas), en vez de perderlo
+        from ..services.core import BusinessError as _BE
+        try:
+            lsap._aplicar_cambios(g.user, r, f)
+            db().commit()
+        except _BE as e:
+            db().rollback()
+            flash(str(e), "error")
+        volver = url_for("prod.part_sap_liquidation", pid=pid,
+                         **{k: v for k, v in f.items() if k not in ("_csrf", "accion") and v not in (None, "")})
+        if f.get("accion") == "recalcular":  # V426: «Recalcular» guarda lo escrito y vuelve a la vista previa con ello
+            return redirect(volver)
         return act(lambda: lsap.crear(g.user, r, f),
                    lambda h: f"Liquidado en SAP: orden {h['orden'].get('docnum')}, emisión {h['emision'].get('docnum')}, "
                              f"recibo {h['recibo'].get('docnum')}. El parte queda LIQUIDADO.",
-                   aqui, lambda h: url_for("prod.part_detail", pid=pid))
+                   volver, lambda h: url_for("prod.part_detail", pid=pid))
     v, error_sap = None, ""
     if sap_sl.configured():
         try:

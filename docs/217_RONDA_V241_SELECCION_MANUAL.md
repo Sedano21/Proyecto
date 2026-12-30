@@ -1021,3 +1021,12 @@ pantallas con 10 perfiles y prueba completa. Corregido:
     prueba la abrió justo antes, la unión no corría).
 
 Prueba completa: 1534 pasadas y 1 falla (la de este punto 10, corregida y verificada en la misma secuencia).
+
+## V426 · Liquidación en SAP: el lote PT y el vencimiento escritos ya no se pierden
+
+- «Ya había puesto el lote de PT y la fecha y le vuelve a pedir lo mismo»: «Datos del parte» era un formulario aparte
+  (GET) y solo se guardaba en el parte al crear la liquidación; si había otro error (p. ej. EN-097 sin stock suficiente)
+  el botón «Crear» quedaba desactivado y lo escrito se perdía al volver a entrar. Ahora «Recalcular con estos cambios»
+  guarda en el parte lo escrito (lote PT, vencimiento, lote MP, unidades y horas) y vuelve a la vista previa con ello;
+  y si «Crear» falla por otro motivo, lo escrito igual queda guardado y la pantalla conserva lo elegido.
+- Prueba: `tests/test_v357.py::test_v426_*`.

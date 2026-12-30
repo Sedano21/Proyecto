@@ -9,7 +9,7 @@
 {% if v %}
 <div class="v295-estado {{ 'ok' if not v.errores else 'mal' }}">{% if not v.errores %}<b>Se ve bien.</b> Con estos datos se puede crear la liquidación.{% else %}<b>Falta corregir:</b><ul>{% for e in v.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 {% if v.avisos %}<ul class="small">{% for a in v.avisos %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}</div>
-<form method="get" class="card"><h2>Datos del parte <span class="small muted">(si algo está mal, corríjalo aquí: se guarda en el parte al enviar)</span></h2>
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="accion" value="recalcular"><h2>Datos del parte <span class="small muted">(si algo está mal, corríjalo aquí: al recalcular queda guardado en el parte)</span></h2>
 <div class="row"><div><label>{{ 'Unidades producidas' if r.unidades else 'Kg producidos' }}</label><input name="unidades" type="number" step="any" min="0" value="{{ v.cantidad }}" size="9"></div>
 <div><label class="{{ 'req' if 'lote_pt' in v.faltan }}">Lote PT</label><input name="lote_pt" value="{{ v.lote_pt }}" size="12" class="{{ 'v386-falta' if 'lote_pt' in v.faltan }}"></div>
 <div><label class="{{ 'req' if 'fv_pt' in v.faltan }}">Vencimiento del PT</label><input type="date" name="fv_pt" value="{{ v.fv_pt.isoformat() if v.fv_pt else '' }}" class="{{ 'v386-falta' if 'fv_pt' in v.faltan }}"></div>
@@ -30,7 +30,7 @@
 <h3>Datos de la orden (panel derecho de SAP)</h3><div class="row">
 {# V393: todos los campos del panel «General» de la orden en SAP, con sus mismas opciones (menos los «NO USAR») #}{% for c in v.campos_orden if c.descripcion %}{% set dl = c.descripcion|lower %}{% if 'no usar' not in dl %}
 <div><label>{{ c.descripcion }}</label>{% if c.valores %}<select name="{{ c.nombre }}" data-sin-buscar class="{{ 'v386-falta' if c.nombre in v.faltan }}"><option value="">—</option>{% for val, d in c.valores %}<option value="{{ val }}" {{ 'selected' if v.udf.get(c.nombre)|string == val|string }}>{{ val }} - {{ d }}</option>{% endfor %}</select>{% else %}<input name="{{ c.nombre }}" value="{{ v.udf.get(c.nombre, '') }}">{% endif %}</div>{% endif %}{% endfor %}</div>
-<p><button class="btn sec">Recalcular con estos cambios</button> <span class="small muted">Revise cómo queda; al tocar «Crear la liquidación en SAP» se envía esto y los cambios del parte quedan guardados.</span></p></form>
+<p><button class="btn sec">Recalcular con estos cambios</button> <span class="small muted">Guarda lo escrito en el parte y muestra cómo queda; luego toque «Crear la liquidación en SAP».</span></p></form>
 <section class="card"><h2>2. Emisión para producción</h2><p class="small">Basada en la orden, con los lotes de arriba · tipo de operación <b>10</b>{% if not v.campo_tipo_salida %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %}.</p></section>
 <section class="card"><h2>3. Recibo de producción</h2><p class="small">{{ r.product_code }} × <b>{{ v.cantidad|n }}</b> en {{ v.almacen_pt }} · lote <b>{{ v.lote_pt or '—' }}</b>{% if v.fv_pt %} · vence {{ v.fv_pt|d }}{% endif %} · tipo de operación <b>19</b>{% if not v.campo_tipo_entrada %} <span class="err">(no se encontró el campo en SAP)</span>{% endif %} · luego la orden se <b>cierra</b>.</p></section>
 {% if escritura %}<div class="note warn">Hoy la escritura en SAP está desactivada: {{ escritura }}</div>{% endif %}

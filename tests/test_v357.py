@@ -264,3 +264,21 @@ def test_v397_horas_reales_desde_la_liquidacion(app, s, U, monkeypatch):
     lsap._aplicar_cambios(U("jefe.produccion"), r, {"hora_inicio": "07:30", "hora_fin": "10:18"})
     s.commit()
     assert r.hora_inicio == "07:30" and r.horas == 2.8 and ptsvc.duracion_corta(r) is None
+
+
+def test_v426_recalcular_y_crear_con_error_guardan_lo_escrito(app, s, U, monkeypatch):
+    from .test_web import csrf, login
+    r = _parte(s)
+    r.lote_pt, r.fv_pt = "", None
+    s.commit()
+    c = app.test_client(); login(c, "jefe.produccion")
+    url = f"/produccion/parte/{r.id}/liquidacion-sap"
+    resp = c.post(url, data={"_csrf": csrf(c, url), "accion": "recalcular", "lote_pt": "LOTE426", "fv_pt": "2027-12-31"})
+    assert resp.status_code == 302 and "lote_pt=LOTE426" in resp.headers["Location"]
+    s.expire_all()
+    assert r.lote_pt == "LOTE426" and r.fv_pt.isoformat() == "2027-12-31"
+    # «Crear» que falla por otro motivo: lo escrito igual queda guardado
+    monkeypatch.setattr(lsap, "crear", lambda *a, **k: (_ for _ in ()).throw(BusinessError("falta stock de EN-097")))
+    resp = c.post(url, data={"_csrf": csrf(c, url), "lote_pt": "LOTE427"})
+    s.expire_all()
+    assert resp.status_code == 302 and r.lote_pt == "LOTE427"
