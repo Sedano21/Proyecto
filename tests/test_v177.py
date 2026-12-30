@@ -197,6 +197,8 @@ def test_v408_sap_ya_trae_el_lote_se_une_sin_carga_de_stock(app, s, U, new_order
                    fecha_fab=FP, fecha_venc=FV, estado="DISPONIBLE"))
     s.commit()
     from .test_web import login
+    from app.views import distribucion_v12 as dv
+    dv._ULTIMA_UNION = 0.0  # V425: la unión al abrir Pre-guías corre como máximo cada 2 minutos
     c = app.test_client(); login(c, "coord.distribucion")
     c.get("/distribucion/preguias")
     s.expire_all()
@@ -243,3 +245,16 @@ def test_v412_marca_por_liquidar_vieja_se_quita(app, s, U, new_order):
     s.commit()
     assert gsvc.completar_lotes_pendientes([o]) == 1
     assert not any(x.get("por_liquidar") for it in o.preguia["items"] for x in it.get("lotes") or [])
+
+
+def test_revision_anotado_nunca_negativo(app, s, U, new_order):
+    o, t, line = test_cuenta_como_picado_avisa_y_lo_valida_el_lider(s, U, new_order)
+    p = s.query(StockLot).filter_by(lote="LSTK177", estado="POR_LIQUIDAR").one()
+    p.cantidad = 0
+    s.add(StockLot(product_code="PT-905", warehouse_code=t.warehouse_code, lote="LSTK177", cantidad=2,
+                   fecha_fab=FP, fecha_venc=FV, estado="DISPONIBLE"))
+    s.commit()
+    lpl.unir_ya_en_sap(U("coord.distribucion"))
+    s.commit()
+    s.expire_all()
+    assert all((x.cantidad or 0) >= 0 for x in s.query(StockLot).filter_by(estado="POR_LIQUIDAR"))

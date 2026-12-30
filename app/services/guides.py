@@ -612,12 +612,19 @@ def siguiente_por_enviar(o):
                                                    SalesOrder.fecha_compromiso == o.fecha_compromiso,
                                                    SalesOrder.id != o.id).order_by(SalesOrder.numero)).scalars():
         pg = x.preguia or {}
-        if pg.get("estado") == "VALIDADA" and not (pg.get("sap") or {}).get("docnum") and almacen_de(x) == alm:
+        if pg.get("estado") == "VALIDADA" and not (pg.get("sap") or {}).get("docnum") and almacen_de(x) == alm \
+                and (pg.get("sap") or {}).get("estado") != "ENVIANDO":
+            try:  # revisión: no abrir una OV que aún no se puede enviar
+                from .lote_por_liquidar import bloquea_guia
+                if bloquea_guia(x):
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
             return x
     return None
 
 
-def completar_con_registros(lotes_l, recs_l, prep):
+def completar_con_registros(lotes_l, recs_l, prep, ya=None):
     """V409: «¿por qué hay productos en la pre-guía sin lote, FP ni FV?»: los lotes salían solo de las reservas; si una se
     liberó o no coincidía con lo picado (p. ej. el lote se escribió distinto), la línea quedaba con su cantidad pero sin
     lote. Lo que falte para cubrir lo preparado se completa con lo registrado en el picking (lote, FP y FV del registro)."""
@@ -632,6 +639,14 @@ def completar_con_registros(lotes_l, recs_l, prep):
         k = (rec.lote, rec.fecha_produccion.isoformat() if rec.fecha_produccion else "",
              rec.fecha_venc.isoformat() if rec.fecha_venc else "")
         extra[k] = extra.get(k, 0.0) + (rec.cantidad or 0)
+    # revisión: en la 2.ª guía de una OV (salida por partes) no se vuelve a poner lo que ya salió en las anteriores
+    for lote_u, q_ya in (ya or {}).items():
+        for k in list(extra):
+            if (k[0] or "").upper() == lote_u and q_ya > 1e-9:
+                quita = min(extra[k], q_ya)
+                extra[k] -= quita
+                q_ya -= quita
+    extra = {k: v for k, v in extra.items() if v > 1e-9}
     falta = prep - cubierto
     out = list(lotes_l)
     for (lote, fp, fv), q in extra.items():
@@ -673,7 +688,11 @@ def completar_lotes_pendientes(orders):
                 lineas = [l.id for l in o.lines if l.activa and l.product_code == it.get("codigo")]
                 recs = list(db().execute(select(PickingRecord).where(PickingRecord.line_id.in_(lineas or [0]))
                                          .order_by(PickingRecord.id)).scalars())
-                nuevos = completar_con_registros(list(it.get("lotes") or []), recs, prep)
+                ya = {}
+                if pg.get("anteriores"):  # revisión: lo ya salido en las guías anteriores de la OV no se repite
+                    _yp, ya_lote = _ya_guiado(pg["anteriores"])
+                    ya = {lt.upper(): q for (c, lt), q in ya_lote.items() if c == it.get("codigo")}
+                nuevos = completar_con_registros(list(it.get("lotes") or []), recs, prep, ya)
                 if len(nuevos) != len(it.get("lotes") or []):
                     it["lotes"], cambio = nuevos, True
             items.append(it)

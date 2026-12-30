@@ -147,16 +147,26 @@ def incident_detail(iid):
                            nombre=incident_type_name, tipos=INCIDENT_TYPES)
 
 
+_ULTIMA_UNION = 0.0
+
+
 # ------------------------------------------------------------------ pre-guías
 @bp.route("/preguias", methods=["GET", "POST"])
 @perm_required("distribucion.ver", "distribucion.guia_modificar")
 def preguias():
-    try:  # V408: si SAP ya trajo un lote anotado del sticker, se une antes de armar la lista (la pre-guía deja de esperar)
-        from ..services.lote_por_liquidar import unir_ya_en_sap
-        if unir_ya_en_sap(g.user):
-            db().commit()
-    except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
-        db().rollback()
+    # V408: si SAP ya trajo un lote anotado del sticker, se une antes de armar la lista (la pre-guía deja de esperar).
+    # Revisión: solo quien modifica guías lo dispara (no quien solo mira) y como máximo cada 2 minutos (la revisión
+    # con SAP también lo hace)
+    import time as _time
+    global _ULTIMA_UNION
+    if "distribucion.guia_modificar" in g.perms and _time.time() - _ULTIMA_UNION > 120:
+        _ULTIMA_UNION = _time.time()
+        try:
+            from ..services.lote_por_liquidar import unir_ya_en_sap
+            if unir_ya_en_sap(g.user):
+                db().commit()
+        except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
+            db().rollback()
     back = url_for("dist.preguias")
     if request.method == "POST":
         f = request.form
@@ -178,11 +188,12 @@ def preguias():
                    if pg.get("estado") == "VALIDADA" else "Pre-guía observada.", back,
                    (lambda pg: url_for("dist.preguia_sap_preview", oid=o.id)) if f.get("aprobar") == "1" else None)
     pend = gsvc.pending_validation()
-    try:  # V409: productos sin lote en pre-guías aún no validadas: se completan con lo registrado en el picking
-        if gsvc.completar_lotes_pendientes(pend):
-            db().commit()
-    except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
-        db().rollback()
+    if "distribucion.guia_modificar" in g.perms:  # revisión: solo quien modifica guías
+        try:  # V409: productos sin lote en pre-guías aún no validadas: se completan con lo registrado en el picking
+            if gsvc.completar_lotes_pendientes(pend):
+                db().commit()
+        except Exception:  # noqa: BLE001  (no impide ver las pre-guías)
+            db().rollback()
     # V302: «un calendario arriba para filtrar por fecha de despacho»
     despacho = f_date("despacho")
     grupos = gsvc.grupos_pendientes()
@@ -191,6 +202,12 @@ def preguias():
         recientes = [o for o in db().execute(select(SalesOrder).where(SalesOrder.fecha_compromiso == despacho)
                                              .order_by(SalesOrder.id.desc())).scalars()
                      if (o.preguia or {}).get("estado") == "VALIDADA"]
+        # revisión: también las guías con esa fecha de guía aunque su despacho sea otro día
+        ya = {o.id for o in recientes}
+        recientes += [o for o in db().execute(select(SalesOrder).where(SalesOrder.preguia.is_not(None))
+                                              .order_by(SalesOrder.id.desc()).limit(500)).scalars()
+                      if o.id not in ya and (o.preguia or {}).get("estado") == "VALIDADA"
+                      and (o.preguia or {}).get("fecha_guia") == despacho.isoformat()]
     else:
         recientes = [o for o in db().execute(select(SalesOrder).order_by(SalesOrder.id.desc()).limit(300)).scalars()
                      if (o.preguia or {}).get("estado") == "VALIDADA"][:40]
@@ -317,7 +334,10 @@ def preguia_sap_preview(oid):
                 # enviar (cada OV tiene su propia guía); si no queda ninguna, la misma pantalla
                 if r.get("estado") != "ENVIADA":
                     return aqui
-                sig = gsvc.siguiente_por_enviar(o)
+                try:  # revisión: si algo falla aquí, la guía ya se envió: se queda en su pantalla sin error
+                    sig = gsvc.siguiente_por_enviar(o)
+                except Exception:  # noqa: BLE001
+                    sig = None
                 if sig is not None:
                     flash(f"Sigue la OV {sig.numero} del mismo despacho: complétala y envíala.", "info")
                     return url_for("dist.preguia_sap_preview", oid=sig.id)

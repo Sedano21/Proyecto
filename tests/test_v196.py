@@ -343,3 +343,19 @@ def test_v404_pantalla_y_editado_menos_queda_incompleto(app, s, U, new_order):
     r = pav.confirmar(U("lider.almacen"), ts, {f"q_{k}": "3"}, "hoja.jpg")
     s.commit()
     assert r["editadas"] == 1 and r["incompleto"] and not r["validadas"]
+
+
+def test_v404_confirmar_desde_la_pantalla_con_foto(app, s, U, new_order):
+    """Revisión 30-dic: el botón «Confirmar» de la pantalla (POST con foto) funciona."""
+    import io
+    from app.services import picking as pk
+    o1 = new_order([("PT-905", 4)])
+    ts = pc.tareas(o1.customer_id, o1.fecha_compromiso, pk.tasks_of(o1)[0].warehouse_code)
+    s.commit()
+    c = _cliente(app, "lider.almacen")
+    url = f"/almacen/picking/cliente/{o1.customer_id}/{o1.fecha_compromiso.isoformat()}/{ts[0].warehouse_code}/avanzado"
+    r = c.post(url, data={"_csrf": csrf(c, url), "foto": (io.BytesIO(b"\xff\xd8\xff\xe0fakejpg"), "hoja.jpg")},
+               content_type="multipart/form-data")
+    assert r.status_code == 302
+    s.expire_all()
+    assert all(t.estado == "LISTO" for t in pc.tareas(o1.customer_id, o1.fecha_compromiso, ts[0].warehouse_code))

@@ -220,3 +220,9 @@ def test_v424_siguiente_ov_del_despacho_y_lista_por_dia(app, s, U, cust):
     assert "Guías del " in html and "✎ Cambiar" in html and "Acciones" in html
     html = c.get(f"/distribucion/preguia/{o.id}?cambiar=1").get_data(as_text=True)
     assert "<details open" in html
+
+
+def test_revision_igual_compara_bien():
+    from app.services.sap_sl import _igual
+    assert not _igual("1", "10") and not _igual(None, "0") and not _igual("Transporte público", "Transporte")
+    assert _igual("2026-12-29T00:00:00Z", "2026-12-29") and _igual("120.0", "120") and _igual("01", "01")

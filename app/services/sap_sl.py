@@ -24,6 +24,7 @@ Consultas SQL guardadas (SQLQueries del Service Layer) para lo que no tiene una 
 """
 import json
 import os
+import re
 import ssl
 import urllib.error
 import urllib.parse
@@ -1383,8 +1384,17 @@ def _con_comentario_ov(sl, o, actual, oc=""):
 
 
 def _igual(a, b):
+    """¿SAP guardó el valor enviado? Fechas: SAP devuelve «2026-12-29T00:00:00Z» para «2026-12-29»; números: «120.0»
+    para «120». (Revisión 30-dic: antes «1» y «10» o un texto cortado a 10 letras contaban como iguales.)"""
     a, b = ("" if a is None else str(a)).strip(), ("" if b is None else str(b)).strip()
-    return a == b or a[:10] == b[:10] and len(b) == 10 or a.rstrip("0").rstrip(".") == b.rstrip("0").rstrip(".")
+    if a == b:
+        return True
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", b):
+        return a[:10] == b and (len(a) == 10 or a[10:11] in ("T", " "))
+    try:
+        return a != "" and b != "" and float(a) == float(b)
+    except ValueError:
+        return False
 
 
 def _verificar_campos(sl, docentry, campos):

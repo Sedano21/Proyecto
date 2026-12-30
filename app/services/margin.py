@@ -132,7 +132,22 @@ def _order_cost_ratio(o):
 
 
 def _base_rows(desde, hasta, base):
-    """Filas (cliente, OV|None, mes, venta, costo, sin_costo) según la base."""
+    """Filas (cliente, OV|None, mes, venta, costo, sin_costo) según la base. Revisión 30-dic: dentro de una misma
+    pantalla se calculan una sola vez por periodo y base («Objetivos de venta» las pedía 9 veces: ~1,5 s)."""
+    try:
+        from flask import g as _g, has_request_context
+        if has_request_context():
+            cache = _g.setdefault("_margin_base_rows", {})
+            k = (desde, hasta, base)
+            if k not in cache:
+                cache[k] = _base_rows_calc(desde, hasta, base)
+            return cache[k]
+    except Exception:  # noqa: BLE001  (fuera de una pantalla: se calcula directo)
+        pass
+    return _base_rows_calc(desde, hasta, base)
+
+
+def _base_rows_calc(desde, hasta, base):
     rows = []
     if base == "PEDIDO":
         from .orders import order_amount

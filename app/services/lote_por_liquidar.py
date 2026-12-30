@@ -499,11 +499,23 @@ def al_cargar_stock(b, user, almacenes):
     return unidos
 
 
-def _guia_en_sap(o):
+def _guiado_en_sap(line, cache=None):
+    """Cantidad de la línea que ya salió en guías de SAP (movimientos GUIA de su OV y producto)."""
+    from sqlalchemy import func
     from ..models import SapMovement
+    o = line.order
+    if o is None:
+        return 0.0
+    k = (o.id, line.product_code)
+    if cache is not None and k in cache:
+        return cache[k]
     nums = [n for n in (o.numero, getattr(o, "sap_docnum", "")) if n]
-    return bool(nums) and db().execute(select(SapMovement.id).where(SapMovement.tipo == "GUIA",
-                                                                    SapMovement.ov_numero.in_(nums)).limit(1)).first() is not None
+    q = db().execute(select(func.coalesce(func.sum(SapMovement.cantidad), 0)).where(
+        SapMovement.tipo == "GUIA", SapMovement.ov_numero.in_(nums or [""]),
+        SapMovement.product_code == line.product_code)).scalar() or 0.0
+    if cache is not None:
+        cache[k] = float(q)
+    return float(q)
 
 
 def _ocupado(real):
@@ -512,15 +524,20 @@ def _ocupado(real):
     despachado cuya guía aún no está en SAP, sí."""
     from .stock import reserved_qty
     pendiente_sap = 0.0
+    _cache = {}
     for r in real.reservations:
         if r.estado != "CONSUMIDA":
             continue
         o = r.line.order if r.line is not None else None
         # V411: también la guía hecha directamente en SAP (la OV ya figura guiada por una guía de SAP): antes
         # solo contaba la guía creada por el módulo y lo guiado en SAP se restaba dos veces (el lote parecía sin stock)
-        # (revisión: «despachado» o el estado DESPACHADA no sirven: el despacho del módulo los pone antes de estar en SAP;
-        # se mira si SAP ya tiene una guía de esa OV)
-        en_sap = bool(o is not None and ((((o.preguia or {}).get("sap") or {}).get("docnum")) or _guia_en_sap(o)))
+        # (revisión: «despachado» o el estado DESPACHADA no sirven: el despacho del módulo los pone antes de estar en SAP.
+        # Una OV puede salir en varias guías: lo despachado de la línea cuenta como «ya en SAP» solo hasta lo que sus
+        # guías de SAP ya suman; el resto sigue ocupando el lote)
+        en_sap = bool(o is not None and (((o.preguia or {}).get("sap") or {}).get("docnum")))  # V309, como antes
+        if not en_sap and r.line is not None:
+            consumido = sum(x.cantidad or 0 for x in r.line.reservations if x.estado == "CONSUMIDA")
+            en_sap = consumido > 1e-9 and _guiado_en_sap(r.line, _cache) + 1e-9 >= consumido
         if not en_sap:
             pendiente_sap += r.cantidad or 0
     return reserved_qty(real) + pendiente_sap
@@ -553,7 +570,7 @@ def _descontar(p, real, q, b, user):
     hecho = q - resto
     if hecho <= 1e-9:
         return 0.0
-    p.cantidad = round((p.cantidad or 0) - hecho, 6)
+    p.cantidad = max(round((p.cantidad or 0) - hecho, 6), 0.0)  # revisión: nunca negativo (V411: podía quedar en 0)
     for o, x in por_orden.items():  # la pre-guía: esa cantidad ya es del lote de SAP; el resto sigue «por liquidar»
         if not (o.preguia and o.preguia.get("items")):
             continue

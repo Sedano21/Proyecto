@@ -988,3 +988,36 @@ Prueba: `tests/test_v289.py`.
   «Pendiente por producto», sin duplicar el cálculo). El bloque del consolidado, que estaba copiado dos veces en
   `ov_list.html`, quedó en una sola macro.
 - Prueba: `tests/test_v27.py::test_v422_*`.
+
+## V425 · Revisión completa del código (30-dic)
+
+Pedido: «revisa todo el código, que no haya problemas o errores, que funcione todo; revisa bien porque tú lo hiciste».
+Revisión estática (pyflakes), revisión independiente del código cambiado desde el 28-dic, pruebas por área, revisor de
+pantallas con 10 perfiles y prueba completa. Corregido:
+
+1. **Picking avanzado (V404):** el botón «Confirmar» fallaba (faltaba importar `save_upload`). Prueba nueva del POST
+   con foto (`tests/test_v196.py::test_v404_confirmar_desde_la_pantalla_con_foto`).
+2. **Programación de picking a fin de mes:** un despacho del mes siguiente cuyo picking toca dentro del periodo (p. ej.
+   despacho 2-ene, picking 31-dic por el feriado) no salía en el cuadro (`almacen._tablero_picking`). Era la causa de las
+   6 pruebas que fallaban en estas fechas (v128, v236, v245 ×2, v253, v280).
+3. **Lotes por liquidar (V411):** el lote anotado podía quedar con cantidad negativa (ahora mínimo 0); y lo despachado
+   de una OV con varias guías contaba como «ya en SAP» con que hubiera una sola guía: ahora solo hasta lo que suman sus
+   guías de SAP en esa línea (`lote_por_liquidar._guiado_en_sap`).
+4. **Pre-guía con productos sin lote (V409):** en la 2.ª guía de una OV (salida por partes) podía volver a poner un lote
+   que ya salió en la guía anterior; ahora se descuenta lo ya guiado.
+5. **Verificación de campos en SAP (V414):** la comparación daba por iguales «1» y «10», vacío y «0», o textos cortados;
+   ahora compara fechas y números como corresponde (`sap_sl._igual`).
+6. **Hora de inicio al finalizar (V419):** en turno de noche podía mover el inicio un día; ahora toma el día del inicio
+   registrado.
+7. **Pre-guías:** la unión de lotes y el completado de lotes al abrir la pantalla solo los dispara quien modifica guías
+   (no quien solo mira), la unión como máximo cada 2 minutos; el botón «Validar» se bloquea con el mismo aviso que se
+   muestra; al enviar, la «siguiente OV» salta las que aún no se pueden enviar; con fecha elegida, las guías validadas
+   incluyen también las de esa fecha de guía.
+8. **Velocidad:** «Objetivos de venta» calculaba 9 veces las ventas del mes (1,8 s → 0,18 s, `margin._base_rows` una vez
+   por pantalla). «Compras nacionales» solo es lenta en la base de pruebas (bloqueo de SQLite al registrar el código del
+   reporte), no en PostgreSQL.
+9. `empresa_v24`: variable que tapaba la función `nivel` renombrada.
+10. Prueba `test_v408_*` ajustada: reinicia el contador de «como máximo cada 2 minutos» antes de abrir Pre-guías (si otra
+    prueba la abrió justo antes, la unión no corría).
+
+Prueba completa: 1534 pasadas y 1 falla (la de este punto 10, corregida y verificada en la misma secuencia).

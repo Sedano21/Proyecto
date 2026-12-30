@@ -350,6 +350,7 @@ documentos y se marcan como tales.
 | V422 | Consolidado de OV con picado, % de cumplimiento y en producción | — | 217 |
 | V423 | Una guía por OV: textos de pre-guías y validación sin motivo por OV en picking | — | 216 |
 | V424 | Pre-guías: guías validadas por día, siguiente OV al enviar, cambiar sin clic extra | — | 216 |
+| V425 | Revisión completa: 9 correcciones (picking avanzado, fin de mes, lotes, guías, horas, velocidad) | — | 217 |
 | V357 | Liquidación automática en SAP desde el parte (OF, liberar, emisión 10, recibo 19, cerrar) | — | 217 |
 | V358 | Órdenes de venta: consolidado automático al buscar (fechas con 2+ OV) | — | 217 |
 | V359 | Partes: rendimiento/OEE > 100 %% se avisan, no se guardan al finalizar y no entran en el promedio OEE | — | 217 |

@@ -288,8 +288,8 @@ def tablero(hoy=None, ver_costos=False, canal=""):
                            corto="kg que entraron a línea (aún sin liquidaciones de SAP)"))
     from .indicators import production_summary
     try:
-        for nivel, texto in production_summary(ini, hoy)["alertas"][:2]:
-            atencion.append((nivel, "Producción", texto))
+        for niv, texto in production_summary(ini, hoy)["alertas"][:2]:  # (revisión: no tapar la función «nivel»)
+            atencion.append((niv, "Producción", texto))
     except Exception:  # noqa: BLE001
         pass
     # compras e importaciones

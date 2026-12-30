@@ -426,8 +426,12 @@ def finish(user, r, datos):
     if hi_nueva:
         hi_n = parse_hora(hi_nueva, "Hora de inicio")
         if hi_n != (r.hora_inicio or ""):
-            antes_hi = r.hora_inicio
+            antes_hi, antes_ts = r.hora_inicio, r.inicio_ts
             _editar_horas(r, hi_n, "")
+            if antes_ts is not None:  # revisión: el día es el del inicio registrado (turno de noche), no el del parte
+                r.inicio_ts = _dt(antes_ts.date(), hi_n)
+                if r.inicio_ts > now() + timedelta(minutes=1):
+                    raise BusinessError("La hora de inicio no puede ser futura.")
             audit(user, "PARTE_HORA_INICIO_CORREGIDA", "ProductionReport", r.id,
                   {"antes": antes_hi, "despues": r.hora_inicio, "momento": "al finalizar"})
     hf = parse_hora(datos.get("hora_fin"), "Hora de fin") if (datos.get("fin_modo") == "OTRA" and datos.get("hora_fin")) else ""

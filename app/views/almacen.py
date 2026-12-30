@@ -676,7 +676,10 @@ def _tablero_picking(tareas):
     grupos = {}
     for t in tareas:
         f0 = t.order.fecha_compromiso
-        if f0 and (f0 < hoy or f0 > tope):
+        # revisión 30-dic: un despacho del mes siguiente cuyo picking toca dentro del periodo (p. ej. despacho el 2-ene,
+        # picking el 31-dic por el feriado) también sale: antes se escondía hasta el cambio de mes
+        fp = t.fecha
+        if f0 and (f0 < hoy or f0 > tope) and not (fp and hoy <= fp <= tope and f0 >= hoy):
             continue
         k = (t.order.customer_id, t.order.fecha_compromiso, t.warehouse_code)
         gr = grupos.setdefault(k, {"cliente": t.order.customer, "fecha": t.order.fecha_compromiso, "almacen": t.warehouse_code,
@@ -2620,6 +2623,7 @@ def picking_advanced(cid, fecha, almacen):
     from ..models import Customer
     from ..services import picking_avanzado as pav
     from ..services import picking_cliente as pc
+    from ..services.distribution import save_upload  # (revisión 30-dic: faltaba; el «Confirmar» fallaba)
     try:
         dia = _date.fromisoformat(fecha)
     except ValueError:
