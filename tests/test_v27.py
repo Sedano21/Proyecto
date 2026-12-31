@@ -370,3 +370,19 @@ def test_v422_consolidado_con_picado_y_en_produccion(app, s, U, new_order):
     c = app.test_client(); login(c, "coord.ventas")
     html = c.get("/ov/?vista=consolidado").get_data(as_text=True)
     assert "% cumplimiento" in html and "En producción" in html and "25 %" in html
+
+
+def test_v428_mis_tareas_solo_las_de_hoy(app, s, U):
+    from datetime import datetime, timedelta
+    from app.services import alerts
+    from .test_web import login
+    alerts.emit("LOTE_POR_LIQUIDAR", "Tarea de hoy FICT", "x", "X", 1, prioridad="ALTA",
+                     dedup_key="v428-hoy")
+    a2 = alerts.emit("LOTE_POR_LIQUIDAR", "Tarea de ayer FICT", "x", "X", 2, prioridad="ALTA", dedup_key="v428-ayer")
+    s.commit()
+    if a2 is not None:
+        a2.creado_ts = datetime.now() - timedelta(days=2)
+        s.commit()
+    c = app.test_client(); login(c, "jefe.operaciones")
+    html = c.get("/").get_data(as_text=True)
+    assert "Mis tareas de hoy" in html and "Tarea de ayer FICT" not in html.split("Mis tareas de hoy")[1].split("</section>")[0]

@@ -321,6 +321,11 @@ def dashboard():
     ids = {a.id for a in tareas}
     mis = alert_svc.by_priority(g.user, [a for a in alert_svc.inbox(g.user, solo_abiertas=True) if a.id not in ids])[:40]
     tareas = alert_svc.by_priority(g.user, tareas)
+    # V428: «Mis tareas debe ser solo las del día de hoy»: en el Inicio, las creadas hoy; las de días anteriores siguen
+    # en «Alertas y tareas» (se muestra cuántas son, con el enlace)
+    _hoy = date.today()
+    tareas_antes = sum(1 for a in tareas if a.creado_ts and a.creado_ts.date() < _hoy)
+    tareas = [a for a in tareas if a.creado_ts and a.creado_ts.date() >= _hoy]
     from ..services.shifts import pending_carryover
     com = None
     if g.user.role_code in ("COORD_VENTAS", "JEFE_VENTAS", "GERENTE_COMERCIAL", "GERENCIA_GENERAL", "GERENTE_GENERAL_ADJUNTO"):
@@ -372,7 +377,7 @@ def dashboard():
     if "rotacion.ver" in p:
         from ..services.supply import rotation_summary
         rot = rotation_summary()
-    return render_template("dashboard.html", rot=rot, ver_costos=("costos.ver" in p or "costos.analisis" in p), k=k, prod=prod, hp=hoy_prod, mis_alertas=mis, tareas=tareas, desde=desde or "", hasta=hasta or "",
+    return render_template("dashboard.html", rot=rot, ver_costos=("costos.ver" in p or "costos.analisis" in p), k=k, prod=prod, hp=hoy_prod, mis_alertas=mis, tareas=tareas, tareas_antes=tareas_antes, desde=desde or "", hasta=hasta or "",
                            canal=canal, areas_gg=areas_gg, sug=sug, bandeja=bandeja,
                            estado_txt=alert_svc.ESTADO_TXT, arrastre=pending_carryover(g.user), com=com, det=det,
                            mis_ov=mis_ov, nivel=nivel, despachos=despachos, actividades=_actividades())

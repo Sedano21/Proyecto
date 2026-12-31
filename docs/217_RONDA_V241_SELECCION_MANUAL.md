@@ -1046,3 +1046,9 @@ Revisión independiente de lo cambiado en V424, V425 y V426. Corregido:
 5. **Velocidad de Objetivos de venta:** el cálculo guardado dentro de la pantalla solo al mostrar (GET).
 6. **Revisión de campos en SAP:** códigos como «0001» y «1» cuentan como distintos.
 - Pruebas nuevas en test_v177, test_v254 y test_v357. Prueba completa: 1539 pasadas, 0 fallas.
+
+## V428 · «Mis tareas» del Inicio: solo las del día actual
+
+- «Mis tareas debe ser solo las del día de hoy / del día actual»: en el Inicio la tarjeta pasa a «Mis tareas de hoy» y
+  muestra solo las tareas creadas hoy; las de días anteriores aún abiertas siguen en «Alertas y tareas», con un enlace
+  que dice cuántas son. Prueba: `tests/test_v27.py::test_v428_*`.
