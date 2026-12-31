@@ -258,3 +258,13 @@ def test_revision_anotado_nunca_negativo(app, s, U, new_order):
     s.commit()
     s.expire_all()
     assert all((x.cantidad or 0) >= 0 for x in s.query(StockLot).filter_by(estado="POR_LIQUIDAR"))
+
+
+def test_revision_completar_con_lotes_ya_en_la_lista():
+    from types import SimpleNamespace as N
+    from app.services import guides as gsvc
+    rec = N(lote="B", cantidad=5, fecha_produccion=FP, fecha_venc=FV)
+    out = gsvc.completar_con_registros([{"lote": "A", "cantidad": 2}], [rec], 5)
+    assert [x["lote"] for x in out] == ["A", "B"] and out[1]["cantidad"] == 3
+    out = gsvc.completar_con_registros([{"lote": "A", "cantidad": 2}], [rec], 5, {"B": 1})
+    assert out[1]["cantidad"] == 3  # quedan 4 de B, falta 3

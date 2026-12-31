@@ -516,7 +516,6 @@ def part_sap_liquidation(pid):
     from ..services import liquidacion_sap as lsap
     from ..services import sap_sl
     r = db().get(ProductionReport, pid) or abort(404)
-    aqui = url_for("prod.part_sap_liquidation", pid=pid)
     if request.method == "POST":
         f = request.form.to_dict()
         # V426: «ya había puesto el lote PT y la fecha y le vuelve a pedir lo mismo»: si la liquidación no sale por otro

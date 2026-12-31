@@ -631,10 +631,10 @@ def completar_con_registros(lotes_l, recs_l, prep, ya=None):
     cubierto = sum(x.get("cantidad") or 0 for x in lotes_l)
     if prep - cubierto <= 1e-9 or not recs_l:
         return lotes_l
-    ya = {(x["lote"] or "").upper() for x in lotes_l}
+    en_lista = {(x["lote"] or "").upper() for x in lotes_l}  # (revisión: antes pisaba el parámetro «ya» y fallaba)
     extra = {}
     for rec in recs_l:
-        if not rec.lote or (rec.lote or "").upper() in ya:
+        if not rec.lote or (rec.lote or "").upper() in en_lista:
             continue
         k = (rec.lote, rec.fecha_produccion.isoformat() if rec.fecha_produccion else "",
              rec.fecha_venc.isoformat() if rec.fecha_venc else "")
