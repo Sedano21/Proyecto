@@ -499,23 +499,28 @@ def al_cargar_stock(b, user, almacenes):
     return unidos
 
 
-def _guiado_en_sap(line, cache=None):
-    """Cantidad de la línea que ya salió en guías de SAP (movimientos GUIA de su OV y producto)."""
+def _pendiente_sap_de(line, cache):
+    """Fracción (0 a 1) de lo despachado de la línea que aún NO está en guías de SAP: por OV y producto, lo consumido
+    menos lo que suman sus guías de SAP, repartido en proporción (una OV puede salir en varias guías)."""
     from sqlalchemy import func
     from ..models import SapMovement
     o = line.order
     if o is None:
-        return 0.0
+        return 1.0
     k = (o.id, line.product_code)
-    if cache is not None and k in cache:
+    if k in cache:
         return cache[k]
+    consumido = sum(x.cantidad or 0 for l in o.lines if l.product_code == line.product_code
+                    for x in l.reservations if x.estado == "CONSUMIDA")
     nums = [n for n in (o.numero, getattr(o, "sap_docnum", "")) if n]
-    q = db().execute(select(func.coalesce(func.sum(SapMovement.cantidad), 0)).where(
-        SapMovement.tipo == "GUIA", SapMovement.ov_numero.in_(nums or [""]),
-        SapMovement.product_code == line.product_code)).scalar() or 0.0
-    if cache is not None:
-        cache[k] = float(q)
-    return float(q)
+    guiado = 0.0
+    if nums:
+        guiado = float(db().execute(select(func.coalesce(func.sum(SapMovement.cantidad), 0)).where(
+            SapMovement.tipo == "GUIA", SapMovement.ov_numero.in_(nums),
+            SapMovement.product_code == line.product_code)).scalar() or 0.0)
+    frac = 1.0 if consumido <= 1e-9 else max(consumido - guiado, 0.0) / consumido
+    cache[k] = frac
+    return frac
 
 
 def _ocupado(real):
@@ -535,11 +540,9 @@ def _ocupado(real):
         # Una OV puede salir en varias guías: lo despachado de la línea cuenta como «ya en SAP» solo hasta lo que sus
         # guías de SAP ya suman; el resto sigue ocupando el lote)
         en_sap = bool(o is not None and (((o.preguia or {}).get("sap") or {}).get("docnum")))  # V309, como antes
-        if not en_sap and r.line is not None:
-            consumido = sum(x.cantidad or 0 for x in r.line.reservations if x.estado == "CONSUMIDA")
-            en_sap = consumido > 1e-9 and _guiado_en_sap(r.line, _cache) + 1e-9 >= consumido
         if not en_sap:
-            pendiente_sap += r.cantidad or 0
+            frac = _pendiente_sap_de(r.line, _cache) if r.line is not None else 1.0
+            pendiente_sap += (r.cantidad or 0) * frac
     return reserved_qty(real) + pendiente_sap
 
 

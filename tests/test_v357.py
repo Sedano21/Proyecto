@@ -282,3 +282,21 @@ def test_v426_recalcular_y_crear_con_error_guardan_lo_escrito(app, s, U, monkeyp
     resp = c.post(url, data={"_csrf": csrf(c, url), "lote_pt": "LOTE427"})
     s.expire_all()
     assert resp.status_code == 302 and r.lote_pt == "LOTE427"
+
+
+def test_revision_no_guarda_en_parte_sin_terminar_o_liquidado(app, s, U):
+    from .test_web import csrf, login
+    r = _parte(s)
+    r.lote_pt, fin = "ORIG", r.fin_ts
+    r.fin_ts = None
+    s.commit()
+    c = app.test_client(); login(c, "jefe.produccion")
+    url = f"/produccion/parte/{r.id}/liquidacion-sap"
+    c.post(url, data={"_csrf": csrf(c, url), "accion": "recalcular", "lote_pt": "NUEVO"})
+    s.expire_all()
+    assert r.lote_pt == "ORIG"
+    r.fin_ts, r.indicadores = fin, {"liq_auto": {"cerrada": {"ok": True}}}
+    s.commit()
+    c.post(url, data={"_csrf": csrf(c, url), "accion": "recalcular", "lote_pt": "NUEVO"})
+    s.expire_all()
+    assert r.lote_pt == "ORIG"

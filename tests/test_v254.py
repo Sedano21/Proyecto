@@ -92,3 +92,15 @@ def test_v419_al_finalizar_se_corrige_la_hora_de_inicio(s, U):
     with pytest.raises(BusinessError):
         parte.finish(U("asist.produccion2"), r2, {"operarios": 2, "granel_kg": 950, "fin_modo": "AHORA",
                                                   "hora_inicio": f"{datetime.now() + timedelta(hours=1):%H:%M}"})
+
+
+def test_revision_inicio_de_turno_de_noche_al_finalizar(s, U):
+    r = _parte(U)
+    ahora = datetime.now().replace(second=0, microsecond=0)
+    r.inicio_ts = ahora - timedelta(minutes=20)  # se abrió hace 20 min…
+    r.hora_inicio = f"{r.inicio_ts:%H:%M}"
+    s.commit()
+    real = r.inicio_ts - timedelta(minutes=30)  # …pero empezó 30 min antes (puede ser el día anterior)
+    parte.finish(U("asist.produccion2"), r, {"operarios": 2, "granel_kg": 400, "desmedro_kg": 10, "fin_modo": "AHORA",
+                                             "hora_inicio": f"{real:%H:%M}"})
+    assert r.inicio_ts == real

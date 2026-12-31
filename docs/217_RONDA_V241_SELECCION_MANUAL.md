@@ -1030,3 +1030,19 @@ Prueba completa: 1534 pasadas y 1 falla (la de este punto 10, corregida y verifi
   guarda en el parte lo escrito (lote PT, vencimiento, lote MP, unidades y horas) y vuelve a la vista previa con ello;
   y si «Crear» falla por otro motivo, lo escrito igual queda guardado y la pantalla conserva lo elegido.
 - Prueba: `tests/test_v357.py::test_v426_*`.
+
+## V427 · Segunda revisión (V424–V426)
+
+Revisión independiente de lo cambiado en V424, V425 y V426. Corregido:
+
+1. **Urgente (subido aparte, e751434):** `guides.completar_con_registros` pisaba su parámetro `ya` y fallaba al armar
+   una pre-guía con un lote que cubría solo parte de lo preparado (error de V425).
+2. **Lotes por liquidar:** lo despachado que aún no está en SAP se calcula en proporción por OV y producto (lo consumido
+   menos lo que suman sus guías de SAP), en vez de todo o nada (`lote_por_liquidar._pendiente_sap_de`).
+3. **Liquidación:** «Recalcular» y «Crear» ya no guardan datos en un parte sin terminar o ya liquidado; el error se
+   muestra una sola vez y lo que no se guardó no se muestra como si estuviera; un error inesperado no cae la pantalla.
+4. **Hora de inicio al finalizar:** si la hora corregida queda en el futuro y es hasta 12 h antes del inicio registrado,
+   se toma del día anterior (turno de noche); si no, se rechaza.
+5. **Velocidad de Objetivos de venta:** el cálculo guardado dentro de la pantalla solo al mostrar (GET).
+6. **Revisión de campos en SAP:** códigos como «0001» y «1» cuentan como distintos.
+- Pruebas nuevas en test_v177, test_v254 y test_v357. Prueba completa: 1539 pasadas, 0 fallas.

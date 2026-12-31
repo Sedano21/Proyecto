@@ -522,14 +522,25 @@ def part_sap_liquidation(pid):
         # motivo (p. ej. falta stock de un componente), lo escrito en «Datos del parte» ya queda guardado en el parte y
         # la pantalla vuelve con lo elegido (almacenes, horas), en vez de perderlo
         from ..services.core import BusinessError as _BE
+        volver = url_for("prod.part_sap_liquidation", pid=pid,
+                         **{k: v for k, v in f.items() if k not in ("_csrf", "accion") and v not in (None, "")})
+        # revisión: solo se guarda en un parte terminado y aún no liquidado (si no, el parte quedaría distinto de SAP)
+        cerrada = bool(((r.indicadores or {}).get("liq_auto") or {}).get("cerrada"))
+        if not r.fin_ts or cerrada or r.estado in ("LIQUIDADO", "ANULADO"):
+            flash("Este parte no está terminado o ya se liquidó: sus datos ya no se cambian desde aquí.", "error")
+            return redirect(url_for("prod.part_sap_liquidation", pid=pid))
         try:
             lsap._aplicar_cambios(g.user, r, f)
             db().commit()
         except _BE as e:
             db().rollback()
             flash(str(e), "error")
-        volver = url_for("prod.part_sap_liquidation", pid=pid,
-                         **{k: v for k, v in f.items() if k not in ("_csrf", "accion") and v not in (None, "")})
+            return redirect(url_for("prod.part_sap_liquidation", pid=pid))  # no se muestra lo que no se guardó
+        except Exception:  # noqa: BLE001  (error inesperado: no deja caer la pantalla)
+            db().rollback()
+            current_app.logger.exception("liquidación: no se pudieron guardar los datos del parte %s", pid)
+            flash("No se pudieron guardar los datos del parte. Inténtelo de nuevo.", "error")
+            return redirect(url_for("prod.part_sap_liquidation", pid=pid))
         if f.get("accion") == "recalcular":  # V426: «Recalcular» guarda lo escrito y vuelve a la vista previa con ello
             return redirect(volver)
         return act(lambda: lsap.crear(g.user, r, f),

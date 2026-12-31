@@ -1391,6 +1391,8 @@ def _igual(a, b):
         return True
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", b):
         return a[:10] == b and (len(a) == 10 or a[10:11] in ("T", " "))
+    if a.isdigit() and b.isdigit():  # códigos como «0001» y «1» son distintos
+        return False
     try:
         return a != "" and b != "" and float(a) == float(b)
     except ValueError:
